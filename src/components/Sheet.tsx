@@ -1,12 +1,10 @@
 import { BottomSheet, Group, Host, RNHostView } from '@expo/ui/swift-ui';
-import { presentationBackground, presentationDetents, presentationDragIndicator, type PresentationDetent } from '@expo/ui/swift-ui/modifiers';
+import { ignoreSafeArea, presentationBackground, presentationDetents, presentationDragIndicator, type PresentationDetent } from '@expo/ui/swift-ui/modifiers';
 import { SymbolView } from 'expo-symbols';
 import { useStatusBarOverride } from '../hooks/useStatusBar';
 import React, { useEffect, useState } from 'react';
 import { TextInput, View, type TextInputProps } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { EdgeFade } from './quran/EdgeFade';
 
 import { IconButton as SheetIconButton } from '../design/IconButton';
 import { Text } from '../design/Text';
@@ -126,7 +124,6 @@ interface SheetProps {
  */
 export function Sheet({ visible, onClose, title, subtitle, headerRight, children, size = 'medium' }: SheetProps) {
   const t = useTheme();
-  const insets = useSafeAreaInsets();
   const small: PresentationDetent = { fraction: 0.3 };
   const [detent, setDetent] = useState<PresentationDetent>(size === 'small' ? small : size);
   useEffect(() => {
@@ -142,18 +139,15 @@ export function Sheet({ visible, onClose, title, subtitle, headerRight, children
             size === 'small' ? presentationDetents([small]) : presentationDetents(['medium', 'large'], { selection: detent, onSelectionChange: setDetent }),
             presentationDragIndicator('visible'),
             presentationBackground(t.c.bg),
+            // The content runs to the sheet's bottom edge, under the home indicator, as Reading
+            // settings does, rather than stopping short of it.
+            ignoreSafeArea({ regions: 'container', edges: 'bottom' }),
           ]}
         >
           <RNHostView>
             <View style={{ flex: 1, backgroundColor: t.c.bg }}>
               <SheetHeader title={title} subtitle={subtitle} right={headerRight} onClose={onClose} top={t.spacing.xl} />
-              {/* Content fades out under the header and at the foot, as the reader's text does
-                  under its bars, instead of being cut off at the edge. */}
-              <View style={{ flex: 1 }}>
-                {children}
-                <EdgeFade edge="top" height={t.spacing.lg} solid={0} color={t.c.bg} />
-                <EdgeFade edge="bottom" height={insets.bottom + t.spacing.xxl} solid={insets.bottom * 0.6} color={t.c.bg} />
-              </View>
+              <View style={{ flex: 1 }}>{children}</View>
             </View>
           </RNHostView>
         </Group>

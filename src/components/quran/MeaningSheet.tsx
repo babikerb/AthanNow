@@ -1,5 +1,5 @@
 import { BottomSheet, Button as MenuButton, Group, Host, RNHostView, Section as MenuSection } from '@expo/ui/swift-ui';
-import { presentationBackground, presentationDetents, presentationDragIndicator } from '@expo/ui/swift-ui/modifiers';
+import { ignoreSafeArea, presentationBackground, presentationDetents, presentationDragIndicator } from '@expo/ui/swift-ui/modifiers';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SymbolView } from 'expo-symbols';
 import { ayahText } from 'quran-reader';
@@ -13,7 +13,6 @@ import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
 import { ayahAfter, ayahBefore, commentaryText, DEFAULT_MEANING_SOURCE, loadMeaning, MEANING_SOURCES, type AyahRef, type Meaning } from '../../quran/meaning';
 import { NativeMenu } from '../NativeMenu';
-import { EdgeFade } from './EdgeFade';
 import { SheetHeader, SheetIconButton, SheetTitle } from '../Sheet';
 import { arabicStyle, radius, space } from '../../theme/theme';
 import { Caption } from '../../design/Card';
@@ -104,11 +103,11 @@ export function MeaningSheet({
             presentationDetents(['medium', 'large']),
             presentationDragIndicator('visible'),
             presentationBackground(t.c.bg),
+            ignoreSafeArea({ regions: 'container', edges: 'bottom' }),
           ]}
         >
           <RNHostView>
             <View style={{ flex: 1, backgroundColor: t.c.bg }}>
-              {/* Faded at the foot like every sheet (drawn after the body, below). */}
               <SheetBody
                 scrollRef={scroll}
                 sourceName={sourceName}
@@ -125,7 +124,6 @@ export function MeaningSheet({
                 after={after}
                 onGo={setAnchor}
               />
-              <EdgeFade edge="bottom" height={t.spacing.huge} solid={t.spacing.md} color={t.c.bg} />
             </View>
           </RNHostView>
         </Group>

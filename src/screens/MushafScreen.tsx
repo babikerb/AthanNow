@@ -778,25 +778,10 @@ function Reader({ display }: { display: Display }) {
                       paddingHorizontal: gutter,
                     }}
                   >
-                    {/* A small double frame, like the printed page's. */}
-                    <View style={{ padding: space.xxs, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: pagePalette.text + "66" }}>
-                      <View
-                        style={{
-                          minWidth: 46,
-                          height: 20,
-                          paddingHorizontal: t.spacing.sm,
-                          borderRadius: radius.control,
-                          borderWidth: 1,
-                          borderColor: pagePalette.text + "66",
-                          alignItems: "center",
-                          justifyContent: "center",
-                        }}
-                      >
-                        <Text variant="footnote" maxFontSizeMultiplier={1.2} style={{ fontWeight: "600", fontVariant: ["tabular-nums"], color: pagePalette.text }}>
-                          {page}
-                        </Text>
-                      </View>
-                    </View>
+                    {/* Plain, as the printed page draws its own number. */}
+                    <Text variant="footnote" maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontWeight: "600", fontVariant: ["tabular-nums"], color: pagePalette.text, opacity: 0.7 }}>
+                      {page}
+                    </Text>
                   </View>
                 )}
 

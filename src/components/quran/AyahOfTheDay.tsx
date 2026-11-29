@@ -1,13 +1,12 @@
 import { SymbolView } from 'expo-symbols';
 import { AyahShareButtons, ayahText } from 'quran-reader';
 import React, { useMemo } from 'react';
-import { Text as RNText, View } from 'react-native';
+import { StyleSheet, Text as RNText, View } from 'react-native';
 
 import { getSurah } from '../../data/surahs';
 import { PressableScale } from '../../design/PressableScale';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
-import MORE from '../../data/ayahOfTheDay.json';
 import { TOUCH_TARGET } from '../../design/IconButton';
 import { arabicStyle, radius } from '../../theme/theme';
 import { Caption, Card } from '../../design/Card';
@@ -124,7 +123,6 @@ const CHOSEN: [number, number, string][] = [
   [20, 25, 'dua'],
   [20, 26, 'dua'],
   [28, 24, 'dua'],
-  [21, 87, 'dua'],
   [3, 159, 'trusting God'],
   [8, 2, 'trusting God'],
   [9, 51, 'trusting God'],
@@ -148,11 +146,61 @@ const CHOSEN: [number, number, string][] = [
   [10, 57, 'the Quran itself']
 ];
 
-// With them, ayahs from across the Quran picked by scripts/build-ayah-of-the-day.py: short, standing
-// on their own, speaking to people, each matched to a theme by its meaning.
+// With them, more chosen by hand: well-known ayahs that are complete in themselves and lift the
+// heart (duas, reminders of Allah's nearness, mercy and provision), each with its theme. No ayah that
+// needs its context to be read rightly.
+const EXTRA: [number, number, string][] = [
+  [2, 186, 'being near to God'],
+  [2, 201, 'dua'],
+  [2, 286, 'hardship'],
+  [3, 8, 'dua'],
+  [3, 190, 'nature and creation'],
+  [3, 31, 'love of God'],
+  [3, 92, 'giving'],
+  [3, 134, 'anger'],
+  [6, 162, 'purpose'],
+  [7, 56, 'mercy'],
+  [9, 51, 'trust in God'],
+  [10, 62, 'peace'],
+  [11, 6, 'provision'],
+  [13, 11, 'change'],
+  [14, 34, 'gratitude'],
+  [16, 97, 'a good life'],
+  [16, 128, 'doing good'],
+  [17, 9, 'the Quran itself'],
+  [18, 46, 'what lasts'],
+  [20, 25, 'dua'],
+  [20, 114, 'knowledge'],
+  [21, 87, 'dua'],
+  [28, 24, 'dua'],
+  [29, 45, 'prayer'],
+  [29, 69, 'striving'],
+  [33, 41, 'remembrance'],
+  [35, 15, 'humility'],
+  [47, 7, 'striving'],
+  [49, 10, 'brotherhood'],
+  [49, 13, 'people'],
+  [51, 56, 'purpose'],
+  [55, 60, 'doing good'],
+  [57, 4, 'being near to God'],
+  [59, 18, 'the hereafter'],
+  [64, 11, 'trust in God'],
+  [65, 2, 'trust in God'],
+  [67, 2, 'purpose'],
+  [89, 27, 'peace'],
+  [89, 28, 'peace'],
+  [94, 7, 'striving'],
+  [94, 8, 'hope'],
+  [97, 3, 'worship'],
+  [99, 7, 'doing good'],
+  [112, 1, 'oneness of God'],
+  [2, 152, 'remembrance'],
+  [3, 139, 'hope'],
+];
+
 const AYAHS: [number, number, string][] = (() => {
   const seen = new Set(CHOSEN.map(([s, a]) => `${s}:${a}`));
-  return [...CHOSEN, ...(MORE as [number, number, string][]).filter(([s, a]) => !seen.has(`${s}:${a}`))];
+  return [...CHOSEN, ...EXTRA.filter(([s, a]) => !seen.has(`${s}:${a}`))];
 })();
 
 /** A fixed shuffle of the list (a seeded Fisher-Yates): the days run through every ayah, in an order
@@ -190,23 +238,39 @@ export function AyahOfTheDay({ dark, onOpenAyah }: { dark: boolean; onOpenAyah: 
   // back to the words where the card can't be drawn.
   const message = `${title} ${surahId}:${ayah}\n\n${arabic}\n\n“${translation}”\n\nShared from AthanNow, free on the App Store`;
 
+  const date = new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+
+  // As a verse of the day is shown: the day at the top, the ayah set apart and centred, where it's
+  // from under it, then what can be done with it, reading it in its place or sharing it.
   return (
     <Card feature padded={false} style={{ marginTop: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: t.spacing.sm }}>
-      <Caption>
-        Ayah of the day
-      </Caption>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
+        <Caption>Ayah of the day</Caption>
+        <Text variant="caption" color="textSecondary">
+          {date}
+        </Text>
+      </View>
       <PressableScale scaleTo={0.99} onPress={() => onOpenAyah(surahId, ayah)} accessibilityRole="button" accessibilityLabel={`${title} ${surahId}:${ayah}: ${translation}`} accessibilityHint="Opens it in the mushaf">
-        <RNText style={{ ...arabicStyle('ayah'), color: t.c.text, textAlign: 'right', writingDirection: 'rtl', marginTop: t.spacing.sm }}>
+        <RNText style={{ ...arabicStyle('ayah'), color: t.c.text, textAlign: 'center', writingDirection: 'rtl', marginTop: t.spacing.lg }}>
           {arabic}
         </RNText>
-        <Text variant="subhead" color="textSecondary" style={{ marginTop: t.spacing.sm }}>
+        <Text variant="body" style={{ marginTop: t.spacing.md, textAlign: 'center' }}>
           {translation}
         </Text>
-      </PressableScale>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: t.spacing.sm }}>
-        <Text variant="footnote" style={{ fontWeight: '600' }}>
+        <Text variant="footnote" style={{ marginTop: t.spacing.sm, textAlign: 'center', fontWeight: '600', color: t.c.accentText }}>
           {title} {surahId}:{ayah}
         </Text>
+      </PressableScale>
+      <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: t.c.hairline, marginTop: t.spacing.md }} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <PressableScale haptic="select" onPress={() => onOpenAyah(surahId, ayah)} accessibilityRole="button" accessibilityLabel="Read it in the mushaf">
+          <View style={{ minHeight: TOUCH_TARGET, flexDirection: 'row', alignItems: 'center', gap: t.spacing.xs }}>
+            <SymbolView name="book" size={15} tintColor={t.c.text} style={{ width: 18, height: 18 }} />
+            <Text variant="subhead" style={{ fontWeight: '600' }}>
+              Read in context
+            </Text>
+          </View>
+        </PressableScale>
         {/* Share: the ayah as its image card or as text, through the app's own native share view. */}
         <AyahShareButtons surah={surahId} ayah={ayah} title={title} colors={{ bg: t.c.bg, text: t.c.text, accent: t.c.accent }} dark={dark} tint={t.c.text} />
       </View>
