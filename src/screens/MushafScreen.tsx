@@ -739,7 +739,8 @@ function Reader({ display }: { display: Display }) {
                     </View>
                   </View>
                 ) : landscape ? null : (
-                  // The page alone: its number at the foot, as printed.
+                  // The page alone: its number at the foot, as printed: on the right of odd pages
+                  // (Al-Fatihah) and the left of even ones (Al-Baqarah), as the pages of a book face.
                   <View
                     pointerEvents="none"
                     style={{
@@ -748,7 +749,7 @@ function Reader({ display }: { display: Display }) {
                       right: 0,
                       bottom: Math.max(insets.bottom - 6, 6),
                       height: FOOT,
-                      alignItems: "flex-end",
+                      alignItems: page % 2 === 1 ? "flex-end" : "flex-start",
                       justifyContent: "center",
                       paddingHorizontal: gutter,
                     }}

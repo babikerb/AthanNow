@@ -1003,14 +1003,16 @@ struct QuranReaderView: ExpoSwiftUI.View {
                 .environment(\.layoutDirection, .leftToRight)
                 PageView(page: p, size: pageSize, width: area.width, lineHeight: lineHeight, ctx: ctx, qcf: fonts.metrics(p.number))
                   .focusBands(dark: theme.dark)
+                // Odd pages carry their number on the right, even ones on the left, as printed.
                 HStack {
-                  Spacer()
+                  if p.number % 2 == 1 { Spacer() }
                   Text("\(p.number)")
                     .font(.system(size: Theme.Size.footnote, weight: .semibold).monospacedDigit())
                     .foregroundColor(theme.ink.opacity(0.85))
                     .padding(.horizontal, Theme.Space.md)
                     .padding(.vertical, Theme.Space.xs)
                     .overlay(Capsule().stroke(theme.ink.opacity(0.35), lineWidth: 1))
+                  if p.number % 2 == 0 { Spacer() }
                 }
                 .environment(\.layoutDirection, .leftToRight)
               }
