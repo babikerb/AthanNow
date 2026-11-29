@@ -400,29 +400,75 @@ struct SurahHeader: View {
   }
 
   @ViewBuilder private var header: some View {
-    // The full width of the line, as printed, unless the line is too short for it.
-    // The full width of the line, as long as the longest line of text.
+    // As the coloured tajweed mushaf heads a surah: a deep green band worked with a fine lattice,
+    // ruled in gold, a cream cartouche in the middle with the surah's name, and a medallion at each
+    // end, its place in the mushaf on the right and its place in the order of revelation on the left.
     let w = width
     let h = w / SurahHeader.aspect
-    let frame = GlyphShape(font: MushafFont.common, character: 0xE000)
+    let green = Color(hexString: "#1F5A3A")
+    let deep = Color(hexString: "#164A2F")
+    let gold = Color(hexString: "#C9A54E")
+    let cream = Color(hexString: "#F6EFDC")
+    let ink = Color(hexString: "#1E1A14")
+    let band = RoundedRectangle(cornerRadius: h * 0.08, style: .continuous)
     ZStack {
-      frame.fill(theme.ink.opacity(theme.dark ? 0.05 : 0.04))
-      frame.stroke(theme.ink.opacity(theme.dark ? 0.55 : 0.6), lineWidth: max(0.5, h * 0.011))
-      // The name, widened to fill the cartouche: drawn from its outline, so it stays sharp.
-      GlyphShape(font: MushafFont.surahName, character: UInt32(0xE000 + surah), stretch: 1.3)
-        .fill(theme.ink)
-        .frame(width: w * 0.42, height: h * 0.5)
-      // The medallions: the surah's number in the right one, its place in the order of revelation in
-      // the left.
-      ForEach(Array([(0.794, surah), (0.206, SurahHeader.revelationOrder[surah - 1])].enumerated()), id: \.offset) { _, m in
-        // Plain digits: the mushaf font draws its Arabic digits inside an ayah marker's ornament.
-        Text(SurahHeader.arabic(m.1))
-          .font(.system(size: h * 0.3, weight: .medium))
-          .foregroundColor(theme.ink.opacity(0.92))
+      band.fill(green)
+      // The lattice: eight-pointed stars on a grid, lighter than the band.
+      Canvas { context, size in
+        let step = h * 0.34
+        var y = step / 2
+        var row = 0
+        while y < size.height + step {
+          var x = (row % 2 == 0 ? step / 2 : step)
+          while x < size.width + step {
+            let r = step * 0.32
+            var star = Path()
+            for turn in [0.0, Double.pi / 4] {
+              for i in 0..<4 {
+                let a = turn + Double(i) * Double.pi / 2 + Double.pi / 4
+                let pt = CGPoint(x: x + r * CGFloat(cos(a)), y: y + r * CGFloat(sin(a)))
+                if i == 0 { star.move(to: pt) } else { star.addLine(to: pt) }
+              }
+              star.closeSubpath()
+            }
+            context.stroke(star, with: .color(Color.white.opacity(0.13)), lineWidth: max(0.5, h * 0.012))
+            x += step
+          }
+          y += step / 2
+          row += 1
+        }
+      }
+      .clipShape(band)
+      // Gold rules: one at the edge, a finer one inside it.
+      band.inset(by: h * 0.05).stroke(gold, lineWidth: max(0.8, h * 0.025))
+      band.inset(by: h * 0.1).stroke(gold.opacity(0.7), lineWidth: max(0.5, h * 0.01))
+      // The cartouche, with the name.
+      ZStack {
+        Capsule(style: .continuous).fill(cream)
+        Capsule(style: .continuous).stroke(gold, lineWidth: max(0.8, h * 0.03))
+        Capsule(style: .continuous).inset(by: h * 0.06).stroke(gold.opacity(0.6), lineWidth: max(0.5, h * 0.01))
+        GlyphShape(font: MushafFont.surahName, character: UInt32(0xE000 + surah), stretch: 1.3)
+          .fill(ink)
+          .frame(width: w * 0.34, height: h * 0.46)
+      }
+      .frame(width: w * 0.52, height: h * 0.68)
+      // The medallions.
+      ForEach(Array([(0.9, "ترتيبها", surah), (0.1, "نزولها", SurahHeader.revelationOrder[surah - 1])].enumerated()), id: \.offset) { _, m in
+        ZStack {
+          Circle().fill(deep)
+          Circle().stroke(gold, lineWidth: max(0.8, h * 0.025))
+          Circle().inset(by: h * 0.05).stroke(gold.opacity(0.55), lineWidth: max(0.5, h * 0.008))
+          VStack(spacing: 0) {
+            Text(m.1).font(.system(size: h * 0.12, weight: .medium))
+            Text(SurahHeader.arabic(m.2)).font(.system(size: h * 0.19, weight: .semibold))
+          }
+          .foregroundColor(cream)
           .lineLimit(1)
           .minimumScaleFactor(0.5)
-          .frame(width: h * 0.5, height: h * 0.5)
-          .position(x: w * m.0, y: h * 0.5)
+          .padding(h * 0.08)
+        }
+        .frame(width: h * 0.66, height: h * 0.66)
+        .position(x: w * m.0, y: h * 0.5)
       }
     }
     .frame(width: w, height: h)
