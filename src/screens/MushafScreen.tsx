@@ -747,18 +747,13 @@ function Reader({ display }: { display: Display }) {
                     }}
                   >
                     {/* Above the player, one row: the page's settings and search, round, at either end;
-                        between them the way back to the page being recited, or, when nothing plays, the
-                        player itself condensed to a line. */}
+                        between them, away from the page being recited, the way back to it. */}
                     <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.sm }}>
                       <GlassButton onPress={() => setDisplayOpen(true)} label={"Reading settings"} style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
                           <SymbolView name="gearshape" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                       </GlassButton>
                       <View pointerEvents="box-none" style={{ flex: 1, alignItems: "center" }}>
-                        {!playerAway && !r.surahId ? (
-                          <Glass interactive style={{ alignSelf: "stretch", borderRadius: radius.pill, overflow: "hidden" }}>
-                            <CondensedPlayer onPlayPage={playPage} />
-                          </Glass>
-                        ) : offRecitation && !playerAway ? (
+                        {offRecitation && !playerAway ? (
                           <GlassButton onPress={() => playingPage && jumpTo(playingPage)} label={`Back to the recitation, page ${playingPage}`} style={{ height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }}>
                               <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontWeight: "600" }}>
                                 Back to the recitation
@@ -770,6 +765,13 @@ function Reader({ display }: { display: Display }) {
                           <SymbolView name="magnifyingglass" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                       </GlassButton>
                     </View>
+                    {/* Nothing playing: the player condensed to one line, the width of the screen so the
+                        reciter's name shows in full. */}
+                    {!playerAway && !r.surahId ? (
+                      <Glass interactive style={{ borderRadius: radius.pill, overflow: "hidden" }}>
+                        <CondensedPlayer onPlayPage={playPage} />
+                      </Glass>
+                    ) : null}
                     {/* The full player while a recitation is on. */}
                     {!playerAway && r.surahId ? (
                       <Glass style={{ borderRadius: t.radii.feature, borderCurve: "continuous", paddingHorizontal: t.spacing.md, paddingTop: t.spacing.sm, paddingBottom: t.spacing.xs }}>
