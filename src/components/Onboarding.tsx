@@ -13,7 +13,7 @@ import { Swatch } from '../design/Swatch';
 import { colorTokens } from '../design/tokens.generated';
 import { haptic } from '../design/haptics';
 import { Text } from '../design/Text';
-import { useTheme } from '../design/theme';
+import { SchemeOverride, useTheme } from '../design/theme';
 import { Toggle } from '../design/Toggle';
 import { CALC_METHODS, calcMethodForCountry } from '../utils/calcMethodDefaults';
 import { getNotificationPermissionState, requestNotificationPermissionState } from '../utils/notifications';
@@ -61,6 +61,8 @@ export function Onboarding() {
   const [notifBusy, setNotifBusy] = useState(false);
   const [notifGranted, setNotifGranted] = useState(false);
   const fade = useRef(new Animated.Value(1)).current;
+  // Each step's content as laid out, so the open sky above gives way exactly as much as it needs.
+  const [contentH, setContentH] = useState(CONTENT_H);
 
   useEffect(() => {
     if (active) setStep(0);
@@ -112,7 +114,7 @@ export function Onboarding() {
   const hillsH = Math.round((HILLS_UNITS * width) / 390);
   const topBar = insets.top + 44;
   const contentBottom = height - footerH - hillsH + 12;
-  const zoneH = Math.min(160, Math.max(48, contentBottom - topBar - CONTENT_H * fs));
+  const zoneH = Math.min(160, Math.max(24, contentBottom - topBar - contentH - t.spacing.lg));
   const zone = { top: topBar, bottom: topBar + zoneH };
   const cardBg = darkTone ? palette.sky.cardOnDark : palette.sky.cardOnLight;
 
@@ -167,7 +169,7 @@ export function Onboarding() {
     }
   } else if (step === 2) {
     title = 'How should it look?';
-    body = 'Light, dark, or following your iPhone. Home and the Qibla keep their sky either way.';
+    body = 'Light, dark, or as your iPhone is set.';
     const light = colorTokens.light;
     const dark = colorTokens.dark;
     const pick = (v: Appearance) => settings.update({ appearance: v });
@@ -198,7 +200,7 @@ export function Onboarding() {
                 accessibilityRole="switch"
                 accessibilityLabel={p.label}
                 accessibilityState={{ checked: chosen }}
-                style={styles.tileWrap}
+                style={{ width: (width - gutter * 2 - space.sm * 2) / 3 - 0.5 }}
               >
                 <View style={[styles.tile, { backgroundColor: chosen ? tone.text : cardBg }]}>
                   <SymbolView name={chosen ? 'bell.fill' : 'bell.slash'} size={14} tintColor={chosen ? SCENES[period].full.sky[0][0] : tone.secondary} style={{ width: 18, height: 18 }} />
@@ -271,18 +273,22 @@ export function Onboarding() {
 
       {/* Content, below the open sky. */}
       <Animated.View style={[styles.content, { top: zone.bottom, bottom: height - contentBottom, paddingHorizontal: gutter, opacity: fade }]}>
-        <Text variant={step === 0 ? 'display' : 'title1'} header maxFontSizeMultiplier={MAX_SCALE} style={{ color: tone.text }}>
-          {title}
-        </Text>
-        <Text variant="body" maxFontSizeMultiplier={MAX_SCALE} style={{ color: tone.secondary, marginTop: t.spacing.sm }}>
-          {body}
-        </Text>
-        {content && <View style={{ marginTop: t.spacing.xl }}>{content}</View>}
+        <View onLayout={(e) => setContentH(Math.ceil(e.nativeEvent.layout.height))}>
+          <Text variant={step === 0 ? 'display' : 'title1'} header maxFontSizeMultiplier={MAX_SCALE} style={{ color: tone.text }}>
+            {title}
+          </Text>
+          <Text variant="body" maxFontSizeMultiplier={MAX_SCALE} style={{ color: tone.secondary, marginTop: t.spacing.sm }}>
+            {body}
+          </Text>
+          {content && <View style={{ marginTop: t.spacing.xl }}>{content}</View>}
+        </View>
       </Animated.View>
 
       {/* Buttons on the ink ground under the skyline. */}
       <Animated.View style={[styles.footer, { height: footerH, paddingBottom: insets.bottom + t.spacing.lg, paddingHorizontal: gutter, opacity: fade }]}>
-        <Button label={primary.label} onPress={primary.onPress} loading={primary.loading} fullWidth />
+        <SchemeOverride scheme="dark">
+          <Button label={primary.label} onPress={primary.onPress} loading={primary.loading} fullWidth />
+        </SchemeOverride>
         {secondary ? (
           <Pressable onPress={secondary.onPress} hitSlop={6} accessibilityRole="button" style={({ pressed }) => [styles.secondary, { opacity: pressed ? 0.6 : 1 }]}>
             <Text variant="subhead" maxFontSizeMultiplier={MAX_SCALE} style={{ color: SKY_TONES.light.text }}>
@@ -310,6 +316,5 @@ const styles = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'center', gap: space.md, borderRadius: radius.lg, borderCurve: 'continuous', padding: space.lg },
   cardText: { flex: 1 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  tileWrap: { width: '31.6%' },
   tile: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs, borderRadius: radius.control, borderCurve: 'continuous', paddingHorizontal: space.sm },
 });

@@ -73,6 +73,19 @@ export function ThemeProvider({
   return <ThemeCtx.Provider value={value}>{children}</ThemeCtx.Provider>;
 }
 
+/**
+ * The theme in one scheme whatever the app's: for a part of a screen whose ground never changes
+ * (onboarding's dark footer), so its controls keep the colours made for that ground.
+ */
+export function SchemeOverride({ scheme, children }: { scheme: ColorScheme; children: React.ReactNode }) {
+  const parent = useContext(ThemeCtx);
+  const value = useMemo<Theme | null>(
+    () => (parent ? { ...parent, scheme, c: resolvePalette(scheme, parent.highContrast) } : null),
+    [parent, scheme],
+  );
+  return <ThemeCtx.Provider value={value}>{children}</ThemeCtx.Provider>;
+}
+
 export function useTheme(): Theme {
   const t = useContext(ThemeCtx);
   if (!t) throw new Error('useTheme must be used inside design/theme ThemeProvider');
