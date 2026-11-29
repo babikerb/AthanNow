@@ -81,7 +81,7 @@ import {
 } from "../recitation/RecitationProvider";
 import { darkPalette, lightPalette } from "../theme/colors";
 import { juzForPage } from "../utils/mushaf";
-import { palette, radius, space } from '../theme/theme';
+import { radius, space } from '../theme/theme';
 
 const LAST_PAGE_KEY = "athannow.quran.lastpage.v1";
 const LAST_COLOR_KEY = "athannow.quran.lastcolor.v1";

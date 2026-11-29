@@ -501,7 +501,9 @@ struct PageView: View {
   /// The QCF size that brings the widest line to the full width, kept within the line's height.
   private var qcfSize: CGFloat {
     guard let q = qcf else { return size }
-    return min(width * 0.97 / max(q.widest, 1) * 100, lineHeight * 0.8)
+    // As printed: the text as large as the width allows, the words close together; the line's height
+    // only limits it on a screen too short for it.
+    return min(width * 0.99 / max(q.widest, 1) * 100, lineHeight * 0.95)
   }
 
   var body: some View {
@@ -527,7 +529,7 @@ struct PageView: View {
         // line, as in Al-Falaq and An-Nas) sits in the middle, as printed.
         let qs = qcfSize
         let natural = q.lines[index] * qs / 100
-        JustifiedLine(gap: qs * 0.015, justify: page.number > 2 && natural > width * 0.82) {
+        JustifiedLine(gap: 0, justify: page.number > 2 && natural > width * 0.82) {
           ForEach(words, id: \.order) { word in
             WordView(word: word, page: page.number, size: qs, ctx: ctx, font: q.name, useGlyph: true).id(word.order)
           }
@@ -1085,7 +1087,7 @@ struct QuranReaderView: ExpoSwiftUI.View {
           // reach before the page has been built. (Words use their order, always above 1,000,000.)
           ForEach(flowPages) { p in
             let metrics = fonts.metrics(p.number)
-            let qs = metrics.map { min(area.width * 0.985 / max($0.widest, 1) * 100, lineHeight * 0.8) * zoom } ?? 0
+            let qs = metrics.map { min(area.width * 0.99 / max($0.widest, 1) * 100, lineHeight * 0.95) * zoom } ?? 0
             Group {
               if props.view == "translation" {
                 TranslationPage(page: p, size: size, width: area.width, zoom: zoom, ctx: ctx, qcf: metrics, qcfSize: qs)
