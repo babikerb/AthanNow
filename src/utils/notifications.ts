@@ -1,9 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { athanVoice } from '../config/athanVoices';
-import { QURAN_ENABLED, RECITATION_ENABLED } from '../config/features';
+import { QURAN_ENABLED } from '../config/features';
 
-const QURAN_TAB = QURAN_ENABLED || RECITATION_ENABLED;
+// Morning Quran is retired (goals have reminders of their own); only the old reader would bring it back.
+const QURAN_TAB = QURAN_ENABLED;
 
 import { PrayerKey, Settings } from '../context/SettingsContext';
 import { getPrayerTimes, lastThirdStart, prayerLabel } from './prayerEngine';

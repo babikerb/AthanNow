@@ -13,6 +13,7 @@ import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
 import { ayahAfter, ayahBefore, commentaryText, DEFAULT_MEANING_SOURCE, loadMeaning, MEANING_SOURCES, type AyahRef, type Meaning } from '../../quran/meaning';
 import { NativeMenu } from '../NativeMenu';
+import { EdgeFade } from './EdgeFade';
 import { SheetHeader, SheetIconButton, SheetTitle } from '../Sheet';
 import { arabicStyle, radius, space } from '../../theme/theme';
 import { Caption } from '../../design/Card';
@@ -107,6 +108,7 @@ export function MeaningSheet({
         >
           <RNHostView>
             <View style={{ flex: 1, backgroundColor: t.c.bg }}>
+              {/* Faded at the foot like every sheet (drawn after the body, below). */}
               <SheetBody
                 scrollRef={scroll}
                 sourceName={sourceName}
@@ -123,6 +125,7 @@ export function MeaningSheet({
                 after={after}
                 onGo={setAnchor}
               />
+              <EdgeFade edge="bottom" height={t.spacing.huge} solid={t.spacing.md} color={t.c.bg} />
             </View>
           </RNHostView>
         </Group>

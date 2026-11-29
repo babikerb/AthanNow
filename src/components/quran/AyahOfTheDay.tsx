@@ -1,11 +1,9 @@
 import { SymbolView } from 'expo-symbols';
-import { ayahImageFile, ayahText } from 'quran-reader';
+import { AyahShareButtons, ayahText } from 'quran-reader';
 import React, { useMemo } from 'react';
 import { Text as RNText, View } from 'react-native';
 
 import { getSurah } from '../../data/surahs';
-import { HStack, Host, Label, ShareLink } from '@expo/ui/swift-ui';
-import { buttonBorderShape, buttonStyle, controlSize, tint } from '@expo/ui/swift-ui/modifiers';
 import { PressableScale } from '../../design/PressableScale';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
@@ -191,12 +189,6 @@ export function AyahOfTheDay({ dark, onOpenAyah }: { dark: boolean; onOpenAyah: 
   // Through React Native's share sheet: the card as an image file, or the words. The image falls
   // back to the words where the card can't be drawn.
   const message = `${title} ${surahId}:${ayah}\n\n${arabic}\n\n“${translation}”\n\nShared from AthanNow, free on the App Store`;
-  // The card drawn to a file for the image share (the words where it can't be drawn).
-  const imageFile = async () => {
-    const url = await ayahImageFile({ surah: surahId, ayah, title, colors: { bg: t.c.bg, text: t.c.text, accent: t.c.accent }, dark });
-    if (!url) throw new Error('No image');
-    return url;
-  };
 
   return (
     <Card feature padded={false} style={{ marginTop: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: t.spacing.sm }}>
@@ -215,22 +207,8 @@ export function AyahOfTheDay({ dark, onOpenAyah }: { dark: boolean; onOpenAyah: 
         <Text variant="footnote" style={{ fontWeight: '600' }}>
           {title} {surahId}:{ayah}
         </Text>
-        {/* Share, rebuilt on iOS's own share control (SwiftUI ShareLink), which presents its sheet
-            itself: two capsules, the ayah as its image card, or as text. */}
-        <Host matchContents colorScheme={t.scheme}>
-          <HStack spacing={8}>
-            <ShareLink
-              getItemAsync={imageFile}
-              preview={{ title: `${title} ${surahId}:${ayah}`, image: 'photo' }}
-              modifiers={[buttonStyle('bordered'), buttonBorderShape('capsule'), controlSize('small'), tint(t.c.text)]}
-            >
-              <Label title="Image" systemImage="photo" />
-            </ShareLink>
-            <ShareLink item={message} modifiers={[buttonStyle('bordered'), buttonBorderShape('capsule'), controlSize('small'), tint(t.c.text)]}>
-              <Label title="Text" systemImage="text.quote" />
-            </ShareLink>
-          </HStack>
-        </Host>
+        {/* Share: the ayah as its image card or as text, through the app's own native share view. */}
+        <AyahShareButtons surah={surahId} ayah={ayah} title={title} colors={{ bg: t.c.bg, text: t.c.text, accent: t.c.accent }} dark={dark} tint={t.c.text} />
       </View>
     </Card>
   );

@@ -400,7 +400,8 @@ struct SurahHeader: View {
   }
 
   @ViewBuilder private var header: some View {
-    // As the coloured tajweed mushaf heads a surah: a plain deep green band ruled in gold, a cream cartouche in the middle with the surah's name, and a medallion at each
+    // As the coloured tajweed mushaf heads a surah: a deep green band with the classic ornament in
+    // gold, a cream cartouche in the middle with the surah's name, and a medallion at each
     // end, its place in the mushaf on the right and its place in the order of revelation on the left.
     let w = width
     let h = w / SurahHeader.aspect
@@ -415,40 +416,27 @@ struct SurahHeader: View {
     let label = Color(hexString: dark ? "#E6DCC4" : "#F6EFDC")
     let band = RoundedRectangle(cornerRadius: h * 0.03, style: .continuous)
     ZStack {
+      // The green ground, the cream cartouche, then the classic header's own ornament over both in
+      // gold (the Quranic Universal Library frame, drawn from its outline), as the printed header.
       band.fill(green)
-      // The band worked with the classic header frame's own scrollwork, in gold, faint.
+      Capsule(style: .continuous)
+        .fill(cream)
+        .frame(width: w * 0.46, height: h * 0.6)
       GlyphShape(font: MushafFont.common, character: 0xE000)
-        .stroke(gold.opacity(0.35), lineWidth: max(0.5, h * 0.008))
-        .padding(h * 0.06)
-      // Gold rules: one at the edge, a finer one inside it.
-      band.inset(by: h * 0.05).stroke(gold, lineWidth: max(0.8, h * 0.025))
-      band.inset(by: h * 0.1).stroke(gold.opacity(0.7), lineWidth: max(0.5, h * 0.01))
-      // The cartouche, with the name.
-      ZStack {
-        Capsule(style: .continuous).fill(cream)
-        Capsule(style: .continuous).stroke(gold, lineWidth: max(0.8, h * 0.03))
-        Capsule(style: .continuous).inset(by: h * 0.06).stroke(gold.opacity(0.6), lineWidth: max(0.5, h * 0.01))
-        GlyphShape(font: MushafFont.surahName, character: UInt32(0xE000 + surah), stretch: 1.3)
-          .fill(ink)
-          .frame(width: w * 0.34, height: h * 0.46)
-      }
-      .frame(width: w * 0.52, height: h * 0.68)
-      // The medallions.
-      ForEach(Array([(0.9, "ترتيبها", surah), (0.1, "نزولها", SurahHeader.revelationOrder[surah - 1])].enumerated()), id: \.offset) { _, m in
-        ZStack {
-          Circle().fill(deep)
-          Circle().stroke(gold, lineWidth: max(0.8, h * 0.025))
-          Circle().inset(by: h * 0.05).stroke(gold.opacity(0.55), lineWidth: max(0.5, h * 0.008))
-          VStack(spacing: 0) {
-            Text(m.1).font(.system(size: h * 0.12, weight: .medium))
-            Text(SurahHeader.arabic(m.2)).font(.system(size: h * 0.19, weight: .semibold))
-          }
-          .foregroundColor(label)
-          .lineLimit(1)
-          .minimumScaleFactor(0.5)
-          .padding(h * 0.08)
+        .fill(gold)
+      GlyphShape(font: MushafFont.surahName, character: UInt32(0xE000 + surah), stretch: 1.3)
+        .fill(ink)
+        .frame(width: w * 0.36, height: h * 0.5)
+      // The medallions: its place in the mushaf on the right, in the order of revelation on the left.
+      ForEach(Array([(0.794, "ترتيبها", surah), (0.206, "نزولها", SurahHeader.revelationOrder[surah - 1])].enumerated()), id: \.offset) { _, m in
+        VStack(spacing: 0) {
+          Text(m.1).font(.system(size: h * 0.09, weight: .medium))
+          Text(SurahHeader.arabic(m.2)).font(.system(size: h * 0.2, weight: .semibold))
         }
-        .frame(width: h * 0.66, height: h * 0.66)
+        .foregroundColor(label)
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
+        .frame(width: h * 0.42, height: h * 0.46)
         .position(x: w * m.0, y: h * 0.5)
       }
     }

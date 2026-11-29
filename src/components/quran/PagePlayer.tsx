@@ -82,16 +82,16 @@ export function PagePlayer({ onPlayPage, onBackToRecitation, flush }: { onPlayPa
           <AirPlayButton tint={t.c.textSecondary} />
         </View>
         <NativeMenu height={48} colorScheme={t.scheme} items={<ReciterItems />}>
+          {/* On a raised ground, as the surah's name in the top bar: plainly a control, no arrow. */}
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={`Reciter, ${r.reciter.name}`} accessibilityHint="Choose another reciter">
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-              <Text variant="headline" numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ flexShrink: 1 }}>
+            <View style={{ maxWidth: '100%', alignItems: 'center', paddingHorizontal: t.spacing.lg, paddingVertical: space.xxs, borderRadius: t.radii.control, borderCurve: 'continuous', backgroundColor: t.c.surface1 }}>
+              <Text variant="headline" numberOfLines={1} maxFontSizeMultiplier={1.3}>
                 {r.reciter.name}
               </Text>
-              <SymbolView name="chevron.down" size={10} weight="semibold" tintColor={t.c.textSecondary} />
+              <Text variant="footnote" color="textSecondary" numberOfLines={1} maxFontSizeMultiplier={1.3}>
+                {r.loading ? 'Loading' : surah ? `${surah.transliteration}: ${r.ayahIndex + 1}` : 'Listen from this page'}
+              </Text>
             </View>
-            <Text variant="footnote" color="textSecondary" numberOfLines={1} maxFontSizeMultiplier={1.3}>
-              {r.loading ? 'Loading' : surah ? `${surah.transliteration}: ${r.ayahIndex + 1}` : 'Listen from this page'}
-            </Text>
           </View>
         </NativeMenu>
         <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>

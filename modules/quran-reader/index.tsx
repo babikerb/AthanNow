@@ -183,3 +183,35 @@ export function AirPlayButton({ tint, style }: { tint: string; style?: StyleProp
     </Host>
   );
 }
+
+// Optional: a build from before the share view goes without it.
+const NativeAyahShare: React.ComponentType<{
+  surah: number;
+  ayah: number;
+  title: string;
+  background: string;
+  ink: string;
+  accent: string;
+  dark: boolean;
+  tintHex: string;
+  style?: StyleProp<ViewStyle>;
+}> | null = (() => {
+  if (Platform.OS !== 'ios') return null;
+  try {
+    const views = (globalThis as { expo?: { getViewConfig?: (m: string, v?: string) => unknown } }).expo?.getViewConfig?.('QuranReader', 'AyahShareView');
+    if (views === null) return null;
+    return requireNativeView('QuranReader', 'AyahShareView');
+  } catch {
+    return null;
+  }
+})();
+
+/** Share an ayah as its image card or as text: two native capsules that open the share sheet. */
+export function AyahShareButtons({ surah, ayah, title, colors, dark, tint, style }: { surah: number; ayah: number; title: string; colors: { bg: string; text: string; accent: string }; dark: boolean; tint: string; style?: StyleProp<ViewStyle> }) {
+  if (!NativeAyahShare) return null;
+  return (
+    <Host style={[{ width: 196, height: 36 }, style]}>
+      <NativeAyahShare surah={surah} ayah={ayah} title={title} background={colors.bg} ink={colors.text} accent={colors.accent} dark={dark} tintHex={tint} />
+    </Host>
+  );
+}

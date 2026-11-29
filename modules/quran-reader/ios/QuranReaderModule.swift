@@ -61,5 +61,9 @@ public class QuranReaderModule: Module {
     View(AirPlayView.self) {
       ViewName("AirPlayView")
     }
+
+    View(AyahShareView.self) {
+      ViewName("AyahShareView")
+    }
   }
 }

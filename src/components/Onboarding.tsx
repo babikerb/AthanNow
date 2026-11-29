@@ -15,7 +15,6 @@ import { haptic } from '../design/haptics';
 import { Text } from '../design/Text';
 import { SchemeOverride, useTheme } from '../design/theme';
 import { Toggle } from '../design/Toggle';
-import { QURAN_ENABLED, RECITATION_ENABLED } from '../config/features';
 import { CALC_METHODS, calcMethodForCountry } from '../utils/calcMethodDefaults';
 import { getNotificationPermissionState, requestNotificationPermissionState } from '../utils/notifications';
 import { LocationSheet } from './LocationSheet';
@@ -249,9 +248,6 @@ export function Onboarding() {
           </View>
           <View style={[styles.list, { backgroundColor: cardBg }]}>
             {row('Athan sound', n.athanSound ? 'The athan plays at each prayer' : 'A short tone instead', n.athanSound, (v) => settings.updateNotifications({ athanSound: v }), true)}
-            {RECITATION_ENABLED || QURAN_ENABLED
-              ? row('Morning Quran', 'A reminder to read around sunrise', n.quranMorningEnabled, (v) => settings.updateNotifications({ quranMorningEnabled: v }), false)
-              : null}
             {row('Tahajjud', 'When the last third of the night begins', n.tahajjudEnabled, (v) => settings.updateNotifications({ tahajjudEnabled: v }), false)}
           </View>
         </View>

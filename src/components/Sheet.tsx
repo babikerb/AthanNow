@@ -4,6 +4,9 @@ import { SymbolView } from 'expo-symbols';
 import { useStatusBarOverride } from '../hooks/useStatusBar';
 import React, { useEffect, useState } from 'react';
 import { TextInput, View, type TextInputProps } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { EdgeFade } from './quran/EdgeFade';
 
 import { IconButton as SheetIconButton } from '../design/IconButton';
 import { Text } from '../design/Text';
@@ -123,6 +126,7 @@ interface SheetProps {
  */
 export function Sheet({ visible, onClose, title, subtitle, headerRight, children, size = 'medium' }: SheetProps) {
   const t = useTheme();
+  const insets = useSafeAreaInsets();
   const small: PresentationDetent = { fraction: 0.3 };
   const [detent, setDetent] = useState<PresentationDetent>(size === 'small' ? small : size);
   useEffect(() => {
@@ -143,7 +147,13 @@ export function Sheet({ visible, onClose, title, subtitle, headerRight, children
           <RNHostView>
             <View style={{ flex: 1, backgroundColor: t.c.bg }}>
               <SheetHeader title={title} subtitle={subtitle} right={headerRight} onClose={onClose} top={t.spacing.xl} />
-              <View style={{ flex: 1 }}>{children}</View>
+              {/* Content fades out under the header and at the foot, as the reader's text does
+                  under its bars, instead of being cut off at the edge. */}
+              <View style={{ flex: 1 }}>
+                {children}
+                <EdgeFade edge="top" height={t.spacing.lg} solid={0} color={t.c.bg} />
+                <EdgeFade edge="bottom" height={insets.bottom + t.spacing.xxl} solid={insets.bottom * 0.6} color={t.c.bg} />
+              </View>
             </View>
           </RNHostView>
         </Group>
