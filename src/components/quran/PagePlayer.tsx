@@ -50,7 +50,7 @@ function Control({ name, label, onPress, size = 20, active, disabled }: { name: 
  * and repeat. Away from the page being recited, a way back to it. Before anything plays, play starts
  * at the top of the page.
  */
-export function PagePlayer({ onPlayPage, onBackToRecitation, flush }: { onPlayPage: () => void; /** Shown when the reader is away from the page being recited. */ onBackToRecitation?: () => void; /** Laid into a bar: no card of its own. */ flush?: boolean }) {
+export function PagePlayer({ onPlayPage, onBackToRecitation, flush, leading }: { onPlayPage: () => void; /** Shown when the reader is away from the page being recited. */ onBackToRecitation?: () => void; /** Laid into a bar: no card of its own. */ flush?: boolean; /** A control before AirPlay (the page's options); the right side is kept as wide, so the reciter stays centred. */ leading?: React.ReactNode }) {
   const t = useTheme();
   const r = useRecitation();
   const p = useRecitationProgress();
@@ -78,6 +78,7 @@ export function PagePlayer({ onPlayPage, onBackToRecitation, flush }: { onPlayPa
     >
       {/* AirPlay, the reciter, stop. */}
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        {leading}
         <View style={{ width: 44, height: 44 }}>
           <AirPlayButton tint={t.c.textSecondary} />
         </View>
@@ -94,6 +95,7 @@ export function PagePlayer({ onPlayPage, onBackToRecitation, flush }: { onPlayPa
             </View>
           </View>
         </NativeMenu>
+        {leading ? <View style={{ width: 44 }} /> : null}
         <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
           {surah ? <Control name="xmark" size={15} label="Stop the recitation" onPress={r.stop} /> : null}
         </View>

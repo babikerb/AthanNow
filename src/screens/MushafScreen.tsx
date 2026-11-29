@@ -703,8 +703,6 @@ function Reader({ display }: { display: Display }) {
                     <TapTarget haptic="select" onPress={closeReader} accessibilityRole="button" accessibilityLabel="Quran home">
                       <SymbolView name="chevron.backward" size={19} weight="semibold" tintColor={t.c.text} style={{ width: 24, height: 24 }} />
                     </TapTarget>
-                    {/* As wide as search on the other side, so the title stays centred. */}
-                    <View style={{ width: 44 }} />
                     {/* The middle, truly centred between back and options (each 44 wide); it opens the contents. */}
                     <PressableScale
                       scaleTo={0.98}
@@ -727,11 +725,6 @@ function Reader({ display }: { display: Display }) {
                     <TapTarget haptic="select" onPress={() => setSearchOpen(true)} accessibilityRole="button" accessibilityLabel="Search">
                       <SymbolView name="magnifyingglass" size={18} weight="semibold" tintColor={t.c.text} style={{ width: 24, height: 24 }} />
                     </TapTarget>
-                    <NativeMenu width={44} height={44} colorScheme={t.scheme} items={pageMenu}>
-                      <View style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Page options">
-                        <SymbolView name="ellipsis" size={19} weight="semibold" tintColor={t.c.text} style={{ width: 24, height: 24 }} />
-                      </View>
-                    </NativeMenu>
                   </View>
                 </View>
 
@@ -755,8 +748,27 @@ function Reader({ display }: { display: Display }) {
                       borderTopColor: t.c.hairline,
                     }}
                   >
-                    {playerAway && !r.surahId ? null : (
-                      <PagePlayer flush onPlayPage={playPage} />
+                    {playerAway && !r.surahId ? (
+                      // The player left out: the page's options still at hand.
+                      <View style={{ flexDirection: "row" }}>
+                        <NativeMenu width={44} height={44} colorScheme={t.scheme} items={pageMenu}>
+                          <View style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Page options">
+                            <SymbolView name="ellipsis" size={19} weight="semibold" tintColor={t.c.text} style={{ width: 24, height: 24 }} />
+                          </View>
+                        </NativeMenu>
+                      </View>
+                    ) : (
+                      <PagePlayer
+                        flush
+                        onPlayPage={playPage}
+                        leading={
+                          <NativeMenu width={44} height={44} colorScheme={t.scheme} items={pageMenu}>
+                            <View style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Page options">
+                              <SymbolView name="ellipsis" size={19} weight="semibold" tintColor={t.c.text} style={{ width: 24, height: 24 }} />
+                            </View>
+                          </NativeMenu>
+                        }
+                      />
                     )}
                     <View style={{ height: t.spacing.sm }} />
                   </View>
