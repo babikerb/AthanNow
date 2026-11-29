@@ -253,20 +253,27 @@ final class PageFonts: ObservableObject {
     let key = "\(page)|\(Int(size * 10))|\(dark)|\(Int(r * 255)),\(Int(g * 255)),\(Int(b * 255))"
     if let cached = tajweedCache[key] { return cached }
     var desc = base
-    if #available(iOS 16.0, *) {
-      // Palette 0 is for light pages, 1 for dark. Entries 0, 13 and 14 are the plain letters.
+    // Palette 0 is for light pages, 1 for dark. Entries 0, 13 and 14 are the plain letters. The palette
+    // keys are looked up at run time (the Swift SDK does not expose them); without them the font's own
+    // colours show.
+    if let paletteKey = PageFonts.coreTextKey("kCTFontPaletteAttribute"),
+       let coloursKey = PageFonts.coreTextKey("kCTFontPaletteColorsAttribute") {
       let cg = ink.cgColor
       let colours: [NSNumber: CGColor] = [0: cg, 13: cg, 14: cg]
-      desc = CTFontDescriptorCreateCopyWithAttributes(base, [
-        kCTFontPaletteAttribute: NSNumber(value: dark ? 1 : 0),
-        kCTFontPaletteColorsAttribute: colours,
-      ] as CFDictionary)
+      let attrs: [String: Any] = [paletteKey as String: NSNumber(value: dark ? 1 : 0), coloursKey as String: colours]
+      desc = CTFontDescriptorCreateCopyWithAttributes(base, attrs as CFDictionary)
     }
     let font = Font(CTFontCreateWithFontDescriptor(desc, size, nil))
     if tajweedCache.count > 400 { tajweedCache.removeAll() }
     tajweedCache[key] = font
     return font
   }
+  /// A CoreText attribute key by its symbol name, if this iOS has it.
+  static func coreTextKey(_ name: String) -> CFString? {
+    guard let handle = dlopen(nil, RTLD_NOW), let sym = dlsym(handle, name) else { return nil }
+    return sym.assumingMemoryBound(to: CFString.self).pointee
+  }
+
   /// Fonts already made, by page, size, palette and ink: every word of a page asks for the same one.
   private var tajweedCache: [String: Font] = [:]
 
