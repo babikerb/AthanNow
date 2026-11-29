@@ -227,19 +227,23 @@ function ContinueCard({ dark, lastPage, started, onContinue, onOpenPage }: { dar
 
   return (
     <>
-      <Card feature padded={false} style={{ marginTop: t.spacing.md, padding: t.spacing.sm }}>
-        {/* Headed like the other cards on this page: a small caption inside the card. */}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: t.spacing.sm, paddingTop: t.spacing.xs, paddingBottom: t.spacing.sm }}>
-          <Caption header>
-            {listening ? "Listening now" : fresh ? "Start reading" : "Continue where you left off"}
-          </Caption>
-        </View>
-        <PressableScale scaleTo={0.99} onPress={open} accessibilityRole="button" accessibilityLabel={listening ? `Back to the recitation, ${surah.transliteration}, ayah ${ayah}` : fresh ? "Start reading from Al-Fatihah" : `Continue reading ${names}, page ${page}`}>
-          <View pointerEvents="none" style={{ height: 112, borderRadius: t.radii.card, borderCurve: "continuous", overflow: "hidden", backgroundColor: t.c.bg }}>
+      {/* The page itself is the card, as Ayah of the day sets its ayah: the caption, the page's
+          opening lines straight on the card (no box of their own), then where it is. Tap anywhere to
+          open it; no button. */}
+      <PressableScale
+        scaleTo={0.99}
+        onPress={open}
+        accessibilityRole="button"
+        accessibilityLabel={listening ? `Back to the recitation, ${surah.transliteration}, ayah ${ayah}` : fresh ? "Start reading from Al-Fatihah" : `Continue reading ${names}, page ${page}`}
+        style={{ marginTop: t.spacing.md }}
+      >
+        <Card feature padded={false} style={{ paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: t.spacing.md }}>
+          <Caption header>{listening ? "Listening now" : fresh ? "Start reading" : "Continue reading"}</Caption>
+          <View pointerEvents="none" style={{ height: 104, marginTop: t.spacing.xs, marginHorizontal: -t.spacing.sm }}>
             <QuranReader
               style={{ flex: 1 }}
               preview
-              backgroundHex={t.c.bg}
+              backgroundHex={t.c.surface1}
               inkHex={t.c.text}
               accentHex={t.c.accent}
               recitedHex={t.c.info}
@@ -258,35 +262,19 @@ function ContinueCard({ dark, lastPage, started, onContinue, onOpenPage }: { dar
               onAction={() => {}}
             />
           </View>
-        </PressableScale>
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: t.spacing.md, paddingHorizontal: t.spacing.md, paddingTop: t.spacing.md, paddingBottom: t.spacing.md }}>
-          <View style={{ flex: 1 }}>
-            <Text variant="headline" numberOfLines={2}>
-              {names}
-            </Text>
-            <Text variant="footnote" color="textSecondary" numberOfLines={1}>
-              {listening ? `Ayah ${ayah}, ${r.reciter.name}` : fresh ? "The Opening, Page 1" : `Ayah ${ayah}, Page ${page}`}
-            </Text>
-          </View>
-          {onPage.length > 1 ? null : <Text style={{ ...arabicStyle('name'), color: t.c.text }}>{surah.arabicName}</Text>}
-        </View>
-        <View style={{ flexDirection: "row", gap: t.spacing.sm }}>
-          <PressableScale haptic="light" onPress={open} accessibilityRole="button" accessibilityLabel={listening ? "Back to the recitation" : fresh ? "Start reading" : "Continue"} style={{ flex: 1 }}>
-            <View style={{ height: 44, borderRadius: radius.pill, backgroundColor: t.c.accent, alignItems: "center", justifyContent: "center" }}>
-              <Text variant="body" style={{ color: t.c.onAccent, fontWeight: "600" }}>
-                {listening ? "Back to the recitation" : fresh ? "Start reading" : "Continue"}
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: t.spacing.md, marginTop: t.spacing.sm }}>
+            <View style={{ flex: 1 }}>
+              <Text variant="headline" numberOfLines={2}>
+                {names}
+              </Text>
+              <Text variant="footnote" color="textSecondary" numberOfLines={1}>
+                {listening ? `Ayah ${ayah}, ${r.reciter.name}` : fresh ? "The Opening, page 1" : `Ayah ${ayah}, page ${page}`}
               </Text>
             </View>
-          </PressableScale>
-          {listening ? (
-            <PressableScale haptic="light" onPress={r.togglePlay} accessibilityRole="button" accessibilityLabel="Pause">
-              <View style={{ width: 44, height: 44, borderRadius: radius.pill, backgroundColor: t.c.surface2, alignItems: "center", justifyContent: "center" }}>
-                <SymbolView name="pause.fill" size={17} tintColor={t.c.text} style={{ width: 22, height: 22 }} />
-              </View>
-            </PressableScale>
-          ) : null}
-        </View>
-      </Card>
+            {onPage.length > 1 ? null : <Text style={{ ...arabicStyle('name'), color: t.c.text }}>{surah.arabicName}</Text>}
+          </View>
+        </Card>
+      </PressableScale>
     </>
   );
 }
