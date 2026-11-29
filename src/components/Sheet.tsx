@@ -3,6 +3,8 @@ import { ignoreSafeArea, presentationBackground, presentationDetents, presentati
 import { SymbolView } from 'expo-symbols';
 import { useStatusBarOverride } from '../hooks/useStatusBar';
 import React, { useEffect, useState } from 'react';
+
+import { Glass } from '../design/Glass';
 import { TextInput, View, type TextInputProps } from 'react-native';
 
 
@@ -80,23 +82,46 @@ export function SheetGrabber() {
   );
 }
 
-/** The search field every sheet that searches uses. */
+/**
+ * The search field every sheet that searches uses: a capsule of the system's glass (Liquid Glass on
+ * iOS 26, its touch response and all); its glyph brightens while it's being typed in.
+ */
 export function SheetSearchField(props: TextInputProps) {
   const t = useTheme();
+  const [focused, setFocused] = useState(false);
   return (
     <View style={{ paddingHorizontal: t.spacing.lg, paddingBottom: t.spacing.md }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm, height: 44, borderRadius: t.radii.control, borderCurve: 'continuous', paddingHorizontal: t.spacing.md, backgroundColor: t.c.surface2 }}>
-        <SymbolView name="magnifyingglass" size={16} tintColor={t.c.textTertiary} style={{ width: 20, height: 20 }} />
+      <Glass
+        interactive
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: t.spacing.sm,
+          height: 48,
+          borderRadius: radius.pill,
+          paddingHorizontal: t.spacing.lg,
+        }}
+      >
+        <SymbolView name="magnifyingglass" size={16} weight="semibold" tintColor={focused ? t.c.text : t.c.textTertiary} style={{ width: 20, height: 20 }} />
         <TextInput
           placeholderTextColor={t.c.textTertiary}
           keyboardAppearance={t.scheme}
           autoCorrect={false}
           clearButtonMode="while-editing"
+          selectionColor={t.c.accent}
           {...props}
+          onFocus={(e) => {
+            setFocused(true);
+            props.onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            props.onBlur?.(e);
+          }}
           // No lineHeight on a single-line TextInput: it shifts the baseline on iOS.
-          style={[{ flex: 1, ...textStyle('body'), lineHeight: undefined, height: 44, color: t.c.text }, props.style]}
+          style={[{ flex: 1, ...textStyle('body'), lineHeight: undefined, height: 48, color: t.c.text }, props.style]}
         />
-      </View>
+      </Glass>
     </View>
   );
 }
