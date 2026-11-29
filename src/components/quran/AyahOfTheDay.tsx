@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import { AyahShareButtons, ayahText } from 'quran-reader';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text as RNText, View } from 'react-native';
 
 import { getSurah } from '../../data/surahs';
@@ -72,6 +72,7 @@ function todaysAyah(): [number, number] {
 export function AyahOfTheDay({ dark, onOpenAyah }: { dark: boolean; onOpenAyah: (surah: number, ayah: number) => void }) {
   const t = useTheme();
   const [surahId, ayah] = useMemo(todaysAyah, []);
+  const [footY, setFootY] = useState(0);
   const surah = getSurah(surahId)!;
   const { arabic, translation } = useMemo(() => ayahText(surahId, ayah), [surahId, ayah]);
   if (!arabic) return null;
@@ -82,12 +83,7 @@ export function AyahOfTheDay({ dark, onOpenAyah }: { dark: boolean; onOpenAyah: 
   // then where it's from and Share. Tap it to read it in its place in the mushaf.
   return (
     <Card feature padded={false} style={{ marginTop: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: t.spacing.xs }}>
-      {/* Share at the top, beside the caption: nothing above it changes height as the ayah loads, so
-          the native button is laid out once, in its place. */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: -t.spacing.xs }}>
-        <Caption>Ayah of the day</Caption>
-        <AyahShareButtons surah={surahId} ayah={ayah} title={title} colors={{ bg: t.c.bg, text: t.c.text, accent: t.c.accent }} dark={dark} tint={t.c.text} button={t.c.surface2} />
-      </View>
+      <Caption>Ayah of the day</Caption>
       <PressableScale scaleTo={0.99} onPress={() => onOpenAyah(surahId, ayah)} accessibilityRole="button" accessibilityLabel={`${title} ${surahId}:${ayah}: ${translation}`} accessibilityHint="Opens it in the mushaf">
         <RNText style={{ ...arabicStyle('ayah'), color: t.c.text, textAlign: 'right', writingDirection: 'rtl', marginTop: t.spacing.xs }}>
           {arabic}
@@ -96,9 +92,22 @@ export function AyahOfTheDay({ dark, onOpenAyah }: { dark: boolean; onOpenAyah: 
           {translation}
         </Text>
       </PressableScale>
-      <Text variant="footnote" style={{ fontWeight: '600', marginTop: t.spacing.sm, marginBottom: t.spacing.sm }}>
-        {title} {surahId}:{ayah}
-      </Text>
+      {/* Where it's from, and Share on the same line. The native button is drawn only once the row has
+          its place, and drawn again wherever the row moves to (the ayah above can settle its height
+          after the first layout), so it is never left over the meaning. */}
+      <View
+        onLayout={(e) => setFootY(Math.round(e.nativeEvent.layout.y))}
+        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: t.spacing.xs }}
+      >
+        <Text variant="footnote" style={{ fontWeight: '600' }}>
+          {title} {surahId}:{ayah}
+        </Text>
+        {footY > 0 ? (
+          <AyahShareButtons key={footY} surah={surahId} ayah={ayah} title={title} colors={{ bg: t.c.bg, text: t.c.text, accent: t.c.accent }} dark={dark} tint={t.c.text} button={t.c.surface2} />
+        ) : (
+          <View style={{ width: 100, height: 44 }} />
+        )}
+      </View>
     </Card>
   );
 }

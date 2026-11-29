@@ -137,10 +137,10 @@ export function GoalEditor({
       visible={visible}
       onClose={onClose}
       title={editing ? 'Edit goal' : 'New goal'}
-      headerRight={<SheetIconButton name="checkmark" label={editing ? 'Save' : 'Add goal'} tint="accent" disabled={!valid} onPress={save} />}
     >
       <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: t.spacing.xxxl * 2 }}>
-        <Text variant="title2" header style={{ marginTop: t.spacing.xs }}>
+        {/* One line, always: choosing days changes the words, never the height of the page below. */}
+        <Text variant="title2" header numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={{ marginTop: t.spacing.xs }}>
           {goalTitle(goal)}
         </Text>
 

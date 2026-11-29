@@ -460,13 +460,12 @@ export default function AthanScreen() {
       </HomePage>
 
       {locationSheet}
-      {/* The month's times in a sheet, full height, Today in its header. */}
+      {/* The month's times in a sheet, full height; it opens on today each time. */}
       <Sheet
         visible={calendarOpen}
         onClose={() => setCalendarOpen(false)}
         title="Calendar"
         size="large"
-        headerRight={<Button label="Today" variant="secondary" onPress={() => calendarRef.current?.today()} />}
       >
         <CalendarScreen ref={calendarRef} inSheet />
       </Sheet>

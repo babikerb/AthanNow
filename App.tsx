@@ -51,7 +51,7 @@ const Tab = createNativeBottomTabNavigator();
 // hit-testing outside its bounds, so a floating bar over the sky would shrink every screen and lose the glass bar.
 // Styling comes from design tokens: accent tint = the one active-state marker, secondary text for the rest. No
 // tabBarStyle background on purpose: a solid colour would replace the translucent glass/blur with a flat bar.
-const tabIcon = (name: 'moon.stars' | 'calendar' | 'book' | 'safari' | 'gearshape', fill: boolean) =>
+const tabIcon = (name: 'moon.stars' | 'calendar' | 'book' | 'book.closed' | 'safari' | 'gearshape', fill: boolean) =>
   ({ sfSymbol: fill && name !== 'calendar' ? `${name}.fill` : name }) as never;
 
 function MainTabs() {
@@ -80,7 +80,7 @@ function MainTabs() {
             component={MushafScreen}
             options={{
               title: 'Quran',
-              tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('book', focused)
+              tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('book.closed', focused)
             } as any}
           />
         )}
@@ -90,7 +90,7 @@ function MainTabs() {
             component={QuranScreen}
             options={{
               title: 'Read',
-              tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('book', focused)
+              tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('book.closed', focused)
             } as any}
           />
         )}

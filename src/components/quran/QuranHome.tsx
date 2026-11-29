@@ -108,8 +108,7 @@ export function QuranHome({
         >
           Quran
         </Text>
-        {/* Goals (a secondary button, as Today on the Calendar), and Read: into the mushaf where it was
-            left (or Al-Fatihah the first time), no card asking to continue. */}
+        {/* Goals: a secondary button, today's rings in its icon's place. */}
         <View style={{ flexDirection: "row", gap: t.spacing.sm }}>
           <Button
             label="Goals"
@@ -118,7 +117,6 @@ export function QuranHome({
             accessibilityHint={progress.goals.length ? `${open ? `${open} to go today` : "All done today"}. Opens your reading goals` : "Opens your reading goals"}
             onPress={onOpenGoals}
           />
-          <Button label="Read" onPress={() => (started ? onContinue() : onOpenPage(1))} accessibilityHint={started ? `Opens the mushaf at page ${lastPage}` : "Opens the mushaf at Al-Fatihah"} />
         </View>
       </View>
 
@@ -131,6 +129,8 @@ export function QuranHome({
         contentInsetAdjustmentBehavior="never"
       >
         <HadithCard />
+
+        <ContinueCard dark={dark} lastPage={lastPage} started={started} onContinue={onContinue} onOpenPage={onOpenPage} />
 
         <AyahOfTheDay dark={dark} onOpenAyah={onOpenAyah} />
 
