@@ -11,8 +11,9 @@ final class AyahShareProps: ExpoSwiftUI.ViewProps {
   @Field var ink: String = "#000000"
   @Field var accent: String = "#000000"
   @Field var dark: Bool = false
-  /// The buttons' text colour.
+  /// The button's text colour, and its ground.
   @Field var tintHex: String = "#FFFFFF"
+  @Field var buttonHex: String = "#2C2C2E"
 }
 
 /// Share an ayah: "Share", a menu of the ayah as its image card or as text, each SwiftUI's own
@@ -43,9 +44,13 @@ struct AyahShareView: ExpoSwiftUI.View {
         Text("As text")
       }
     } label: {
+      // A button as the app's secondary buttons are: its word on a raised, rounded ground.
       Text("Share")
         .font(.subheadline.weight(.semibold))
         .foregroundColor(tint)
+        .padding(.horizontal, 18)
+        .frame(height: 36)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(hexString: props.buttonHex)))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
         .contentShape(Rectangle())
     }

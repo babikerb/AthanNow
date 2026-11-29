@@ -9,6 +9,7 @@ import { useTheme } from './theme';
  * float over content (the reader's player). Before iOS 26, the raised surface colour instead.
  */
 export function Glass({ style, children, interactive }: { style?: StyleProp<ViewStyle>; children?: React.ReactNode; interactive?: boolean }) {
+  // In the scheme of what it's over (a SchemeOverride round it says which).
   const t = useTheme();
   if (!isLiquidGlassSupported) return <View style={[{ backgroundColor: t.c.surface1, overflow: 'hidden' }, style]}>{children}</View>;
   return (

@@ -24,6 +24,8 @@ final class QuranReaderProps: ExpoSwiftUI.ViewProps {
   @Field var bottomInset: Double = 0
   /// The safe area at the sides (the notch and rounded corners in landscape).
   @Field var sideInset: Double = 0
+  /// The reader's controls are over the page: its own running head and number step aside for them.
+  @Field var chromeShown: Bool = false
   /// English surah names for the menus, Al-Fatihah first.
   @Field var surahTitles: [String] = []
   @Field var bookmarkedPages: [Int] = []
@@ -1083,7 +1085,7 @@ struct QuranReaderView: ExpoSwiftUI.View {
             // The running head above and the number below are part of the page, as printed: they
             // turn with it instead of changing in place. (The reader's bars cover them when shown.)
             .overlay(alignment: .top) {
-              if props.topInset > 30 {
+              if props.topInset > 30 && !props.chromeShown {
                 HStack {
                   Text(runningHead(p, ctx: ctx)).lineLimit(1)
                   Spacer(minLength: 12)
@@ -1098,7 +1100,7 @@ struct QuranReaderView: ExpoSwiftUI.View {
               }
             }
             .overlay(alignment: .bottom) {
-              if props.bottomInset > 38 {
+              if props.bottomInset > 38 && !props.chromeShown {
                 PageFoot(number: p.number, theme: theme, tajweed: ctx.tajweed && fonts.tajweed[p.number] != nil)
                   .frame(height: 34)
                   .padding(.horizontal, sidePadding)

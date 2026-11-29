@@ -52,6 +52,7 @@ import { PageScroller } from "../components/quran/PageScroller";
 import { TapTarget } from "../components/recitation/TapTarget";
 import { IconButton } from "../design/IconButton";
 import { Glass } from "../design/Glass";
+import { SchemeOverride } from "../design/theme";
 import { EdgeFade } from "../components/quran/EdgeFade";
 import { SurahPickerSheet } from "../components/SurahPickerSheet";
 import { getSurah, SURAHS } from "../data/surahs";
@@ -630,6 +631,7 @@ function Reader({ display }: { display: Display }) {
                     topInset={topInset}
                     bottomInset={bottomInset}
                     sideInset={sideInset}
+                    chromeShown={!hidden}
                     bookmarkedPages={bookmarkedPages}
                     focus={focus}
                     flash={flash}
@@ -684,6 +686,7 @@ function Reader({ display }: { display: Display }) {
                   </View>
                 ) : (
                   <>
+                <SchemeOverride scheme={pagePalette.dark ? "dark" : "light"}>
                 {/* The head, as the foot: glass floating over the page. A round button back, the surahs
                     on the page with their juz and page on a glass capsule (tap for the contents), and a
                     round button for search. */}
@@ -703,7 +706,7 @@ function Reader({ display }: { display: Display }) {
                 >
                   <PressableScale haptic="select" onPress={closeReader} accessibilityRole="button" accessibilityLabel="Quran home">
                     <Glass interactive style={{ width: 48, height: 48, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
-                      <SymbolView name="chevron.backward" size={18} weight="semibold" tintColor={t.c.text} style={{ width: 22, height: 22 }} />
+                      <SymbolView name="chevron.backward" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                     </Glass>
                   </PressableScale>
                   <PressableScale
@@ -725,14 +728,16 @@ function Reader({ display }: { display: Display }) {
                   </PressableScale>
                   <PressableScale haptic="select" onPress={() => setSearchOpen(true)} accessibilityRole="button" accessibilityLabel="Search">
                     <Glass interactive style={{ width: 48, height: 48, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
-                      <SymbolView name="magnifyingglass" size={17} weight="semibold" tintColor={t.c.text} style={{ width: 22, height: 22 }} />
+                      <SymbolView name="magnifyingglass" size={17} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                     </Glass>
                   </PressableScale>
                 </View>
+                </SchemeOverride>
 
                   </>
                 )}
 
+                <SchemeOverride scheme={pagePalette.dark ? "dark" : "light"}>
                 {/* The foot: the player as a card of glass floating over the page, and under it round
                     glass buttons, the page's options and, away from the recitation, the way back. */}
                 {!hidden ? (
@@ -755,16 +760,16 @@ function Reader({ display }: { display: Display }) {
                     )}
                     <View pointerEvents="box-none" style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
                       <Glass interactive style={{ width: 52, height: 52, borderRadius: radius.pill }}>
-                        <NativeMenu width={52} height={52} colorScheme={t.scheme} items={pageMenu}>
+                        <NativeMenu width={52} height={52} colorScheme={pagePalette.dark ? "dark" : "light"} items={pageMenu}>
                           <View style={{ width: 52, height: 52, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Page options">
-                            <SymbolView name="ellipsis" size={19} weight="semibold" tintColor={t.c.text} style={{ width: 24, height: 24 }} />
+                            <SymbolView name="ellipsis" size={19} weight="semibold" tintColor={pagePalette.text} style={{ width: 24, height: 24 }} />
                           </View>
                         </NativeMenu>
                       </Glass>
                       {offRecitation && !(playerAway && !r.surahId) ? (
                         <PressableScale haptic="select" onPress={() => playingPage && jumpTo(playingPage)} accessibilityRole="button" accessibilityLabel={`Back to the recitation, page ${playingPage}`}>
                           <Glass interactive style={{ minWidth: 52, height: 52, borderRadius: radius.pill, paddingHorizontal: t.spacing.md, alignItems: "center", justifyContent: "center" }}>
-                            <SymbolView name="arrow.uturn.backward" size={15} weight="semibold" tintColor={t.c.text} style={{ width: 18, height: 18 }} />
+                            <SymbolView name="arrow.uturn.backward" size={15} weight="semibold" tintColor={pagePalette.text} style={{ width: 18, height: 18 }} />
                             <Text variant="caption" style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>
                               {playingPage}
                             </Text>
@@ -796,6 +801,8 @@ function Reader({ display }: { display: Display }) {
                   </View>
                 )}
 
+                </SchemeOverride>
+
                 {/* The left edge: swipe in to go back. */}
                 <View
                   style={{
@@ -825,6 +832,7 @@ function Reader({ display }: { display: Display }) {
 
 /** The native reader, kept apart so the word-by-word progress re-renders only it. */
 function ReaderSurface(props: {
+  chromeShown?: boolean;
   dark: boolean;
   page: number;
   nonce: number;
@@ -882,6 +890,7 @@ function ReaderSurface(props: {
       follow={props.follow}
       topInset={props.topInset}
       sideInset={props.sideInset}
+      chromeShown={props.chromeShown}
       bottomInset={props.bottomInset}
       surahTitles={TITLES}
       bookmarkedPages={props.bookmarkedPages}

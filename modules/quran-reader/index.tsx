@@ -29,6 +29,8 @@ export interface QuranReaderProps {
   topInset: number;
   /** The safe area at the sides (landscape's notch and corners). */
   sideInset?: number;
+  /** The reader's controls are over the page: its own head and number step aside. */
+  chromeShown?: boolean;
   bottomInset: number;
   surahTitles: string[];
   bookmarkedPages: number[];
@@ -194,6 +196,7 @@ const NativeAyahShare: React.ComponentType<{
   accent: string;
   dark: boolean;
   tintHex: string;
+  buttonHex: string;
   style?: StyleProp<ViewStyle>;
 }> | null = (() => {
   if (Platform.OS !== 'ios') return null;
@@ -207,12 +210,12 @@ const NativeAyahShare: React.ComponentType<{
 })();
 
 /** Share an ayah: "Share", a native menu of as image or as text, each opening the share sheet with it. */
-export function AyahShareButtons({ surah, ayah, title, colors, dark, tint, style }: { surah: number; ayah: number; title: string; colors: { bg: string; text: string; accent: string }; dark: boolean; tint: string; style?: StyleProp<ViewStyle> }) {
+export function AyahShareButtons({ surah, ayah, title, colors, dark, tint, button, style }: { surah: number; ayah: number; title: string; colors: { bg: string; text: string; accent: string }; dark: boolean; tint: string; button: string; style?: StyleProp<ViewStyle> }) {
   if (!NativeAyahShare) return null;
   return (
-    <View style={[{ width: 88, height: 44 }, style]}>
-      <Host style={{ width: 88, height: 44 }}>
-        <NativeAyahShare surah={surah} ayah={ayah} title={title} background={colors.bg} ink={colors.text} accent={colors.accent} dark={dark} tintHex={tint} />
+    <View style={[{ width: 100, height: 44 }, style]}>
+      <Host style={{ width: 100, height: 44 }}>
+        <NativeAyahShare surah={surah} ayah={ayah} title={title} background={colors.bg} ink={colors.text} accent={colors.accent} dark={dark} tintHex={tint} buttonHex={button} />
       </Host>
     </View>
   );

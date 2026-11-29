@@ -86,7 +86,7 @@ export function PagePlayer({ onPlayPage, onBackToRecitation, flush, leading }: {
         <NativeMenu height={48} colorScheme={t.scheme} items={<ReciterItems />}>
           {/* On a raised ground, as the surah's name in the top bar: plainly a control, no arrow. */}
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={`Reciter, ${r.reciter.name}`} accessibilityHint="Choose another reciter">
-            <View style={{ maxWidth: '100%', alignItems: 'center', paddingHorizontal: t.spacing.lg, paddingVertical: space.xxs, borderRadius: t.radii.control, borderCurve: 'continuous', backgroundColor: t.c.surface1 }}>
+            <View style={{ maxWidth: '100%', alignItems: 'center', paddingHorizontal: t.spacing.md, paddingVertical: space.xxs, borderRadius: t.radii.control, borderCurve: 'continuous', backgroundColor: flush ? 'transparent' : t.c.surface1 }}>
               <Text variant="headline" numberOfLines={1} maxFontSizeMultiplier={1.3}>
                 {r.reciter.name}
               </Text>
