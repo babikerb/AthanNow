@@ -4,7 +4,7 @@ import { SettingsContextValue } from '../context/SettingsContext';
 import { AppLocation } from './useLocation';
 import {
   anyNotificationEnabled,
-  cancelAllNotifications,
+  clearPrayerNotifications,
   getNotificationPermissionState,
   rescheduleNotifications,
 } from '../utils/notifications';
@@ -40,7 +40,7 @@ export function useNotificationScheduler(location: AppLocation | null, settings:
     chain.current = chain.current
       .then(async () => {
         if (!anyNotificationEnabled(settings)) {
-          await cancelAllNotifications();
+          await clearPrayerNotifications();
           return;
         }
         // Check-only, never prompt from here: with the merged onboarding flow

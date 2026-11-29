@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { dayKey, EMPTY_LOG, goalStatus, upgradeGoal, type Goal, type GoalStatus, type NewGoal, type ReadingLog } from './goals';
+import { setGoalReminders, type GoalReminderPlan } from '../utils/notifications';
+import { dayKey, EMPTY_LOG, goalStatus, goalTitle, reminderBody, upgradeGoal, type Goal, type GoalStatus, type NewGoal, type ReadingLog } from './goals';
 
 const GOALS_KEY = 'athannow.quran.goals.v1';
 const LOG_KEY = 'athannow.quran.reading.v1';
@@ -12,6 +13,7 @@ export interface QuranProgress {
   goals: Goal[];
   statuses: GoalStatus[];
   addGoal: (goal: NewGoal) => void;
+  updateGoal: (id: string, goal: NewGoal) => void;
   removeGoal: (id: string) => void;
   /** A page has been read for a while today. */
   markRead: (page: number) => void;
@@ -80,9 +82,34 @@ export function useQuranProgress(): QuranProgress {
   const addGoal = useCallback((goal: NewGoal) => {
     setGoals((gs) => [...gs, { ...goal, id: `${Date.now()}-${Math.round(Math.random() * 1e6)}`, startedOn: dayKey(), createdAt: Date.now() }]);
   }, []);
+  const updateGoal = useCallback((id: string, goal: NewGoal) => setGoals((gs) => gs.map((g) => (g.id === id ? { ...g, ...goal } : g))), []);
   const removeGoal = useCallback((id: string) => setGoals((gs) => gs.filter((g) => g.id !== id)), []);
 
   const statuses = useMemo(() => goals.map((g) => goalStatus(g, log)), [goals, log, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { goals, statuses, addGoal, removeGoal, markRead, markHeard };
+  // The reminders, booked again only when what they say or when they come changes. A goal read
+  // in full (the Quran by a date, a surah in your own time) reminds no more.
+  const plans = useMemo<GoalReminderPlan[]>(
+    () =>
+      statuses
+        .filter((s) => s.goal.reminder && s.detail !== 'Finished')
+        .map(({ goal: g }) => ({
+          id: g.id,
+          title: goalTitle(g),
+          body: reminderBody(g),
+          hour: g.reminder!.hour,
+          minute: g.reminder!.minute,
+          weekdays: g.schedule.kind === 'days' ? [...g.schedule.days].sort() : undefined,
+        })),
+    [statuses],
+  );
+  const planKey = JSON.stringify(plans);
+  const lastPlan = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ready || lastPlan.current === planKey) return;
+    lastPlan.current = planKey;
+    setGoalReminders(plans).catch(() => {});
+  }, [planKey, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return { goals, statuses, addGoal, updateGoal, removeGoal, markRead, markHeard };
 }

@@ -2,19 +2,22 @@ import { DatePicker, Host, Picker, Text as SwiftText } from '@expo/ui/swift-ui';
 import { pickerStyle, tag } from '@expo/ui/swift-ui/modifiers';
 import { SymbolView } from 'expo-symbols';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Linking, ScrollView, View } from 'react-native';
 
 import { SURAHS } from '../../data/surahs';
 import { TOTAL_PAGES } from '../../data/surahPages';
-import { PressableScale } from '../../design/PressableScale';
+import { Button } from '../../design/Button';
+import { Caption, Card } from '../../design/Card';
+import { ListGroup, ListRow } from '../../design/List';
 import { SegmentedControl } from '../../design/SegmentedControl';
 import { Text } from '../../design/Text';
+import { Toggle } from '../../design/Toggle';
 import { useTheme } from '../../design/theme';
-import { Sheet, SheetIconButton } from '../Sheet';
-import { dayKey, fromKey, GOAL_SUGGESTIONS, goalTitle, surahPages, type GoalSchedule, type GoalTarget, type NewGoal } from '../../quran/goals';
+import { dayKey, fromKey, goalTitle, surahPages, type Goal, type GoalSchedule, type GoalTarget, type NewGoal } from '../../quran/goals';
+import { radius } from '../../theme/theme';
+import { getNotificationPermissionState, requestNotificationPermissionState } from '../../utils/notifications';
 import { TapTarget } from '../recitation/TapTarget';
-import { space, radius } from '../../theme/theme';
-import { Caption } from '../../design/Card';
+import { Sheet, SheetIconButton } from '../Sheet';
 
 type What = GoalTarget['kind'];
 type When = GoalSchedule['kind'];
@@ -29,11 +32,42 @@ function inDays(n: number): Date {
   return d;
 }
 
+function atTime(hour: number, minute: number): Date {
+  const d = new Date();
+  d.setHours(hour, minute, 0, 0);
+  return d;
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  const t = useTheme();
+  return (
+    <View style={{ marginTop: t.spacing.xxl, gap: t.spacing.sm }}>
+      <Caption header style={{ paddingHorizontal: t.spacing.lg }}>
+        {title}
+      </Caption>
+      {children}
+    </View>
+  );
+}
+
 /**
- * A new goal, built from its parts: what to read (pages, juz, a surah, the whole Quran), how much,
- * and when (every day, on chosen days, by a date, or in your own time).
+ * A goal made from its parts: what to read (pages, juz, a surah, the whole Quran), when (every day,
+ * on chosen days, by a date, or in your own time), and an optional reminder. Given a goal, it
+ * changes that one.
  */
-export function GoalEditor({ visible, onClose, onAdd }: { visible: boolean; onClose: () => void; onAdd: (goal: NewGoal) => void }) {
+export function GoalEditor({
+  visible,
+  goal: editing,
+  onClose,
+  onSave,
+  onRemove,
+}: {
+  visible: boolean;
+  goal?: Goal;
+  onClose: () => void;
+  onSave: (goal: NewGoal) => void;
+  onRemove?: () => void;
+}) {
   const t = useTheme();
   const [what, setWhat] = useState<What>('pages');
   const [count, setCount] = useState(2);
@@ -41,17 +75,25 @@ export function GoalEditor({ visible, onClose, onAdd }: { visible: boolean; onCl
   const [when, setWhen] = useState<When>('daily');
   const [days, setDays] = useState<number[]>([5]);
   const [by, setBy] = useState<Date>(inDays(29));
+  const [remind, setRemind] = useState(false);
+  const [time, setTime] = useState<Date>(atTime(20, 0));
+  const [blocked, setBlocked] = useState(false);
 
-  // Fresh each time it opens.
+  // Filled from the goal being changed, or fresh, each time it opens.
   useEffect(() => {
     if (!visible) return;
-    setWhat('pages');
-    setCount(2);
-    setSurah(67);
-    setWhen('daily');
-    setDays([5]);
-    setBy(inDays(29));
-  }, [visible]);
+    const g = editing;
+    setWhat(g?.target.kind ?? 'pages');
+    setCount(g && (g.target.kind === 'pages' || g.target.kind === 'juz') ? g.target.count : 2);
+    setSurah(g?.target.kind === 'surah' ? g.target.surah : 67);
+    setWhen(g?.schedule.kind ?? 'daily');
+    setDays(g?.schedule.kind === 'days' ? g.schedule.days : [5]);
+    setBy(g?.schedule.kind === 'by' ? fromKey(g.schedule.date) : inDays(29));
+    setRemind(!!g?.reminder);
+    setTime(g?.reminder ? atTime(g.reminder.hour, g.reminder.minute) : atTime(20, 0));
+    setBlocked(false);
+    if (g?.reminder) getNotificationPermissionState().then((p) => setBlocked(p.status !== 'granted')).catch(() => {});
+  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The whole Quran is a goal in all: by a date or in your own time.
   useEffect(() => {
@@ -62,74 +104,60 @@ export function GoalEditor({ visible, onClose, onAdd }: { visible: boolean; onCl
   const goal = useMemo<NewGoal>(() => {
     const target: GoalTarget = what === 'pages' ? { kind: 'pages', count } : what === 'juz' ? { kind: 'juz', count } : what === 'surah' ? { kind: 'surah', surah } : { kind: 'quran' };
     const schedule: GoalSchedule = when === 'days' ? { kind: 'days', days } : when === 'by' ? { kind: 'by', date: dayKey(by) } : { kind: when };
-    return { target, schedule };
-  }, [what, count, surah, when, days, by]);
+    return { target, schedule, reminder: remind ? { hour: time.getHours(), minute: time.getMinutes() } : undefined };
+  }, [what, count, surah, when, days, by, remind, time]);
 
   const valid = when !== 'days' || days.length > 0;
   const pagesInAll = what === 'pages' ? count : what === 'juz' ? count * 20 : what === 'surah' ? surahPages(surah).length : TOTAL_PAGES;
   const daysLeft = Math.max(1, Math.round((fromKey(dayKey(by)).getTime() - fromKey(dayKey()).getTime()) / 86400000) + 1);
+  const perDay = Math.ceil(pagesInAll / daysLeft);
   const explain =
     when === 'by'
-      ? `About ${Math.ceil(pagesInAll / daysLeft)} ${Math.ceil(pagesInAll / daysLeft) === 1 ? 'page' : 'pages'} a day for ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}.`
+      ? `About ${perDay} ${perDay === 1 ? 'page' : 'pages'} a day for ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}.`
       : when === 'open'
-        ? 'No due dates. Your progress builds as you read.'
+        ? 'No due days. Your progress builds as you read.'
         : when === 'days'
           ? days.length
             ? `Due on ${[...days].sort().map((d) => DAY_NAMES[d]).join(', ')}.`
             : 'Choose at least one day.'
           : 'Due every day.';
+  const reminderNote = blocked
+    ? 'Notifications are off for AthanNow. Turn them on in Settings to get this reminder.'
+    : when === 'days'
+      ? 'On the days it is due.'
+      : 'Every day at this time.';
 
-  const card = { borderRadius: t.radii.card, borderCurve: 'continuous' as const, backgroundColor: t.c.surface1, padding: t.spacing.lg };
+  const turnReminder = async (on: boolean) => {
+    setRemind(on);
+    if (!on) return setBlocked(false);
+    try {
+      const now = await getNotificationPermissionState();
+      const p = now.status === 'granted' || !now.canAskAgain ? now : await requestNotificationPermissionState();
+      setBlocked(p.status !== 'granted');
+    } catch {
+      setBlocked(true);
+    }
+  };
+
+  const save = () => {
+    onSave(goal);
+    onClose();
+  };
 
   return (
     <Sheet
       visible={visible}
       onClose={onClose}
-      title="New goal"
-      headerRight={
-        <SheetIconButton
-          name="checkmark"
-          label="Add goal"
-          tint="accent"
-          disabled={!valid}
-          onPress={() => {
-            onAdd(goal);
-            onClose();
-          }}
-        />
-      }
+      title={editing ? 'Edit goal' : 'New goal'}
+      headerRight={<SheetIconButton name="checkmark" label={editing ? 'Save' : 'Add goal'} tint="accent" disabled={!valid} onPress={save} />}
     >
-      <View style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: t.spacing.xxxl * 2 }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -t.spacing.xl, marginTop: t.spacing.md }} contentContainerStyle={{ gap: t.spacing.sm, paddingHorizontal: t.spacing.xl }}>
-            {GOAL_SUGGESTIONS.map((s) => (
-              <PressableScale
-                key={s.label}
-                haptic="select"
-                onPress={() => {
-                  const g = s.goal();
-                  setWhat(g.target.kind);
-                  if (g.target.kind === 'pages' || g.target.kind === 'juz') setCount(g.target.count);
-                  if (g.target.kind === 'surah') setSurah(g.target.surah);
-                  setWhen(g.schedule.kind);
-                  if (g.schedule.kind === 'days') setDays(g.schedule.days);
-                  if (g.schedule.kind === 'by') setBy(fromKey(g.schedule.date));
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={s.label}
-                hitSlop={{ top: 4, bottom: 4 }}
-              >
-                <View style={{ height: 36, paddingHorizontal: t.spacing.md, borderRadius: radius.pill, backgroundColor: t.c.surface2, justifyContent: 'center' }}>
-                  <Text variant="subhead">{s.label}</Text>
-                </View>
-              </PressableScale>
-            ))}
-          </ScrollView>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: t.spacing.xxxl * 2 }}>
+        <Text variant="title2" header style={{ marginTop: t.spacing.xs }}>
+          {goalTitle(goal)}
+        </Text>
 
-          <Text variant="footnote" color="textSecondary" header style={{ marginTop: t.spacing.xxl, marginBottom: t.spacing.sm, paddingHorizontal: t.spacing.xs }}>
-            Read
-          </Text>
-          <View style={[card, { gap: t.spacing.lg }]}>
+        <Section title="Read">
+          <Card style={{ gap: t.spacing.lg }}>
             <SegmentedControl<What>
               options={[
                 { value: 'pages', label: 'Pages' },
@@ -175,12 +203,11 @@ export function GoalEditor({ visible, onClose, onAdd }: { visible: boolean; onCl
                 All 604 pages, from Al-Fatihah to An-Nas.
               </Text>
             )}
-          </View>
+          </Card>
+        </Section>
 
-          <Text variant="footnote" color="textSecondary" header style={{ marginTop: t.spacing.xxl, marginBottom: t.spacing.sm, paddingHorizontal: t.spacing.xs }}>
-            When
-          </Text>
-          <View style={[card, { gap: t.spacing.lg }]}>
+        <Section title="When">
+          <Card style={{ gap: t.spacing.lg }}>
             <SegmentedControl<When>
               options={
                 what === 'quran'
@@ -189,7 +216,7 @@ export function GoalEditor({ visible, onClose, onAdd }: { visible: boolean; onCl
                       { value: 'open', label: 'Any time' },
                     ]
                   : [
-                      { value: 'daily', label: 'Every day' },
+                      { value: 'daily', label: 'Daily' },
                       { value: 'days', label: 'Some days' },
                       { value: 'by', label: 'By a date' },
                       { value: 'open', label: 'Any time' },
@@ -211,7 +238,8 @@ export function GoalEditor({ visible, onClose, onAdd }: { visible: boolean; onCl
                       accessibilityRole="button"
                       accessibilityLabel={DAY_NAMES[d]}
                       accessibilityState={{ selected: on }}
-                      style={{ borderRadius: radius.card, backgroundColor: on ? t.c.accent : t.c.surface2 }}
+                      hitSlop={2}
+                      style={{ borderRadius: radius.pill, backgroundColor: on ? t.c.accent : t.c.surface2 }}
                     >
                       <Text variant="subhead" style={{ fontWeight: '600', color: on ? t.c.onAccent : t.c.text }}>
                         {letter}
@@ -229,18 +257,37 @@ export function GoalEditor({ visible, onClose, onAdd }: { visible: boolean; onCl
             <Text variant="footnote" color="textSecondary">
               {explain}
             </Text>
-          </View>
+          </Card>
+        </Section>
 
-          <View style={[card, { marginTop: t.spacing.xxl, alignItems: 'center' }]}>
-            <Caption>
-              Your goal
-            </Caption>
-            <Text variant="title3" style={{ textAlign: 'center', marginTop: space.xxs }}>
-              {goalTitle(goal)}
-            </Text>
-          </View>
-        </ScrollView>
-      </View>
+        <Section title="Reminder">
+          <ListGroup footer={remind ? reminderNote : 'A gentle notification when it is time to read.'}>
+            <ListRow title="Remind me" accessory={<Toggle label="Remind me" value={remind} onValueChange={turnReminder} />} />
+            {remind ? (
+              <View style={{ minHeight: 44, paddingHorizontal: t.spacing.lg, justifyContent: 'center' }}>
+                <Host matchContents={{ vertical: true }} colorScheme={t.scheme} style={{ minHeight: 44 }}>
+                  <DatePicker title="Time" selection={time} displayedComponents={['hourAndMinute']} onDateChange={setTime} />
+                </Host>
+              </View>
+            ) : null}
+            {remind && blocked ? <ListRow title="Open Settings" icon="gear" onPress={() => Linking.openSettings().catch(() => {})} /> : null}
+          </ListGroup>
+        </Section>
+
+        <Button label={editing ? 'Save' : 'Add goal'} disabled={!valid} fullWidth onPress={save} style={{ marginTop: t.spacing.xxxl }} />
+        {onRemove ? (
+          <Button
+            label="Remove goal"
+            variant="ghost"
+            fullWidth
+            onPress={() => {
+              onRemove();
+              onClose();
+            }}
+            style={{ marginTop: t.spacing.sm }}
+          />
+        ) : null}
+      </ScrollView>
     </Sheet>
   );
 }

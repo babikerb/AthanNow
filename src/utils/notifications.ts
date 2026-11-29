@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { athanVoice } from '../config/athanVoices';
 import { QURAN_ENABLED } from '../config/features';
@@ -82,12 +83,83 @@ function formatClock(date: Date, use24Hour: boolean, timeZone?: string): string 
   }
 }
 
+// Quran goal reminders: repeating notifications at a time of day, on the days a goal is due. They
+// are kept with the prayer notifications (which cancel everything before booking), so the latest
+// plan is saved and booked again each time.
+const GOAL_PREFIX = 'goal-';
+const GOAL_REMINDERS_KEY = 'athannow.quran.goalReminders.v1';
+
+export interface GoalReminderPlan {
+  id: string;
+  title: string;
+  body: string;
+  hour: number;
+  minute: number;
+  /** Weekdays, 0 for Sunday; every day when left out. */
+  weekdays?: number[];
+}
+
+async function storedGoalReminders(): Promise<GoalReminderPlan[]> {
+  try {
+    const raw = await AsyncStorage.getItem(GOAL_REMINDERS_KEY);
+    return raw ? (JSON.parse(raw) as GoalReminderPlan[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Books the goal reminders; returns how many pending notifications they take. */
+async function bookGoalReminders(plans: GoalReminderPlan[]): Promise<number> {
+  let n = 0;
+  for (const p of plans) {
+    const content: Notifications.NotificationContentInput = { title: p.title, body: p.body, sound: 'default' };
+    try {
+      if (p.weekdays?.length) {
+        for (const d of p.weekdays) {
+          await Notifications.scheduleNotificationAsync({
+            identifier: `${GOAL_PREFIX}${p.id}-${d}`,
+            content,
+            trigger: { type: Notifications.SchedulableTriggerInputTypes.WEEKLY, weekday: d + 1, hour: p.hour, minute: p.minute },
+          });
+          n++;
+        }
+      } else {
+        await Notifications.scheduleNotificationAsync({
+          identifier: `${GOAL_PREFIX}${p.id}`,
+          content,
+          trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour: p.hour, minute: p.minute },
+        });
+        n++;
+      }
+    } catch {
+      // One reminder failing never stops the rest (or the prayers after them).
+    }
+  }
+  return n;
+}
+
+/** Saves the goal reminders and books them in place of the ones before, leaving the prayers alone. */
+export function setGoalReminders(plans: GoalReminderPlan[]): Promise<void> {
+  return serial(async () => {
+    await AsyncStorage.setItem(GOAL_REMINDERS_KEY, JSON.stringify(plans)).catch(() => {});
+    const pending = await Notifications.getAllScheduledNotificationsAsync();
+    for (const r of pending) {
+      if (r.identifier.startsWith(GOAL_PREFIX)) await Notifications.cancelScheduledNotificationAsync(r.identifier);
+    }
+    const { status } = await Notifications.getPermissionsAsync();
+    if (status !== 'granted') return;
+    await bookGoalReminders(plans);
+  });
+}
+
 /**
  * Cancels everything and re-schedules the next `DAYS_AHEAD` days of athan,
  * Tahajjud and morning-Quran notifications based on current settings + location.
  */
 async function rescheduleNotificationsImpl(coords: Coords, settings: Settings): Promise<void> {
   await Notifications.cancelAllScheduledNotificationsAsync();
+  // The goal reminders first: they repeat, so each takes one place for good.
+  const goalCount = await bookGoalReminders(await storedGoalReminders());
 
   const { notifications } = settings;
   const now = new Date();
@@ -97,7 +169,7 @@ async function rescheduleNotificationsImpl(coords: Coords, settings: Settings): 
   //   • the athan, fires at the prayer time (the per-prayer toggle), and
   //   • the reminder, an optional heads-up `mins` before (0 = off).
   // Both fire when both are on. Scheduled chronologically; we stop at the iOS cap.
-  let count = 0;
+  let count = goalCount;
   const schedule = async (content: Notifications.NotificationContentInput, date: Date): Promise<boolean> => {
     if (count >= MAX_PENDING) return false;
     if (date <= now) return true; // skip past times, but keep going
@@ -183,6 +255,15 @@ async function rescheduleNotificationsImpl(coords: Coords, settings: Settings): 
 
 async function cancelAllNotificationsImpl(): Promise<void> {
   await Notifications.cancelAllScheduledNotificationsAsync();
+}
+
+/** No prayer notifications: everything cancelled but the goal reminders. */
+export function clearPrayerNotifications(): Promise<void> {
+  return serial(async () => {
+    await Notifications.cancelAllScheduledNotificationsAsync();
+    const { status } = await Notifications.getPermissionsAsync();
+    if (status === 'granted') await bookGoalReminders(await storedGoalReminders());
+  });
 }
 
 /** What is currently scheduled, read-only (never schedules or cancels anything). */

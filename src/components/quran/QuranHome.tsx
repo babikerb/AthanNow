@@ -123,12 +123,7 @@ export function QuranHome({
               flexDirection: "row",
               alignItems: "center",
               gap: space.sm,
-              paddingHorizontal: t.spacing.lg,
-              borderRadius: t.radii.control,
-              borderCurve: "continuous",
-              backgroundColor: t.c.surface2,
-              borderWidth: StyleSheet.hairlineWidth,
-              borderColor: t.c.hairline,
+              paddingLeft: t.spacing.sm,
             }}
           >
             {today.length ? (

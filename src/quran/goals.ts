@@ -20,16 +20,24 @@ export type GoalSchedule =
   /** The target in all, whenever. */
   | { kind: 'open' };
 
+/** A time of day for a goal's reminder, in local time. */
+export interface GoalReminder {
+  hour: number;
+  minute: number;
+}
+
 export interface Goal {
   id: string;
   target: GoalTarget;
   schedule: GoalSchedule;
+  /** A notification at this time on the days the goal is due. */
+  reminder?: GoalReminder;
   /** yyyy-mm-dd: reading from this day on counts towards a goal in all (by a date, own time). */
   startedOn: string;
   createdAt: number;
 }
 
-export type NewGoal = Pick<Goal, 'target' | 'schedule'>;
+export type NewGoal = Pick<Goal, 'target' | 'schedule' | 'reminder'>;
 
 /** Pages read each day (a page counts after a little while on it), and surahs heard to the end. */
 export interface ReadingLog {
@@ -195,21 +203,6 @@ export function goalStatus(g: Goal, log: ReadingLog, now = new Date()): GoalStat
   };
 }
 
-/** A quick start in the goal editor; each fills it in, and can be changed before adding. */
-export const GOAL_SUGGESTIONS: { label: string; goal: () => NewGoal }[] = [
-  { label: 'A page a day', goal: () => ({ target: { kind: 'pages', count: 1 }, schedule: { kind: 'daily' } }) },
-  { label: 'Al-Mulk each night', goal: () => ({ target: { kind: 'surah', surah: 67 }, schedule: { kind: 'daily' } }) },
-  { label: 'Al-Kahf on Fridays', goal: () => ({ target: { kind: 'surah', surah: 18 }, schedule: { kind: 'days', days: [5] } }) },
-  {
-    label: 'The Quran in 30 days',
-    goal: () => {
-      const d = new Date();
-      d.setDate(d.getDate() + 29);
-      return { target: { kind: 'quran' }, schedule: { kind: 'by', date: dayKey(d) } };
-    },
-  },
-];
-
 /** Goals saved before goals were built from parts, in today's shape. */
 export function upgradeGoal(raw: unknown): Goal | null {
   const g = raw as Record<string, unknown>;
@@ -249,4 +242,23 @@ export function todayHeadline(statuses: GoalStatus[]): string {
   if (open === 0) return 'All Done Today';
   const words = ['None', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'];
   return `${words[open] ?? open} to Go Today`;
+}
+
+/** "8:00 PM" (or "20:00"), for a reminder. */
+export function reminderClock(r: GoalReminder, use24Hour = false): string {
+  const d = new Date();
+  d.setHours(r.hour, r.minute, 0, 0);
+  try {
+    return d.toLocaleTimeString([], { hour: use24Hour ? '2-digit' : 'numeric', minute: '2-digit', hour12: !use24Hour });
+  } catch {
+    return `${r.hour}:${String(r.minute).padStart(2, '0')}`;
+  }
+}
+
+/** The words of a goal's reminder. */
+export function reminderBody(g: Pick<Goal, 'target' | 'schedule'>): string {
+  if (g.target.kind === 'surah') return `Time to read ${getSurah(g.target.surah)?.transliteration ?? 'your surah'}.`;
+  if (g.schedule.kind === 'by') return `A little today keeps you on track for ${shortDate(g.schedule.date)}.`;
+  if (g.schedule.kind === 'open') return 'A good moment to read a little.';
+  return "Time for today's reading.";
 }
