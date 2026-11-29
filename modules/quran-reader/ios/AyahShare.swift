@@ -34,9 +34,12 @@ enum AyahShare {
   /// The share sheet, once the menu that asked for it has gone.
   static func present(_ items: [Any], delay: Double = 0.35) {
     DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-      let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.activationState == .foregroundActive }
-      guard var top = scene?.keyWindow?.rootViewController else { return }
-      while let presented = top.presentedViewController { top = presented }
+      let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+      let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+      let window = scene?.keyWindow ?? scene?.windows.first { $0.isKeyWindow } ?? scene?.windows.first
+      guard var top = window?.rootViewController else { return }
+      // Above whatever is showing, but never on something on its way out (a menu closing).
+      while let presented = top.presentedViewController, !presented.isBeingDismissed { top = presented }
       let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
       sheet.popoverPresentationController?.sourceView = top.view
       top.present(sheet, animated: true)

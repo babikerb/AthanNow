@@ -28,11 +28,14 @@ public class QuranReaderModule: Module {
       DispatchQueue.main.async {
         if asImage {
           let theme = ReaderTheme.app(background: background, ink: ink, accent: accent, recited: "", dark: dark)
+          // The card, or the words if the card can't be drawn: a tap always opens the share sheet.
           if let image = AyahShare.image(surah: surah, ayah: ayah, title: title, theme: theme) {
-            AyahShare.present([image], delay: 0.05)
+            AyahShare.present([image], delay: 0.1)
+          } else {
+            AyahShare.present([AyahShare.text(surah: surah, ayah: ayah, title: title)], delay: 0.1)
           }
         } else {
-          AyahShare.present([AyahShare.text(surah: surah, ayah: ayah, title: title)], delay: 0.05)
+          AyahShare.present([AyahShare.text(surah: surah, ayah: ayah, title: title)], delay: 0.1)
         }
       }
     }

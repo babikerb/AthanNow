@@ -105,8 +105,9 @@ export function PagePlayer({ onPlayPage, onBackToRecitation, flush }: { onPlayPa
         </Text>
       ) : null}
 
-      {/* Where in the ayah. */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm, paddingHorizontal: t.spacing.xs, marginTop: t.spacing.xs, opacity: surah ? 1 : 0.4 }} pointerEvents={surah ? 'auto' : 'none'}>
+      {/* Where in the ayah: only once something plays, so the foot stays short over the page. */}
+      {surah ? (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm, paddingHorizontal: t.spacing.xs, marginTop: t.spacing.xs }}>
         <Text variant="caption" color="textSecondary" style={{ fontVariant: ['tabular-nums'], minWidth: 34 }}>
           {surah && !r.loading ? clock(p.currentTime) : '0:00'}
         </Text>
@@ -117,6 +118,7 @@ export function PagePlayer({ onPlayPage, onBackToRecitation, flush }: { onPlayPa
           {surah && !r.loading ? `-${clock(Math.max(0, p.duration - p.currentTime))}` : '0:00'}
         </Text>
       </View>
+      ) : null}
 
       {/* Speed, the controls, repeat. */}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>

@@ -1,5 +1,4 @@
 import { SymbolView } from 'expo-symbols';
-import { Button as MenuButton } from '@expo/ui/swift-ui';
 import { ayahText, canShareAyahImage, shareAyah } from 'quran-reader';
 import React, { useMemo } from 'react';
 import { Text as RNText, Share, View } from 'react-native';
@@ -9,7 +8,6 @@ import { PressableScale } from '../../design/PressableScale';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
 import MORE from '../../data/ayahOfTheDay.json';
-import { NativeMenu } from '../NativeMenu';
 import { TOUCH_TARGET } from '../../design/IconButton';
 import { arabicStyle } from '../../theme/theme';
 import { Caption, Card } from '../../design/Card';
@@ -182,7 +180,7 @@ function todaysAyah(): [number, number, string] {
 /** One ayah for the day: the Arabic, its meaning, where it's from, and a quick share. Tap to open it. */
 export function AyahOfTheDay({ dark, onOpenAyah }: { dark: boolean; onOpenAyah: (surah: number, ayah: number) => void }) {
   const t = useTheme();
-  const [surahId, ayah, theme] = useMemo(todaysAyah, []);
+  const [surahId, ayah] = useMemo(todaysAyah, []);
   const surah = getSurah(surahId)!;
   const { arabic, translation } = useMemo(() => ayahText(surahId, ayah), [surahId, ayah]);
   if (!arabic) return null;
@@ -196,7 +194,7 @@ export function AyahOfTheDay({ dark, onOpenAyah }: { dark: boolean; onOpenAyah: 
   return (
     <Card feature padded={false} style={{ marginTop: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: t.spacing.sm }}>
       <Caption>
-        Ayah of the day, on {theme}
+        Ayah of the day
       </Caption>
       <PressableScale scaleTo={0.99} onPress={() => onOpenAyah(surahId, ayah)} accessibilityRole="button" accessibilityLabel={`${title} ${surahId}:${ayah}: ${translation}`} accessibilityHint="Opens it in the mushaf">
         <RNText style={{ ...arabicStyle('ayah'), color: t.c.text, textAlign: 'right', writingDirection: 'rtl', marginTop: t.spacing.sm }}>
@@ -210,26 +208,22 @@ export function AyahOfTheDay({ dark, onOpenAyah }: { dark: boolean; onOpenAyah: 
         <Text variant="footnote" style={{ fontWeight: '600' }}>
           {title} {surahId}:{ayah}
         </Text>
-        {/* Share, as an image card or as text, like sharing from the mushaf. */}
-        <NativeMenu
-          width={96}
-          height={TOUCH_TARGET}
-          colorScheme={t.scheme}
-          items={
-            <>
-              <MenuButton label="As image" systemImage="photo" onPress={() => share(canShareAyahImage)} />
-              <MenuButton label="As text" systemImage="text.quote" onPress={() => share(false)} />
-            </>
-          }
+        {/* Share: one tap, the ayah as a card (or its words where a card can't be made). The word
+            beside its glyph, in the accent, with the whole row's height to tap. */}
+        <PressableScale
+          haptic="select"
+          onPress={() => share(canShareAyahImage)}
+          accessibilityRole="button"
+          accessibilityLabel="Share this ayah"
+          hitSlop={{ top: 4, bottom: 4, left: 12, right: 4 }}
         >
-          {/* Share, said in words beside its glyph, in the accent: plainly a control, nothing round it. */}
-          <View style={{ height: TOUCH_TARGET, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: t.spacing.xs }} accessibilityLabel="Share this ayah">
-            <SymbolView name="square.and.arrow.up" size={15} weight="semibold" tintColor={t.c.accentText} style={{ width: 18, height: 18 }} />
-            <Text variant="subhead" style={{ fontWeight: '600', color: t.c.accentText }}>
+          <View style={{ minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET, paddingLeft: t.spacing.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: t.spacing.xs }}>
+            <SymbolView name="square.and.arrow.up" size={17} weight="semibold" tintColor={t.c.accentText} style={{ width: 20, height: 20 }} />
+            <Text variant="body" style={{ fontWeight: '600', color: t.c.accentText }}>
               Share
             </Text>
           </View>
-        </NativeMenu>
+        </PressableScale>
       </View>
     </Card>
   );

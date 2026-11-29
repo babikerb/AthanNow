@@ -219,12 +219,15 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ mode, vis
       out.push({ key: 'verse', icon: 'text.book.closed', title: `${s.transliteration} ${s.id}:${ayah}`, subtitle: 'Go to this ayah', go: () => close(() => onSelectVerse(`${s.id}:${ayah}`)) });
     }
     const labelled = lower.match(/^(?:page|pg|p)\s*(\d{1,3})$/);
-    const page = labelled ? Number(labelled[1]) : /^\d{1,3}$/.test(lower) && Number(lower) > 114 ? Number(lower) : 0;
+    // A number alone is a page, a surah and a juz at once, each offered.
+    const plain = /^\d{1,3}$/.test(lower) ? Number(lower) : 0;
+    const page = labelled ? Number(labelled[1]) : plain;
     if (page >= 1 && page <= TOTAL_PAGES && onSelectPage) {
-      out.push({ key: 'page', icon: 'book.pages', title: `Page ${page}`, subtitle: 'Go to this page', go: () => close(() => onSelectPage(page)) });
+      const on = getSurah(firstAyahOnPage(page)?.surah ?? 0);
+      out.push({ key: 'page', icon: 'book.pages', title: `Page ${page}`, subtitle: on ? on.transliteration : 'Go to this page', go: () => close(() => onSelectPage(page)) });
     }
     const juz = lower.match(/^(?:juz|juzz|jz|j|para)\s*(\d{1,2})$/);
-    const j = juz ? Number(juz[1]) : 0;
+    const j = juz ? Number(juz[1]) : plain;
     if (j >= 1 && j <= 30 && onSelectPage) {
       out.push({ key: 'juz', icon: 'square.stack', title: `Juz ${j}`, subtitle: `From page ${JUZ_START[j - 1]}`, go: () => close(() => onSelectPage(JUZ_START[j - 1])) });
     }
@@ -261,9 +264,16 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ mode, vis
 
   const sections = useMemo(() => {
     const out: { title: string; data: Row[] }[] = [];
-    if (jumps.length) out.push({ title: 'Go to', data: jumps.map((jump) => ({ kind: 'jump' as const, jump })) });
-    if (q && surahs.length) out.push({ title: 'Surahs', data: surahs.map((surah) => ({ kind: 'surah' as const, surah })) });
-    if (wantsAyahs && hits.length) out.push({ title: hits.length >= AYAH_LIMIT ? `Ayahs, the first ${AYAH_LIMIT}` : `Ayahs, ${hits.length}`, data: hits.map((hit) => ({ kind: 'ayah' as const, hit })) });
+    // Each kind of result in a group of its own, counted: an ayah, a page, surahs, a juz, ayahs.
+    const jump = (key: string, title: string) => {
+      const found = jumps.filter((x) => x.key === key);
+      if (found.length) out.push({ title, data: found.map((x) => ({ kind: 'jump' as const, jump: x })) });
+    };
+    jump('verse', '1 Ayah');
+    jump('page', '1 Page');
+    if (q && surahs.length) out.push({ title: surahs.length === 1 ? '1 Surah' : `${surahs.length} Surahs`, data: surahs.map((surah) => ({ kind: 'surah' as const, surah })) });
+    jump('juz', '1 Juz');
+    if (wantsAyahs && hits.length) out.push({ title: hits.length >= AYAH_LIMIT ? `The first ${AYAH_LIMIT} ayahs` : hits.length === 1 ? '1 Ayah' : `${hits.length} Ayahs`, data: hits.map((hit) => ({ kind: 'ayah' as const, hit })) });
     return out;
   }, [jumps, surahs, hits, wantsAyahs, q]);
 
@@ -533,13 +543,33 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ mode, vis
         <SectionList
           sections={sections}
           keyExtractor={(r) => (r.kind === 'jump' ? r.jump.key : r.kind === 'surah' ? `s${r.surah.id}` : `a${r.hit.key}`)}
-          renderItem={({ item }) => row(item)}
-          ItemSeparatorComponent={() => <View style={{ height: StyleSheet.hairlineWidth, marginLeft: t.spacing.lg, backgroundColor: t.c.hairline }} />}
+          // Each group on the raised surface with rounded ends, hairlines between its rows.
+          renderItem={({ item, index, section }) => (
+            <View
+              style={{
+                marginHorizontal: t.spacing.lg,
+                backgroundColor: t.c.surface1,
+                overflow: 'hidden',
+                borderTopLeftRadius: index === 0 ? t.radii.control : 0,
+                borderTopRightRadius: index === 0 ? t.radii.control : 0,
+                borderBottomLeftRadius: index === section.data.length - 1 ? t.radii.control : 0,
+                borderBottomRightRadius: index === section.data.length - 1 ? t.radii.control : 0,
+                borderCurve: 'continuous',
+              }}
+            >
+              {row(item)}
+            </View>
+          )}
+          ItemSeparatorComponent={() => (
+            <View style={{ marginHorizontal: t.spacing.lg, backgroundColor: t.c.surface1 }}>
+              <View style={{ height: StyleSheet.hairlineWidth, marginLeft: t.spacing.lg, backgroundColor: t.c.hairline }} />
+            </View>
+          )}
           renderSectionHeader={({ section }) => (
-            <View style={{ backgroundColor: t.c.bg, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.lg, paddingBottom: t.spacing.xs }}>
-              <Caption header>
+            <View style={{ backgroundColor: t.c.bg, paddingHorizontal: t.spacing.xl, paddingTop: t.spacing.xl, paddingBottom: t.spacing.sm }}>
+              <Text variant="headline" header>
                 {section.title}
-              </Caption>
+              </Text>
             </View>
           )}
           ListFooterComponent={
@@ -549,7 +579,7 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ mode, vis
               </View>
             ) : null
           }
-          stickySectionHeadersEnabled
+          stickySectionHeadersEnabled={false}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           contentContainerStyle={{ paddingBottom: t.spacing.xxxl * 2 }}

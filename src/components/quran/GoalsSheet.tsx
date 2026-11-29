@@ -118,7 +118,7 @@ export function GoalsSheet({ visible, onClose, progress, dark, onOpenGoal }: { v
     >
       <View style={{ flex: 1 }}>
         {empty ? (
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: t.spacing.xxxl, paddingBottom: t.spacing.huge * 2, gap: t.spacing.md }}>
+          <ScrollView contentContainerStyle={{ alignItems: 'center', paddingHorizontal: t.spacing.xxxl, paddingTop: t.spacing.huge, paddingBottom: t.spacing.huge, gap: t.spacing.md }}>
             <SymbolView name="book.closed" size={34} tintColor={t.c.glyphQuiet} style={{ width: 40, height: 40 }} />
             <Text variant="title3" header style={{ textAlign: 'center' }}>
               No goals yet
@@ -126,8 +126,8 @@ export function GoalsSheet({ visible, onClose, progress, dark, onOpenGoal }: { v
             <Text variant="subhead" color="textSecondary" style={{ textAlign: 'center' }}>
               Choose what to read and when, a few pages a day or the whole Quran by a date, with a reminder at a time that suits you.
             </Text>
-            <Button label="Set a goal" icon="plus" onPress={() => setEditing('new')} style={{ marginTop: t.spacing.md }} />
-          </View>
+            <Button label="Set a goal" icon="plus" onPress={() => setEditing('new')} style={{ marginTop: t.spacing.md, alignSelf: 'stretch' }} />
+          </ScrollView>
         ) : (
           <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: t.spacing.xxxl * 2 }}>
             <Text variant="title2" header style={{ marginTop: t.spacing.xs }}>
