@@ -1355,19 +1355,25 @@ struct PageFoot: View {
       .accessibilityLabel("Page \(number)")
   }
 
+  /// The key in two lines (four rules, then three), so every name shows in full.
   private var key: some View {
-    HStack(spacing: 6) {
-      ForEach(TajweedKey.rules, id: \.name) { rule in
+    VStack(alignment: number % 2 == 1 ? .leading : .trailing, spacing: 3) {
+      keyRow(Array(TajweedKey.rules.prefix(4)))
+      keyRow(Array(TajweedKey.rules.dropFirst(4)))
+    }
+    .font(.system(size: Theme.Size.caption2, weight: .medium))
+    .foregroundColor(theme.ink.opacity(0.7))
+  }
+
+  private func keyRow(_ rules: [(name: String, color: Color)]) -> some View {
+    HStack(spacing: 8) {
+      ForEach(rules, id: \.name) { rule in
         HStack(spacing: 3) {
           Circle().fill(rule.color).frame(width: 6, height: 6)
-          Text(rule.name)
+          Text(rule.name).fixedSize()
         }
       }
     }
-    .font(.system(size: Theme.Size.caption2, weight: .medium))
-    .foregroundColor(theme.ink.opacity(0.65))
-    .lineLimit(1)
-    .minimumScaleFactor(0.6)
   }
 
   var body: some View {

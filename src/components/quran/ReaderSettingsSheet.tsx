@@ -22,6 +22,7 @@ import React from 'react';
 
 import { useTheme } from '../../design/theme';
 import { PAGE_PALETTES, type Display, type PageColour } from '../../quran/display';
+import { TAJWEED_RULES } from '../../quran/tajweed';
 
 const LAYOUTS: { id: ReaderView; name: string }[] = [
   { id: 'mushaf', name: 'Page' },
@@ -102,6 +103,19 @@ export function ReaderSettingsSheet({ open, onClose, display }: { open: boolean;
 
             <Section footer={<SwiftText>The rules of recitation in colour, on any page colour.</SwiftText>}>
               <Toggle label="Tajweed colours" systemImage="paintbrush.pointed" isOn={display.tajweed} onIsOnChange={(v) => display.set({ tajweed: v })} />
+              {/* With it on, what each colour means, in a few words. */}
+              {display.tajweed
+                ? TAJWEED_RULES.map((r) => (
+                    <HStack key={r.name} spacing={12} alignment="top" modifiers={[padding({ top: 2, bottom: 2 })]}>
+                      <Circle modifiers={[frame({ width: 10, height: 10 }), foregroundStyle(r.color), padding({ top: 5 })]} />
+                      <VStack alignment="leading" spacing={2}>
+                        <SwiftText modifiers={[font({ size: 15, weight: 'semibold' }), foregroundColor(t.c.text)]}>{r.name}</SwiftText>
+                        <SwiftText modifiers={[font({ size: 13 }), foregroundColor(t.c.textSecondary)]}>{r.meaning}</SwiftText>
+                      </VStack>
+                      <Spacer />
+                    </HStack>
+                  ))
+                : null}
             </Section>
 
             <Section>
