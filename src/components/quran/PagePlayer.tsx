@@ -20,7 +20,7 @@ import { TapTarget } from '../recitation/TapTarget';
 import { radius, space } from '../../theme/theme';
 
 /** The reciters as a native picker, the chosen one ticked. */
-function ReciterItems() {
+export function ReciterItems() {
   const r = useRecitation();
   return (
     <Section title="Reciter">
@@ -158,6 +158,33 @@ export function PagePlayer({ onPlayPage, onBackToRecitation, flush, leading }: {
           </Text>
         </PressableScale>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * The player with nothing playing (or after stop): one line, the reciter (tap to choose another) and
+ * play, which starts the page.
+ */
+export function CondensedPlayer({ onPlayPage }: { onPlayPage: () => void }) {
+  const t = useTheme();
+  const r = useRecitation();
+  return (
+    <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', paddingLeft: t.spacing.lg }}>
+      <NativeMenu height={56} colorScheme={t.scheme} items={<ReciterItems />}>
+        <View style={{ flex: 1, justifyContent: 'center' }} accessibilityLabel={`Reciter, ${r.reciter.name}`} accessibilityHint="Choose another reciter">
+          <Text variant="headline" numberOfLines={1} maxFontSizeMultiplier={1.3}>
+            {r.reciter.name}
+          </Text>
+        </View>
+      </NativeMenu>
+      <TapTarget size={56} haptic="light" onPress={onPlayPage} accessibilityRole="button" accessibilityLabel="Listen from this page">
+        {r.loading ? (
+          <ActivityIndicator color={t.c.text} />
+        ) : (
+          <SymbolView name="play.fill" size={24} tintColor={t.c.text} style={{ width: 28, height: 28, marginLeft: 2 }} />
+        )}
+      </TapTarget>
     </View>
   );
 }

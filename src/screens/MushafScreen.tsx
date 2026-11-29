@@ -47,7 +47,7 @@ import { GoalsSheet } from "../components/quran/GoalsSheet";
 import { MeaningSheet } from "../components/quran/MeaningSheet";
 import { QuranHome } from "../components/quran/QuranHome";
 import { NativeMenu } from "../components/NativeMenu";
-import { PagePlayer } from "../components/quran/PagePlayer";
+import { CondensedPlayer, PagePlayer } from "../components/quran/PagePlayer";
 import { PageScroller } from "../components/quran/PageScroller";
 import { TapTarget } from "../components/recitation/TapTarget";
 import { IconButton } from "../design/IconButton";
@@ -762,9 +762,16 @@ function Reader({ display }: { display: Display }) {
                     }}
                   >
                     {playerAway ? null : (
-                      <Glass style={{ borderRadius: t.radii.feature, borderCurve: "continuous", paddingHorizontal: t.spacing.md, paddingTop: t.spacing.sm, paddingBottom: t.spacing.xs }}>
-                        <PagePlayer flush onPlayPage={playPage} />
-                      </Glass>
+                      r.surahId ? (
+                        <Glass style={{ borderRadius: t.radii.feature, borderCurve: "continuous", paddingHorizontal: t.spacing.md, paddingTop: t.spacing.sm, paddingBottom: t.spacing.xs }}>
+                          <PagePlayer flush onPlayPage={playPage} />
+                        </Glass>
+                      ) : (
+                        // Nothing playing (or stopped): the player condensed to one line of glass.
+                        <Glass interactive style={{ borderRadius: radius.pill, overflow: "hidden" }}>
+                          <CondensedPlayer onPlayPage={playPage} />
+                        </Glass>
+                      )
                     )}
                     <View pointerEvents="box-none" style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
                       <View />
