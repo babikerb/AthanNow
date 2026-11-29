@@ -400,8 +400,7 @@ struct SurahHeader: View {
   }
 
   @ViewBuilder private var header: some View {
-    // As the coloured tajweed mushaf heads a surah: a deep green band worked with a fine lattice,
-    // ruled in gold, a cream cartouche in the middle with the surah's name, and a medallion at each
+    // As the coloured tajweed mushaf heads a surah: a plain deep green band ruled in gold, a cream cartouche in the middle with the surah's name, and a medallion at each
     // end, its place in the mushaf on the right and its place in the order of revelation on the left.
     let w = width
     let h = w / SurahHeader.aspect
@@ -417,32 +416,6 @@ struct SurahHeader: View {
     let band = RoundedRectangle(cornerRadius: h * 0.08, style: .continuous)
     ZStack {
       band.fill(green)
-      // The lattice: eight-pointed stars on a grid, lighter than the band.
-      Canvas { context, size in
-        let step = h * 0.34
-        var y = step / 2
-        var row = 0
-        while y < size.height + step {
-          var x = (row % 2 == 0 ? step / 2 : step)
-          while x < size.width + step {
-            let r = step * 0.32
-            var star = Path()
-            for turn in [0.0, Double.pi / 4] {
-              for i in 0..<4 {
-                let a = turn + Double(i) * Double.pi / 2 + Double.pi / 4
-                let pt = CGPoint(x: x + r * CGFloat(cos(a)), y: y + r * CGFloat(sin(a)))
-                if i == 0 { star.move(to: pt) } else { star.addLine(to: pt) }
-              }
-              star.closeSubpath()
-            }
-            context.stroke(star, with: .color(Color.white.opacity(0.13)), lineWidth: max(0.5, h * 0.012))
-            x += step
-          }
-          y += step / 2
-          row += 1
-        }
-      }
-      .clipShape(band)
       // Gold rules: one at the edge, a finer one inside it.
       band.inset(by: h * 0.05).stroke(gold, lineWidth: max(0.8, h * 0.025))
       band.inset(by: h * 0.1).stroke(gold.opacity(0.7), lineWidth: max(0.5, h * 0.01))
