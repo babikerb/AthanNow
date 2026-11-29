@@ -51,6 +51,7 @@ import { PagePlayer } from "../components/quran/PagePlayer";
 import { PageScroller } from "../components/quran/PageScroller";
 import { TapTarget } from "../components/recitation/TapTarget";
 import { IconButton } from "../design/IconButton";
+import { Glass } from "../design/Glass";
 import { EdgeFade } from "../components/quran/EdgeFade";
 import { SurahPickerSheet } from "../components/SurahPickerSheet";
 import { getSurah, SURAHS } from "../data/surahs";
@@ -731,46 +732,45 @@ function Reader({ display }: { display: Display }) {
                   </>
                 )}
 
-                {/* The foot: a bar in the app's colours below a hairline, the player laid into it, every
-                    page as a strip under it with search. */}
+                {/* The foot: the player as a card of glass floating over the page, and under it round
+                    glass buttons, the page's options and, away from the recitation, the way back. */}
                 {!hidden ? (
                   <View
-                    onLayout={(e) => setFootH(e.nativeEvent.layout.height)}
+                    pointerEvents="box-none"
                     style={{
                       position: "absolute",
                       left: 0,
                       right: 0,
                       bottom: 0,
-                      paddingBottom: insets.bottom,
-                      paddingHorizontal: Math.max(sideInset, space.sm),
-                      backgroundColor: t.c.bg,
-                      borderTopWidth: StyleSheet.hairlineWidth,
-                      borderTopColor: t.c.hairline,
+                      paddingBottom: insets.bottom + t.spacing.xs,
+                      paddingHorizontal: Math.max(sideInset, t.spacing.md),
+                      gap: t.spacing.sm,
                     }}
                   >
-                    {playerAway && !r.surahId ? (
-                      // The player left out: the page's options still at hand.
-                      <View style={{ flexDirection: "row" }}>
-                        <NativeMenu width={44} height={44} colorScheme={t.scheme} items={pageMenu}>
-                          <View style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Page options">
+                    {playerAway && !r.surahId ? null : (
+                      <Glass style={{ borderRadius: t.radii.feature, borderCurve: "continuous", paddingHorizontal: t.spacing.md, paddingTop: t.spacing.sm, paddingBottom: t.spacing.xs }}>
+                        <PagePlayer flush onPlayPage={playPage} />
+                      </Glass>
+                    )}
+                    <View pointerEvents="box-none" style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                      <Glass interactive style={{ width: 52, height: 52, borderRadius: radius.pill }}>
+                        <NativeMenu width={52} height={52} colorScheme={t.scheme} items={pageMenu}>
+                          <View style={{ width: 52, height: 52, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Page options">
                             <SymbolView name="ellipsis" size={19} weight="semibold" tintColor={t.c.text} style={{ width: 24, height: 24 }} />
                           </View>
                         </NativeMenu>
-                      </View>
-                    ) : (
-                      <PagePlayer
-                        flush
-                        onPlayPage={playPage}
-                        leading={
-                          <NativeMenu width={44} height={44} colorScheme={t.scheme} items={pageMenu}>
-                            <View style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Page options">
-                              <SymbolView name="ellipsis" size={19} weight="semibold" tintColor={t.c.text} style={{ width: 24, height: 24 }} />
-                            </View>
-                          </NativeMenu>
-                        }
-                      />
-                    )}
-                    <View style={{ height: t.spacing.sm }} />
+                      </Glass>
+                      {offRecitation && !(playerAway && !r.surahId) ? (
+                        <PressableScale haptic="select" onPress={() => playingPage && jumpTo(playingPage)} accessibilityRole="button" accessibilityLabel={`Back to the recitation, page ${playingPage}`}>
+                          <Glass interactive style={{ minWidth: 52, height: 52, borderRadius: radius.pill, paddingHorizontal: t.spacing.md, alignItems: "center", justifyContent: "center" }}>
+                            <SymbolView name="arrow.uturn.backward" size={15} weight="semibold" tintColor={t.c.text} style={{ width: 18, height: 18 }} />
+                            <Text variant="caption" style={{ fontWeight: "700", fontVariant: ["tabular-nums"] }}>
+                              {playingPage}
+                            </Text>
+                          </Glass>
+                        </PressableScale>
+                      ) : null}
+                    </View>
                   </View>
                 ) : landscape || pageDrawsOwn ? null : (
                   // Flowing text alone: its number at the foot: on the right of odd pages
@@ -794,31 +794,6 @@ function Reader({ display }: { display: Display }) {
                     </Text>
                   </View>
                 )}
-
-                {/* Away from the page being recited, with the player in view: a small card floating just
-                    above it, with where the recitation is. */}
-                {offRecitation && !landscape && !hidden && !(playerAway && !r.surahId) ? (
-                  <View
-                    pointerEvents="box-none"
-                    style={{ position: "absolute", left: 0, right: 0, bottom: footH + t.spacing.sm, alignItems: "center" }}
-                  >
-                    <PressableScale
-                      haptic="select"
-                      onPress={() => playingPage && jumpTo(playingPage)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Back to the recitation, page ${playingPage}`}
-                    >
-                      <View style={{ minHeight: 44, paddingHorizontal: t.spacing.lg, paddingVertical: space.xs, borderRadius: t.radii.control, borderCurve: "continuous", backgroundColor: t.c.surface2, alignItems: "center", justifyContent: "center" }}>
-                        <Text variant="subhead" style={{ fontWeight: "600", color: t.c.accentText }}>
-                          Back to the recitation
-                        </Text>
-                        <Text variant="caption" color="textSecondary">
-                          Page {playingPage}
-                        </Text>
-                      </View>
-                    </PressableScale>
-                  </View>
-                ) : null}
 
                 {/* The left edge: swipe in to go back. */}
                 <View

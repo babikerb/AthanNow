@@ -14,6 +14,7 @@ import { clock } from '../../recitation/format';
 import { RECITERS } from '../../recitation/reciters';
 import { PLAYBACK_RATES, useRecitation, useRecitationProgress, useRecitationWord } from '../../recitation/RecitationProvider';
 import { NativeMenu } from '../NativeMenu';
+import { IconButton } from '../../design/IconButton';
 import { Scrubber } from '../recitation/Scrubber';
 import { TapTarget } from '../recitation/TapTarget';
 import { radius, space } from '../../theme/theme';
@@ -97,7 +98,7 @@ export function PagePlayer({ onPlayPage, onBackToRecitation, flush, leading }: {
         </NativeMenu>
         {leading ? <View style={{ width: 44 }} /> : null}
         <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-          {surah ? <Control name="xmark" size={15} label="Stop the recitation" onPress={r.stop} /> : null}
+          {surah ? <IconButton name="xmark" label="Stop the recitation" onPress={r.stop} /> : null}
         </View>
       </View>
 
