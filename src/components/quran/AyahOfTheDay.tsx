@@ -11,197 +11,40 @@ import { TOUCH_TARGET } from '../../design/IconButton';
 import { arabicStyle, radius } from '../../theme/theme';
 import { Caption, Card } from '../../design/Card';
 
-// Short ayahs that speak to everyday life, each with its theme: worry, patience, family, money, anger,
-// death, nature and more (131 in all).
-const CHOSEN: [number, number, string][] = [
-  [13, 28, 'worry and stress'],
-  [94, 5, 'worry and stress'],
-  [94, 6, 'worry and stress'],
-  [65, 7, 'worry and stress'],
-  [20, 46, 'worry and stress'],
-  [3, 139, 'worry and stress'],
-  [12, 86, 'worry and stress'],
-  [39, 36, 'worry and stress'],
-  [2, 153, 'patience'],
-  [2, 155, 'patience'],
-  [3, 200, 'patience'],
-  [16, 127, 'patience'],
-  [39, 10, 'patience'],
-  [103, 3, 'patience'],
-  [70, 5, 'patience'],
-  [11, 115, 'patience'],
-  [2, 45, 'patience'],
-  [39, 53, 'hope'],
-  [12, 87, 'hope'],
-  [15, 56, 'hope'],
-  [93, 3, 'hope'],
-  [93, 5, 'hope'],
-  [65, 3, 'hope'],
-  [3, 160, 'hope'],
-  [40, 60, 'hope'],
-  [14, 7, 'gratitude'],
-  [2, 152, 'gratitude'],
-  [16, 18, 'gratitude'],
-  [31, 12, 'gratitude'],
-  [55, 13, 'gratitude'],
-  [76, 3, 'gratitude'],
-  [17, 23, 'parents and family'],
-  [17, 24, 'parents and family'],
-  [31, 14, 'parents and family'],
-  [25, 74, 'parents and family'],
-  [30, 21, 'parents and family'],
-  [4, 1, 'parents and family'],
-  [41, 34, 'kindness'],
-  [25, 63, 'kindness'],
-  [2, 83, 'kindness'],
-  [16, 90, 'kindness'],
-  [93, 9, 'kindness'],
-  [93, 10, 'kindness'],
-  [3, 134, 'kindness'],
-  [5, 8, 'honesty and fairness'],
-  [33, 70, 'honesty and fairness'],
-  [17, 35, 'honesty and fairness'],
-  [83, 1, 'honesty and fairness'],
-  [2, 42, 'honesty and fairness'],
-  [42, 37, 'anger and forgiving'],
-  [24, 22, 'anger and forgiving'],
-  [7, 199, 'anger and forgiving'],
-  [42, 40, 'anger and forgiving'],
-  [64, 14, 'anger and forgiving'],
-  [9, 71, 'friendship'],
-  [49, 10, 'friendship'],
-  [43, 67, 'friendship'],
-  [25, 28, 'friendship'],
-  [2, 261, 'money and giving'],
-  [2, 274, 'money and giving'],
-  [3, 92, 'money and giving'],
-  [64, 16, 'money and giving'],
-  [17, 29, 'money and giving'],
-  [57, 7, 'money and giving'],
-  [2, 268, 'money and giving'],
-  [53, 39, 'work and effort'],
-  [29, 69, 'work and effort'],
-  [62, 10, 'work and effort'],
-  [67, 15, 'work and effort'],
-  [94, 7, 'work and effort'],
-  [20, 114, 'knowledge'],
-  [96, 1, 'knowledge'],
-  [58, 11, 'knowledge'],
-  [39, 9, 'knowledge'],
-  [35, 28, 'knowledge'],
-  [17, 85, 'knowledge'],
-  [3, 190, 'nature and creation'],
-  [67, 3, 'nature and creation'],
-  [16, 69, 'nature and creation'],
-  [36, 40, 'nature and creation'],
-  [88, 17, 'nature and creation'],
-  [55, 19, 'nature and creation'],
-  [3, 185, 'death and the hereafter'],
-  [29, 57, 'death and the hereafter'],
-  [62, 8, 'death and the hereafter'],
-  [67, 2, 'death and the hereafter'],
-  [89, 27, 'death and the hereafter'],
-  [89, 28, 'death and the hereafter'],
-  [99, 7, 'death and the hereafter'],
-  [99, 8, 'death and the hereafter'],
-  [3, 135, 'forgiveness and turning back'],
-  [4, 110, 'forgiveness and turning back'],
-  [11, 90, 'forgiveness and turning back'],
-  [25, 70, 'forgiveness and turning back'],
-  [2, 222, 'forgiveness and turning back'],
-  [29, 45, 'prayer'],
-  [20, 14, 'prayer'],
-  [23, 1, 'prayer'],
-  [23, 2, 'prayer'],
-  [2, 238, 'prayer'],
-  [11, 114, 'prayer'],
-  [2, 186, 'dua'],
-  [27, 62, 'dua'],
-  [7, 55, 'dua'],
-  [25, 77, 'dua'],
-  [2, 201, 'dua'],
-  [20, 25, 'dua'],
-  [20, 26, 'dua'],
-  [28, 24, 'dua'],
-  [3, 159, 'trusting God'],
-  [8, 2, 'trusting God'],
-  [9, 51, 'trusting God'],
-  [11, 6, 'trusting God'],
-  [14, 12, 'trusting God'],
-  [33, 3, 'trusting God'],
-  [31, 18, 'humility'],
-  [17, 37, 'humility'],
-  [28, 83, 'humility'],
-  [57, 23, 'humility'],
-  [17, 53, 'speech'],
-  [50, 18, 'speech'],
-  [4, 148, 'speech'],
-  [50, 16, 'being near to God'],
-  [8, 24, 'being near to God'],
-  [17, 82, 'the Quran itself'],
-  [54, 17, 'the Quran itself'],
-  [38, 29, 'the Quran itself'],
-  [15, 9, 'the Quran itself'],
-  [59, 21, 'the Quran itself'],
-  [10, 57, 'the Quran itself']
+// Every ayah chosen by hand to stand on its own and speak to a day: comfort, hope, patience,
+// gratitude, mercy, character, duas, Allah's nearness and the purpose of life. Where it is a prophet's
+// words (Yaqub's grief, Musa's dua), it is one anyone can say as their own. Nothing that needs the
+// passage around it (a law, a story's step, words to a particular people).
+const AYAHS: [number, number][] = [
+  // Comfort in hardship
+  [13, 28], [94, 5], [94, 6], [2, 286], [39, 36], [3, 139], [12, 86], [9, 51], [64, 11], [2, 156],
+  // Patience
+  [2, 153], [2, 155], [2, 45], [3, 200], [16, 127], [70, 5], [11, 115], [39, 10], [42, 43],
+  // Hope and mercy
+  [39, 53], [15, 56], [93, 3], [93, 4], [93, 5], [40, 60], [2, 186], [4, 110], [71, 10], [7, 56],
+  // Trust and provision
+  [65, 3], [3, 160], [11, 6], [29, 60], [8, 2], [33, 3], [25, 58],
+  // Gratitude
+  [14, 7], [2, 152], [16, 18], [14, 34], [55, 13],
+  // Remembrance and prayer
+  [33, 41], [33, 42], [29, 45], [20, 14], [7, 205], [62, 10], [73, 8],
+  // Character
+  [41, 34], [25, 63], [16, 90], [3, 134], [17, 53], [31, 18], [31, 19], [2, 263], [24, 22], [7, 199], [49, 10], [49, 13], [61, 2],
+  // Family
+  [17, 23], [17, 24], [31, 14], [30, 21], [25, 74],
+  // Duas
+  [2, 201], [3, 8], [7, 23], [14, 40], [14, 41], [20, 25], [20, 114], [23, 118], [59, 10],
+  // Allah, and His nearness
+  [50, 16], [57, 4], [2, 255], [112, 1], [59, 22], [6, 103], [24, 35], [42, 11],
+  // The Quran
+  [17, 82], [54, 17], [38, 29], [59, 21], [10, 57], [17, 9],
+  // Purpose, this life and the next
+  [51, 56], [6, 162], [67, 2], [23, 115], [3, 185], [29, 64], [87, 17], [18, 46], [59, 18], [99, 7], [99, 8], [53, 39], [16, 97], [89, 27], [89, 28], [3, 133],
+  // Change and striving
+  [13, 11], [29, 69], [94, 7], [94, 8], [47, 7], [64, 16], [2, 261], [3, 92],
+  // Creation
+  [3, 190], [30, 22], [67, 3], [55, 26], [55, 27],
 ];
-
-// With them, more chosen by hand: well-known ayahs that are complete in themselves and lift the
-// heart (duas, reminders of Allah's nearness, mercy and provision), each with its theme. No ayah that
-// needs its context to be read rightly.
-const EXTRA: [number, number, string][] = [
-  [2, 186, 'being near to God'],
-  [2, 201, 'dua'],
-  [2, 286, 'hardship'],
-  [3, 8, 'dua'],
-  [3, 190, 'nature and creation'],
-  [3, 31, 'love of God'],
-  [3, 92, 'giving'],
-  [3, 134, 'anger'],
-  [6, 162, 'purpose'],
-  [7, 56, 'mercy'],
-  [9, 51, 'trust in God'],
-  [10, 62, 'peace'],
-  [11, 6, 'provision'],
-  [13, 11, 'change'],
-  [14, 34, 'gratitude'],
-  [16, 97, 'a good life'],
-  [16, 128, 'doing good'],
-  [17, 9, 'the Quran itself'],
-  [18, 46, 'what lasts'],
-  [20, 25, 'dua'],
-  [20, 114, 'knowledge'],
-  [21, 87, 'dua'],
-  [28, 24, 'dua'],
-  [29, 45, 'prayer'],
-  [29, 69, 'striving'],
-  [33, 41, 'remembrance'],
-  [35, 15, 'humility'],
-  [47, 7, 'striving'],
-  [49, 10, 'brotherhood'],
-  [49, 13, 'people'],
-  [51, 56, 'purpose'],
-  [55, 60, 'doing good'],
-  [57, 4, 'being near to God'],
-  [59, 18, 'the hereafter'],
-  [64, 11, 'trust in God'],
-  [65, 2, 'trust in God'],
-  [67, 2, 'purpose'],
-  [89, 27, 'peace'],
-  [89, 28, 'peace'],
-  [94, 7, 'striving'],
-  [94, 8, 'hope'],
-  [97, 3, 'worship'],
-  [99, 7, 'doing good'],
-  [112, 1, 'oneness of God'],
-  [2, 152, 'remembrance'],
-  [3, 139, 'hope'],
-];
-
-const AYAHS: [number, number, string][] = (() => {
-  const seen = new Set(CHOSEN.map(([s, a]) => `${s}:${a}`));
-  return [...CHOSEN, ...EXTRA.filter(([s, a]) => !seen.has(`${s}:${a}`))];
-})();
 
 /** A fixed shuffle of the list (a seeded Fisher-Yates): the days run through every ayah, in an order
  *  that feels random and moves between themes, before any comes round again. */
@@ -219,7 +62,7 @@ const ORDER = (() => {
   return order;
 })();
 
-function todaysAyah(): [number, number, string] {
+function todaysAyah(): [number, number] {
   const now = new Date();
   const day = Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(2026, 0, 1)) / 86_400_000);
   return AYAHS[ORDER[((day % ORDER.length) + ORDER.length) % ORDER.length]];
@@ -234,44 +77,25 @@ export function AyahOfTheDay({ dark, onOpenAyah }: { dark: boolean; onOpenAyah: 
   if (!arabic) return null;
   const title = surah.transliteration;
 
-  // Through React Native's share sheet: the card as an image file, or the words. The image falls
-  // back to the words where the card can't be drawn.
-  const message = `${title} ${surahId}:${ayah}\n\n${arabic}\n\n“${translation}”\n\nShared from AthanNow, free on the App Store`;
 
-  const date = new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-
-  // As a verse of the day is shown: the day at the top, the ayah set apart and centred, where it's
-  // from under it, then what can be done with it, reading it in its place or sharing it.
+  // As the app's other cards: its caption, the ayah (Arabic set right, as on the page), its meaning,
+  // then where it's from and Share. Tap it to read it in its place in the mushaf.
   return (
-    <Card feature padded={false} style={{ marginTop: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: t.spacing.sm }}>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
-        <Caption>Ayah of the day</Caption>
-        <Text variant="caption" color="textSecondary">
-          {date}
-        </Text>
-      </View>
+    <Card feature padded={false} style={{ marginTop: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: t.spacing.xs }}>
+      <Caption>Ayah of the day</Caption>
       <PressableScale scaleTo={0.99} onPress={() => onOpenAyah(surahId, ayah)} accessibilityRole="button" accessibilityLabel={`${title} ${surahId}:${ayah}: ${translation}`} accessibilityHint="Opens it in the mushaf">
-        <RNText style={{ ...arabicStyle('ayah'), color: t.c.text, textAlign: 'center', writingDirection: 'rtl', marginTop: t.spacing.lg }}>
+        <RNText style={{ ...arabicStyle('ayah'), color: t.c.text, textAlign: 'right', writingDirection: 'rtl', marginTop: t.spacing.sm }}>
           {arabic}
         </RNText>
-        <Text variant="body" style={{ marginTop: t.spacing.md, textAlign: 'center' }}>
+        <Text variant="subhead" color="textSecondary" style={{ marginTop: t.spacing.sm }}>
           {translation}
         </Text>
-        <Text variant="footnote" style={{ marginTop: t.spacing.sm, textAlign: 'center', fontWeight: '600', color: t.c.accentText }}>
+      </PressableScale>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: t.spacing.xs }}>
+        <Text variant="footnote" style={{ fontWeight: '600' }}>
           {title} {surahId}:{ayah}
         </Text>
-      </PressableScale>
-      <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: t.c.hairline, marginTop: t.spacing.md }} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <PressableScale haptic="select" onPress={() => onOpenAyah(surahId, ayah)} accessibilityRole="button" accessibilityLabel="Read it in the mushaf">
-          <View style={{ minHeight: TOUCH_TARGET, flexDirection: 'row', alignItems: 'center', gap: t.spacing.xs }}>
-            <Text variant="subhead" style={{ fontWeight: '600' }}>
-              Read in context
-            </Text>
-          </View>
-        </PressableScale>
-        {/* Share: the ayah as its image card or as text, through the app's own native share view. */}
-        <AyahShareButtons surah={surahId} ayah={ayah} title={title} colors={{ bg: t.c.bg, text: t.c.text, accent: t.c.accent }} dark={dark} tint={t.c.text} />
+        <AyahShareButtons surah={surahId} ayah={ayah} title={title} colors={{ bg: t.c.bg, text: t.c.text, accent: t.c.accent }} dark={dark} tint={t.c.accentText} />
       </View>
     </Card>
   );

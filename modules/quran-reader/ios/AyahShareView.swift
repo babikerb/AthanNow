@@ -15,8 +15,8 @@ final class AyahShareProps: ExpoSwiftUI.ViewProps {
   @Field var tintHex: String = "#FFFFFF"
 }
 
-/// Share an ayah: two capsules, the ayah as its image card or as text, each SwiftUI's own ShareLink
-/// carrying the real thing (the rendered image, the words), so the share sheet always has it.
+/// Share an ayah: "Share", a menu of the ayah as its image card or as text, each SwiftUI's own
+/// ShareLink carrying the real thing (the rendered image, the words), so the share sheet always has it.
 struct AyahShareView: ExpoSwiftUI.View {
   @ObservedObject var props: AyahShareProps
   @State private var image: UIImage?
@@ -28,24 +28,27 @@ struct AyahShareView: ExpoSwiftUI.View {
   private var key: String { "\(props.surah):\(props.ayah):\(props.background):\(props.dark)" }
 
   var body: some View {
+    // One control, "Share", in the app's accent: a menu of the two ways, each SwiftUI's own
+    // ShareLink carrying the real thing (the rendered card, the words).
     let tint = Color(hexString: props.tintHex)
-    HStack(spacing: 8) {
+    let text = AyahShare.text(surah: props.surah, ayah: props.ayah, title: props.title)
+    Menu {
       if let image {
         let picture = Image(uiImage: image)
         ShareLink(item: picture, preview: SharePreview("\(props.title) \(props.surah):\(props.ayah)", image: picture)) {
-          Text("Image")
+          Text("As image")
         }
-      } else {
-        Text("Image").opacity(0.5)
       }
-      ShareLink(item: AyahShare.text(surah: props.surah, ayah: props.ayah, title: props.title)) {
-        Text("Text")
+      ShareLink(item: text) {
+        Text("As text")
       }
+    } label: {
+      Text("Share")
+        .font(.subheadline.weight(.semibold))
+        .foregroundColor(tint)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+        .contentShape(Rectangle())
     }
-    .buttonStyle(.bordered)
-    .buttonBorderShape(.capsule)
-    .controlSize(.small)
-    .tint(tint)
     .task(id: key) { render() }
   }
 
