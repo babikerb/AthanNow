@@ -29,18 +29,16 @@ import { HILLS_UNITS } from './sky/SkyIllustration';
 
 /**
  * First-run setup over the full-screen sky (Home's own scene), the sky moving from dawn to night as
- * it goes: that, with "n of 7", is the progress. Choices alternate with screens that show the app
- * already working from them, ending on the user's own day. Every answer is written straight through
- * the settings and location contexts, so it takes effect at once and is changed later in Settings.
+ * it goes: that, with "n of 5", is the progress. Every answer is written straight through the
+ * settings and location contexts, so it takes effect at once and is changed later in Settings.
  *
- *  1 Welcome        2 Location        3 Your prayers today (live; the method, changeable)
- *  4 Asr            5 Appearance      6 Notifications (the iOS prompt, then which ones)
- *  7 Your day (the next prayer counting down, today's times, what will notify)
+ *  1 Welcome   2 Location   3 Your prayers today (live, for where they are)
+ *  4 Appearance   5 Notifications (the iOS prompt, then prayer times, the athan, Tahajjud)
  */
-type Step = 'welcome' | 'location' | 'times' | 'asr' | 'look' | 'notify' | 'day';
-const STEPS: Step[] = ['welcome', 'location', 'times', 'asr', 'look', 'notify', 'day'];
-const SKY: Record<Step, ScenePeriod> = { welcome: 'fajr', location: 'sunrise', times: 'dhuhr', asr: 'asr', look: 'maghrib', notify: 'isha', day: 'night' };
-const ARC: Record<Step, number> = { welcome: 0.9, location: 0.1, times: 0.5, asr: 0.75, look: 1, notify: 0.2, day: 0.55 };
+type Step = 'welcome' | 'location' | 'times' | 'look' | 'notify';
+const STEPS: Step[] = ['welcome', 'location', 'times', 'look', 'notify'];
+const SKY: Record<Step, ScenePeriod> = { welcome: 'fajr', location: 'sunrise', times: 'dhuhr', look: 'maghrib', notify: 'isha' };
+const ARC: Record<Step, number> = { welcome: 0.9, location: 0.1, times: 0.5, look: 1, notify: 0.2 };
 
 const PRAYERS: { key: PrayerKey; label: string }[] = [
   { key: 'fajr', label: 'Fajr' },
@@ -73,14 +71,17 @@ export function Onboarding() {
   const [index, setIndex] = useState(0);
   const step = STEPS[index];
   const [citySheet, setCitySheet] = useState(false);
-  const [methodSheet, setMethodSheet] = useState(false);
   const [notif, setNotif] = useState<'unknown' | 'asking' | 'granted' | 'denied'>('unknown');
   const [now, setNow] = useState(new Date());
   const [contentH, setContentH] = useState(260);
   const fade = useRef(new Animated.Value(1)).current;
+  const asked = useRef(false);
 
   useEffect(() => {
-    if (active) setIndex(0);
+    if (!active) return;
+    setIndex(0);
+    asked.current = false;
+    setNotif('unknown');
   }, [active]);
 
   // The clock the last screen counts down by.
@@ -97,24 +98,21 @@ export function Onboarding() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, mode, country]);
 
-  // The notifications step opens with the system's own prompt (once); already decided, it's read.
+  // The notifications step opens with the system's own prompt, once; already decided, it's read.
   useEffect(() => {
-    if (!active || step !== 'notify' || notif !== 'unknown') return;
-    let alive = true;
+    if (!active || step !== 'notify' || asked.current) return;
+    asked.current = true;
     setNotif('asking');
     (async () => {
       try {
         const current = await getNotificationPermissionState();
         const p = current.status === 'granted' || !current.canAskAgain ? current : await requestNotificationPermissionState();
-        if (alive) setNotif(p.status === 'granted' ? 'granted' : 'denied');
+        setNotif(p.status === 'granted' ? 'granted' : 'denied');
       } catch {
-        if (alive) setNotif('denied');
+        setNotif('denied');
       }
     })();
-    return () => {
-      alive = false;
-    };
-  }, [active, step, notif]);
+  }, [active, step]);
 
   const period = SKY[step];
   const toneName = SCENES[period].full.tone;
@@ -164,8 +162,6 @@ export function Onboarding() {
   const clock = (d: Date) => formatClock(d, settings.use24Hour, tz);
 
   const located = hasRestored && status === 'ready' && (location.isManual || permission === 'granted');
-  const methodLabel = CALC_METHODS.find((m) => m.key === settings.calcMethod)?.label ?? settings.calcMethod;
-  const tileW = (width - gutter * 2 - space.sm * 2) / 3 - 0.5;
 
   // A card on the sky: the veil of its tone.
   const card = (children: React.ReactNode, style?: object) => <View style={[styles.card, { backgroundColor: cardBg }, style]}>{children}</View>;
@@ -239,48 +235,9 @@ export function Onboarding() {
 
     case 'times':
       title = 'Your prayers today';
-      body = `In ${location.city}, calculated with ${methodLabel}.`;
+      body = `In ${location.city}.`;
       content = timesList(false);
-      secondary = { label: 'Change the method', onPress: () => setMethodSheet(true) };
       break;
-
-    case 'asr': {
-      title = 'Asr';
-      const asr = times?.listRows.find((r) => r.id === 'asr');
-      body = asr ? `Asr today is at ${clock(asr.time)}.` : null;
-      const options: { value: AsrMadhab; label: string; detail: string }[] = [
-        { value: 'Standard', label: 'Standard', detail: "Shafi'i, Maliki, Hanbali" },
-        { value: 'Hanafi', label: 'Hanafi', detail: 'Later Asr' },
-      ];
-      content = (
-        <View style={{ flexDirection: 'row', gap: space.sm }}>
-          {options.map((o) => {
-            const chosen = settings.asrMadhab === o.value;
-            return (
-              <PressableScale
-                key={o.value}
-                haptic="select"
-                onPress={() => settings.update({ asrMadhab: o.value })}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: chosen }}
-                accessibilityLabel={`${o.label}, ${o.detail}`}
-                style={{ flex: 1 }}
-              >
-                <View style={[styles.choice, { backgroundColor: chosen ? tone.text : cardBg }]}>
-                  <Text variant="headline" maxFontSizeMultiplier={MAX_SCALE} style={{ color: chosen ? ground : tone.text }}>
-                    {o.label}
-                  </Text>
-                  <Text variant="footnote" maxFontSizeMultiplier={MAX_SCALE} style={{ color: chosen ? ground : tone.secondary }}>
-                    {o.detail}
-                  </Text>
-                </View>
-              </PressableScale>
-            );
-          })}
-        </View>
-      );
-      break;
-    }
 
     case 'look': {
       title = 'How should it look?';
@@ -303,67 +260,43 @@ export function Onboarding() {
     case 'notify': {
       title = 'Notifications';
       const n = settings.notifications;
+      const prayersOn = PRAYERS.some((p) => n.athanEnabled[p.key]);
       if (notif === 'denied') {
         body = 'Notifications are off for AthanNow. Turn them on in Settings to hear the athan.';
         secondary = { label: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) };
       } else {
         body = 'Choose what to be told of.';
-        const flip = (key: PrayerKey) => settings.updateNotifications({ athanEnabled: { ...n.athanEnabled, [key]: !n.athanEnabled[key] } });
-        const row = (label: string, value: boolean, onChange: (v: boolean) => void, first: boolean) => (
-          <View key={label} style={[styles.toggleRow, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: tone.hairline }]}>
-            <Text variant="body" maxFontSizeMultiplier={MAX_SCALE} style={[styles.cardText, { color: tone.text }]}>
-              {label}
-            </Text>
-            <Toggle label={label} value={value} onValueChange={onChange} />
-          </View>
+        const choice = (label: string, value: boolean, onPress: () => void, disabled = false) => (
+          <PressableScale
+            key={label}
+            haptic="select"
+            onPress={onPress}
+            disabled={disabled}
+            accessibilityRole="switch"
+            accessibilityLabel={label}
+            accessibilityState={{ checked: value, disabled }}
+          >
+            <View style={[styles.option, { backgroundColor: value ? tone.text : cardBg, opacity: disabled ? 0.45 : 1 }]}>
+              <Text variant="headline" maxFontSizeMultiplier={MAX_SCALE} style={{ flex: 1, color: value ? ground : tone.text }}>
+                {label}
+              </Text>
+              <Text variant="subhead" maxFontSizeMultiplier={MAX_SCALE} style={{ fontWeight: '600', color: value ? ground : tone.secondary }}>
+                {value ? 'On' : 'Off'}
+              </Text>
+            </View>
+          </PressableScale>
         );
         content = (
-          <View style={{ gap: t.spacing.md }}>
-            <View style={styles.grid}>
-              {PRAYERS.map((p) => {
-                const chosen = !!n.athanEnabled[p.key];
-                return (
-                  <PressableScale
-                    key={p.key}
-                    haptic="select"
-                    onPress={() => flip(p.key)}
-                    accessibilityRole="switch"
-                    accessibilityLabel={p.label}
-                    accessibilityState={{ checked: chosen }}
-                    style={{ width: tileW }}
-                  >
-                    <View style={[styles.tile, { backgroundColor: chosen ? tone.text : cardBg }]}>
-                      <Text variant="subhead" maxFontSizeMultiplier={MAX_SCALE} numberOfLines={1} style={{ fontWeight: '600', color: chosen ? ground : tone.text }}>
-                        {p.label}
-                      </Text>
-                    </View>
-                  </PressableScale>
-                );
-              })}
-            </View>
-            {card(
-              <View style={{ flex: 1 }}>
-                {row('Athan sound', n.athanSound, (v) => settings.updateNotifications({ athanSound: v }), true)}
-                {row('Tahajjud', n.tahajjudEnabled, (v) => settings.updateNotifications({ tahajjudEnabled: v }), false)}
-              </View>,
-              { paddingVertical: 0 },
+          <View style={{ gap: space.sm }}>
+            {choice('Prayer times', prayersOn, () =>
+              settings.updateNotifications({ athanEnabled: Object.fromEntries(PRAYERS.map((p) => [p.key, !prayersOn])) as Record<PrayerKey, boolean> }),
             )}
+            {choice('Athan sound', prayersOn && n.athanSound, () => settings.updateNotifications({ athanSound: !n.athanSound }), !prayersOn)}
+            {choice('Tahajjud', n.tahajjudEnabled, () => settings.updateNotifications({ tahajjudEnabled: !n.tahajjudEnabled }))}
           </View>
         );
       }
-      primary = { label: 'Continue', onPress: next, loading: notif === 'asking' };
-      break;
-    }
-
-    case 'day': {
-      const on = PRAYERS.filter((p) => settings.notifications.athanEnabled[p.key]).length;
-      title = times ? `${times.nextPrayer} in ${countdown(now, times.nextPrayerTime)}` : 'Your day';
-      body =
-        notif === 'denied' || on === 0
-          ? `${location.city}. Notifications are off.`
-          : `${location.city}. ${on === 6 ? 'Every prayer' : `${on} ${on === 1 ? 'prayer' : 'prayers'}`} will notify you${settings.notifications.athanSound ? ', with the athan' : ''}.`;
-      content = timesList(true);
-      primary = { label: 'Done', onPress: done };
+      primary = { label: 'Done', onPress: done, loading: notif === 'asking' };
       break;
     }
   }
@@ -422,24 +355,6 @@ export function Onboarding() {
       </Animated.View>
 
       <LocationSheet visible={citySheet} onClose={() => setCitySheet(false)} />
-      <Sheet visible={methodSheet} onClose={() => setMethodSheet(false)} title="Calculation method" size="large">
-        <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: t.spacing.xxxl }}>
-          <ListGroup>
-            {CALC_METHODS.map((m) => (
-              <ListRow
-                key={m.key}
-                title={m.label}
-                selected={settings.calcMethod === m.key}
-                onPress={() => {
-                  settings.update({ calcMethod: m.key });
-                  setMethodSheet(false);
-                }}
-                accessory={settings.calcMethod === m.key ? <SymbolView name="checkmark" size={15} weight="semibold" tintColor={t.c.accentText} /> : <View />}
-              />
-            ))}
-          </ListGroup>
-        </ScrollView>
-      </Sheet>
     </View>
   );
 }
@@ -457,5 +372,5 @@ const styles = StyleSheet.create({
   toggleRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   tile: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.control, borderCurve: 'continuous', paddingHorizontal: space.sm },
-  choice: { minHeight: 76, justifyContent: 'center', gap: space.xxs, borderRadius: radius.lg, borderCurve: 'continuous', padding: space.lg },
+  option: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.md, borderRadius: radius.lg, borderCurve: 'continuous', paddingHorizontal: space.lg },
 });
