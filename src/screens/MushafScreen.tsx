@@ -344,11 +344,11 @@ function Reader({ display }: { display: Display }) {
       };
     }, []),
   );
-  // The status bar only shows with the reader's bars, which are in the app's colours (the page alone
-  // hides it), so its text follows the app's light or dark, never the page colour.
+  // In the reader the status bar sits over the page itself (its head floats as glass), so its text
+  // follows the page colour; on the Quran home, the app's light or dark.
   useEffect(() => {
-    if (focused) applyStatusBarStyle(appDark ? "light" : "dark");
-  }, [focused, appDark]);
+    if (focused) applyStatusBarStyle((reading ? pagePalette.dark : appDark) ? "light" : "dark");
+  }, [focused, appDark, reading, pagePalette.dark]);
   // Only the open mushaf turns to landscape; everywhere else stays upright.
   useEffect(() => {
     if (!Orientation) return;
@@ -684,49 +684,50 @@ function Reader({ display }: { display: Display }) {
                   </View>
                 ) : (
                   <>
-                {/* The top bar, in the app's colours above a hairline: back, the surahs on the page
-                    with their juz and page (tap for the contents), the contents and the page's options.
-                    Plain glyphs, nothing round them. */}
+                {/* The head, as the foot: glass floating over the page. A round button back, the surahs
+                    on the page with their juz and page on a glass capsule (tap for the contents), and a
+                    round button for search. */}
                 <View
+                  pointerEvents="box-none"
                   style={{
                     position: "absolute",
                     top: 0,
                     left: 0,
                     right: 0,
-                    paddingTop: insets.top,
-                    paddingHorizontal: Math.max(sideInset, space.xs),
-                    backgroundColor: t.c.bg,
-                    borderBottomWidth: StyleSheet.hairlineWidth,
-                    borderBottomColor: t.c.hairline,
+                    paddingTop: insets.top + t.spacing.xxs,
+                    paddingHorizontal: Math.max(sideInset, t.spacing.md),
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: t.spacing.sm,
                   }}
                 >
-                  <View style={{ height: TOP_BAR - 4, flexDirection: "row", alignItems: "center" }}>
-                    <TapTarget haptic="select" onPress={closeReader} accessibilityRole="button" accessibilityLabel="Quran home">
-                      <SymbolView name="chevron.backward" size={19} weight="semibold" tintColor={t.c.text} style={{ width: 24, height: 24 }} />
-                    </TapTarget>
-                    {/* The middle, truly centred between back and options (each 44 wide); it opens the contents. */}
-                    <PressableScale
-                      scaleTo={0.98}
-                      onPress={() => setPickerOpen(true)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${pageTitle}, Juz ${juz}, page ${page}`}
-                      accessibilityHint="Opens the contents"
-                      style={{ flex: 1 }}
-                    >
-                      {/* On a raised ground, like the sky buttons at home: plainly something to tap. */}
-                      <View style={{ minHeight: 44, alignSelf: "center", maxWidth: "100%", alignItems: "center", justifyContent: "center", paddingHorizontal: t.spacing.lg, paddingVertical: space.xxs, borderRadius: t.radii.control, borderCurve: "continuous", backgroundColor: t.c.surface1 }}>
-                        <Text variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3}>
-                          {pageTitle}
-                        </Text>
-                        <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={1.3} color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
-                          Juz {juz}, page {page}
-                        </Text>
-                      </View>
-                    </PressableScale>
-                    <TapTarget haptic="select" onPress={() => setSearchOpen(true)} accessibilityRole="button" accessibilityLabel="Search">
-                      <SymbolView name="magnifyingglass" size={18} weight="semibold" tintColor={t.c.text} style={{ width: 24, height: 24 }} />
-                    </TapTarget>
-                  </View>
+                  <PressableScale haptic="select" onPress={closeReader} accessibilityRole="button" accessibilityLabel="Quran home">
+                    <Glass interactive style={{ width: 48, height: 48, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+                      <SymbolView name="chevron.backward" size={18} weight="semibold" tintColor={t.c.text} style={{ width: 22, height: 22 }} />
+                    </Glass>
+                  </PressableScale>
+                  <PressableScale
+                    scaleTo={0.98}
+                    onPress={() => setPickerOpen(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${pageTitle}, Juz ${juz}, page ${page}`}
+                    accessibilityHint="Opens the contents"
+                    style={{ flex: 1, alignItems: "center" }}
+                  >
+                    <Glass interactive style={{ minHeight: 48, maxWidth: "100%", alignItems: "center", justifyContent: "center", paddingHorizontal: t.spacing.xl, borderRadius: radius.pill }}>
+                      <Text variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3}>
+                        {pageTitle}
+                      </Text>
+                      <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={1.3} color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
+                        Juz {juz}, page {page}
+                      </Text>
+                    </Glass>
+                  </PressableScale>
+                  <PressableScale haptic="select" onPress={() => setSearchOpen(true)} accessibilityRole="button" accessibilityLabel="Search">
+                    <Glass interactive style={{ width: 48, height: 48, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+                      <SymbolView name="magnifyingglass" size={17} weight="semibold" tintColor={t.c.text} style={{ width: 22, height: 22 }} />
+                    </Glass>
+                  </PressableScale>
                 </View>
 
                   </>
