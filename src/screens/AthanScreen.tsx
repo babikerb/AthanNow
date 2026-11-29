@@ -326,7 +326,6 @@ export default function AthanScreen() {
               accessibilityHint="Changes the city"
               style={({ pressed }) => [styles.skyButton, { backgroundColor: veil, opacity: pressed ? 0.7 : 1, flexShrink: 1 }]}
             >
-              {!location?.isManual && status === 'ready' && <SymbolView name="location.fill" size={12} tintColor={tone.text} style={{ width: 14, height: 14 }} />}
               <Text variant="subhead" numberOfLines={1} style={[styles.pillText, ink, { fontWeight: '600' }]}>
                 {!hasRestored ? 'Locating…' : cityName}
               </Text>
@@ -338,7 +337,6 @@ export default function AthanScreen() {
               accessibilityHint="Shows the prayer times for every day of the month"
               style={({ pressed }) => [styles.skyButton, { backgroundColor: veil, opacity: pressed ? 0.7 : 1 }]}
             >
-              <SymbolView name="calendar" size={13} tintColor={tone.text} style={{ width: 16, height: 16 }} />
               <Text variant="subhead" numberOfLines={1} style={[ink, { fontWeight: '600' }]}>
                 Full month
               </Text>

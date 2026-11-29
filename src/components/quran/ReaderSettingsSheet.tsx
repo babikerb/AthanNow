@@ -88,7 +88,7 @@ export function ReaderSettingsSheet({ open, onClose, display }: { open: boolean;
                 ))}
               </Picker>
               {display.view === 'words' ? (
-                <Toggle label="Transliteration" systemImage="textformat.abc" isOn={display.translit} onIsOnChange={(v) => display.set({ translit: v })} />
+                <Toggle label="Transliteration" isOn={display.translit} onIsOnChange={(v) => display.set({ translit: v })} />
               ) : null}
             </Section>
 
@@ -104,7 +104,7 @@ export function ReaderSettingsSheet({ open, onClose, display }: { open: boolean;
             </Section>
 
             <Section>
-              <Toggle label="Tajweed colours" systemImage="paintbrush.pointed" isOn={display.tajweed} onIsOnChange={(v) => display.set({ tajweed: v })} />
+              <Toggle label="Tajweed colours" isOn={display.tajweed} onIsOnChange={(v) => display.set({ tajweed: v })} />
               {/* With it on, what each colour means, in a few words. */}
               {display.tajweed
                 ? TAJWEED_RULES.map((r) => (
@@ -121,7 +121,7 @@ export function ReaderSettingsSheet({ open, onClose, display }: { open: boolean;
             </Section>
 
             <Section>
-              <Toggle label="Keep the screen on while reading" systemImage="sun.max" isOn={display.keepAwake} onIsOnChange={(v) => display.set({ keepAwake: v })} />
+              <Toggle label="Keep the screen on while reading" isOn={display.keepAwake} onIsOnChange={(v) => display.set({ keepAwake: v })} />
             </Section>
           </Form>
           </VStack>

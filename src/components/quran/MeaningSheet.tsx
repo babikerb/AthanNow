@@ -207,7 +207,6 @@ function SheetBody({
                 <Text variant="footnote" color="textSecondary" numberOfLines={1}>
                   {sourceName}
                 </Text>
-                <SymbolView name="chevron.up.chevron.down" size={10} tintColor={t.c.textSecondary} />
               </View>
             </View>
           </NativeMenu>
@@ -250,7 +249,6 @@ function SheetBody({
         <View style={{ marginTop: t.spacing.xl }}>
           {failed ? (
             <View style={{ alignItems: 'center', gap: t.spacing.sm, paddingVertical: t.spacing.xl }}>
-              <SymbolView name="wifi.slash" size={24} tintColor={t.c.glyphQuiet} />
               <Text variant="subhead" color="textSecondary" style={{ textAlign: 'center' }}>
                 The commentary couldn’t load. Check your connection.
               </Text>
@@ -318,11 +316,9 @@ function NavButton({ label, icon, trailing, disabled, onPress }: { label: string
   return (
     <PressableScale haptic="select" onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={`${label} passage`} style={{ flex: 1 }}>
       <View style={{ height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: trailing ? 'flex-end' : 'flex-start', gap: space.sm }}>
-        {!trailing ? <SymbolView name={icon} size={13} tintColor={color} /> : null}
         <Text variant="subhead" style={{ fontWeight: '600', color }}>
           {label}
         </Text>
-        {trailing ? <SymbolView name={icon} size={13} tintColor={color} /> : null}
       </View>
     </PressableScale>
   );

@@ -87,12 +87,12 @@ function GoalRow({
         colorScheme={t.scheme}
         items={
           <>
-            <MenuButton label="Open in the reader" systemImage="book" onPress={onOpen} />
+            <MenuButton label="Open in the reader" onPress={onOpen} />
             {onFinish ? (
-              <MenuButton label={status.goal.finished ? 'Not finished yet' : 'Mark as finished'} systemImage="flag.checkered" onPress={onFinish} />
+              <MenuButton label={status.goal.finished ? 'Not finished yet' : 'Mark as finished'} onPress={onFinish} />
             ) : null}
-            <MenuButton label="Edit" systemImage="pencil" onPress={onEdit} />
-            <MenuButton label="Remove" systemImage="trash" role="destructive" onPress={onRemove} />
+            <MenuButton label="Edit" onPress={onEdit} />
+            <MenuButton label="Remove" role="destructive" onPress={onRemove} />
           </>
         }
       >
@@ -154,14 +154,13 @@ export function GoalsSheet({ visible, onClose, progress, dark, onOpenGoal }: { v
       <View style={{ flex: 1 }}>
         {empty ? (
           <ScrollView contentContainerStyle={{ alignItems: 'center', paddingHorizontal: t.spacing.xxxl, paddingTop: t.spacing.md, paddingBottom: t.spacing.huge, gap: t.spacing.md }}>
-            <SymbolView name="book.closed" size={34} tintColor={t.c.glyphQuiet} style={{ width: 40, height: 40 }} />
             <Text variant="title3" header style={{ textAlign: 'center' }}>
               No goals yet
             </Text>
             <Text variant="subhead" color="textSecondary" style={{ textAlign: 'center' }}>
               Choose what to read and when, a few pages a day or the whole Quran by a date, with a reminder at a time that suits you.
             </Text>
-            <Button label="Set a goal" icon="plus" onPress={() => setEditing('new')} style={{ marginTop: t.spacing.md, alignSelf: 'stretch' }} />
+            <Button label="Set a goal" onPress={() => setEditing('new')} style={{ marginTop: t.spacing.md, alignSelf: 'stretch' }} />
           </ScrollView>
         ) : (
           <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: t.spacing.xxxl * 2 }}>

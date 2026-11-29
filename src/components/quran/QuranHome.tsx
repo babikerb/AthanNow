@@ -111,7 +111,6 @@ export function QuranHome({
         <Button
           label="Goals"
           variant="secondary"
-          icon="target"
           leading={today.length ? <GoalRings progress={today.map((s) => s.progress)} size={20} stroke={3} dark={dark} /> : undefined}
           accessibilityHint={progress.goals.length ? `${open ? `${open} to go today` : "All done today"}. Opens your reading goals` : "Opens your reading goals"}
           onPress={onOpenGoals}
@@ -163,11 +162,6 @@ export function QuranHome({
               >
                 الكهف
               </Text>
-              <SymbolView
-                name="chevron.right"
-                size={13}
-                tintColor={t.c.glyphQuiet}
-              />
             </View>
           </PressableScale>
         ) : null}
@@ -263,7 +257,6 @@ function ContinueCard({ dark, lastPage, started, onContinue, onOpenPage }: { dar
       <Card feature padded={false} style={{ marginTop: t.spacing.md, padding: t.spacing.sm }}>
         {/* Headed like the other cards on this page: a small caption inside the card. */}
         <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: t.spacing.sm, paddingTop: t.spacing.xs, paddingBottom: t.spacing.sm }}>
-          {listening ? <SymbolView name="waveform" size={11} tintColor={t.c.accent} /> : null}
           <Caption header>
             {listening ? "Listening now" : fresh ? "Start reading" : "Continue where you left off"}
           </Caption>

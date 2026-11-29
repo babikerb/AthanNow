@@ -271,7 +271,7 @@ export function GoalEditor({
                 </Host>
               </View>
             ) : null}
-            {remind && blocked ? <ListRow title="Open Settings" icon="gear" onPress={() => Linking.openSettings().catch(() => {})} /> : null}
+            {remind && blocked ? <ListRow title="Open Settings" onPress={() => Linking.openSettings().catch(() => {})} /> : null}
           </ListGroup>
         </Section>
 

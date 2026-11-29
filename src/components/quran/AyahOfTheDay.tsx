@@ -265,7 +265,6 @@ export function AyahOfTheDay({ dark, onOpenAyah }: { dark: boolean; onOpenAyah: 
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <PressableScale haptic="select" onPress={() => onOpenAyah(surahId, ayah)} accessibilityRole="button" accessibilityLabel="Read it in the mushaf">
           <View style={{ minHeight: TOUCH_TARGET, flexDirection: 'row', alignItems: 'center', gap: t.spacing.xs }}>
-            <SymbolView name="book" size={15} tintColor={t.c.text} style={{ width: 18, height: 18 }} />
             <Text variant="subhead" style={{ fontWeight: '600' }}>
               Read in context
             </Text>

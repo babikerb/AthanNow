@@ -166,7 +166,7 @@ function Readout({ heading, qiblaBearing, unavailable, calibrating, aligned, loc
       </>
     );
   }
-  if (calibrating) return <SymbolView name="figure.walk.motion" size={26} tintColor={c.textSecondary} />;
+  if (calibrating) return null;
   const deg = `${Math.round(heading)}°`;
   return (
     <>

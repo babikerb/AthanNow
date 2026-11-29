@@ -165,7 +165,6 @@ export function Onboarding() {
               Calculated with {methodLabel}. You can change this in Settings.
             </Text>
           </View>
-          <SymbolView name="checkmark" size={16} tintColor={tone.accent} />
         </View>
       );
       primary = { label: 'Continue', onPress: () => go(2) };
@@ -237,7 +236,6 @@ export function Onboarding() {
                   style={{ width: (width - gutter * 2 - space.sm * 2) / 3 - 0.5 }}
                 >
                   <View style={[styles.tile, { backgroundColor: chosen ? tone.text : cardBg }]}>
-                    <SymbolView name={chosen ? 'bell.fill' : 'bell.slash'} size={14} tintColor={chosen ? ground : tone.secondary} style={{ width: 18, height: 18 }} />
                     <Text variant="subhead" maxFontSizeMultiplier={MAX_SCALE} numberOfLines={1} style={{ fontWeight: '600', color: chosen ? ground : tone.text }}>
                       {p.label}
                     </Text>

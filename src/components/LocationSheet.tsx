@@ -133,7 +133,6 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
           <>
             <View style={groupStyle}>
               <Row
-                icon="location.fill"
                 title="Current location"
                 subtitle={gpsSubtitle}
                 selected={usingGps}

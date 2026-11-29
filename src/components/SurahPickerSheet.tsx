@@ -355,9 +355,6 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ mode, vis
         <PressableScale scaleTo={1} onPress={jump.go} accessibilityRole="button" accessibilityLabel={`${jump.title}, ${jump.subtitle}`}>
           {({ pressed }) => (
             <View style={{ minHeight: ROW, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md, paddingHorizontal: t.spacing.lg, backgroundColor: pressed ? t.c.surface2 : 'transparent' }}>
-              <View style={{ width: 36, alignItems: 'center' }}>
-                <SymbolView name={jump.icon} size={19} tintColor={t.c.accentText} style={{ width: 24, height: 24 }} />
-              </View>
               <View style={{ flex: 1 }}>
                 <Text variant="body" style={{ fontWeight: '600' }}>
                   {jump.title}
@@ -366,7 +363,6 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ mode, vis
                   {jump.subtitle}
                 </Text>
               </View>
-              <SymbolView name="chevron.right" size={13} weight="semibold" tintColor={t.c.glyphQuiet} />
             </View>
           )}
         </PressableScale>
@@ -430,13 +426,9 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ mode, vis
                     <PressableScale key={r} scaleTo={1} haptic="select" onPress={() => setQuery(r)} accessibilityRole="button" accessibilityLabel={`Search for ${r}`}>
                       {({ pressed }) => (
                         <View style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md, paddingHorizontal: t.spacing.lg, backgroundColor: pressed ? t.c.surface2 : 'transparent', borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderTopColor: t.c.hairline }}>
-                          <View style={{ width: 36, alignItems: 'center' }}>
-                            <SymbolView name="clock.arrow.circlepath" size={16} tintColor={t.c.textSecondary} style={{ width: 22, height: 22 }} />
-                          </View>
                           <Text variant="body" numberOfLines={1} style={[{ flex: 1 }, /[؀-ۿ]/.test(r) ? { ...arabicStyle('small'), textAlign: 'left' } : null]}>
                             {r}
                           </Text>
-                          <SymbolView name="arrow.up.left" size={13} tintColor={t.c.glyphQuiet} />
                         </View>
                       )}
                     </PressableScale>
@@ -455,7 +447,6 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ mode, vis
                   ['magnifyingglass', 'Words in the meaning', 'mercy, patience, gardens'],
                 ].map(([icon, title, hint]) => (
                   <View key={title} style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.md }}>
-                    <SymbolView name={icon as SFSymbol} size={17} tintColor={t.c.textSecondary} style={{ width: 24, height: 24 }} />
                     <View style={{ flex: 1 }}>
                       <Text variant="body" style={{ fontWeight: '600' }}>
                         {title}
@@ -520,7 +511,6 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ mode, vis
             />
           ) : (
             <View style={{ alignItems: 'center', gap: t.spacing.sm, paddingTop: t.spacing.xxl, paddingHorizontal: t.spacing.xl }}>
-              <SymbolView name="bookmark" size={26} tintColor={t.c.glyphQuiet} />
               <Text variant="headline">No bookmarks yet</Text>
               <Text variant="subhead" color="textSecondary" style={{ textAlign: 'center' }}>
                 Bookmark a page from the reader's menu, or hold an ayah.
@@ -531,7 +521,6 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ mode, vis
       ) : null}
       {mode === 'contents' || !q ? null : nothing ? (
         <View style={{ alignItems: 'center', gap: t.spacing.sm, paddingTop: t.spacing.xxl, paddingHorizontal: t.spacing.xl }}>
-          <SymbolView name={failed ? 'wifi.slash' : 'magnifyingglass'} size={26} tintColor={t.c.glyphQuiet} />
           <Text variant="headline" style={{ textAlign: 'center' }}>
             {failed ? 'Search needs a connection the first time' : 'Nothing found'}
           </Text>

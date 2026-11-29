@@ -248,7 +248,6 @@ export default function SettingsScreen() {
         right={
           <Button
             label={cityName.length > 16 ? `${cityName.slice(0, 15)}…` : cityName}
-            icon="location.fill"
             variant="secondary"
             accessibilityHint="Changes the location"
             onPress={() => setLocationSheetOpen(true)}
@@ -518,7 +517,6 @@ function AthanSoundSheet({ visible, onClose }: { visible: boolean; onClose: () =
         <ListGroup>
           <ListRow
             title="Silent"
-            icon="speaker.slash.fill"
             accessory={selected === 'silent' ? check : undefined}
             selected={selected === 'silent'}
             onPress={() => {

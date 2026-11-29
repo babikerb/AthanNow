@@ -33,13 +33,13 @@ struct AyahShareView: ExpoSwiftUI.View {
       if let image {
         let picture = Image(uiImage: image)
         ShareLink(item: picture, preview: SharePreview("\(props.title) \(props.surah):\(props.ayah)", image: picture)) {
-          Label("Image", systemImage: "photo")
+          Text("Image")
         }
       } else {
-        Label("Image", systemImage: "photo").opacity(0.5)
+        Text("Image").opacity(0.5)
       }
       ShareLink(item: AyahShare.text(surah: props.surah, ayah: props.ayah, title: props.title)) {
-        Label("Text", systemImage: "text.quote")
+        Text("Text")
       }
     }
     .buttonStyle(.bordered)

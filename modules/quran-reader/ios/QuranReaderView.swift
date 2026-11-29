@@ -277,29 +277,29 @@ struct WordMenu: View {
 
   var body: some View {
     Section("\(ctx.title(word.surah)), Ayah \(word.ayah)") {
-      Button { ctx.act("meaning", word, page) } label: { Label("Meaning", systemImage: "text.book.closed") }
-      Button { ctx.act("play", word, page) } label: { Label("Play from here", systemImage: "play.fill") }
-      Button { ctx.act("repeat", word, page) } label: { Label("Repeat this ayah", systemImage: "repeat.1") }
+      Button { ctx.act("meaning", word, page) } label: { Text("Meaning") }
+      Button { ctx.act("play", word, page) } label: { Text("Play from here") }
+      Button { ctx.act("repeat", word, page) } label: { Text("Repeat this ayah") }
     }
     Button {
       UIPasteboard.general.string = MushafStore.shared.ayahText[word.ayahKey]
       UINotificationFeedbackGenerator().notificationOccurred(.success)
-    } label: { Label("Copy ayah", systemImage: "doc.on.doc") }
+    } label: { Text("Copy ayah") }
     Menu {
       Button {
         let title = ctx.title(word.surah)
         if let image = AyahShare.image(word, title: title, theme: ctx.theme) {
           AyahShare.present([image])
         }
-      } label: { Label("As image", systemImage: "photo") }
+      } label: { Text("As image") }
       Button {
         AyahShare.present([AyahShare.text(word, title: ctx.title(word.surah))])
-      } label: { Label("As text", systemImage: "text.quote") }
-    } label: { Label("Share ayah", systemImage: "square.and.arrow.up") }
+      } label: { Text("As text") }
+    } label: { Text("Share ayah") }
     if ctx.bookmarked.contains(page) {
-      Button(role: .destructive) { ctx.act("unbookmark", word, page) } label: { Label("Remove bookmark", systemImage: "bookmark.slash") }
+      Button(role: .destructive) { ctx.act("unbookmark", word, page) } label: { Text("Remove bookmark") }
     } else {
-      Button { ctx.act("bookmark", word, page) } label: { Label("Bookmark this page", systemImage: "bookmark") }
+      Button { ctx.act("bookmark", word, page) } label: { Text("Bookmark this page") }
     }
   }
 }
@@ -723,7 +723,7 @@ struct TranslationPage: View {
               Button {
                 ctx.act("meaning", first, page.number)
               } label: {
-                Label("Meaning", systemImage: "text.book.closed")
+                Text("Meaning")
                   .font(.footnote.weight(.semibold))
                   .foregroundColor(ctx.theme.recited)
               }

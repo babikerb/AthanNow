@@ -496,21 +496,18 @@ function Reader({ display }: { display: Display }) {
     <>
       <MenuButton
         label="Reading settings"
-        systemImage="textformat.size"
         onPress={() => setDisplayOpen(true)}
       />
       <MenuDivider />
       {pageMark ? (
         <MenuButton
           label="Remove bookmark"
-          systemImage="bookmark.slash"
           role="destructive"
           onPress={() => removeBookmark(pageMark)}
         />
       ) : (
         <MenuButton
           label="Bookmark this page"
-          systemImage="bookmark"
           onPress={() => {
             const first = firstAyahOnPage(page);
             markPage({
@@ -523,7 +520,6 @@ function Reader({ display }: { display: Display }) {
       )}
       <MenuButton
         label="Bookmarks"
-        systemImage="list.bullet"
         onPress={() => setBookmarksOpen(true)}
       />
     </>
