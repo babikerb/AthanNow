@@ -234,12 +234,11 @@ export function QuranHome({
 
 /**
  * Where you left off: the last page read, and one tap back to it. While a recitation is playing it
- * becomes Listening now: the page being recited, its word lit as it goes, a way back to it, and pause.
+ * becomes Listening now: the page being recited (still, not tracked word by word), a way back to it, and pause.
  */
 function ContinueCard({ dark, lastPage, started, onContinue, onOpenPage }: { dark: boolean; lastPage: number; started: boolean; onContinue: () => void; onOpenPage: (page: number) => void }) {
   const t = useTheme();
   const r = useRecitation();
-  const { word } = useRecitationWord();
   const listening = !!r.surahId && r.isPlaying;
   // Nothing read yet: the card offers the Quran from its first page.
   const fresh = !started && !listening;
@@ -250,7 +249,8 @@ function ContinueCard({ dark, lastPage, started, onContinue, onOpenPage }: { dar
   const names = onPage.length > 1 ? `${onPage.slice(0, -1).map((x) => x.transliteration).join(", ")} and ${onPage[onPage.length - 1].transliteration}` : surah.transliteration;
   const ayah = listening ? r.ayahIndex + 1 : (firstAyahOnPage(page)?.ayah ?? 1);
   const open = () => (listening || fresh ? onOpenPage(page) : onContinue());
-  const current = listening ? { surah: r.surahId!, ayah: r.ayahIndex + 1, word: Math.max(word, 1) } : null;
+  // The page being recited, as it stands: no word lit as it goes (that's the reader's to show).
+  const current = null;
 
   return (
     <>
@@ -274,7 +274,7 @@ function ContinueCard({ dark, lastPage, started, onContinue, onOpenPage }: { dar
               pageNonce={page}
               dark={dark}
               current={current}
-              bismillahSurah={listening && r.inBismillah ? r.surahId! : 0}
+              bismillahSurah={0}
               follow={false}
               topInset={0}
               bottomInset={0}
