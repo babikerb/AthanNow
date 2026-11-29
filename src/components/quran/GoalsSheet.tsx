@@ -157,9 +157,6 @@ export function GoalsSheet({ visible, onClose, progress, dark, onOpenGoal }: { v
             <Text variant="title3" header style={{ textAlign: 'center' }}>
               No goals yet
             </Text>
-            <Text variant="subhead" color="textSecondary" style={{ textAlign: 'center' }}>
-              Choose what to read and when, a few pages a day or the whole Quran by a date, with a reminder at a time that suits you.
-            </Text>
             <Button label="Set a goal" onPress={() => setEditing('new')} style={{ marginTop: t.spacing.md, alignSelf: 'stretch' }} />
           </ScrollView>
         ) : (

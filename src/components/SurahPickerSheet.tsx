@@ -513,7 +513,7 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ mode, vis
             <View style={{ alignItems: 'center', gap: t.spacing.sm, paddingTop: t.spacing.xxl, paddingHorizontal: t.spacing.xl }}>
               <Text variant="headline">No bookmarks yet</Text>
               <Text variant="subhead" color="textSecondary" style={{ textAlign: 'center' }}>
-                Bookmark a page from the reader's menu, or hold an ayah.
+                Hold an ayah to bookmark its page.
               </Text>
             </View>
           )}

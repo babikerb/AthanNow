@@ -19,10 +19,7 @@ export function PageColourPrompt({ visible, display, onDone }: { visible: boolea
   return (
     <Sheet visible={visible} onClose={onDone} title="Page colour">
       <View style={{ paddingHorizontal: t.spacing.xl, paddingTop: t.spacing.sm }}>
-        <Text variant="subhead" color="textSecondary">
-          Choose how the pages of the mushaf look. You can change this any time in Reading settings.
-        </Text>
-        <View style={{ gap: t.spacing.xl, marginTop: t.spacing.xxl }}>
+        <View style={{ gap: t.spacing.xl, marginTop: t.spacing.md }}>
           {rows.map((row, i) => (
             <View key={i} style={{ flexDirection: 'row', justifyContent: 'center', gap: t.spacing.md }}>
               {row.map((c) => (

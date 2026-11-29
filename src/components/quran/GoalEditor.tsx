@@ -111,21 +111,8 @@ export function GoalEditor({
   const pagesInAll = what === 'pages' ? count : what === 'juz' ? count * 20 : what === 'surah' ? surahPages(surah).length : TOTAL_PAGES;
   const daysLeft = Math.max(1, Math.round((fromKey(dayKey(by)).getTime() - fromKey(dayKey()).getTime()) / 86400000) + 1);
   const perDay = Math.ceil(pagesInAll / daysLeft);
-  const explain =
-    when === 'by'
-      ? `About ${perDay} ${perDay === 1 ? 'page' : 'pages'} a day for ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}.`
-      : when === 'open'
-        ? 'No due days. Your progress builds as you read.'
-        : when === 'days'
-          ? days.length
-            ? `Due on ${[...days].sort().map((d) => DAY_NAMES[d]).join(', ')}.`
-            : 'Choose at least one day.'
-          : 'Due every day.';
-  const reminderNote = blocked
-    ? 'Notifications are off for AthanNow. Turn them on in Settings to get this reminder.'
-    : when === 'days'
-      ? 'On the days it is due.'
-      : 'Every day at this time.';
+  const explain = `About ${perDay} ${perDay === 1 ? 'page' : 'pages'} a day for ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}.`;
+  const reminderNote = blocked ? 'Notifications are off for AthanNow. Turn them on in Settings to get this reminder.' : undefined;
 
   const turnReminder = async (on: boolean) => {
     setRemind(on);
@@ -199,70 +186,72 @@ export function GoalEditor({
                   ))}
                 </Picker>
               </Host>
-            ) : (
-              <Text variant="subhead" color="textSecondary">
-                All 604 pages, from Al-Fatihah to An-Nas.
-              </Text>
-            )}
+            ) : null}
           </Card>
         </Section>
 
         <Section title="When">
-          <Card style={{ gap: t.spacing.lg }}>
-            <SegmentedControl<When>
-              options={
-                what === 'quran'
-                  ? [
-                      { value: 'by', label: 'By a date' },
-                      { value: 'open', label: 'Any time' },
-                    ]
-                  : [
-                      { value: 'daily', label: 'Daily' },
-                      { value: 'days', label: 'Some days' },
-                      { value: 'by', label: 'By a date' },
-                      { value: 'open', label: 'Any time' },
-                    ]
-              }
-              value={when}
-              onChange={setWhen}
-            />
-            {when === 'days' ? (
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                {DAY_LETTERS.map((letter, d) => {
-                  const on = days.includes(d);
-                  return (
-                    <TapTarget
-                      key={d}
-                      size={40}
-                      haptic="select"
-                      onPress={() => setDays((ds) => (on ? ds.filter((x) => x !== d) : [...ds, d]))}
-                      accessibilityRole="button"
-                      accessibilityLabel={DAY_NAMES[d]}
-                      accessibilityState={{ selected: on }}
-                      hitSlop={2}
-                      style={{ borderRadius: radius.pill, backgroundColor: on ? t.c.accent : t.c.surface2 }}
-                    >
-                      <Text variant="subhead" style={{ fontWeight: '600', color: on ? t.c.onAccent : t.c.text }}>
-                        {letter}
-                      </Text>
-                    </TapTarget>
-                  );
-                })}
-              </View>
-            ) : null}
-            {when === 'by' ? (
+          {/* The choices one to a line, each in full, rather than squeezed into tabs. */}
+          <ListGroup>
+            {(what === 'quran'
+              ? ([
+                  ['by', 'By a date'],
+                  ['open', 'In my own time'],
+                ] as [When, string][])
+              : ([
+                  ['daily', 'Every day'],
+                  ['days', 'On chosen days'],
+                  ['by', 'By a date'],
+                  ['open', 'In my own time'],
+                ] as [When, string][])
+            ).map(([value, label]) => (
+              <ListRow
+                key={value}
+                title={label}
+                selected={when === value}
+                onPress={() => setWhen(value)}
+                accessory={when === value ? <SymbolView name="checkmark" size={15} weight="semibold" tintColor={t.c.accentText} /> : <View />}
+              />
+            ))}
+          </ListGroup>
+          {when === 'days' ? (
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: t.spacing.sm }}>
+              {DAY_LETTERS.map((letter, d) => {
+                const on = days.includes(d);
+                return (
+                  <TapTarget
+                    key={d}
+                    size={40}
+                    haptic="select"
+                    onPress={() => setDays((ds) => (on ? ds.filter((x) => x !== d) : [...ds, d]))}
+                    accessibilityRole="button"
+                    accessibilityLabel={DAY_NAMES[d]}
+                    accessibilityState={{ selected: on }}
+                    hitSlop={2}
+                    style={{ borderRadius: radius.pill, backgroundColor: on ? t.c.accent : t.c.surface2 }}
+                  >
+                    <Text variant="subhead" style={{ fontWeight: '600', color: on ? t.c.onAccent : t.c.text }}>
+                      {letter}
+                    </Text>
+                  </TapTarget>
+                );
+              })}
+            </View>
+          ) : null}
+          {when === 'by' ? (
+            <Card style={{ marginTop: t.spacing.sm, gap: t.spacing.sm }}>
               <Host matchContents={{ vertical: true }} colorScheme={t.scheme} style={{ minHeight: 44 }}>
                 <DatePicker title="Finish by" selection={by} displayedComponents={['date']} range={{ start: inDays(1) }} onDateChange={setBy} />
               </Host>
-            ) : null}
-            <Text variant="footnote" color="textSecondary">
-              {explain}
-            </Text>
-          </Card>
+              <Text variant="footnote" color="textSecondary">
+                {explain}
+              </Text>
+            </Card>
+          ) : null}
         </Section>
 
         <Section title="Reminder">
-          <ListGroup footer={remind ? reminderNote : 'A gentle notification when it is time to read.'}>
+          <ListGroup footer={remind ? reminderNote : undefined}>
             <ListRow title="Remind me" accessory={<Toggle label="Remind me" value={remind} onValueChange={turnReminder} />} />
             {remind ? (
               <View style={{ minHeight: 44, paddingHorizontal: t.spacing.lg, justifyContent: 'center' }}>

@@ -224,7 +224,14 @@ struct WordView: View {
         .anchorPreference(key: PressRectsKey.self, value: .bounds) { ctx.pressed == word.ayahKey ? [$0] : [] }
         // Held: the whole ayah is boxed in grey at once, until the menu opens (or the finger lifts).
         .onLongPressGesture(minimumDuration: 0.6, maximumDistance: 12, perform: {}, onPressingChanged: { pressing in
-          ctx.press(pressing ? word.ayahKey : 0)
+          // Boxed only once the finger has stayed a moment (a hold), never on a tap.
+          if pressing {
+            let key = word.ayahKey
+            PressTimer.shared.start(after: 0.22) { ctx.press(key) }
+          } else {
+            PressTimer.shared.cancel()
+            ctx.press(0)
+          }
         })
         .contextMenu {
           WordMenu(word: word, page: page, ctx: ctx)
@@ -657,6 +664,7 @@ struct FlowPage: View {
             FlowingLines(gap: qcfSize * 0.12, lineHeight: qcfSize * 1.75) {
               ForEach(words, id: \.order) { word in
                 WordView(word: word, page: page.number, size: qcfSize, ctx: ctx, font: q.name, useGlyph: true).id(word.order)
+                  .layoutValue(key: KeepWithPrevious.self, value: word.word == 0)
               }
             }
             .frame(width: width)
@@ -664,6 +672,7 @@ struct FlowPage: View {
             FlowingLines(gap: size * 0.3, lineHeight: size * 2.05) {
               ForEach(words, id: \.order) { word in
                 WordView(word: word, page: page.number, size: size, ctx: ctx).id(word.order)
+                  .layoutValue(key: KeepWithPrevious.self, value: word.word == 0)
               }
             }
             .frame(width: width)
@@ -704,6 +713,7 @@ struct TranslationPage: View {
               FlowingLines(gap: qcfSize * 0.12, lineHeight: qcfSize * 1.75) {
                 ForEach(words, id: \.order) { word in
                   WordView(word: word, page: page.number, size: qcfSize, ctx: ctx, font: q.name, useGlyph: true).id(word.order)
+                  .layoutValue(key: KeepWithPrevious.self, value: word.word == 0)
                 }
               }
               .frame(width: width)
@@ -711,6 +721,7 @@ struct TranslationPage: View {
               FlowingLines(gap: size * 0.3, lineHeight: size * 2.05) {
                 ForEach(words, id: \.order) { word in
                   WordView(word: word, page: page.number, size: size, ctx: ctx).id(word.order)
+                  .layoutValue(key: KeepWithPrevious.self, value: word.word == 0)
                 }
               }
               .frame(width: width)
@@ -787,6 +798,7 @@ struct WordsPage: View {
                 }
               }
               .id(word.order)
+              .layoutValue(key: KeepWithPrevious.self, value: word.word == 0)
             }
           }
           .frame(width: width)
@@ -1241,15 +1253,14 @@ struct QuranReaderView: ExpoSwiftUI.View {
         }
       }
       .onChange(of: recitedWord) { word in
-        // The zoomed page follows word by word. Ayah by ayah and Word by word move only when a new
-        // ayah starts (below), so the reader can scroll on through an ayah's meaning meanwhile.
-        guard props.follow, word > 0, props.view == "mushaf" else { return }
+        // Every view follows the recitation word by word, as the zoomed page does.
+        guard props.follow, word > 0 else { return }
         withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) {
           proxy.scrollTo(word, anchor: .center)
         }
       }
       .onChange(of: recitedAyahStart) { word in
-        guard props.follow, word > 0, props.view != "mushaf" else { return }
+        guard props.follow, word > 0, props.view != "mushaf", recitedWord <= 0 else { return }
         // The new ayah near the top, its meaning below it in view.
         withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) {
           proxy.scrollTo(word, anchor: UnitPoint(x: 0.5, y: 0.22))
@@ -1411,3 +1422,22 @@ struct PageFoot: View {
   }
 }
 
+
+
+/// The short wait before a held ayah is boxed: a tap lifts before it ends, so nothing is boxed.
+final class PressTimer {
+  static let shared = PressTimer()
+  private var work: DispatchWorkItem?
+
+  func start(after delay: Double, _ action: @escaping () -> Void) {
+    work?.cancel()
+    let item = DispatchWorkItem(block: action)
+    work = item
+    DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+  }
+
+  func cancel() {
+    work?.cancel()
+    work = nil
+  }
+}

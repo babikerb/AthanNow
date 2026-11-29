@@ -338,7 +338,7 @@ export default function SettingsScreen() {
       </Sheet>
       <Sheet visible={accessibilityOpen} onClose={() => setAccessibilityOpen(false)} title="Accessibility" size="large">
         <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.xl, paddingBottom: dt.spacing.xxxl }}>
-            <ListGroup footer="AthanNow also follows your iOS settings for text size, Bold Text, Increase Contrast, Reduce Motion and VoiceOver.">
+            <ListGroup>
               <ListRow
                 title="Still sky"
                 subtitle="No moving clouds, stars, birds or planes"
@@ -354,12 +354,10 @@ export default function SettingsScreen() {
               />
               <ListRow
                 title="Qibla vibration"
-                subtitle="Quickens as you turn towards the Kaaba"
                 accessory={<Toggle label="Qibla vibration" value={settings.accessibility.qiblaVibration} onValueChange={(v) => settings.updateAccessibility({ qiblaVibration: v })} />}
               />
               <ListRow
                 title="Spoken Qibla directions"
-                subtitle="With VoiceOver, says which way to turn"
                 accessory={<Toggle label="Spoken Qibla directions" value={settings.accessibility.qiblaSpoken} onValueChange={(v) => settings.updateAccessibility({ qiblaSpoken: v })} />}
               />
               <ListRow title="iOS accessibility settings" onPress={() => Linking.openSettings().catch(() => {})} accessibilityHint="Opens AthanNow in the iOS Settings app" />

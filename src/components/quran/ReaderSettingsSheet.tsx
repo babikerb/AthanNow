@@ -79,7 +79,7 @@ export function ReaderSettingsSheet({ open, onClose, display }: { open: boolean;
             />
           </HStack>
           <Form modifiers={[scrollContentBackground('hidden')]}>
-            <Section title="Layout" footer={<SwiftText>Pinch any layout to read it larger.</SwiftText>}>
+            <Section title="Layout">
               <Picker selection={display.view} onSelectionChange={(v: string) => display.set({ view: v as ReaderView })} modifiers={[pickerStyle('inline')]}>
                 {LAYOUTS.map((l) => (
                   <SwiftText key={l.id} modifiers={[tag(l.id)]}>

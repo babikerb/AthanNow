@@ -202,7 +202,7 @@ export function Onboarding() {
       primary = { label: 'Done', onPress: done };
       secondary = { label: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) };
     } else {
-      body = 'Choose what to be told of. You can change any of it in Settings.';
+      body = 'Choose what to be told of.';
       const flip = (key: PrayerKey) => settings.updateNotifications({ athanEnabled: { ...n.athanEnabled, [key]: !n.athanEnabled[key] } });
       const row = (label: string, detail: string, value: boolean, onChange: (v: boolean) => void, first: boolean) => (
         <View key={label} style={[styles.row, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: tone.hairline }]}>

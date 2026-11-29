@@ -17,6 +17,7 @@ import { useRecitation, useRecitationWord } from "../../recitation/RecitationPro
 import { AyahOfTheDay } from "./AyahOfTheDay";
 import { GoalRings } from "./GoalRings";
 import { Button } from "../../design/Button";
+import { ListGroup } from "../../design/List";
 import { arabicStyle, radius, space } from '../../theme/theme';
 import { Caption, Card } from '../../design/Card';
 
@@ -107,14 +108,18 @@ export function QuranHome({
         >
           Quran
         </Text>
-        {/* The same control as Today on the Calendar: a secondary button, today's rings in its icon's place. */}
-        <Button
-          label="Goals"
-          variant="secondary"
-          leading={today.length ? <GoalRings progress={today.map((s) => s.progress)} size={20} stroke={3} dark={dark} /> : undefined}
-          accessibilityHint={progress.goals.length ? `${open ? `${open} to go today` : "All done today"}. Opens your reading goals` : "Opens your reading goals"}
-          onPress={onOpenGoals}
-        />
+        {/* Goals (a secondary button, as Today on the Calendar), and Read: into the mushaf where it was
+            left (or Al-Fatihah the first time), no card asking to continue. */}
+        <View style={{ flexDirection: "row", gap: t.spacing.sm }}>
+          <Button
+            label="Goals"
+            variant="secondary"
+            leading={today.length ? <GoalRings progress={today.map((s) => s.progress)} size={20} stroke={3} dark={dark} /> : undefined}
+            accessibilityHint={progress.goals.length ? `${open ? `${open} to go today` : "All done today"}. Opens your reading goals` : "Opens your reading goals"}
+            onPress={onOpenGoals}
+          />
+          <Button label="Read" onPress={() => (started ? onContinue() : onOpenPage(1))} accessibilityHint={started ? `Opens the mushaf at page ${lastPage}` : "Opens the mushaf at Al-Fatihah"} />
+        </View>
       </View>
 
       <ScrollView
@@ -126,8 +131,6 @@ export function QuranHome({
         contentInsetAdjustmentBehavior="never"
       >
         <HadithCard />
-
-        <ContinueCard dark={dark} lastPage={lastPage} started={started} onContinue={onContinue} onOpenPage={onOpenPage} />
 
         <AyahOfTheDay dark={dark} onOpenAyah={onOpenAyah} />
 
@@ -167,65 +170,35 @@ export function QuranHome({
         ) : null}
 
         {bookmarks.length ? (
-          <>
-            <Text
-              variant="headline"
-              header
-              style={{ marginTop: t.spacing.lg, marginBottom: t.spacing.sm }}
-            >
+          <View style={{ marginTop: t.spacing.xl, gap: t.spacing.sm }}>
+            <Caption header style={{ paddingHorizontal: t.spacing.lg }}>
               Bookmarks
-            </Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{
-                gap: t.spacing.sm,
-                paddingHorizontal: gutter,
-              }}
-              style={{ marginHorizontal: -gutter }}
-            >
+            </Caption>
+            <ListGroup dividerInset={t.spacing.lg + 10 + t.spacing.md}>
               {bookmarks.slice(0, 12).map((b) => (
                 <PressableScale
                   key={`${b.page}-${b.createdAt}`}
-                  scaleTo={0.97}
+                  scaleTo={1}
+                  haptic="select"
                   onPress={() => b.page && onOpenPage(b.page)}
                   accessibilityRole="button"
                   accessibilityLabel={`${b.surahName}, page ${b.page}`}
                 >
-                  <View
-                    style={{
-                      minWidth: 112,
-                      borderRadius: t.radii.card,
-                      borderCurve: "continuous",
-                      backgroundColor: t.c.surface1,
-                      paddingHorizontal: t.spacing.md,
-                      paddingVertical: t.spacing.sm,
-                      gap: space.xs,
-                    }}
-                  >
-                    <View
-                      style={{
-                        width: 10,
-                        height: 10,
-                        borderRadius: radius.xs,
-                        backgroundColor: bookmarkColor(b),
-                      }}
-                    />
-                    <Text
-                      variant="subhead"
-                      numberOfLines={1}
-                      style={{ fontWeight: "600" }}
-                    >
-                      {b.surahName}
-                    </Text>
-                    <Text variant="caption" color="textSecondary">
-                      Page {b.page}
-                    </Text>
-                  </View>
+                  {({ pressed }) => (
+                    <View style={{ minHeight: 48, flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, backgroundColor: pressed ? t.c.surface2 : "transparent" }}>
+                      <View style={{ width: 10, height: 10, borderRadius: radius.pill, backgroundColor: bookmarkColor(b) }} />
+                      <Text variant="body" numberOfLines={1} style={{ flex: 1 }}>
+                        {b.surahName}
+                      </Text>
+                      <Text variant="body" color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
+                        Page {b.page}
+                      </Text>
+                    </View>
+                  )}
                 </PressableScale>
               ))}
-            </ScrollView>
-          </>
+            </ListGroup>
+          </View>
         ) : null}
       </ScrollView>
     </View>

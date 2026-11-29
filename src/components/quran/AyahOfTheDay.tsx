@@ -82,21 +82,23 @@ export function AyahOfTheDay({ dark, onOpenAyah }: { dark: boolean; onOpenAyah: 
   // then where it's from and Share. Tap it to read it in its place in the mushaf.
   return (
     <Card feature padded={false} style={{ marginTop: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: t.spacing.xs }}>
-      <Caption>Ayah of the day</Caption>
+      {/* Share at the top, beside the caption: nothing above it changes height as the ayah loads, so
+          the native button is laid out once, in its place. */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: -t.spacing.xs }}>
+        <Caption>Ayah of the day</Caption>
+        <AyahShareButtons surah={surahId} ayah={ayah} title={title} colors={{ bg: t.c.bg, text: t.c.text, accent: t.c.accent }} dark={dark} tint={t.c.text} button={t.c.surface2} />
+      </View>
       <PressableScale scaleTo={0.99} onPress={() => onOpenAyah(surahId, ayah)} accessibilityRole="button" accessibilityLabel={`${title} ${surahId}:${ayah}: ${translation}`} accessibilityHint="Opens it in the mushaf">
-        <RNText style={{ ...arabicStyle('ayah'), color: t.c.text, textAlign: 'right', writingDirection: 'rtl', marginTop: t.spacing.sm }}>
+        <RNText style={{ ...arabicStyle('ayah'), color: t.c.text, textAlign: 'right', writingDirection: 'rtl', marginTop: t.spacing.xs }}>
           {arabic}
         </RNText>
         <Text variant="subhead" color="textSecondary" style={{ marginTop: t.spacing.sm }}>
           {translation}
         </Text>
       </PressableScale>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: t.spacing.xs }}>
-        <Text variant="footnote" style={{ fontWeight: '600' }}>
-          {title} {surahId}:{ayah}
-        </Text>
-        <AyahShareButtons surah={surahId} ayah={ayah} title={title} colors={{ bg: t.c.bg, text: t.c.text, accent: t.c.accent }} dark={dark} tint={t.c.text} button={t.c.surface2} />
-      </View>
+      <Text variant="footnote" style={{ fontWeight: '600', marginTop: t.spacing.sm, marginBottom: t.spacing.sm }}>
+        {title} {surahId}:{ayah}
+      </Text>
     </Card>
   );
 }

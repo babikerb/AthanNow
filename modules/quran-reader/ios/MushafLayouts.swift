@@ -32,20 +32,33 @@ struct JustifiedLine: Layout {
 }
 
 /// Words flowing right to left into centred lines of a fixed height, for reading zoomed in.
+/// Marks a word that must stay on the line of the word before it (an ayah's end marker): a line
+/// never begins with one.
+struct KeepWithPrevious: LayoutValueKey {
+  static let defaultValue = false
+}
+
 struct FlowingLines: Layout {
   var gap: CGFloat
   var lineHeight: CGFloat
 
-  private func rows(_ sizes: [CGSize], width: CGFloat) -> [[Int]] {
+  private func rows(_ sizes: [CGSize], keep: [Bool], width: CGFloat) -> [[Int]] {
     var rows: [[Int]] = []
     var row: [Int] = []
     var used: CGFloat = 0
     for (index, size) in sizes.enumerated() {
       let needed = row.isEmpty ? size.width : used + gap + size.width
       if !row.isEmpty && needed > width {
-        rows.append(row)
-        row = [index]
-        used = size.width
+        if keep[index], row.count > 1, let last = row.popLast() {
+          // An end marker never opens a line: the word before it goes down with it.
+          rows.append(row)
+          row = [last, index]
+          used = sizes[last].width + gap + size.width
+        } else {
+          rows.append(row)
+          row = [index]
+          used = size.width
+        }
       } else {
         row.append(index)
         used = needed
@@ -58,12 +71,12 @@ struct FlowingLines: Layout {
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     let width = proposal.width ?? 320
     let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-    return CGSize(width: width, height: CGFloat(rows(sizes, width: width).count) * lineHeight)
+    return CGSize(width: width, height: CGFloat(rows(sizes, keep: subviews.map { $0[KeepWithPrevious.self] }, width: width).count) * lineHeight)
   }
 
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
     let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-    for (r, row) in rows(sizes, width: bounds.width).enumerated() {
+    for (r, row) in rows(sizes, keep: subviews.map { $0[KeepWithPrevious.self] }, width: bounds.width).enumerated() {
       let rowWidth = row.reduce(0) { $0 + sizes[$1].width } + gap * CGFloat(max(0, row.count - 1))
       var x = bounds.midX + rowWidth / 2
       let y = bounds.minY + lineHeight * (CGFloat(r) + 0.5)
@@ -82,16 +95,22 @@ struct FlowingRows: Layout {
   var gap: CGFloat
   var rowSpacing: CGFloat
 
-  private func rows(_ sizes: [CGSize], width: CGFloat) -> [[Int]] {
+  private func rows(_ sizes: [CGSize], keep: [Bool], width: CGFloat) -> [[Int]] {
     var rows: [[Int]] = []
     var row: [Int] = []
     var used: CGFloat = 0
     for (index, size) in sizes.enumerated() {
       let needed = row.isEmpty ? size.width : used + gap + size.width
       if !row.isEmpty && needed > width {
-        rows.append(row)
-        row = [index]
-        used = size.width
+        if keep[index], row.count > 1, let last = row.popLast() {
+          rows.append(row)
+          row = [last, index]
+          used = sizes[last].width + gap + size.width
+        } else {
+          rows.append(row)
+          row = [index]
+          used = size.width
+        }
       } else {
         row.append(index)
         used = needed
@@ -104,7 +123,7 @@ struct FlowingRows: Layout {
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
     let width = proposal.width ?? 320
     let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-    let all = rows(sizes, width: width)
+    let all = rows(sizes, keep: subviews.map { $0[KeepWithPrevious.self] }, width: width)
     let height = all.reduce(CGFloat(0)) { $0 + ($1.map { sizes[$0].height }.max() ?? 0) } + rowSpacing * CGFloat(max(0, all.count - 1))
     return CGSize(width: width, height: height)
   }
@@ -112,7 +131,7 @@ struct FlowingRows: Layout {
   func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
     let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
     var y = bounds.minY
-    for row in rows(sizes, width: bounds.width) {
+    for row in rows(sizes, keep: subviews.map { $0[KeepWithPrevious.self] }, width: bounds.width) {
       let rowWidth = row.reduce(0) { $0 + sizes[$1].width } + gap * CGFloat(max(0, row.count - 1))
       let rowHeight = row.map { sizes[$0].height }.max() ?? 0
       var x = bounds.midX + rowWidth / 2
