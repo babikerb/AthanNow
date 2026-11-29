@@ -50,6 +50,7 @@ import { NativeMenu } from "../components/NativeMenu";
 import { PagePlayer } from "../components/quran/PagePlayer";
 import { PageScroller } from "../components/quran/PageScroller";
 import { TapTarget } from "../components/recitation/TapTarget";
+import { IconButton } from "../design/IconButton";
 import { EdgeFade } from "../components/quran/EdgeFade";
 import { SurahPickerSheet } from "../components/SurahPickerSheet";
 import { getSurah, SURAHS } from "../data/surahs";
@@ -753,9 +754,8 @@ function Reader({ display }: { display: Display }) {
                       <View style={{ flex: 1, height: 52, justifyContent: "center" }}>
                         <PageScroller page={page} onPage={leapTo} />
                       </View>
-                      <TapTarget haptic="select" onPress={() => setSearchOpen(true)} accessibilityRole="button" accessibilityLabel="Search">
-                        <SymbolView name="magnifyingglass" size={19} weight="semibold" tintColor={t.c.text} style={{ width: 24, height: 24 }} />
-                      </TapTarget>
+                      {/* Search: a round button, as the sheets' close. */}
+                      <IconButton name="magnifyingglass" label="Search" onPress={() => setSearchOpen(true)} />
                     </View>
                   </View>
                 ) : landscape || pageDrawsOwn ? null : (
