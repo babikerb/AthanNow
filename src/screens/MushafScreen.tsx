@@ -729,6 +729,8 @@ function Reader({ display }: { display: Display }) {
                       </Text>
                     </Glass>
                   </PressableScale>
+                  {/* As wide as back, so the title's capsule sits in the middle. */}
+                  <View style={{ width: 48 }} />
                 </View>
                 </SchemeOverride>
 
@@ -755,13 +757,11 @@ function Reader({ display }: { display: Display }) {
                         between them the way back to the page being recited, or, when nothing plays, the
                         player itself condensed to a line. */}
                     <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.sm }}>
-                      <Glass interactive style={{ width: 52, height: 52, borderRadius: radius.pill }}>
-                        <NativeMenu width={52} height={52} colorScheme={pagePalette.dark ? "dark" : "light"} items={pageMenu}>
-                          <View style={{ width: 52, height: 52, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Reading settings and page options">
-                            <SymbolView name="gearshape" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
-                          </View>
-                        </NativeMenu>
-                      </Glass>
+                      <PressableScale haptic="select" onPress={() => setDisplayOpen(true)} accessibilityRole="button" accessibilityLabel="Reading settings">
+                        <Glass interactive style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+                          <SymbolView name="gearshape" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                        </Glass>
+                      </PressableScale>
                       <View pointerEvents="box-none" style={{ flex: 1, alignItems: "center" }}>
                         {!playerAway && !r.surahId ? (
                           <Glass interactive style={{ alignSelf: "stretch", borderRadius: radius.pill, overflow: "hidden" }}>
@@ -770,7 +770,7 @@ function Reader({ display }: { display: Display }) {
                         ) : offRecitation && !playerAway ? (
                           <PressableScale haptic="select" onPress={() => playingPage && jumpTo(playingPage)} accessibilityRole="button" accessibilityLabel={`Back to the recitation, page ${playingPage}`}>
                             <Glass interactive style={{ height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }}>
-                              <Text variant="subhead" numberOfLines={1} style={{ fontWeight: "600", fontVariant: ["tabular-nums"] }}>
+                              <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontWeight: "600" }}>
                                 Back to the recitation
                               </Text>
                             </Glass>
@@ -836,7 +836,23 @@ function Reader({ display }: { display: Display }) {
         onClose={closeMeaning}
         onPassage={onPassage}
       />
-      <ReaderSettingsSheet open={displayOpen} onClose={() => setDisplayOpen(false)} display={display} />
+      <ReaderSettingsSheet
+        open={displayOpen}
+        onClose={() => setDisplayOpen(false)}
+        display={display}
+        bookmarked={!!pageMark}
+        onBookmark={() => {
+          if (pageMark) removeBookmark(pageMark);
+          else {
+            const first = firstAyahOnPage(page);
+            markPage({ page, surahId: first?.surah ?? surah.id, ayah: first?.ayah ?? 1 });
+          }
+        }}
+        onBookmarks={() => {
+          setDisplayOpen(false);
+          setTimeout(() => setBookmarksOpen(true), 450);
+        }}
+      />
       <PageColourPrompt visible={askColour} display={display} onDone={doneAskingColour} />
     </View>
   );

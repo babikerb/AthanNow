@@ -1,9 +1,10 @@
 import { SymbolView } from 'expo-symbols';
-import { AyahShareButtons, ayahText } from 'quran-reader';
-import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text as RNText, View } from 'react-native';
+import { ayahImageFile, ayahText } from 'quran-reader';
+import React, { useMemo } from 'react';
+import { ActionSheetIOS, Share, StyleSheet, Text as RNText, View } from 'react-native';
 
 import { getSurah } from '../../data/surahs';
+import { Button } from '../../design/Button';
 import { PressableScale } from '../../design/PressableScale';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
@@ -72,11 +73,30 @@ function todaysAyah(): [number, number] {
 export function AyahOfTheDay({ dark, onOpenAyah }: { dark: boolean; onOpenAyah: (surah: number, ayah: number) => void }) {
   const t = useTheme();
   const [surahId, ayah] = useMemo(todaysAyah, []);
-  const [footY, setFootY] = useState(0);
   const surah = getSurah(surahId)!;
   const { arabic, translation } = useMemo(() => ayahText(surahId, ayah), [surahId, ayah]);
   if (!arabic) return null;
   const title = surah.transliteration;
+
+  const message = `${title} ${surahId}:${ayah}
+
+${arabic}
+
+“${translation}”
+
+Shared from AthanNow: Prayer Times
+Get it for free on the App Store`;
+  const share = () => {
+    ActionSheetIOS.showActionSheetWithOptions(
+      { options: ['As image', 'As text', 'Cancel'], cancelButtonIndex: 2, userInterfaceStyle: t.scheme },
+      async (i) => {
+        if (i === 2) return;
+        const url = i === 0 ? await ayahImageFile({ surah: surahId, ayah, title, colors: { bg: t.c.bg, text: t.c.text, accent: t.c.accent }, dark }) : null;
+        // A moment for the action sheet to finish closing before the share sheet opens.
+        setTimeout(() => Share.share(url ? { url } : { message }).catch(() => {}), 350);
+      },
+    );
+  };
 
 
   // As the app's other cards: its caption, the ayah (Arabic set right, as on the page), its meaning,
@@ -92,22 +112,12 @@ export function AyahOfTheDay({ dark, onOpenAyah }: { dark: boolean; onOpenAyah: 
           {translation}
         </Text>
       </PressableScale>
-      {/* Where it's from, and Share on the same line. The native button is drawn only once the row has
-          its place, and drawn again wherever the row moves to (the ayah above can settle its height
-          after the first layout), so it is never left over the meaning. */}
-      <View
-        onLayout={(e) => setFootY(Math.round(e.nativeEvent.layout.y))}
-        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: t.spacing.xs }}
-      >
-        <Text variant="footnote" style={{ fontWeight: '600' }}>
-          {title} {surahId}:{ayah}
-        </Text>
-        {footY > 0 ? (
-          <AyahShareButtons key={footY} surah={surahId} ayah={ayah} title={title} colors={{ bg: t.c.bg, text: t.c.text, accent: t.c.accent }} dark={dark} tint={t.c.text} button={t.c.surface2} />
-        ) : (
-          <View style={{ width: 100, height: 44 }} />
-        )}
-      </View>
+      <Text variant="footnote" style={{ fontWeight: '600', marginTop: t.spacing.sm }}>
+        {title} {surahId}:{ayah}
+      </Text>
+      {/* Share, a row of its own: plain React Native, so it always sits where the card puts it. It asks
+          as image or as text, then opens the share sheet with it. */}
+      <Button label="Share" variant="secondary" fullWidth onPress={share} style={{ marginTop: t.spacing.md, marginBottom: t.spacing.sm }} />
     </Card>
   );
 }

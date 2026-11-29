@@ -1022,7 +1022,7 @@ struct QuranReaderView: ExpoSwiftUI.View {
           let lineHeight = max(size * 1.9, glyph * 1.55)
           let headerHeight = max(lineHeight, width / (8240 / 1016) + 6)
           let hasHeader = p.lines.contains { if case .header(let s) = $0 { return s >= 1 } else { return false } }
-          let fit = max(1, Int((geo.size.height - 10 - (hasHeader ? headerHeight - lineHeight : 0)) / lineHeight))
+          let fit = min(3, max(1, Int((geo.size.height - 10 - (hasHeader ? headerHeight - lineHeight : 0)) / lineHeight)))
           PageView(page: p, size: size, width: width, lineHeight: lineHeight, ctx: context(theme), qcf: metrics,
                    waiting: !fonts.failed.contains(p.number), maxLines: fit)
         }

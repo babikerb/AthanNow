@@ -58,7 +58,24 @@ export function PageSwatch({ id, name, chosen, onChoose }: { id: PageColour; nam
   );
 }
 
-export function ReaderSettingsSheet({ open, onClose, display }: { open: boolean; onClose: () => void; display: Display }) {
+export function ReaderSettingsSheet({
+  open,
+  onClose,
+  display,
+  bookmarked,
+  onBookmark,
+  onBookmarks,
+}: {
+  open: boolean;
+  onClose: () => void;
+  display: Display;
+  /** This page is bookmarked. */
+  bookmarked?: boolean;
+  /** Bookmarks this page, or removes its bookmark. */
+  onBookmark?: () => void;
+  /** Opens the list of bookmarks (once this sheet has gone). */
+  onBookmarks?: () => void;
+}) {
   const t = useTheme();
   // The guide's colours as the page draws them: the light palette or the dark one.
   const pageDark = display.pageColor === 'system' ? t.scheme === 'dark' : PAGE_PALETTES[display.pageColor].dark;
@@ -79,6 +96,12 @@ export function ReaderSettingsSheet({ open, onClose, display }: { open: boolean;
             />
           </HStack>
           <Form modifiers={[scrollContentBackground('hidden')]}>
+            {onBookmark ? (
+              <Section title="This page">
+                <Button label={bookmarked ? 'Remove bookmark' : 'Bookmark this page'} role={bookmarked ? 'destructive' : undefined} onPress={onBookmark} />
+                {onBookmarks ? <Button label="Bookmarks" onPress={onBookmarks} /> : null}
+              </Section>
+            ) : null}
             <Section title="Layout">
               <Picker selection={display.view} onSelectionChange={(v: string) => display.set({ view: v as ReaderView })} modifiers={[pickerStyle('inline')]}>
                 {LAYOUTS.map((l) => (

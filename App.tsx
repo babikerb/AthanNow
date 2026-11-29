@@ -52,7 +52,7 @@ const Tab = createNativeBottomTabNavigator();
 // Styling comes from design tokens: accent tint = the one active-state marker, secondary text for the rest. No
 // tabBarStyle background on purpose: a solid colour would replace the translucent glass/blur with a flat bar.
 const tabIcon = (name: 'moon.stars' | 'calendar' | 'book' | 'book.closed' | 'safari' | 'gearshape', fill: boolean) =>
-  ({ sfSymbol: fill && name !== 'calendar' ? `${name}.fill` : name }) as never;
+  ({ sfSymbol: name === 'calendar' ? name : `${name}.fill` }) as never;
 
 function MainTabs() {
   const { c } = useDesignTheme();
