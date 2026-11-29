@@ -238,9 +238,11 @@ struct WordView: View {
   }
 
   /// The word's font: in tajweed colours where they're on and loaded, else the page font as drawn.
+  /// The coloured page font always: with tajweed on in its rule colours, off with the rules in ink and
+  /// only the ayah markers in colour. The plain font until it has loaded.
   private var wordFont: Font {
-    if useGlyph && ctx.tajweed,
-       let colour = PageFonts.shared.tajweedFont(page, size: size, dark: ctx.theme.dark, ink: UIColor(ctx.theme.ink)) {
+    if useGlyph,
+       let colour = PageFonts.shared.tajweedFont(page, size: size, dark: ctx.theme.dark, ink: UIColor(ctx.theme.ink), rulesInInk: !ctx.tajweed) {
       return colour
     }
     return .custom(font, size: size)
@@ -249,7 +251,7 @@ struct WordView: View {
   private var label: some View {
     let isCurrent = ctx.isCurrent(word)
     // In tajweed colours the words keep them; still to come they're dimmed, as without.
-    let tajweedOn = useGlyph && ctx.tajweed && PageFonts.shared.tajweed[page] != nil
+    let tajweedOn = useGlyph && PageFonts.shared.tajweed[page] != nil
     return Text(useGlyph ? word.glyph : word.text)
       .font(wordFont)
       .foregroundColor(ctx.color(word, page: page))
@@ -407,8 +409,10 @@ struct SurahHeader: View {
     let h = w / SurahHeader.aspect
     let frame = GlyphShape(font: MushafFont.common, character: 0xE000)
     ZStack {
-      frame.fill(theme.ink.opacity(theme.dark ? 0.05 : 0.04))
-      frame.stroke(theme.ink.opacity(theme.dark ? 0.55 : 0.6), lineWidth: max(0.5, h * 0.011))
+      // In the ayah markers' colours (the page font's own, palette 0 or 1): their pale ground inside,
+      // their teal ring round it, so the headers and the markers are of one set.
+      frame.fill(Color(hexString: theme.dark ? "#2E544F" : "#D8E9D8").opacity(theme.dark ? 0.55 : 0.75))
+      frame.stroke(Color(hexString: theme.dark ? "#009B68" : "#2CA4AB"), lineWidth: max(0.8, h * 0.016))
       // The name, widened to fill the cartouche: drawn from its outline, so it stays sharp.
       GlyphShape(font: MushafFont.surahName, character: UInt32(0xE000 + surah), stretch: 1.3)
         .fill(theme.ink)

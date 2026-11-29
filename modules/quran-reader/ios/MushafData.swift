@@ -243,16 +243,18 @@ final class PageFonts: ObservableObject {
   @Published private(set) var tajweed: [Int: CTFontDescriptor] = [:]
   private var tajweedLoading = Set<Int>()
 
-  /// The page's tajweed font at a size, in the palette for a light or dark page, its plain letters in
-  /// the page's own ink. Nil until it has loaded (the plain font shows meanwhile).
-  func tajweedFont(_ page: Int, size: CGFloat, dark: Bool, ink: UIColor) -> Font? {
+  /// The page's coloured font at a size, in the palette for a light or dark page, its plain letters in
+  /// the page's own ink. With `rulesInInk` the tajweed colours go to ink too and only the ayah markers
+  /// keep their colours (the look of every page, tajweed on or off). Nil until it has loaded (the plain
+  /// font shows meanwhile).
+  func tajweedFont(_ page: Int, size: CGFloat, dark: Bool, ink: UIColor, rulesInInk: Bool = false) -> Font? {
     guard let base = tajweed[page] else {
       ensureTajweed(page)
       return nil
     }
     var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
     ink.getRed(&r, green: &g, blue: &b, alpha: &a)
-    let key = "\(page)|\(Int(size * 10))|\(dark)|\(Int(r * 255)),\(Int(g * 255)),\(Int(b * 255))"
+    let key = "\(page)|\(Int(size * 10))|\(dark)|\(rulesInInk)|\(Int(r * 255)),\(Int(g * 255)),\(Int(b * 255))"
     if let cached = tajweedCache[key] { return cached }
     var desc = base
     // Palette 0 is for light pages, 1 for dark. Entries 0, 13 and 14 are the plain letters. The palette
@@ -261,7 +263,9 @@ final class PageFonts: ObservableObject {
     if let paletteKey = PageFonts.coreTextKey("kCTFontPaletteAttribute"),
        let coloursKey = PageFonts.coreTextKey("kCTFontPaletteColorsAttribute") {
       let cg = ink.cgColor
-      let colours: [NSNumber: CGColor] = [0: cg, 13: cg, 14: cg]
+      // 0, 13 and 14 are the letters; 1 to 9 and 15 the tajweed rules; 10 to 12 the ayah markers.
+      var colours: [NSNumber: CGColor] = [0: cg, 13: cg, 14: cg]
+      if rulesInInk { for i in [1, 2, 3, 4, 5, 6, 7, 8, 9, 15] { colours[NSNumber(value: i)] = cg } }
       let attrs: [String: Any] = [paletteKey as String: NSNumber(value: dark ? 1 : 0), coloursKey as String: colours]
       desc = CTFontDescriptorCreateCopyWithAttributes(base, attrs as CFDictionary)
     }
