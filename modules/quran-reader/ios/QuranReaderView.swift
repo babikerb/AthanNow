@@ -417,14 +417,19 @@ struct SurahHeader: View {
       // The medallions: the surah's number in the right one, its place in the order of revelation in
       // the left.
       ForEach(Array([(0.794, surah), (0.206, SurahHeader.revelationOrder[surah - 1])].enumerated()), id: \.offset) { _, m in
-        // Plain digits: the mushaf font draws its Arabic digits inside an ayah marker's ornament.
-        Text(SurahHeader.arabic(m.1))
-          .font(.system(size: h * 0.3, weight: .medium))
-          .foregroundColor(theme.ink.opacity(0.92))
-          .lineLimit(1)
-          .minimumScaleFactor(0.5)
-          .frame(width: h * 0.5, height: h * 0.5)
-          .position(x: w * m.0, y: h * 0.5)
+        // Each medallion drawn as the page's ayah markers are: a pale green disc in a teal ring, a
+        // pink crown above and below, a teal bead at the top; the number inside in ink.
+        ZStack {
+          MarkerMedallion(dark: theme.dark)
+          Text(SurahHeader.arabic(m.1))
+            .font(.system(size: h * 0.26, weight: .semibold))
+            .foregroundColor(theme.ink.opacity(0.92))
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .frame(width: h * 0.42, height: h * 0.42)
+        }
+        .frame(width: h * 0.62, height: h * 0.86)
+        .position(x: w * m.0, y: h * 0.5)
       }
     }
     .frame(width: w, height: h)
@@ -1393,5 +1398,43 @@ struct PageFoot: View {
       }
     }
     .environment(\.layoutDirection, .leftToRight)
+  }
+}
+
+
+/// A medallion in the style of the coloured page font's ayah markers (their own colours, palette 0 or
+/// 1): a pale green disc in a teal ring, a pink crown above and below it, a teal bead on top.
+struct MarkerMedallion: View {
+  let dark: Bool
+
+  var body: some View {
+    GeometryReader { g in
+      let w = g.size.width
+      let h = g.size.height
+      let d = min(w, h * 0.72)
+      let pink = Color(hexString: dark ? "#FF5E8E" : "#FF0080")
+      let teal = Color(hexString: dark ? "#009B68" : "#2CA4AB")
+      let ground = Color(hexString: dark ? "#2E544F" : "#D8E9D8")
+      ZStack {
+        // The crowns: a lobed cap above and below the disc.
+        ForEach([-1.0, 1.0], id: \.self) { side in
+          HStack(spacing: -d * 0.08) {
+            Circle().frame(width: d * 0.28, height: d * 0.28)
+            Circle().frame(width: d * 0.36, height: d * 0.36)
+            Circle().frame(width: d * 0.28, height: d * 0.28)
+          }
+          .foregroundColor(pink)
+          .offset(y: CGFloat(side) * d * 0.5)
+        }
+        Circle().fill(ground)
+          .overlay(Circle().stroke(teal, lineWidth: max(1, d * 0.07)))
+          .overlay(Circle().inset(by: d * 0.12).stroke(teal.opacity(0.7), lineWidth: max(0.5, d * 0.025)))
+          .frame(width: d, height: d)
+        // The bead at the top of the ring.
+        Circle().fill(teal).frame(width: d * 0.12, height: d * 0.12).offset(y: -d * 0.5)
+      }
+      .frame(width: w, height: h)
+    }
+    .accessibilityHidden(true)
   }
 }
