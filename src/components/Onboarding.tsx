@@ -29,16 +29,16 @@ import { HILLS_UNITS } from './sky/SkyIllustration';
 
 /**
  * First-run setup over the full-screen sky (Home's own scene), the sky moving from dawn to night as
- * it goes: that, with "n of 5", is the progress. Every answer is written straight through the
- * settings and location contexts, so it takes effect at once and is changed later in Settings.
+ * it goes: that, with "n of 3", is the progress. Every answer is written straight through the
+ * settings and location contexts, so it takes effect at once and is changed later in Settings. The
+ * look follows the iPhone unless changed in Settings.
  *
- *  1 Welcome   2 Location   3 Your prayers today (live, for where they are)
- *  4 Appearance   5 Notifications (the iOS prompt, then prayer times, the athan, Tahajjud)
+ *  1 Welcome   2 Location   3 Notifications (the iOS prompt, then prayer times, the athan, Tahajjud)
  */
-type Step = 'welcome' | 'location' | 'times' | 'look' | 'notify';
-const STEPS: Step[] = ['welcome', 'location', 'times', 'look', 'notify'];
-const SKY: Record<Step, ScenePeriod> = { welcome: 'fajr', location: 'sunrise', times: 'dhuhr', look: 'maghrib', notify: 'isha' };
-const ARC: Record<Step, number> = { welcome: 0.9, location: 0.1, times: 0.5, look: 1, notify: 0.2 };
+type Step = 'welcome' | 'location' | 'notify';
+const STEPS: Step[] = ['welcome', 'location', 'notify'];
+const SKY: Record<Step, ScenePeriod> = { welcome: 'fajr', location: 'dhuhr', notify: 'maghrib' };
+const ARC: Record<Step, number> = { welcome: 0.9, location: 0.5, notify: 1 };
 
 const PRAYERS: { key: PrayerKey; label: string }[] = [
   { key: 'fajr', label: 'Fajr' },
@@ -232,30 +232,6 @@ export function Onboarding() {
         secondary = { label: 'Choose a city instead', onPress: () => setCitySheet(true) };
       }
       break;
-
-    case 'times':
-      title = 'Your prayers today';
-      body = `In ${location.city}.`;
-      content = timesList(false);
-      break;
-
-    case 'look': {
-      title = 'How should it look?';
-      body = 'Light, dark, or as your iPhone is set.';
-      const light = colorTokens.light;
-      const dark = colorTokens.dark;
-      const pick = (v: Appearance) => settings.update({ appearance: v });
-      const on = { text: tone.text, secondary: tone.secondary, accent: tone.accent, hairline: tone.hairline };
-      content = card(
-        <>
-          <Swatch name="System" fill={light.bg} ink={light.text} split={{ fill: dark.bg, ink: dark.text }} chosen={settings.appearance === 'system'} onChoose={() => pick('system')} on={on} />
-          <Swatch name="Light" fill={light.bg} ink={light.text} chosen={settings.appearance === 'light'} onChoose={() => pick('light')} on={on} />
-          <Swatch name="Dark" fill={dark.bg} ink={dark.text} chosen={settings.appearance === 'dark'} onChoose={() => pick('dark')} on={on} />
-        </>,
-        { paddingVertical: t.spacing.lg },
-      );
-      break;
-    }
 
     case 'notify': {
       title = 'Notifications';

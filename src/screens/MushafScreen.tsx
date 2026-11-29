@@ -51,7 +51,7 @@ import { CondensedPlayer, PagePlayer } from "../components/quran/PagePlayer";
 import { PageScroller } from "../components/quran/PageScroller";
 import { TapTarget } from "../components/recitation/TapTarget";
 import { IconButton } from "../design/IconButton";
-import { Glass } from "../design/Glass";
+import { Glass, GlassButton } from "../design/Glass";
 import { SchemeOverride } from "../design/theme";
 import { EdgeFade } from "../components/quran/EdgeFade";
 import { SurahPickerSheet } from "../components/SurahPickerSheet";
@@ -640,9 +640,8 @@ function Reader({ display }: { display: Display }) {
                     colors={{ bg: pagePalette.bg, text: pagePalette.text, accent: pagePalette.accent, recited: pagePalette.recited }}
                     onPageChange={onReaderPage}
                     onTap={() => {
-                      LayoutAnimation.configureNext(
-                        LayoutAnimation.create(240, "easeInEaseOut", "opacity"),
-                      );
+                      // No fade on the controls: glass drawn while fading in (below full opacity) can
+                      // come up without its glass.
                       setHidden((h) => !h);
                       setPlayerAway(false);
                     }}
@@ -706,29 +705,23 @@ function Reader({ display }: { display: Display }) {
                   }}
                 >
                   <View>
-                  <PressableScale haptic="select" onPress={closeReader} accessibilityRole="button" accessibilityLabel="Quran home">
-                    <Glass interactive style={{ width: 48, height: 48, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+                  <GlassButton onPress={closeReader} label={"Quran home"} style={{ width: 48, height: 48, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
                       <SymbolView name="chevron.backward" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
-                    </Glass>
-                  </PressableScale>
+                  </GlassButton>
                   </View>
-                  <PressableScale
-                    scaleTo={0.98}
+                  <GlassButton
                     onPress={() => setPickerOpen(true)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${pageTitle}, Juz ${juz}, page ${page}`}
-                    accessibilityHint="Opens the contents"
-                    style={{ flex: 1 }}
+                    label={`${pageTitle}, Juz ${juz}, page ${page}`}
+                    hint="Opens the contents"
+                    style={{ flex: 1, height: 52, paddingHorizontal: t.spacing.lg, borderRadius: radius.pill }}
                   >
-                    <Glass interactive style={{ height: 52, alignItems: "center", justifyContent: "center", paddingHorizontal: t.spacing.lg, borderRadius: radius.pill }}>
                       <Text variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3}>
                         {pageTitle}
                       </Text>
                       <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"], color: pagePalette.text, opacity: 0.7 }}>
                         Juz {juz}, page {page}
                       </Text>
-                    </Glass>
-                  </PressableScale>
+                  </GlassButton>
                   {/* As wide as back, so the title's capsule sits in the middle. */}
                   <View style={{ width: 48 }} />
                 </View>
@@ -757,31 +750,25 @@ function Reader({ display }: { display: Display }) {
                         between them the way back to the page being recited, or, when nothing plays, the
                         player itself condensed to a line. */}
                     <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.sm }}>
-                      <PressableScale haptic="select" onPress={() => setDisplayOpen(true)} accessibilityRole="button" accessibilityLabel="Reading settings">
-                        <Glass interactive style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+                      <GlassButton onPress={() => setDisplayOpen(true)} label={"Reading settings"} style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
                           <SymbolView name="gearshape" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
-                        </Glass>
-                      </PressableScale>
+                      </GlassButton>
                       <View pointerEvents="box-none" style={{ flex: 1, alignItems: "center" }}>
                         {!playerAway && !r.surahId ? (
                           <Glass interactive style={{ alignSelf: "stretch", borderRadius: radius.pill, overflow: "hidden" }}>
                             <CondensedPlayer onPlayPage={playPage} />
                           </Glass>
                         ) : offRecitation && !playerAway ? (
-                          <PressableScale haptic="select" onPress={() => playingPage && jumpTo(playingPage)} accessibilityRole="button" accessibilityLabel={`Back to the recitation, page ${playingPage}`}>
-                            <Glass interactive style={{ height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }}>
+                          <GlassButton onPress={() => playingPage && jumpTo(playingPage)} label={`Back to the recitation, page ${playingPage}`} style={{ height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }}>
                               <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontWeight: "600" }}>
                                 Back to the recitation
                               </Text>
-                            </Glass>
-                          </PressableScale>
+                          </GlassButton>
                         ) : null}
                       </View>
-                      <PressableScale haptic="select" onPress={() => setSearchOpen(true)} accessibilityRole="button" accessibilityLabel="Search">
-                        <Glass interactive style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+                      <GlassButton onPress={() => setSearchOpen(true)} label={"Search"} style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
                           <SymbolView name="magnifyingglass" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
-                        </Glass>
-                      </PressableScale>
+                      </GlassButton>
                     </View>
                     {/* The full player while a recitation is on. */}
                     {!playerAway && r.surahId ? (

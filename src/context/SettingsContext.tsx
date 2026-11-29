@@ -24,7 +24,7 @@ export type AsrMadhab = 'Standard' | 'Hanafi';
 export type QuranLineMode = '15' | '13';
 export type ScrollDirection = 'horizontal' | 'vertical';
 
-/** App appearance preference. Dark is the default; Home and Qibla are always night regardless. */
+/** App appearance preference. It follows the iPhone by default; Home and Qibla keep their sky regardless. */
 export type Appearance = 'system' | 'light' | 'dark';
 
 export type PrayerKey = 'fajr' | 'sunrise' | 'dhuhr' | 'asr' | 'maghrib' | 'isha';
@@ -86,7 +86,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quranLineMode: '15',
   quranScrollDirection: 'horizontal',
   onboardingComplete: false,
-  appearance: 'dark',
+  appearance: 'system',
   accessibility: { calmSky: false, strongContrast: false, boldText: false, qiblaVibration: false, qiblaSpoken: true },
 };
 
