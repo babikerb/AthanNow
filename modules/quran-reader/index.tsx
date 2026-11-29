@@ -122,7 +122,10 @@ export async function ayahImageFile(opts: { surah: number; ayah: number; title: 
 /** An ayah's text (KFGQPC Hafs) and its Saheeh International translation, from the bundled data. */
 export function ayahText(surah: number, ayah: number): { arabic: string; translation: string } {
   try {
-    return NativeModule?.ayah(surah, ayah) ?? { arabic: '', translation: '' };
+    const t = NativeModule?.ayah(surah, ayah) ?? { arabic: '', translation: '' };
+    // The end-of-ayah mark held to the last word (a no-break space), so it never wraps onto a line
+    // of its own.
+    return { ...t, arabic: t.arabic.replace(/\s+(\S+)\s*$/, '\u00A0$1') };
   } catch {
     return { arabic: '', translation: '' };
   }
