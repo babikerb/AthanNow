@@ -146,6 +146,7 @@ export function GoalEditor({
 
   return (
     <Sheet
+      size="large"
       visible={visible}
       onClose={onClose}
       title={editing ? 'Edit goal' : 'New goal'}

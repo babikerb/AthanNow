@@ -395,7 +395,7 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ mode, vis
   };
 
   return (
-    <Sheet visible={visible} onClose={onClose} title={mode === 'search' ? 'Search' : 'Contents'}>
+    <Sheet visible={visible} onClose={onClose} title={mode === 'search' ? 'Search' : 'Contents'} size="large">
       {mode === 'search' ? (
         <SheetSearchField
           placeholder="Surahs, ayahs, pages, juz or words"

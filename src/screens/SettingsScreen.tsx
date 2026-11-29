@@ -344,7 +344,7 @@ export default function SettingsScreen() {
 
       <LocationSheet visible={locationSheetOpen} onClose={() => setLocationSheetOpen(false)} />
 
-      <Sheet visible={methodSheetOpen} onClose={() => setMethodSheetOpen(false)} title="Calculation method">
+      <Sheet visible={methodSheetOpen} onClose={() => setMethodSheetOpen(false)} title="Calculation method" size="large">
         <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.lg, paddingBottom: dt.spacing.xxl }}>
           <SectionHeader title="Recommended for your region" />
           <ListGroup>{methodRow(recommendedMethod)}</ListGroup>

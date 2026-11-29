@@ -1,7 +1,9 @@
+import { BottomSheet, Group, Host, RNHostView } from '@expo/ui/swift-ui';
+import { presentationBackground, presentationDetents, presentationDragIndicator, type PresentationDetent } from '@expo/ui/swift-ui/modifiers';
 import { SymbolView } from 'expo-symbols';
 import { useStatusBarOverride } from '../hooks/useStatusBar';
-import React from 'react';
-import { Modal, TextInput, View, type TextInputProps } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { TextInput, View, type TextInputProps } from 'react-native';
 
 import { IconButton as SheetIconButton } from '../design/IconButton';
 import { Text } from '../design/Text';
@@ -106,25 +108,44 @@ interface SheetProps {
   /** Actions in the header, before close (a share or add button). */
   headerRight?: React.ReactNode;
   children: React.ReactNode;
+  /** The height it opens at: half the screen (the page still in view above it), or full. It can be
+   *  dragged between the two either way. Lists and anything typed into open full. */
+  size?: 'medium' | 'large';
   /** @deprecated Sheets follow the app's colours; kept so older call sites still compile. */
   palette?: Palette;
 }
 
 /**
- * The app's sheet: a native iOS page sheet (slides up, swipes down to close) hosting the content
- * under the standard header.
+ * The app's sheet, the same everywhere (as the Meaning sheet): a native iOS sheet at half height or
+ * full, dragged between them by its grabber, closed by its button, a swipe down, or a tap on the
+ * screen above it. The content sits under the standard header.
  */
-export function Sheet({ visible, onClose, title, subtitle, headerRight, children }: SheetProps) {
+export function Sheet({ visible, onClose, title, subtitle, headerRight, children, size = 'medium' }: SheetProps) {
   const t = useTheme();
-  // A page sheet pushes the screen back over black: the status bar's text goes light while it's up.
-  useStatusBarOverride(visible, 'light');
+  const [detent, setDetent] = useState<PresentationDetent>(size);
+  useEffect(() => {
+    if (visible) setDetent(size);
+  }, [visible, size]);
+  // Full height pushes the screen back over black: the status bar's text goes light while it's so.
+  useStatusBarOverride(visible && detent === 'large', 'light');
   return (
-    <Modal visible={visible} onRequestClose={onClose} animationType="slide" presentationStyle="pageSheet">
-      <View style={{ flex: 1, backgroundColor: t.c.bg }}>
-        <SheetGrabber />
-        <SheetHeader title={title} subtitle={subtitle} right={headerRight} onClose={onClose} />
-        <View style={{ flex: 1 }}>{children}</View>
-      </View>
-    </Modal>
+    <Host style={{ position: 'absolute', width: 0, height: 0 }}>
+      <BottomSheet isPresented={visible} onIsPresentedChange={(open) => !open && onClose()}>
+        <Group
+          modifiers={[
+            presentationDetents(['medium', 'large'], { selection: detent, onSelectionChange: setDetent }),
+            presentationDragIndicator('visible'),
+            presentationBackground(t.c.bg),
+          ]}
+        >
+          <RNHostView>
+            <View style={{ flex: 1, backgroundColor: t.c.bg }}>
+              <SheetHeader title={title} subtitle={subtitle} right={headerRight} onClose={onClose} top={t.spacing.xl} />
+              <View style={{ flex: 1 }}>{children}</View>
+            </View>
+          </RNHostView>
+        </Group>
+      </BottomSheet>
+    </Host>
   );
 }

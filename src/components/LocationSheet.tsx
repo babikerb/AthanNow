@@ -88,7 +88,7 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
   const divider = { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.c.hairline };
 
   return (
-    <Sheet visible={visible} onClose={close} title="Location">
+    <Sheet visible={visible} onClose={close} title="Location" size="large">
       <SheetSearchField
         placeholder="Search city or town"
         value={query}

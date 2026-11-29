@@ -1,5 +1,5 @@
 import { BottomSheet, Button as MenuButton, Group, Host, RNHostView, Section as MenuSection } from '@expo/ui/swift-ui';
-import { presentationBackground, presentationBackgroundInteraction, presentationDetents, presentationDragIndicator } from '@expo/ui/swift-ui/modifiers';
+import { presentationBackground, presentationDetents, presentationDragIndicator } from '@expo/ui/swift-ui/modifiers';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SymbolView } from 'expo-symbols';
 import { ayahText } from 'quran-reader';
@@ -102,7 +102,6 @@ export function MeaningSheet({
           modifiers={[
             presentationDetents(['medium', 'large']),
             presentationDragIndicator('visible'),
-            presentationBackgroundInteraction({ type: 'enabledUpThrough', detent: 'medium' }),
             presentationBackground(t.c.bg),
           ]}
         >
