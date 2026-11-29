@@ -644,6 +644,7 @@ function Reader({ display }: { display: Display }) {
                         LayoutAnimation.create(240, "easeInEaseOut", "opacity"),
                       );
                       setHidden((h) => !h);
+                      setPlayerAway(false);
                     }}
                     onAction={onAction}
                   />
@@ -704,11 +705,13 @@ function Reader({ display }: { display: Display }) {
                     gap: t.spacing.sm,
                   }}
                 >
+                  <View style={{ width: 96, alignItems: "flex-start" }}>
                   <PressableScale haptic="select" onPress={closeReader} accessibilityRole="button" accessibilityLabel="Quran home">
                     <Glass interactive style={{ width: 48, height: 48, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
                       <SymbolView name="chevron.backward" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                     </Glass>
                   </PressableScale>
+                  </View>
                   <PressableScale
                     scaleTo={0.98}
                     onPress={() => setPickerOpen(true)}
@@ -717,20 +720,25 @@ function Reader({ display }: { display: Display }) {
                     accessibilityHint="Opens the contents"
                     style={{ flex: 1, alignItems: "center" }}
                   >
-                    <Glass interactive style={{ minHeight: 48, maxWidth: "100%", alignItems: "center", justifyContent: "center", paddingHorizontal: t.spacing.xl, borderRadius: radius.pill }}>
+                    <Glass interactive style={{ height: 52, maxWidth: "100%", alignItems: "center", justifyContent: "center", paddingHorizontal: t.spacing.xl, borderRadius: radius.pill }}>
                       <Text variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3}>
                         {pageTitle}
                       </Text>
-                      <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={1.3} color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
+                      <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"], color: pagePalette.text, opacity: 0.7 }}>
                         Juz {juz}, page {page}
                       </Text>
                     </Glass>
                   </PressableScale>
-                  <PressableScale haptic="select" onPress={() => setSearchOpen(true)} accessibilityRole="button" accessibilityLabel="Search">
-                    <Glass interactive style={{ width: 48, height: 48, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+                  <Glass interactive style={{ width: 96, height: 48, borderRadius: radius.pill, flexDirection: "row", alignItems: "center" }}>
+                    <PressableScale haptic="select" onPress={() => setSearchOpen(true)} accessibilityRole="button" accessibilityLabel="Search" style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}>
                       <SymbolView name="magnifyingglass" size={17} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
-                    </Glass>
-                  </PressableScale>
+                    </PressableScale>
+                    <NativeMenu width={48} height={48} colorScheme={pagePalette.dark ? "dark" : "light"} items={pageMenu}>
+                      <View style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Reading settings and page options">
+                        <SymbolView name="gearshape" size={17} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                      </View>
+                    </NativeMenu>
+                  </Glass>
                 </View>
                 </SchemeOverride>
 
@@ -753,20 +761,14 @@ function Reader({ display }: { display: Display }) {
                       gap: t.spacing.sm,
                     }}
                   >
-                    {playerAway && !r.surahId ? null : (
+                    {playerAway ? null : (
                       <Glass style={{ borderRadius: t.radii.feature, borderCurve: "continuous", paddingHorizontal: t.spacing.md, paddingTop: t.spacing.sm, paddingBottom: t.spacing.xs }}>
                         <PagePlayer flush onPlayPage={playPage} />
                       </Glass>
                     )}
                     <View pointerEvents="box-none" style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                      <Glass interactive style={{ width: 52, height: 52, borderRadius: radius.pill }}>
-                        <NativeMenu width={52} height={52} colorScheme={pagePalette.dark ? "dark" : "light"} items={pageMenu}>
-                          <View style={{ width: 52, height: 52, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Page options">
-                            <SymbolView name="ellipsis" size={19} weight="semibold" tintColor={pagePalette.text} style={{ width: 24, height: 24 }} />
-                          </View>
-                        </NativeMenu>
-                      </Glass>
-                      {offRecitation && !(playerAway && !r.surahId) ? (
+                      <View />
+                      {offRecitation && !playerAway ? (
                         <PressableScale haptic="select" onPress={() => playingPage && jumpTo(playingPage)} accessibilityRole="button" accessibilityLabel={`Back to the recitation, page ${playingPage}`}>
                           <Glass interactive style={{ minWidth: 52, height: 52, borderRadius: radius.pill, paddingHorizontal: t.spacing.md, alignItems: "center", justifyContent: "center" }}>
                             <SymbolView name="arrow.uturn.backward" size={15} weight="semibold" tintColor={pagePalette.text} style={{ width: 18, height: 18 }} />
