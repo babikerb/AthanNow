@@ -32,6 +32,10 @@ export interface Goal {
   schedule: GoalSchedule;
   /** A notification at this time on the days the goal is due. */
   reminder?: GoalReminder;
+  /** Days (yyyy-mm-dd) the reader ticked it as done. Only they can: nothing is ticked for them. */
+  checked?: string[];
+  /** Ticked as finished (a goal in all: the Quran by a date, a surah in your own time). */
+  finished?: boolean;
   /** yyyy-mm-dd: reading from this day on counts towards a goal in all (by a date, own time). */
   startedOn: string;
   createdAt: number;
@@ -145,61 +149,44 @@ function nextDue(days: number[], from: Date): string {
   return 'Not scheduled';
 }
 
-export function goalStatus(g: Goal, log: ReadingLog, now = new Date()): GoalStatus {
+/**
+ * How a goal stands today. Done only when the reader has ticked it (for today, or as finished):
+ * nothing is ticked for them from what they read.
+ */
+export function goalStatus(g: Goal, _log: ReadingLog, now = new Date()): GoalStatus {
   const today = dayKey(now);
   const title = goalTitle(g);
   const need = targetPages(g.target);
   const unit = (n: number) => (n === 1 ? 'page' : 'pages');
+  const ticked = (g.checked ?? []).includes(today);
+  const amountToday = (pages: number) =>
+    g.target.kind === 'surah' ? `Read ${getSurah(g.target.surah)?.transliteration ?? 'the surah'}` : `${pages} ${unit(pages)}`;
 
-  // Each day (or on chosen days): today's reading against the target.
+  if (g.finished) return { goal: g, title, today: false, done: true, progress: 1, detail: 'Finished' };
+
+  // Each day (or on chosen days).
   if (g.schedule.kind === 'daily' || g.schedule.kind === 'days') {
     const due = g.schedule.kind === 'daily' || g.schedule.days.includes(now.getDay());
     if (!due) return { goal: g, title, today: false, done: false, progress: 0, detail: nextDue(g.schedule.kind === 'days' ? g.schedule.days : [], now) };
-    const n = Math.min(need, covered(g.target, new Set(log.days[today] ?? []), new Set(log.heard[today] ?? [])));
-    const done = n >= need;
-    return { goal: g, title, today: true, done, progress: n / need, detail: done ? 'Done for today' : `${n} of ${need} ${unit(need)}` };
+    return { goal: g, title, today: true, done: ticked, progress: ticked ? 1 : 0, detail: ticked ? 'Done today' : `${amountToday(need)} today` };
   }
 
-  // In all: every page read since the goal began, counted once.
-  const all = new Set<number>();
-  const allHeard = new Set<number>();
-  const before = new Set<number>();
-  const beforeHeard = new Set<number>();
-  for (const [key, pages] of Object.entries(log.days)) {
-    if (key < g.startedOn) continue;
-    for (const p of pages) {
-      all.add(p);
-      if (key < today) before.add(p);
-    }
-  }
-  for (const [key, surahs] of Object.entries(log.heard)) {
-    if (key < g.startedOn) continue;
-    for (const s of surahs) {
-      allHeard.add(s);
-      if (key < today) beforeHeard.add(s);
-    }
-  }
-  const total = Math.min(need, covered(g.target, all, allHeard));
-  if (total >= need) return { goal: g, title, today: false, done: true, progress: 1, detail: 'Finished' };
-
+  // In your own time: done when ticked as finished.
   if (g.schedule.kind === 'open') {
-    return { goal: g, title, today: false, done: false, progress: total / need, detail: `${Math.floor((total / need) * 100)}% read` };
+    return { goal: g, title, today: false, done: false, progress: 0, detail: 'In your own time. Tick it when finished.' };
   }
 
-  // By a date: what's left at the start of today, shared out over the days left (today included).
-  const left = Math.max(1, daysBetween(today, g.schedule.date) + 1);
-  const doneBefore = Math.min(need, covered(g.target, before, beforeHeard));
-  const todayTarget = Math.max(1, Math.ceil((need - doneBefore) / left));
-  const todayRead = Math.max(0, total - doneBefore);
-  const done = todayRead >= todayTarget;
+  // By a date: the whole shared out evenly over the days from its start, ticked day by day.
+  const total = Math.max(1, daysBetween(g.startedOn, g.schedule.date) + 1);
+  const perDay = Math.max(1, Math.ceil(need / total));
   const overdue = daysBetween(today, g.schedule.date) < 0;
   return {
     goal: g,
     title,
-    today: true,
-    done,
-    progress: Math.min(1, todayRead / todayTarget),
-    detail: overdue ? `${need - total} ${unit(need - total)} left` : done ? 'Done for today' : `${Math.min(todayRead, todayTarget)} of ${todayTarget} ${unit(todayTarget)} today`,
+    today: !overdue,
+    done: ticked,
+    progress: ticked ? 1 : 0,
+    detail: overdue ? `Past ${shortDate(g.schedule.date)}. Tick it when finished.` : ticked ? 'Done today' : `About ${amountToday(perDay)} today`,
   };
 }
 

@@ -1,12 +1,12 @@
 import { SymbolView } from 'expo-symbols';
 import { ayahImageFile, ayahText } from 'quran-reader';
 import React, { useMemo } from 'react';
-import { Text as RNText, Share, View } from 'react-native';
+import { Text as RNText, View } from 'react-native';
 
 import { getSurah } from '../../data/surahs';
-import { Button as MenuButton } from '@expo/ui/swift-ui';
+import { HStack, Host, Label, ShareLink } from '@expo/ui/swift-ui';
+import { buttonBorderShape, buttonStyle, controlSize, tint } from '@expo/ui/swift-ui/modifiers';
 import { PressableScale } from '../../design/PressableScale';
-import { NativeMenu } from '../NativeMenu';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
 import MORE from '../../data/ayahOfTheDay.json';
@@ -191,9 +191,11 @@ export function AyahOfTheDay({ dark, onOpenAyah }: { dark: boolean; onOpenAyah: 
   // Through React Native's share sheet: the card as an image file, or the words. The image falls
   // back to the words where the card can't be drawn.
   const message = `${title} ${surahId}:${ayah}\n\n${arabic}\n\n“${translation}”\n\nShared from AthanNow, free on the App Store`;
-  const share = async (asImage: boolean) => {
-    const url = asImage ? await ayahImageFile({ surah: surahId, ayah, title, colors: { bg: t.c.bg, text: t.c.text, accent: t.c.accent }, dark }) : null;
-    Share.share(url ? { url } : { message }).catch(() => {});
+  // The card drawn to a file for the image share (the words where it can't be drawn).
+  const imageFile = async () => {
+    const url = await ayahImageFile({ surah: surahId, ayah, title, colors: { bg: t.c.bg, text: t.c.text, accent: t.c.accent }, dark });
+    if (!url) throw new Error('No image');
+    return url;
   };
 
   return (
@@ -213,28 +215,22 @@ export function AyahOfTheDay({ dark, onOpenAyah }: { dark: boolean; onOpenAyah: 
         <Text variant="footnote" style={{ fontWeight: '600' }}>
           {title} {surahId}:{ayah}
         </Text>
-        {/* Share, a pill: as the image card or as text. The choice is acted on once the menu has
-            closed, so the share sheet has somewhere to open. */}
-        <NativeMenu
-          width={112}
-          height={TOUCH_TARGET}
-          colorScheme={t.scheme}
-          items={
-            <>
-              <MenuButton label="As image" systemImage="photo" onPress={() => setTimeout(() => share(true), 350)} />
-              <MenuButton label="As text" systemImage="text.quote" onPress={() => setTimeout(() => share(false), 350)} />
-            </>
-          }
-        >
-          <View style={{ width: 112, height: TOUCH_TARGET, alignItems: 'flex-end', justifyContent: 'center' }} accessibilityLabel="Share this ayah" accessibilityRole="button">
-            <View style={{ height: 36, flexDirection: 'row', alignItems: 'center', gap: t.spacing.xs, paddingHorizontal: t.spacing.md, borderRadius: radius.pill, backgroundColor: t.c.surface2 }}>
-              <SymbolView name="square.and.arrow.up" size={15} weight="semibold" tintColor={t.c.text} style={{ width: 18, height: 18 }} />
-              <Text variant="subhead" style={{ fontWeight: '600' }}>
-                Share
-              </Text>
-            </View>
-          </View>
-        </NativeMenu>
+        {/* Share, rebuilt on iOS's own share control (SwiftUI ShareLink), which presents its sheet
+            itself: two capsules, the ayah as its image card, or as text. */}
+        <Host matchContents colorScheme={t.scheme}>
+          <HStack spacing={8}>
+            <ShareLink
+              getItemAsync={imageFile}
+              preview={{ title: `${title} ${surahId}:${ayah}`, image: 'photo' }}
+              modifiers={[buttonStyle('bordered'), buttonBorderShape('capsule'), controlSize('small'), tint(t.c.text)]}
+            >
+              <Label title="Image" systemImage="photo" />
+            </ShareLink>
+            <ShareLink item={message} modifiers={[buttonStyle('bordered'), buttonBorderShape('capsule'), controlSize('small'), tint(t.c.text)]}>
+              <Label title="Text" systemImage="text.quote" />
+            </ShareLink>
+          </HStack>
+        </Host>
       </View>
     </Card>
   );

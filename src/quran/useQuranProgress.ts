@@ -14,6 +14,10 @@ export interface QuranProgress {
   statuses: GoalStatus[];
   addGoal: (goal: NewGoal) => void;
   updateGoal: (id: string, goal: NewGoal) => void;
+  /** Ticks (or unticks) a goal as done today. */
+  toggleToday: (id: string) => void;
+  /** Ticks (or unticks) a goal as finished. */
+  setFinished: (id: string, finished: boolean) => void;
   removeGoal: (id: string) => void;
   /** A page has been read for a while today. */
   markRead: (page: number) => void;
@@ -84,6 +88,21 @@ export function useQuranProgress(): QuranProgress {
   }, []);
   const updateGoal = useCallback((id: string, goal: NewGoal) => setGoals((gs) => gs.map((g) => (g.id === id ? { ...g, ...goal } : g))), []);
   const removeGoal = useCallback((id: string) => setGoals((gs) => gs.filter((g) => g.id !== id)), []);
+  const toggleToday = useCallback(
+    (id: string) =>
+      setGoals((gs) =>
+        gs.map((g) => {
+          if (g.id !== id) return g;
+          const key = dayKey();
+          const checked = g.checked ?? [];
+          // Kept to the last year of ticks.
+          const next = checked.includes(key) ? checked.filter((d) => d !== key) : [...checked, key].slice(-366);
+          return { ...g, checked: next };
+        }),
+      ),
+    [],
+  );
+  const setFinished = useCallback((id: string, finished: boolean) => setGoals((gs) => gs.map((g) => (g.id === id ? { ...g, finished } : g))), []);
 
   const statuses = useMemo(() => goals.map((g) => goalStatus(g, log)), [goals, log, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -111,5 +130,5 @@ export function useQuranProgress(): QuranProgress {
     setGoalReminders(plans).catch(() => {});
   }, [planKey, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { goals, statuses, addGoal, updateGoal, removeGoal, markRead, markHeard };
+  return { goals, statuses, addGoal, updateGoal, removeGoal, toggleToday, setFinished, markRead, markHeard };
 }

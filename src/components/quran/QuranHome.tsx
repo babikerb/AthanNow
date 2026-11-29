@@ -250,7 +250,10 @@ function ContinueCard({ dark, lastPage, started, onContinue, onOpenPage }: { dar
   // Nothing read yet: the card offers the Quran from its first page.
   const fresh = !started && !listening;
   const page = listening ? pageForAyah(r.surahId!, r.ayahIndex + 1) : fresh ? 1 : lastPage;
-  const surah = getSurah(listening ? r.surahId! : (surahsOnPage(page).slice(-1)[0] ?? surahForPage(page)))!;
+  const surah = getSurah(listening ? r.surahId! : (surahsOnPage(page)[0] ?? surahForPage(page)))!;
+  // Every surah on the page, in order, as its preview shows them (Al-Layl, Ad-Duha and Ash-Sharh).
+  const onPage = listening ? [surah] : surahsOnPage(page).map((id) => getSurah(id)!).filter(Boolean);
+  const names = onPage.length > 1 ? `${onPage.slice(0, -1).map((x) => x.transliteration).join(", ")} and ${onPage[onPage.length - 1].transliteration}` : surah.transliteration;
   const ayah = listening ? r.ayahIndex + 1 : (firstAyahOnPage(page)?.ayah ?? 1);
   const open = () => (listening || fresh ? onOpenPage(page) : onContinue());
   const current = listening ? { surah: r.surahId!, ayah: r.ayahIndex + 1, word: Math.max(word, 1) } : null;
@@ -265,7 +268,7 @@ function ContinueCard({ dark, lastPage, started, onContinue, onOpenPage }: { dar
             {listening ? "Listening now" : fresh ? "Start reading" : "Continue where you left off"}
           </Caption>
         </View>
-        <PressableScale scaleTo={0.99} onPress={open} accessibilityRole="button" accessibilityLabel={listening ? `Back to the recitation, ${surah.transliteration}, ayah ${ayah}` : fresh ? "Start reading from Al-Fatihah" : `Continue reading ${surah.transliteration}, page ${page}`}>
+        <PressableScale scaleTo={0.99} onPress={open} accessibilityRole="button" accessibilityLabel={listening ? `Back to the recitation, ${surah.transliteration}, ayah ${ayah}` : fresh ? "Start reading from Al-Fatihah" : `Continue reading ${names}, page ${page}`}>
           <View pointerEvents="none" style={{ height: 112, borderRadius: t.radii.card, borderCurve: "continuous", overflow: "hidden", backgroundColor: t.c.bg }}>
             <QuranReader
               style={{ flex: 1 }}
@@ -292,14 +295,14 @@ function ContinueCard({ dark, lastPage, started, onContinue, onOpenPage }: { dar
         </PressableScale>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: t.spacing.md, paddingHorizontal: t.spacing.md, paddingTop: t.spacing.md, paddingBottom: t.spacing.md }}>
           <View style={{ flex: 1 }}>
-            <Text variant="headline" numberOfLines={1}>
-              {surah.transliteration}
+            <Text variant="headline" numberOfLines={2}>
+              {names}
             </Text>
             <Text variant="footnote" color="textSecondary" numberOfLines={1}>
               {listening ? `Ayah ${ayah}, ${r.reciter.name}` : fresh ? "The Opening, Page 1" : `Ayah ${ayah}, Page ${page}`}
             </Text>
           </View>
-          <Text style={{ ...arabicStyle('name'), color: t.c.text }}>{surah.arabicName}</Text>
+          {onPage.length > 1 ? null : <Text style={{ ...arabicStyle('name'), color: t.c.text }}>{surah.arabicName}</Text>}
         </View>
         <View style={{ flexDirection: "row", gap: t.spacing.sm }}>
           <PressableScale haptic="light" onPress={open} accessibilityRole="button" accessibilityLabel={listening ? "Back to the recitation" : fresh ? "Start reading" : "Continue"} style={{ flex: 1 }}>

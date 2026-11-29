@@ -19,7 +19,25 @@ import { GoalEditor } from './GoalEditor';
 import { GoalRings, ringColors } from './GoalRings';
 
 /** One goal in a list: its mark (a ring's colour, or a check once done), what it is, how it stands. */
-function GoalRow({ status, color, onOpen, onEdit, onRemove }: { status: GoalStatus; color?: string; onOpen: () => void; onEdit: () => void; onRemove: () => void }) {
+function GoalRow({
+  status,
+  color,
+  onOpen,
+  onEdit,
+  onRemove,
+  onTick,
+  onFinish,
+}: {
+  status: GoalStatus;
+  color?: string;
+  onOpen: () => void;
+  onEdit: () => void;
+  onRemove: () => void;
+  /** Ticks it done today (or, for one in your own time, finished). */
+  onTick: () => void;
+  /** Ticks it finished (goals in all), or unticks. */
+  onFinish?: () => void;
+}) {
   const t = useTheme();
   const { use24Hour } = useSettings();
   const reminder = status.goal.reminder;
@@ -37,11 +55,21 @@ function GoalRow({ status, color, onOpen, onEdit, onRemove }: { status: GoalStat
       >
         {({ pressed }) => (
           <View style={{ minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md, paddingVertical: t.spacing.md, paddingLeft: t.spacing.lg, backgroundColor: pressed ? t.c.surface2 : 'transparent' }}>
-            {status.done ? (
-              <SymbolView name="checkmark.circle.fill" size={24} tintColor={color ?? t.c.accent} style={{ width: 26, height: 26 }} />
-            ) : (
-              <View style={{ width: 22, height: 22, margin: space.xxs, borderRadius: radius.pill, borderWidth: 2, borderColor: color ?? t.c.glyphQuiet }} />
-            )}
+            {/* The tick: only the reader marks a goal done. */}
+            <PressableScale
+              haptic="success"
+              onPress={onTick}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: status.done }}
+              accessibilityLabel={status.done ? 'Done. Tap to untick' : 'Tick as done'}
+              hitSlop={10}
+            >
+              {status.done ? (
+                <SymbolView name="checkmark.circle.fill" size={26} tintColor={color ?? t.c.accent} style={{ width: 28, height: 28 }} />
+              ) : (
+                <View style={{ width: 24, height: 24, margin: space.xxs, borderRadius: radius.pill, borderWidth: 2, borderColor: color ?? t.c.glyphQuiet }} />
+              )}
+            </PressableScale>
             <View style={{ flex: 1 }}>
               <Text variant="body" numberOfLines={1} style={{ fontWeight: '600' }}>
                 {status.title}
@@ -60,6 +88,9 @@ function GoalRow({ status, color, onOpen, onEdit, onRemove }: { status: GoalStat
         items={
           <>
             <MenuButton label="Open in the reader" systemImage="book" onPress={onOpen} />
+            {onFinish ? (
+              <MenuButton label={status.goal.finished ? 'Not finished yet' : 'Mark as finished'} systemImage="flag.checkered" onPress={onFinish} />
+            ) : null}
             <MenuButton label="Edit" systemImage="pencil" onPress={onEdit} />
             <MenuButton label="Remove" systemImage="trash" role="destructive" onPress={onRemove} />
           </>
@@ -106,6 +137,10 @@ export function GoalsSheet({ visible, onClose, progress, dark, onOpenGoal }: { v
       onOpen={() => onOpenGoal(s.goal)}
       onEdit={() => setEditing(s.goal)}
       onRemove={() => progress.removeGoal(s.goal.id)}
+      onTick={() =>
+        s.goal.schedule.kind === 'open' || s.goal.finished ? progress.setFinished(s.goal.id, !s.goal.finished) : progress.toggleToday(s.goal.id)
+      }
+      onFinish={s.goal.schedule.kind === 'by' ? () => progress.setFinished(s.goal.id, !s.goal.finished) : undefined}
     />
   );
 
@@ -118,7 +153,7 @@ export function GoalsSheet({ visible, onClose, progress, dark, onOpenGoal }: { v
     >
       <View style={{ flex: 1 }}>
         {empty ? (
-          <ScrollView contentContainerStyle={{ alignItems: 'center', paddingHorizontal: t.spacing.xxxl, paddingTop: t.spacing.huge, paddingBottom: t.spacing.huge, gap: t.spacing.md }}>
+          <ScrollView contentContainerStyle={{ alignItems: 'center', paddingHorizontal: t.spacing.xxxl, paddingTop: t.spacing.md, paddingBottom: t.spacing.huge, gap: t.spacing.md }}>
             <SymbolView name="book.closed" size={34} tintColor={t.c.glyphQuiet} style={{ width: 40, height: 40 }} />
             <Text variant="title3" header style={{ textAlign: 'center' }}>
               No goals yet

@@ -103,7 +103,7 @@ export function ReaderSettingsSheet({ open, onClose, display }: { open: boolean;
               ))}
             </Section>
 
-            <Section footer={<SwiftText>The rules of recitation in colour, on any page colour.</SwiftText>}>
+            <Section>
               <Toggle label="Tajweed colours" systemImage="paintbrush.pointed" isOn={display.tajweed} onIsOnChange={(v) => display.set({ tajweed: v })} />
               {/* With it on, what each colour means, in a few words. */}
               {display.tajweed

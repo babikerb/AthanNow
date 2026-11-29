@@ -95,7 +95,7 @@ const TITLES = SURAHS.map((s) => s.transliteration);
 // (the surahs, the juz) and the page number at the foot, the page between. Tapping it brings the
 // top bar and the player over it; tap again for the page alone.
 // The top bar shown over the page: 44 high, 4 below the status bar.
-const TOP_BAR = 4 + 44;
+const TOP_BAR = 4 + 52;
 const HEAD = 26;
 const FOOT = 34;
 const PAGE_GAP = 4;
@@ -146,6 +146,8 @@ function Reader({ display }: { display: Display }) {
   // The tab is its home (Continue, goals). The mushaf is a page of its own pushed over it, with the
   // tab bar hidden until the reader goes back.
   const [reading, setReading] = useState(false);
+  // Opened to point out an ayah: the page and its bars, without the player, until it's used.
+  const [playerAway, setPlayerAway] = useState(false);
   const readingRef = useRef(false);
   readingRef.current = reading;
   // The first time the mushaf opens, its page colour is offered once, a moment after it is up.
@@ -213,6 +215,7 @@ function Reader({ display }: { display: Display }) {
 
   const closeReader = useCallback(() => {
     if (!readingRef.current) return;
+    setPlayerAway(false);
     setImmersive(false);
     Animated.timing(push, {
       toValue: 1,
@@ -241,8 +244,8 @@ function Reader({ display }: { display: Display }) {
   const openAyah = useCallback(
     (surahId: number, ayah: number) => {
       jumpTo(pageForAyah(surahId, ayah));
-      // The page alone, so the box shows at once with nothing over it to tap away.
-      setHidden(true);
+      // The page with its bars, but the player left out until asked for.
+      setPlayerAway(true);
       setFlash((f) => ({ key: surahId * 1000 + ayah, nonce: (f?.nonce ?? 0) + 1 }));
     },
     [jumpTo],
@@ -546,7 +549,6 @@ function Reader({ display }: { display: Display }) {
     (key: string) => {
       const [s, a] = key.split(":").map(Number);
       leapTo(pageForAyah(s, a));
-      setHidden(true);
       setFlash((f) => ({ key: s * 1000 + a, nonce: (f?.nonce ?? 0) + 1 }));
     },
     [leapTo],
@@ -748,7 +750,9 @@ function Reader({ display }: { display: Display }) {
                       borderTopColor: t.c.hairline,
                     }}
                   >
-                    <PagePlayer flush onPlayPage={playPage} onBackToRecitation={offRecitation ? () => playingPage && jumpTo(playingPage) : undefined} />
+                    {playerAway && !r.surahId ? null : (
+                      <PagePlayer flush onPlayPage={playPage} onBackToRecitation={offRecitation ? () => playingPage && jumpTo(playingPage) : undefined} />
+                    )}
                     <View style={{ flexDirection: "row", alignItems: "center" }}>
                       <View style={{ flex: 1, height: 52, justifyContent: "center" }}>
                         <PageScroller page={page} onPage={leapTo} />

@@ -187,6 +187,8 @@ export default function SettingsScreen() {
   const [appearanceSheetOpen, setAppearanceSheetOpen] = useState(false);
   const [soundSheetOpen, setSoundSheetOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [accessibilityOpen, setAccessibilityOpen] = useState(false);
 
   const confirmReset = () => {
     Alert.alert('Reset all data', 'This erases everything AthanNow has saved: settings, location, bookmarks, goals and reading progress, downloads, and scheduled athans. The app then starts over as if newly installed. This cannot be undone.', [
@@ -263,32 +265,11 @@ export default function SettingsScreen() {
           />
         </ListGroup>
 
-        <SectionHeader title="Notifications" />
+        {/* Notifications and accessibility each open a sheet of their own. */}
+        <SectionHeader title="Preferences" />
         <ListGroup>
-          <NotificationStatus />
-          <ListRow
-            title="Prayer notifications"
-            accessory={<Toggle label="Prayer notifications" value={allOn} onValueChange={setAll} />}
-          />
-          <ListRow title="Reminder" value={minutesLabel(settings.notifications.reminderMinutesBefore)} onPress={() => setReminderSheetOpen(true)} />
-          <ListRow
-            title="Athan sound"
-            value={settings.notifications.athanSound ? athanVoice(settings.notifications.athanVoice).name : 'Silent'}
-            onPress={() => setSoundSheetOpen(true)}
-          />
-          <ListRow
-            title="Tahajjud reminder"
-            subtitle="When the last third of the night begins"
-            accessory={<Toggle label="Tahajjud reminder, when the last third of the night begins" value={settings.notifications.tahajjudEnabled} onValueChange={(v) => settings.updateNotifications({ tahajjudEnabled: v })} />}
-          />
-          {(QURAN_ENABLED || RECITATION_ENABLED) && (
-            <ListRow
-              title="Morning Quran reminder"
-              accessory={
-                <Toggle label="Morning Quran reminder" value={settings.notifications.quranMorningEnabled} onValueChange={(v) => settings.updateNotifications({ quranMorningEnabled: v })} />
-              }
-            />
-          )}
+          <ListRow title="Notifications" value={allOn ? 'On' : 'Off'} onPress={() => setNotificationsOpen(true)} />
+          <ListRow title="Accessibility" onPress={() => setAccessibilityOpen(true)} />
         </ListGroup>
 
         {QURAN_ENABLED && (
@@ -297,34 +278,6 @@ export default function SettingsScreen() {
             <OfflineQuranRow />
           </>
         )}
-
-        <SectionHeader title="Accessibility" />
-        <ListGroup footer="AthanNow also follows your iOS settings for text size, Bold Text, Increase Contrast, Reduce Motion and VoiceOver.">
-          <ListRow
-            title="Still sky"
-            subtitle="No moving clouds, stars, birds or planes"
-            accessory={<Toggle label="Still sky" value={settings.accessibility.calmSky} onValueChange={(v) => settings.updateAccessibility({ calmSky: v })} />}
-          />
-          <ListRow
-            title="Stronger contrast"
-            accessory={<Toggle label="Stronger contrast" value={settings.accessibility.strongContrast} onValueChange={(v) => settings.updateAccessibility({ strongContrast: v })} />}
-          />
-          <ListRow
-            title="Bolder text"
-            accessory={<Toggle label="Bolder text" value={settings.accessibility.boldText} onValueChange={(v) => settings.updateAccessibility({ boldText: v })} />}
-          />
-          <ListRow
-            title="Qibla vibration"
-            subtitle="Quickens as you turn towards the Kaaba"
-            accessory={<Toggle label="Qibla vibration" value={settings.accessibility.qiblaVibration} onValueChange={(v) => settings.updateAccessibility({ qiblaVibration: v })} />}
-          />
-          <ListRow
-            title="Spoken Qibla directions"
-            subtitle="With VoiceOver, says which way to turn"
-            accessory={<Toggle label="Spoken Qibla directions" value={settings.accessibility.qiblaSpoken} onValueChange={(v) => settings.updateAccessibility({ qiblaSpoken: v })} />}
-          />
-          <ListRow title="iOS accessibility settings" onPress={() => Linking.openSettings().catch(() => {})} accessibilityHint="Opens AthanNow in the iOS Settings app" />
-        </ListGroup>
 
         <SectionHeader title="General" />
         <ListGroup>
@@ -343,6 +296,77 @@ export default function SettingsScreen() {
       </ScreenContainer>
 
       <LocationSheet visible={locationSheetOpen} onClose={() => setLocationSheetOpen(false)} />
+      <Sheet visible={notificationsOpen} onClose={() => setNotificationsOpen(false)} title="Notifications" size="large">
+        <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.xl, paddingBottom: dt.spacing.xxxl }}>
+            <ListGroup>
+              <NotificationStatus />
+              <ListRow
+                title="Prayer notifications"
+                accessory={<Toggle label="Prayer notifications" value={allOn} onValueChange={setAll} />}
+              />
+              <ListRow title="Reminder" value={minutesLabel(settings.notifications.reminderMinutesBefore)} onPress={() => setReminderSheetOpen(true)} />
+              <ListRow
+                title="Athan sound"
+                value={settings.notifications.athanSound ? athanVoice(settings.notifications.athanVoice).name : 'Silent'}
+                onPress={() => setSoundSheetOpen(true)}
+              />
+              <ListRow
+                title="Tahajjud reminder"
+                subtitle="When the last third of the night begins"
+                accessory={<Toggle label="Tahajjud reminder, when the last third of the night begins" value={settings.notifications.tahajjudEnabled} onValueChange={(v) => settings.updateNotifications({ tahajjudEnabled: v })} />}
+              />
+              {(QURAN_ENABLED || RECITATION_ENABLED) && (
+                <ListRow
+                  title="Morning Quran reminder"
+                  accessory={
+                    <Toggle label="Morning Quran reminder" value={settings.notifications.quranMorningEnabled} onValueChange={(v) => settings.updateNotifications({ quranMorningEnabled: v })} />
+                  }
+                />
+              )}
+            </ListGroup>
+        </ScrollView>
+        {/* Its own choices open over it (a sheet presents from the sheet it's in). */}
+        <PickerSheet
+          visible={reminderSheetOpen}
+          onClose={() => setReminderSheetOpen(false)}
+          title="Reminder"
+          options={MINUTE_OPTIONS.map((m) => ({ value: m, label: minutesLabel(m) }))}
+          value={settings.notifications.reminderMinutesBefore}
+          onChange={(v) => settings.updateNotifications({ reminderMinutesBefore: v })}
+        />
+
+        <AthanSoundSheet visible={soundSheetOpen} onClose={() => setSoundSheetOpen(false)} />
+      </Sheet>
+      <Sheet visible={accessibilityOpen} onClose={() => setAccessibilityOpen(false)} title="Accessibility" size="large">
+        <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.xl, paddingBottom: dt.spacing.xxxl }}>
+            <ListGroup footer="AthanNow also follows your iOS settings for text size, Bold Text, Increase Contrast, Reduce Motion and VoiceOver.">
+              <ListRow
+                title="Still sky"
+                subtitle="No moving clouds, stars, birds or planes"
+                accessory={<Toggle label="Still sky" value={settings.accessibility.calmSky} onValueChange={(v) => settings.updateAccessibility({ calmSky: v })} />}
+              />
+              <ListRow
+                title="Stronger contrast"
+                accessory={<Toggle label="Stronger contrast" value={settings.accessibility.strongContrast} onValueChange={(v) => settings.updateAccessibility({ strongContrast: v })} />}
+              />
+              <ListRow
+                title="Bolder text"
+                accessory={<Toggle label="Bolder text" value={settings.accessibility.boldText} onValueChange={(v) => settings.updateAccessibility({ boldText: v })} />}
+              />
+              <ListRow
+                title="Qibla vibration"
+                subtitle="Quickens as you turn towards the Kaaba"
+                accessory={<Toggle label="Qibla vibration" value={settings.accessibility.qiblaVibration} onValueChange={(v) => settings.updateAccessibility({ qiblaVibration: v })} />}
+              />
+              <ListRow
+                title="Spoken Qibla directions"
+                subtitle="With VoiceOver, says which way to turn"
+                accessory={<Toggle label="Spoken Qibla directions" value={settings.accessibility.qiblaSpoken} onValueChange={(v) => settings.updateAccessibility({ qiblaSpoken: v })} />}
+              />
+              <ListRow title="iOS accessibility settings" onPress={() => Linking.openSettings().catch(() => {})} accessibilityHint="Opens AthanNow in the iOS Settings app" />
+            </ListGroup>
+        </ScrollView>
+      </Sheet>
 
       <Sheet visible={methodSheetOpen} onClose={() => setMethodSheetOpen(false)} title="Calculation method" size="large">
         <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.lg, paddingBottom: dt.spacing.xxl }}>
@@ -364,16 +388,6 @@ export default function SettingsScreen() {
 
       <AppearanceSheet visible={appearanceSheetOpen} onClose={() => setAppearanceSheetOpen(false)} value={settings.appearance} onChange={(v) => settings.update({ appearance: v })} />
 
-      <PickerSheet
-        visible={reminderSheetOpen}
-        onClose={() => setReminderSheetOpen(false)}
-        title="Reminder"
-        options={MINUTE_OPTIONS.map((m) => ({ value: m, label: minutesLabel(m) }))}
-        value={settings.notifications.reminderMinutesBefore}
-        onChange={(v) => settings.updateNotifications({ reminderMinutesBefore: v })}
-      />
-
-      <AthanSoundSheet visible={soundSheetOpen} onClose={() => setSoundSheetOpen(false)} />
 
       <Sheet visible={creditsOpen} onClose={() => setCreditsOpen(false)} title="Credits">
         <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.lg, paddingBottom: dt.spacing.xxl }}>
@@ -442,15 +456,12 @@ function AppearanceSheet({ visible, onClose, value, onChange }: { visible: boole
   const light = colorTokens.light;
   const dark = colorTokens.dark;
   return (
-    <Sheet visible={visible} onClose={onClose} title="Appearance">
+    <Sheet visible={visible} onClose={onClose} title="Appearance" size="small">
       <View style={{ flexDirection: 'row', paddingHorizontal: dt.spacing.xl, paddingTop: dt.spacing.lg }}>
         <Swatch name="System" fill={light.bg} ink={light.text} split={{ fill: dark.bg, ink: dark.text }} chosen={value === 'system'} onChoose={() => onChange('system')} />
         <Swatch name="Light" fill={light.bg} ink={light.text} chosen={value === 'light'} onChoose={() => onChange('light')} />
         <Swatch name="Dark" fill={dark.bg} ink={dark.text} chosen={value === 'dark'} onChoose={() => onChange('dark')} />
       </View>
-      <Text variant="footnote" color="textSecondary" style={{ textAlign: 'center', paddingHorizontal: dt.spacing.xl, paddingTop: dt.spacing.lg }}>
-        System follows your iPhone's light and dark setting.
-      </Text>
     </Sheet>
   );
 }

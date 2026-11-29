@@ -4,8 +4,9 @@ import { AccessibilityInfo, Linking, PanResponder, Pressable, ScrollView, StyleS
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LocationSheet } from '../components/LocationSheet';
-import { PushedPage } from '../components/PushedPage';
-import CalendarScreen from './CalendarScreen';
+import { Sheet } from '../components/Sheet';
+import { Button } from '../design/Button';
+import CalendarScreen, { type CalendarHandle } from './CalendarScreen';
 import SkyScene, { ScenePeriod } from '../components/SkyScene';
 import { accentFor, blendAt, mixStops } from '../components/sky/blend';
 import { HILLS_UNITS } from '../components/sky/SkyIllustration';
@@ -66,6 +67,7 @@ export default function AthanScreen() {
   const [locationSheetOpen, setLocationSheetOpen] = useState(false);
   // The month's times, a page pushed over this one.
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const calendarRef = useRef<CalendarHandle>(null);
   // The open sky between the chrome and the hero, where the sun or moon travels (pt, screen coords).
   const [zone, setZone] = useState<{ top: number; bottom: number } | null>(null);
   // Development only: cycle through every sky scene to review them.
@@ -460,9 +462,16 @@ export default function AthanScreen() {
       </HomePage>
 
       {locationSheet}
-      <PushedPage open={calendarOpen} onClose={() => setCalendarOpen(false)}>
-        <CalendarScreen onBack={() => setCalendarOpen(false)} />
-      </PushedPage>
+      {/* The month's times in a sheet, full height, Today in its header. */}
+      <Sheet
+        visible={calendarOpen}
+        onClose={() => setCalendarOpen(false)}
+        title="Calendar"
+        size="large"
+        headerRight={<Button label="Today" variant="secondary" onPress={() => calendarRef.current?.today()} />}
+      >
+        <CalendarScreen ref={calendarRef} inSheet />
+      </Sheet>
     </View>
   );
 }

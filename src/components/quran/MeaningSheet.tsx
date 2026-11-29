@@ -208,7 +208,6 @@ function SheetBody({
 
         {ayahs.map((a) => {
           const { arabic, translation } = ayahText(a.surah, a.ayah);
-          const isHeld = !!held && held.surah === a.surah && held.ayah === a.ayah && ayahs.length > 1;
           return (
             <View
               key={`${a.surah}:${a.ayah}`}
@@ -217,7 +216,7 @@ function SheetBody({
                 padding: t.spacing.md,
                 borderRadius: t.radii.card,
                 borderCurve: 'continuous',
-                backgroundColor: isHeld ? t.c.accentSoft : t.c.surface1,
+                backgroundColor: t.c.surface1,
               }}
             >
               <RNText style={{ ...arabicStyle('ayahLarge'), color: t.c.text, textAlign: 'right', writingDirection: 'rtl' }}>{arabic}</RNText>

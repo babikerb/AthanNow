@@ -59,7 +59,13 @@ interface DayRow {
  * its next prayer is in gold; Islamic occasions are marked and listed under the table.
  */
 /** The month's prayer times: a page pushed over the Athan screen (opened from today's date there). */
-export default function CalendarScreen({ onBack }: { onBack?: () => void }) {
+export interface CalendarHandle {
+  /** This month, scrolled to today. */
+  today: () => void;
+}
+
+/** The month's prayer times. In a sheet (`inSheet`), the sheet carries the title and Today. */
+const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; inSheet?: boolean }>(function CalendarScreen({ onBack, inSheet }, ref) {
   const t = useTheme();
   const c = t.c;
   const { location } = useLocation();
@@ -76,7 +82,7 @@ export default function CalendarScreen({ onBack }: { onBack?: () => void }) {
   // Over the Athan screen's sky while it shows; the sky's own style returns when it goes.
   // Only while the Athan tab is the one showing, so other tabs keep their own.
   const focused = useIsFocused();
-  useStatusBarOverride(focused, t.scheme === 'dark' ? 'light' : 'dark');
+  useStatusBarOverride(focused && !inSheet, t.scheme === 'dark' ? 'light' : 'dark');
 
   const tz = location.timezone;
   const today = localDayAnchor(new Date(), tz);
@@ -144,10 +150,19 @@ export default function CalendarScreen({ onBack }: { onBack?: () => void }) {
     setMonthOffset((m) => m + d);
   };
 
+  const goToday = () => {
+    haptic.select();
+    if (monthOffset !== 0) {
+      pendingTodayJump.current = true;
+      setMonthOffset(0);
+    } else scrollToToday(true);
+  };
+  React.useImperativeHandle(ref, () => ({ today: goToday }));
+
   return (
     <View style={[styles.container, { backgroundColor: c.bg }]}>
-      {/* Title and the one action. */}
-      <View style={[styles.titleBar, { paddingTop: insets.top + t.spacing.sm, paddingHorizontal: gutter }]}>
+      {/* Title and the one action (in a sheet, the sheet's header has them). */}
+      {inSheet ? null : <View style={[styles.titleBar, { paddingTop: insets.top + t.spacing.sm, paddingHorizontal: gutter }]}>
         <View style={[styles.flexShrink, { flexDirection: 'row', alignItems: 'center' }]}>
           {onBack ? (
             <View style={{ marginLeft: -t.spacing.md }}>
@@ -162,15 +177,9 @@ export default function CalendarScreen({ onBack }: { onBack?: () => void }) {
           label="Today"
           variant="secondary"
           accessibilityHint="Shows this month and scrolls to today"
-          onPress={() => {
-            haptic.select();
-            if (monthOffset !== 0) {
-              pendingTodayJump.current = true;
-              setMonthOffset(0);
-            } else scrollToToday(true);
-          }}
+          onPress={goToday}
         />
-      </View>
+      </View>}
 
       {/* Month switcher. */}
       <View style={[styles.monthBar, { paddingHorizontal: gutter - 10 }]}>
@@ -202,7 +211,7 @@ export default function CalendarScreen({ onBack }: { onBack?: () => void }) {
 
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={{ paddingBottom: tabBarHeight + t.spacing.xl }}
+        contentContainerStyle={{ paddingBottom: (inSheet ? insets.bottom : tabBarHeight) + t.spacing.xl }}
         showsVerticalScrollIndicator={false}
       >
         {rows.map((r) => {
@@ -273,7 +282,9 @@ export default function CalendarScreen({ onBack }: { onBack?: () => void }) {
       </ScrollView>
     </View>
   );
-}
+});
+
+export default CalendarScreen;
 
 const styles = StyleSheet.create({
   container: { flex: 1 },

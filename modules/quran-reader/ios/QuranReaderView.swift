@@ -413,9 +413,13 @@ struct SurahHeader: View {
     let cream = Color(hexString: dark ? "#121A15" : "#F6EFDC")
     let ink = dark ? theme.ink : Color(hexString: "#1E1A14")
     let label = Color(hexString: dark ? "#E6DCC4" : "#F6EFDC")
-    let band = RoundedRectangle(cornerRadius: h * 0.08, style: .continuous)
+    let band = RoundedRectangle(cornerRadius: h * 0.03, style: .continuous)
     ZStack {
       band.fill(green)
+      // The band worked with the classic header frame's own scrollwork, in gold, faint.
+      GlyphShape(font: MushafFont.common, character: 0xE000)
+        .stroke(gold.opacity(0.35), lineWidth: max(0.5, h * 0.008))
+        .padding(h * 0.06)
       // Gold rules: one at the edge, a finer one inside it.
       band.inset(by: h * 0.05).stroke(gold, lineWidth: max(0.8, h * 0.025))
       band.inset(by: h * 0.1).stroke(gold.opacity(0.7), lineWidth: max(0.5, h * 0.01))
@@ -1015,12 +1019,10 @@ struct QuranReaderView: ExpoSwiftUI.View {
           let glyph = metrics.map { width * 0.97 / max($0.widest, 1) * 100 } ?? size
           let lineHeight = max(size * 1.9, glyph * 1.55)
           let headerHeight = max(lineHeight, width / (8240 / 1016) + 6)
-          // A surah that begins on this page starts the preview at its header (the surah being read),
-          // rather than the tail of the one before it.
-          let start = p.lines.firstIndex { if case .header(let s) = $0 { return s >= 1 } else { return false } } ?? 0
-          let fit = max(1, Int((geo.size.height - 10 - (start < p.lines.count ? headerHeight - lineHeight : 0)) / lineHeight))
+          let hasHeader = p.lines.contains { if case .header(let s) = $0 { return s >= 1 } else { return false } }
+          let fit = max(1, Int((geo.size.height - 10 - (hasHeader ? headerHeight - lineHeight : 0)) / lineHeight))
           PageView(page: p, size: size, width: width, lineHeight: lineHeight, ctx: context(theme), qcf: metrics,
-                   waiting: !fonts.failed.contains(p.number), maxLines: fit, fromLine: start)
+                   waiting: !fonts.failed.contains(p.number), maxLines: fit)
         }
         Spacer(minLength: 0)
       }
@@ -1360,9 +1362,9 @@ enum TajweedKey {
     ("Madd 2-6", "#FF7B00", "#FF8E3B"),
     ("Madd 2", "#CE9E00", "#FFC1E0"),
     ("Ghunnah", "#09B000", "#26B55D"),
-    ("Heavy ra", "#3F48E6", "#3C84D5"),
+    ("Tafkheem", "#3F48E6", "#3C84D5"),
     ("Qalqalah", "#2FADFF", "#00DEFF"),
-    ("Silent", "#A5A5A5", "#9D9999"),
+    ("Idgham", "#A5A5A5", "#9D9999"),
   ]
 }
 
@@ -1377,24 +1379,26 @@ struct PageFoot: View {
     Text("\(number)")
       .font(.system(size: Theme.Size.footnote, weight: .semibold).monospacedDigit())
       .foregroundColor(theme.ink.opacity(0.7))
+      .lineLimit(1)
+      .fixedSize()
       .accessibilityLabel("Page \(number)")
   }
 
   /// The key in two lines (the four madds, then the rest), so every name shows in full.
   private var key: some View {
-    VStack(alignment: number % 2 == 1 ? .leading : .trailing, spacing: 3) {
+    VStack(alignment: number % 2 == 1 ? .leading : .trailing, spacing: 2) {
       keyRow(Array(TajweedKey.rules.prefix(4)))
       keyRow(Array(TajweedKey.rules.dropFirst(4)))
     }
-    .font(.system(size: Theme.Size.caption2, weight: .medium))
+    .font(.system(size: Theme.Size.caption2 - 1.5, weight: .medium))
     .foregroundColor(theme.ink.opacity(0.7))
   }
 
   private func keyRow(_ rules: [(name: String, light: String, dark: String)]) -> some View {
-    HStack(spacing: 8) {
+    HStack(spacing: 6) {
       ForEach(rules, id: \.name) { rule in
-        HStack(spacing: 3) {
-          Circle().fill(Color(hexString: theme.dark ? rule.dark : rule.light)).frame(width: 6, height: 6)
+        HStack(spacing: 2.5) {
+          Circle().fill(Color(hexString: theme.dark ? rule.dark : rule.light)).frame(width: 5, height: 5)
           Text(rule.name).fixedSize()
         }
       }

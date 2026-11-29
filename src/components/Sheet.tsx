@@ -109,8 +109,9 @@ interface SheetProps {
   headerRight?: React.ReactNode;
   children: React.ReactNode;
   /** The height it opens at: half the screen (the page still in view above it), or full. It can be
-   *  dragged between the two either way. Lists and anything typed into open full. */
-  size?: 'medium' | 'large';
+   *  dragged between the two either way. Lists and anything typed into open full. `small` is a
+   *  short sheet of its own height (a few choices), not dragged taller. */
+  size?: 'small' | 'medium' | 'large';
   /** @deprecated Sheets follow the app's colours; kept so older call sites still compile. */
   palette?: Palette;
 }
@@ -122,10 +123,11 @@ interface SheetProps {
  */
 export function Sheet({ visible, onClose, title, subtitle, headerRight, children, size = 'medium' }: SheetProps) {
   const t = useTheme();
-  const [detent, setDetent] = useState<PresentationDetent>(size);
+  const small: PresentationDetent = { fraction: 0.3 };
+  const [detent, setDetent] = useState<PresentationDetent>(size === 'small' ? small : size);
   useEffect(() => {
-    if (visible) setDetent(size);
-  }, [visible, size]);
+    if (visible) setDetent(size === 'small' ? small : size);
+  }, [visible, size]); // eslint-disable-line react-hooks/exhaustive-deps
   // Full height pushes the screen back over black: the status bar's text goes light while it's so.
   useStatusBarOverride(visible && detent === 'large', 'light');
   return (
@@ -133,7 +135,7 @@ export function Sheet({ visible, onClose, title, subtitle, headerRight, children
       <BottomSheet isPresented={visible} onIsPresentedChange={(open) => !open && onClose()}>
         <Group
           modifiers={[
-            presentationDetents(['medium', 'large'], { selection: detent, onSelectionChange: setDetent }),
+            size === 'small' ? presentationDetents([small]) : presentationDetents(['medium', 'large'], { selection: detent, onSelectionChange: setDetent }),
             presentationDragIndicator('visible'),
             presentationBackground(t.c.bg),
           ]}
