@@ -30,6 +30,10 @@ final class QuranReaderProps: ExpoSwiftUI.ViewProps {
   /// Ayahs being explained (the Meaning sheet), from and to as surah * 1000 + ayah: a soft tint.
   @Field var focusFrom: Int = 0
   @Field var focusTo: Int = 0
+  /// An ayah to point out (surah * 1000 + ayah): boxed in grey for a few seconds when `flashNonce`
+  /// changes, so it's easy to spot on the page it was opened at.
+  @Field var flashAyah: Int = 0
+  @Field var flashNonce: Int = 0
   /// A still snapshot of the page's opening lines (the home screen's Continue card): no gestures or menus.
   @Field var preview: Bool = false
   /// "mushaf" (the printed page, pinch to zoom), "translation" (each ayah with its meaning under it)
@@ -500,13 +504,12 @@ struct PageView: View {
       BismillahLine(surah: s, size: size, ctx: ctx, width: width, maxHeight: lineHeight * 0.55)
     case .words(let words, let em):
       if let q = qcf, index >= 0, index < q.lines.count {
-        // The printed page: each line's glyphs nearly fill it; the rest is shared between words.
-        // Every line runs the full width, as printed, but on the two opening pages, whose short
-        // lines sit in the middle. (The 1441 printing's lines group the words differently from the
-        // 1421 edition the glyphs were cut for, so some fall short of the width and are spread.)
+        // The printed page: the V4 glyphs are cut so a full line's words fill it, with only a hair
+        // added between them. A line that falls clearly short (the opening pages, and a surah's last
+        // line, as in Al-Falaq and An-Nas) sits in the middle, as printed.
         let qs = qcfSize
-        // The V4 glyphs carry their own spacing: only a hair is added between words.
-        JustifiedLine(gap: qs * 0.015, justify: page.number > 2) {
+        let natural = q.lines[index] * qs / 100
+        JustifiedLine(gap: qs * 0.015, justify: page.number > 2 && natural > width * 0.82) {
           ForEach(words, id: \.order) { word in
             WordView(word: word, page: page.number, size: qs, ctx: ctx, font: q.name, useGlyph: true).id(word.order)
           }
@@ -799,6 +802,7 @@ struct QuranReaderView: ExpoSwiftUI.View {
     .animation(.spring(response: 0.32, dampingFraction: 0.86), value: currentOrder)
     .onAppear {
       page = clampPage(props.page)
+      if props.flashNonce > 0 { flash() }
       if ready {
         PageFonts.shared.prepare(around: page)
       } else {
@@ -815,6 +819,7 @@ struct QuranReaderView: ExpoSwiftUI.View {
       if newValue != "mushaf" { openFlow(at: recitedPage ?? page) }
       zoom = 1
     }
+    .onChange(of: props.flashNonce) { _ in flash() }
     .onChange(of: props.pageNonce) { _ in
       let target = clampPage(props.page)
       if zoom > 1.001 || props.view != "mushaf" {
@@ -835,6 +840,18 @@ struct QuranReaderView: ExpoSwiftUI.View {
         page = target
       }
       if ready { PageFonts.shared.prepare(around: target) }
+    }
+  }
+
+  /// Boxes `flashAyah` in grey, and lets it go after four seconds.
+  private func flash() {
+    let key = props.flashAyah
+    guard key > 0 else { return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+      withAnimation(.easeOut(duration: 0.2)) { pressedAyah = key }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+        if pressedAyah == key { withAnimation(.easeOut(duration: 0.6)) { pressedAyah = 0 } }
+      }
     }
   }
 
@@ -921,7 +938,11 @@ struct QuranReaderView: ExpoSwiftUI.View {
     let size = width / CGFloat(MushafStore.shared.ref)
     return VStack(spacing: 0) {
       if let p = MushafStore.shared.page(clampPage(props.page)) {
-        PageView(page: p, size: size, width: width, lineHeight: size * 1.9, ctx: context(theme), qcf: fonts.metrics(p.number))
+        // Lines spaced from the page font's own size at this width, as on the page itself, so its
+        // marks never run into the line above or below.
+        let metrics = fonts.metrics(p.number)
+        let glyph = metrics.map { width * 0.97 / max($0.widest, 1) * 100 } ?? size
+        PageView(page: p, size: size, width: width, lineHeight: max(size * 1.9, glyph * 1.55), ctx: context(theme), qcf: metrics)
       }
       Spacer(minLength: 0)
     }

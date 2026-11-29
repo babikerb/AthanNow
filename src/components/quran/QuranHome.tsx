@@ -1,7 +1,7 @@
 import { SymbolView } from "expo-symbols";
 import { QuranReader } from "quran-reader";
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Animated, AppState, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { getSurah } from "../../data/surahs";
@@ -56,6 +56,7 @@ export function QuranHome({
   bookmarks,
   onContinue,
   onOpenPage,
+  onOpenAyah,
   onOpenGoals,
 }: {
   dark: boolean;
@@ -66,6 +67,8 @@ export function QuranHome({
   bookmarks: Bookmark[];
   onContinue: () => void;
   onOpenPage: (page: number) => void;
+  /** Opens an ayah in the mushaf, pointed out on its page. */
+  onOpenAyah: (surah: number, ayah: number) => void;
   onOpenGoals: () => void;
 }) {
   const t = useTheme();
@@ -160,7 +163,7 @@ export function QuranHome({
 
         <ContinueCard dark={dark} lastPage={lastPage} started={started} onContinue={onContinue} onOpenPage={onOpenPage} />
 
-        <AyahOfTheDay dark={dark} onOpenPage={onOpenPage} />
+        <AyahOfTheDay dark={dark} onOpenAyah={onOpenAyah} />
 
         {friday && !(kahfGoal && kahfGoal.done) ? (
           <PressableScale
@@ -358,16 +361,31 @@ function HadithCard() {
   const [index, setIndex] = useState(0);
   const fade = useRef(new Animated.Value(1)).current;
 
+  // Turns every few seconds while the app is in front. Leaving the app stops it, and coming back
+  // shows the card whole: a fade iOS paused halfway would otherwise leave it blank or doubled.
+  const [active, setActive] = useState(AppState.currentState === "active");
   useEffect(() => {
-    if (t.reduceMotion) return;
+    const sub = AppState.addEventListener("change", (state) => {
+      const on = state === "active";
+      if (on) {
+        fade.stopAnimation();
+        fade.setValue(1);
+      }
+      setActive(on);
+    });
+    return () => sub.remove();
+  }, [fade]);
+  useEffect(() => {
+    if (t.reduceMotion || !active) return;
     const id = setInterval(() => {
-      Animated.timing(fade, { toValue: 0, duration: 220, useNativeDriver: true }).start(() => {
+      Animated.timing(fade, { toValue: 0, duration: 220, useNativeDriver: true }).start(({ finished }) => {
         setIndex((n) => (n + 1) % HADITH.length);
         Animated.timing(fade, { toValue: 1, duration: 320, useNativeDriver: true }).start();
+        if (!finished) fade.setValue(1);
       });
     }, HADITH_MS);
     return () => clearInterval(id);
-  }, [t.reduceMotion, fade]);
+  }, [t.reduceMotion, fade, active]);
 
   const h = HADITH[index];
   return (

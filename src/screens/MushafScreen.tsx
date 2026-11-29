@@ -222,6 +222,15 @@ function Reader({ display }: { display: Display }) {
   /** A jump the reader chose: the index, a bookmark, the page strip. */
   // After a jump, the reader's page reports are ignored for a moment: in the flowing layouts the
   // pages around it settle their heights first, and the in-between pages would twitch the strip.
+  // An ayah opened from elsewhere (the Ayah of the day): its page, with the ayah pointed out.
+  const [flash, setFlash] = useState<{ key: number; nonce: number } | null>(null);
+  const openAyah = useCallback(
+    (surahId: number, ayah: number) => {
+      jumpTo(pageForAyah(surahId, ayah));
+      setFlash((f) => ({ key: surahId * 1000 + ayah, nonce: (f?.nonce ?? 0) + 1 }));
+    },
+    [jumpTo],
+  );
   const leapAt = useRef(0);
   const leapTo = useCallback(
     (p: number) => {
@@ -571,6 +580,7 @@ function Reader({ display }: { display: Display }) {
         bookmarks={bookmarks}
         onContinue={() => jumpTo(page)}
         onOpenPage={jumpTo}
+        onOpenAyah={openAyah}
         onOpenGoals={() => setGoalsOpen(true)}
       />
       {reading ? (
@@ -604,6 +614,7 @@ function Reader({ display }: { display: Display }) {
                     sideInset={sideInset}
                     bookmarkedPages={bookmarkedPages}
                     focus={focus}
+                    flash={flash}
                     display={display}
                     onZoomChange={setZoomed}
                     colors={{ bg: pagePalette.bg, text: pagePalette.text, accent: pagePalette.accent, recited: pagePalette.recited }}
@@ -877,6 +888,7 @@ function ReaderSurface(props: {
   sideInset: number;
   bottomInset: number;
   bookmarkedPages: number[];
+  flash?: { key: number; nonce: number } | null;
   focus: { from: number; to: number } | null;
   display: Display;
   onZoomChange: (zoomed: boolean) => void;
@@ -929,6 +941,8 @@ function ReaderSurface(props: {
       bookmarkedPages={props.bookmarkedPages}
       focusFrom={props.focus?.from ?? 0}
       focusTo={props.focus?.to ?? 0}
+      flashAyah={props.flash?.key ?? 0}
+      flashNonce={props.flash?.nonce ?? 0}
       view={props.display.view}
       backgroundHex={props.colors.bg}
       inkHex={props.colors.text}

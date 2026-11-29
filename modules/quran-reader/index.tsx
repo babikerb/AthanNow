@@ -41,6 +41,9 @@ export interface QuranReaderProps {
   /** Ayahs being explained (the Meaning sheet), from and to as surah * 1000 + ayah: a soft tint. */
   focusFrom?: number;
   focusTo?: number;
+  /** An ayah to point out (surah * 1000 + ayah), boxed in grey for a few seconds each time `flashNonce` changes. */
+  flashAyah?: number;
+  flashNonce?: number;
   /** Mushaf (the printed page), Translation (each ayah with its meaning) or Word by word. */
   view?: ReaderView;
   pageColor?: PageColor;

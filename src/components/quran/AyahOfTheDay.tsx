@@ -1,3 +1,4 @@
+import { SymbolView } from 'expo-symbols';
 import { Button as MenuButton } from '@expo/ui/swift-ui';
 import { ayahText, canShareAyahImage, shareAyah } from 'quran-reader';
 import React, { useMemo } from 'react';
@@ -8,9 +9,8 @@ import { PressableScale } from '../../design/PressableScale';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
 import MORE from '../../data/ayahOfTheDay.json';
-import { pageForAyah } from '../../quran/pageLayout';
 import { NativeMenu } from '../NativeMenu';
-import { IconTarget, RoundIcon, TOUCH_TARGET } from '../../design/IconButton';
+import { TOUCH_TARGET } from '../../design/IconButton';
 import { arabicStyle } from '../../theme/theme';
 import { Caption, Card } from '../../design/Card';
 
@@ -180,7 +180,7 @@ function todaysAyah(): [number, number, string] {
 }
 
 /** One ayah for the day: the Arabic, its meaning, where it's from, and a quick share. Tap to open it. */
-export function AyahOfTheDay({ dark, onOpenPage }: { dark: boolean; onOpenPage: (page: number) => void }) {
+export function AyahOfTheDay({ dark, onOpenAyah }: { dark: boolean; onOpenAyah: (surah: number, ayah: number) => void }) {
   const t = useTheme();
   const [surahId, ayah, theme] = useMemo(todaysAyah, []);
   const surah = getSurah(surahId)!;
@@ -198,11 +198,11 @@ export function AyahOfTheDay({ dark, onOpenPage }: { dark: boolean; onOpenPage: 
       <Caption>
         Ayah of the day, on {theme}
       </Caption>
-      <PressableScale scaleTo={0.99} onPress={() => onOpenPage(pageForAyah(surahId, ayah))} accessibilityRole="button" accessibilityLabel={`${title} ${surahId}:${ayah}: ${translation}`} accessibilityHint="Opens it in the mushaf">
-        <RNText numberOfLines={4} style={{ ...arabicStyle('ayah'), color: t.c.text, textAlign: 'right', writingDirection: 'rtl', marginTop: t.spacing.sm }}>
+      <PressableScale scaleTo={0.99} onPress={() => onOpenAyah(surahId, ayah)} accessibilityRole="button" accessibilityLabel={`${title} ${surahId}:${ayah}: ${translation}`} accessibilityHint="Opens it in the mushaf">
+        <RNText style={{ ...arabicStyle('ayah'), color: t.c.text, textAlign: 'right', writingDirection: 'rtl', marginTop: t.spacing.sm }}>
           {arabic}
         </RNText>
-        <Text variant="subhead" color="textSecondary" numberOfLines={4} style={{ marginTop: t.spacing.xs }}>
+        <Text variant="subhead" color="textSecondary" style={{ marginTop: t.spacing.sm }}>
           {translation}
         </Text>
       </PressableScale>
@@ -212,7 +212,7 @@ export function AyahOfTheDay({ dark, onOpenPage }: { dark: boolean; onOpenPage: 
         </Text>
         {/* Share, as an image card or as text, like sharing from the mushaf. */}
         <NativeMenu
-          width={TOUCH_TARGET}
+          width={96}
           height={TOUCH_TARGET}
           colorScheme={t.scheme}
           items={
@@ -222,9 +222,13 @@ export function AyahOfTheDay({ dark, onOpenPage }: { dark: boolean; onOpenPage: 
             </>
           }
         >
-          <IconTarget>
-            <RoundIcon name="square.and.arrow.up" label="Share this ayah" />
-          </IconTarget>
+          {/* Share, said in words beside its glyph, in the accent: plainly a control, nothing round it. */}
+          <View style={{ height: TOUCH_TARGET, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: t.spacing.xs }} accessibilityLabel="Share this ayah">
+            <SymbolView name="square.and.arrow.up" size={15} weight="semibold" tintColor={t.c.accentText} style={{ width: 18, height: 18 }} />
+            <Text variant="subhead" style={{ fontWeight: '600', color: t.c.accentText }}>
+              Share
+            </Text>
+          </View>
         </NativeMenu>
       </View>
     </Card>
