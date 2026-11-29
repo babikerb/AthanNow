@@ -171,15 +171,12 @@ struct ReaderContext {
     // The Bismillah is being recited: the surah's words are all still to come.
     if bismillah > 0 { return word.surah == bismillah && wordLevel ? theme.quiet : theme.ink }
     if !wordLevel {
-      // Timed only by the ayah: the ayah being recited is lit in the recited colour, the rest plain.
-      return word.ayahKey == currentAyah ? theme.recited : theme.ink
+      // Timed only by the ayah: the ayah being recited in full ink, the rest of the page quieter.
+      return word.ayahKey == currentAyah ? theme.ink : theme.quiet
     }
-    // Words still to come are dimmed. Of the words already recited, only those in the ayah being
-    // recited turn blue; earlier ayahs are back to plain ink.
-    let order = word.order
-    if order == current { return theme.ink }
-    if order > current { return theme.quiet }
-    return word.ayahKey == currentAyah ? theme.recited : theme.ink
+    // Words still to come are dimmed; the rest stay in plain ink (no colour for recited words), the
+    // word being recited marked by its soft lozenge.
+    return word.order > current ? theme.quiet : theme.ink
   }
 
   func title(_ surah: Int) -> String {
@@ -457,7 +454,7 @@ struct BismillahLine: View {
 
   var body: some View {
     let reciting = ctx.playing && ctx.bismillah == surah
-    let color = reciting && !ctx.wordLevel ? ctx.theme.recited : ctx.theme.ink
+    let color = ctx.theme.ink
     let fontSize = min(width * 0.96 / BismillahLine.aspect, maxHeight / BismillahLine.height)
     Text("\u{FDFD}")
       .font(.custom(MushafFont.common, size: fontSize))
