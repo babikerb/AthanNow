@@ -540,6 +540,7 @@ function Reader({ display }: { display: Display }) {
     (key: string) => {
       const [s, a] = key.split(":").map(Number);
       leapTo(pageForAyah(s, a));
+      setFlash((f) => ({ key: s * 1000 + a, nonce: (f?.nonce ?? 0) + 1 }));
     },
     [leapTo],
   );

@@ -90,7 +90,7 @@ let indexPromise: Promise<IndexedAyah[]> | null = null;
 
 // Strip harakat, Quranic annotation signs, superscript alef and tatweel, and fold
 // alef/ya/ta-marbuta variants so the user can type plain Arabic without marks.
-function normalizeArabic(s: string): string {
+export function normalizeArabic(s: string): string {
   return s
     .replace(/[ؐ-ًؚ-ٰٟۖ-ۜ۟-۪ۨ-ۭـ]/g, '')
     .replace(/[آأإٱ]/g, 'ا')
@@ -138,15 +138,30 @@ async function buildIndex(): Promise<IndexedAyah[]> {
   return indexPromise;
 }
 
-export async function searchAyat(query: string): Promise<AyahHit[]> {
+/** Loads the search corpus ahead of the first search (from the cache, or once from the network). */
+export function warmSearchIndex(): void {
+  buildIndex().catch(() => {});
+}
+
+/**
+ * Ayahs whose Arabic holds every word typed (marks and letter forms folded away). Ranked: the
+ * phrase as typed, then whole words, then word parts; in the Quran's order within each. At most `limit`.
+ */
+export async function searchAyat(query: string, limit = 300): Promise<AyahHit[]> {
   const q = normalizeArabic(query);
   if (q.length < 2) return [];
+  const words = q.split(' ').filter(Boolean);
   const index = await buildIndex();
-  const hits: AyahHit[] = [];
-  for (const a of index) {
-    if (a.norm.includes(q)) hits.push({ surahId: a.surahId, ayah: a.ayah, key: a.key, text: a.text, surahName: a.surahName });
-  }
-  return hits;
+  const scored: { hit: AyahHit; score: number; order: number }[] = [];
+  index.forEach((a, order) => {
+    if (!words.every((w) => a.norm.includes(w))) return;
+    const tokens = a.norm.split(' ');
+    const whole = words.filter((w) => tokens.includes(w)).length;
+    const score = (a.norm.includes(q) ? 100 : 0) + whole;
+    scored.push({ hit: { surahId: a.surahId, ayah: a.ayah, key: a.key, text: a.text, surahName: a.surahName, translation: a.translation }, score, order });
+  });
+  scored.sort((x, y) => y.score - x.score || x.order - y.order);
+  return scored.slice(0, limit).map((s) => s.hit);
 }
 
 /** English word/meaning search over each ayah's translation text. */
@@ -175,7 +190,7 @@ export function toArabicNumber(n: number): string {
  * finds "mercy" and "merciful"). Ranked by how many query words match whole, then by order in the
  * Quran. At most `limit`.
  */
-export async function searchMeaning(query: string, limit = 60): Promise<AyahHit[]> {
+export async function searchMeaning(query: string, limit = 300): Promise<AyahHit[]> {
   const words = query.toLowerCase().replace(/[^a-z' ]/g, ' ').split(/\s+/).filter((w) => w.length >= 2);
   if (!words.length || words.join('').length < 3) return [];
   const index = await buildIndex();

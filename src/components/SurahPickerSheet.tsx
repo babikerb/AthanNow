@@ -1,6 +1,7 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SymbolView } from 'expo-symbols';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, SectionList, Text as RNText, View } from 'react-native';
+import { ActivityIndicator, FlatList, SectionList, StyleSheet, Text as RNText, View } from 'react-native';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { getSurah, SURAHS, type Surah } from '../data/surahs';
@@ -11,9 +12,9 @@ import { Text } from '../design/Text';
 import { useTheme } from '../design/theme';
 import type { Palette } from '../theme/colors';
 import { bookmarkColor, type Bookmark } from '../hooks/useBookmarks';
-import { firstAyahOnPage } from '../quran/pageLayout';
+import { firstAyahOnPage, pageForAyah } from '../quran/pageLayout';
 import { JUZ_START } from '../utils/mushaf';
-import { searchAyat, searchMeaning, type AyahHit } from '../utils/quran';
+import { normalizeArabic, searchAyat, searchMeaning, warmSearchIndex, type AyahHit } from '../utils/quran';
 import { Sheet, SheetSearchField } from './Sheet';
 import { arabicStyle, space } from '../theme/theme';
 import { Caption } from '../design/Card';
@@ -39,6 +40,49 @@ interface SurahPickerSheetProps {
 }
 
 type Tab = 'surah' | 'juz' | 'bookmarks';
+const RECENT_KEY = 'athannow.quran.recentSearches.v1';
+const RECENT_MAX = 8;
+// More than this many ayahs and the list says so; the words are better narrowed.
+const AYAH_LIMIT = 300;
+
+/** English with the words searched for in the accent. */
+function Highlighted({ text, words, color, numberOfLines }: { text: string; words: string[]; color: string; numberOfLines?: number }) {
+  const t = useTheme();
+  if (!words.length) return <Text variant="subhead" color="textSecondary" numberOfLines={numberOfLines}>{text}</Text>;
+  const re = new RegExp(`(\\b(?:${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})[a-z']*)`, 'gi');
+  const parts = text.split(re);
+  return (
+    <Text variant="subhead" color="textSecondary" numberOfLines={numberOfLines}>
+      {parts.map((p, i) =>
+        i % 2 === 1 ? (
+          <Text key={i} variant="subhead" style={{ color, fontWeight: '600' }}>
+            {p}
+          </Text>
+        ) : (
+          p
+        ),
+      )}
+    </Text>
+  );
+}
+
+/** Arabic with the words that hold what was typed in the accent (compared without marks). */
+function HighlightedArabic({ text, words, color, ink, numberOfLines }: { text: string; words: string[]; color: string; ink: string; numberOfLines?: number }) {
+  const tokens = text.split(' ');
+  return (
+    <RNText numberOfLines={numberOfLines} style={{ ...arabicStyle('small'), color: ink, textAlign: 'right', writingDirection: 'rtl' }}>
+      {tokens.map((w, i) => {
+        const hit = words.length > 0 && words.some((q) => normalizeArabic(w).includes(q));
+        return (
+          <RNText key={i} style={hit ? { color } : undefined}>
+            {i ? ' ' : ''}
+            {w}
+          </RNText>
+        );
+      })}
+    </RNText>
+  );
+}
 const ROW = 64;
 const JUZ = JUZ_START.map((page, i) => ({ juz: i + 1, page, start: firstAyahOnPage(page) }));
 
@@ -110,11 +154,36 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ mode, vis
   useEffect(() => {
     if (!visible) setQuery('');
   }, [visible]);
+
+  // Searches that led somewhere, newest first; and the Quran loaded as search opens, so the first
+  // words typed find ayahs at once.
+  const [recent, setRecent] = useState<string[]>([]);
+  useEffect(() => {
+    if (!visible || mode !== 'search') return;
+    warmSearchIndex();
+    AsyncStorage.getItem(RECENT_KEY)
+      .then((raw) => setRecent(raw ? (JSON.parse(raw) as string[]) : []))
+      .catch(() => {});
+  }, [visible, mode]);
+  const remember = (text: string) => {
+    const v = text.trim();
+    if (!v || mode !== 'search') return;
+    setRecent((r) => {
+      const next = [v, ...r.filter((x) => x.toLowerCase() !== v.toLowerCase())].slice(0, RECENT_MAX);
+      AsyncStorage.setItem(RECENT_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  };
+  const clearRecent = () => {
+    setRecent([]);
+    AsyncStorage.removeItem(RECENT_KEY).catch(() => {});
+  };
   const currentJuz = currentPage ? JUZ.filter((j) => j.page <= currentPage).length : 0;
 
   // The sheet closes first, then the reader goes there: whatever happens on the way, the sheet is
   // never left open.
   const close = (then: () => void) => {
+    if (q) remember(q);
     onClose();
     setTimeout(() => {
       try {
@@ -179,7 +248,7 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ mode, vis
     setSearching(true);
     let cancelled = false;
     const timer = setTimeout(() => {
-      (isArabic ? searchAyat(q).then((h) => h.slice(0, 60)) : searchMeaning(q))
+      (isArabic ? searchAyat(q, AYAH_LIMIT) : searchMeaning(q, AYAH_LIMIT))
         .then((h) => !cancelled && setHits(h))
         .catch(() => !cancelled && (setHits([]), setFailed(true)))
         .finally(() => !cancelled && setSearching(false));
@@ -194,11 +263,13 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ mode, vis
     const out: { title: string; data: Row[] }[] = [];
     if (jumps.length) out.push({ title: 'Go to', data: jumps.map((jump) => ({ kind: 'jump' as const, jump })) });
     if (q && surahs.length) out.push({ title: 'Surahs', data: surahs.map((surah) => ({ kind: 'surah' as const, surah })) });
-    if (wantsAyahs && hits.length) out.push({ title: hits.length >= 60 ? 'Ayahs, the first 60' : `Ayahs, ${hits.length}`, data: hits.map((hit) => ({ kind: 'ayah' as const, hit })) });
+    if (wantsAyahs && hits.length) out.push({ title: hits.length >= AYAH_LIMIT ? `Ayahs, the first ${AYAH_LIMIT}` : `Ayahs, ${hits.length}`, data: hits.map((hit) => ({ kind: 'ayah' as const, hit })) });
     return out;
   }, [jumps, surahs, hits, wantsAyahs, q]);
 
   const nothing = !!q && !sections.length && !searching;
+  const markEn = useMemo(() => (isArabic ? [] : q.toLowerCase().replace(/[^a-z' ]/g, ' ').split(/\s+/).filter((w) => w.length >= 2)), [q, isArabic]);
+  const markAr = useMemo(() => (isArabic ? normalizeArabic(q).split(' ').filter(Boolean) : []), [q, isArabic]);
 
   // A surah: its number in a star, its name and kind and length, its Arabic name and page.
   const surahRow = (s: Surah) => {
@@ -271,37 +342,44 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ mode, vis
     if (item.kind === 'jump') {
       const { jump } = item;
       return (
-        <PressableScale scaleTo={0.99} onPress={jump.go} accessibilityRole="button" accessibilityLabel={jump.title}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.md, marginHorizontal: t.spacing.lg, marginBottom: t.spacing.sm, padding: t.spacing.md, borderRadius: t.radii.card, borderCurve: 'continuous', backgroundColor: t.c.accentSoft }}>
-            <SymbolView name={jump.icon} size={18} tintColor={t.c.accentText} style={{ width: 24, height: 24 }} />
-            <View style={{ flex: 1 }}>
-              <Text variant="headline">{jump.title}</Text>
-              <Text variant="footnote" color="textSecondary">
-                {jump.subtitle}
-              </Text>
+        <PressableScale scaleTo={1} onPress={jump.go} accessibilityRole="button" accessibilityLabel={`${jump.title}, ${jump.subtitle}`}>
+          {({ pressed }) => (
+            <View style={{ minHeight: ROW, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md, paddingHorizontal: t.spacing.lg, backgroundColor: pressed ? t.c.surface2 : 'transparent' }}>
+              <View style={{ width: 36, alignItems: 'center' }}>
+                <SymbolView name={jump.icon} size={19} tintColor={t.c.accentText} style={{ width: 24, height: 24 }} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text variant="body" style={{ fontWeight: '600' }}>
+                  {jump.title}
+                </Text>
+                <Text variant="footnote" color="textSecondary">
+                  {jump.subtitle}
+                </Text>
+              </View>
+              <SymbolView name="chevron.right" size={13} weight="semibold" tintColor={t.c.glyphQuiet} />
             </View>
-            <SymbolView name="arrow.right" size={14} tintColor={t.c.accentText} />
-          </View>
+          )}
         </PressableScale>
       );
     }
     if (item.kind === 'surah') return surahRow(item.surah);
     const h = item.hit;
     return (
-      <PressableScale scaleTo={0.99} onPress={() => close(() => onSelectVerse?.(h.key))} accessibilityRole="button" accessibilityLabel={`${h.surahName} ${h.key}${h.translation ? `, ${h.translation}` : ''}`}>
-        <View style={{ marginHorizontal: t.spacing.lg, marginBottom: t.spacing.sm, padding: t.spacing.md, borderRadius: t.radii.card, borderCurve: 'continuous', backgroundColor: t.c.surface1, gap: space.xs }}>
-          <RNText numberOfLines={2} style={{ ...arabicStyle('small'), color: t.c.text, textAlign: 'right', writingDirection: 'rtl' }}>
-            {h.text}
-          </RNText>
-          {h.translation ? (
-            <Text variant="subhead" color="textSecondary" numberOfLines={3}>
-              {h.translation}
-            </Text>
-          ) : null}
-          <Text variant="caption" style={{ fontWeight: '600', color: t.c.accentText }}>
-            {h.surahName} {h.key}
-          </Text>
-        </View>
+      <PressableScale scaleTo={1} onPress={() => close(() => onSelectVerse?.(h.key))} accessibilityRole="button" accessibilityLabel={`${h.surahName} ${h.key}${h.translation ? `, ${h.translation}` : ''}`}>
+        {({ pressed }) => (
+          <View style={{ paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.md, gap: t.spacing.sm, backgroundColor: pressed ? t.c.surface2 : 'transparent' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: t.spacing.md }}>
+              <Text variant="footnote" style={{ fontWeight: '600', color: t.c.accentText }} numberOfLines={1}>
+                {h.surahName} {h.key}
+              </Text>
+              <Text variant="caption" color="textSecondary" style={{ fontVariant: ['tabular-nums'] }}>
+                Page {pageForAyah(h.surahId, h.ayah)}
+              </Text>
+            </View>
+            <HighlightedArabic text={h.text} words={markAr} color={t.c.accentText} ink={t.c.text} numberOfLines={isArabic ? 4 : 2} />
+            {h.translation ? <Highlighted text={h.translation} words={markEn} color={t.c.text} numberOfLines={isArabic ? 2 : 4} /> : null}
+          </View>
+        )}
       </PressableScale>
     );
   };
@@ -319,27 +397,69 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ mode, vis
         />
       ) : null}
       {mode === 'search' && !q ? (
-        // Search with nothing typed yet: what it can find.
-        <View style={{ paddingHorizontal: t.spacing.xl, paddingTop: t.spacing.lg, gap: t.spacing.md }}>
-          {[
-            ['text.book.closed', 'A surah', 'Al-Kahf, kahf, yasin, or its number'],
-            ['number', 'An ayah', '2:255, or baqarah 255'],
-            ['book.pages', 'A page or juz', 'page 50, juz 30'],
-            ['magnifyingglass', 'Words', 'mercy, patience, or Arabic'],
-          ].map(([icon, title, hint]) => (
-            <View key={title} style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.md }}>
-              <SymbolView name={icon as SFSymbol} size={17} tintColor={t.c.textSecondary} style={{ width: 24, height: 24 }} />
-              <View style={{ flex: 1 }}>
-                <Text variant="body" style={{ fontWeight: '600' }}>
-                  {title}
-                </Text>
-                <Text variant="footnote" color="textSecondary">
-                  {hint}
-                </Text>
+        // Nothing typed yet: recent searches, then what search can find.
+        <SectionList
+          sections={[]}
+          renderItem={() => null}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          contentContainerStyle={{ paddingBottom: t.spacing.xxxl * 2 }}
+          ListHeaderComponent={
+            <View>
+              {recent.length ? (
+                <View style={{ marginBottom: t.spacing.xl }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: t.spacing.xl, paddingRight: t.spacing.sm }}>
+                    <Caption header>Recent</Caption>
+                    <PressableScale haptic="select" onPress={clearRecent} accessibilityRole="button" accessibilityLabel="Clear recent searches" style={{ minHeight: 44, minWidth: 44, paddingHorizontal: t.spacing.sm, alignItems: 'center', justifyContent: 'center' }}>
+                      <Text variant="footnote" color="textSecondary">
+                        Clear
+                      </Text>
+                    </PressableScale>
+                  </View>
+                  {recent.map((r, i) => (
+                    <PressableScale key={r} scaleTo={1} haptic="select" onPress={() => setQuery(r)} accessibilityRole="button" accessibilityLabel={`Search for ${r}`}>
+                      {({ pressed }) => (
+                        <View style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md, paddingHorizontal: t.spacing.lg, backgroundColor: pressed ? t.c.surface2 : 'transparent', borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderTopColor: t.c.hairline }}>
+                          <View style={{ width: 36, alignItems: 'center' }}>
+                            <SymbolView name="clock.arrow.circlepath" size={16} tintColor={t.c.textSecondary} style={{ width: 22, height: 22 }} />
+                          </View>
+                          <Text variant="body" numberOfLines={1} style={[{ flex: 1 }, /[؀-ۿ]/.test(r) ? { ...arabicStyle('small'), textAlign: 'left' } : null]}>
+                            {r}
+                          </Text>
+                          <SymbolView name="arrow.up.left" size={13} tintColor={t.c.glyphQuiet} />
+                        </View>
+                      )}
+                    </PressableScale>
+                  ))}
+                </View>
+              ) : null}
+              <Caption header style={{ paddingHorizontal: t.spacing.xl, marginBottom: t.spacing.md }}>
+                Search for
+              </Caption>
+              <View style={{ paddingHorizontal: t.spacing.xl, gap: t.spacing.lg }}>
+                {[
+                  ['text.book.closed', 'A surah', 'Al-Kahf, kahf, yasin, or its number'],
+                  ['number', 'An ayah', '2:255, or baqarah 255'],
+                  ['book.pages', 'A page or juz', 'page 50, juz 30'],
+                  ['character.book.closed', 'Words in Arabic', 'الرحمن, صبر, without the marks'],
+                  ['magnifyingglass', 'Words in the meaning', 'mercy, patience, gardens'],
+                ].map(([icon, title, hint]) => (
+                  <View key={title} style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.md }}>
+                    <SymbolView name={icon as SFSymbol} size={17} tintColor={t.c.textSecondary} style={{ width: 24, height: 24 }} />
+                    <View style={{ flex: 1 }}>
+                      <Text variant="body" style={{ fontWeight: '600' }}>
+                        {title}
+                      </Text>
+                      <Text variant="footnote" color="textSecondary">
+                        {hint}
+                      </Text>
+                    </View>
+                  </View>
+                ))}
               </View>
             </View>
-          ))}
-        </View>
+          }
+        />
       ) : mode === 'contents' ? (
         // With nothing typed: the contents, by surah, by juz, or the bookmarks.
         <>
@@ -414,8 +534,9 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ mode, vis
           sections={sections}
           keyExtractor={(r) => (r.kind === 'jump' ? r.jump.key : r.kind === 'surah' ? `s${r.surah.id}` : `a${r.hit.key}`)}
           renderItem={({ item }) => row(item)}
+          ItemSeparatorComponent={() => <View style={{ height: StyleSheet.hairlineWidth, marginLeft: t.spacing.lg, backgroundColor: t.c.hairline }} />}
           renderSectionHeader={({ section }) => (
-            <View style={{ backgroundColor: t.c.bg, paddingHorizontal: t.spacing.xl, paddingTop: t.spacing.sm, paddingBottom: t.spacing.xs }}>
+            <View style={{ backgroundColor: t.c.bg, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.lg, paddingBottom: t.spacing.xs }}>
               <Caption header>
                 {section.title}
               </Caption>
@@ -432,7 +553,8 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ mode, vis
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           contentContainerStyle={{ paddingBottom: t.spacing.xxxl * 2 }}
-          initialNumToRender={20}
+          initialNumToRender={16}
+          windowSize={9}
         />
       )}
     </Sheet>
