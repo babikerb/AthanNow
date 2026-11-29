@@ -4,6 +4,8 @@ import { AccessibilityInfo, Linking, PanResponder, Pressable, ScrollView, StyleS
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LocationSheet } from '../components/LocationSheet';
+import { PushedPage } from '../components/PushedPage';
+import CalendarScreen from './CalendarScreen';
 import SkyScene, { ScenePeriod } from '../components/SkyScene';
 import { accentFor, blendAt, mixStops } from '../components/sky/blend';
 import { HILLS_UNITS } from '../components/sky/SkyIllustration';
@@ -62,6 +64,8 @@ export default function AthanScreen() {
   const [devShift, setDevShift] = useState(0);
   const now = useMemo(() => (devShift ? new Date(realNow.getTime() + devShift * 60000) : realNow), [realNow, devShift]);
   const [locationSheetOpen, setLocationSheetOpen] = useState(false);
+  // The month's times, a page pushed over this one.
+  const [calendarOpen, setCalendarOpen] = useState(false);
   // The open sky between the chrome and the hero, where the sun or moon travels (pt, screen coords).
   const [zone, setZone] = useState<{ top: number; bottom: number } | null>(null);
   // Development only: cycle through every sky scene to review them.
@@ -323,14 +327,26 @@ export default function AthanScreen() {
             </Text>
             <SymbolView name="chevron.down" size={11} tintColor={tone.secondary} />
           </Pressable>
-          <View style={[styles.dates, quiet && styles.quiet]} accessible accessibilityLabel={`${formatLongDate(now)}, ${getHijriDate(now)}`}>
-            <Text variant="footnote" style={ink}>
-              {formatLongDate(now)}
-            </Text>
+          {/* Today's dates; tap for the month's prayer times. */}
+          <Pressable
+            onPress={() => setCalendarOpen(true)}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={`${formatLongDate(now)}, ${getHijriDate(now)}`}
+            accessibilityHint="Opens the calendar"
+            style={({ pressed }) => [styles.dates, quiet && styles.quiet, { opacity: pressed ? 0.6 : 1, minHeight: 44, justifyContent: 'center' }]}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+              <SymbolView name="calendar" size={12} tintColor={tone.text} style={{ width: 14, height: 14 }} />
+              <Text variant="footnote" style={ink}>
+                {formatLongDate(now)}
+              </Text>
+              <SymbolView name="chevron.right" size={10} weight="semibold" tintColor={tone.secondary} style={{ width: 10, height: 12 }} />
+            </View>
             <Text variant="caption" numberOfLines={1} style={ink2}>
               {getHijriDate(now)}
             </Text>
-          </View>
+          </Pressable>
         </View>
 
         {/* Open sky for the sun or moon. */}
@@ -441,6 +457,9 @@ export default function AthanScreen() {
       </HomePage>
 
       {locationSheet}
+      <PushedPage open={calendarOpen} onClose={() => setCalendarOpen(false)}>
+        <CalendarScreen onBack={() => setCalendarOpen(false)} />
+      </PushedPage>
     </View>
   );
 }

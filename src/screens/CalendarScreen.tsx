@@ -1,4 +1,4 @@
-import { useFocusEffect } from '@react-navigation/native';
+import { useIsFocused } from '@react-navigation/native';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,7 +10,7 @@ import { haptic } from '../design/haptics';
 import { IconButton } from '../design/IconButton';
 import { Text } from '../design/Text';
 import { useTheme } from '../design/theme';
-import { useFocusedStatusBar } from '../hooks/useStatusBar';
+import { useStatusBarOverride } from '../hooks/useStatusBar';
 import { useTabBarHeight } from '../hooks/useTabBarHeight';
 import { importantDateFor } from '../utils/islamicDates';
 import { getPrayerTimes } from '../utils/prayerEngine';
@@ -58,7 +58,8 @@ interface DayRow {
  * Hijri day, then the six times in columns under a header that stays put. Today is highlighted and
  * its next prayer is in gold; Islamic occasions are marked and listed under the table.
  */
-export default function CalendarScreen() {
+/** The month's prayer times: a page pushed over the Athan screen (opened from today's date there). */
+export default function CalendarScreen({ onBack }: { onBack?: () => void }) {
   const t = useTheme();
   const c = t.c;
   const { location } = useLocation();
@@ -72,7 +73,10 @@ export default function CalendarScreen() {
   const colW = (width - gutter * 2 - DATE_COL) / COLUMNS.length;
   const headerSize = Math.min(12, Math.floor((colW / 4.7) * 10) / 10);
   const headerStyle = { fontSize: headerSize, lineHeight: Math.round(headerSize * 1.3), letterSpacing: 0 };
-  useFocusedStatusBar(t.scheme === 'dark' ? 'light' : 'dark');
+  // Over the Athan screen's sky while it shows; the sky's own style returns when it goes.
+  // Only while the Athan tab is the one showing, so other tabs keep their own.
+  const focused = useIsFocused();
+  useStatusBarOverride(focused, t.scheme === 'dark' ? 'light' : 'dark');
 
   const tz = location.timezone;
   const today = localDayAnchor(new Date(), tz);
@@ -130,12 +134,6 @@ export default function CalendarScreen() {
     todayY.current = y;
     if (pendingTodayJump.current) scrollToToday(false);
   };
-  useFocusEffect(
-    useCallback(() => {
-      setMonthOffset(0);
-      scrollToToday(false);
-    }, [scrollToToday]),
-  );
   useEffect(() => {
     if (monthOffset !== 0) scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, [monthOffset]);
@@ -150,9 +148,16 @@ export default function CalendarScreen() {
     <View style={[styles.container, { backgroundColor: c.bg }]}>
       {/* Title and the one action. */}
       <View style={[styles.titleBar, { paddingTop: insets.top + t.spacing.sm, paddingHorizontal: gutter }]}>
-        <Text variant="title1" header maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.flexShrink}>
-          Calendar
-        </Text>
+        <View style={[styles.flexShrink, { flexDirection: 'row', alignItems: 'center' }]}>
+          {onBack ? (
+            <View style={{ marginLeft: -t.spacing.md }}>
+              <IconButton name="chevron.left" label="Back" onPress={onBack} />
+            </View>
+          ) : null}
+          <Text variant="title1" header maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.flexShrink}>
+            Calendar
+          </Text>
+        </View>
         <Button
           label="Today"
           variant="secondary"

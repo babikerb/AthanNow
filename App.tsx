@@ -36,7 +36,6 @@ configureNotificationHandler();
 
 // Screens
 import AthanScreen from './src/screens/AthanScreen';
-import CalendarScreen from './src/screens/CalendarScreen';
 import QiblaScreen from './src/screens/QiblaScreen';
 import { QURAN_ENABLED, RECITATION_ENABLED } from './src/config/features';
 import QuranScreen from './src/screens/QuranScreen';
@@ -73,14 +72,6 @@ function MainTabs() {
           options={{
             title: 'Athan',
             tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('moon.stars', focused)
-          } as any}
-        />
-        <Tab.Screen
-          name="Calendar"
-          component={CalendarScreen}
-          options={{
-            title: 'Calendar',
-            tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('calendar', focused)
           } as any}
         />
         {RECITATION_ENABLED && (
