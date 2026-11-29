@@ -59,6 +59,7 @@ import { Text } from "../design/Text";
 import { useTheme } from "../design/theme";
 import { PAGE_PALETTES, useDisplaySettings, type Display, type PagePalette } from "../quran/display";
 import { ReaderSettingsSheet } from "../components/quran/ReaderSettingsSheet";
+import { PageColourPrompt } from "../components/quran/PageColourPrompt";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import {
   Bookmark,
@@ -146,6 +147,17 @@ function Reader({ display }: { display: Display }) {
   const [reading, setReading] = useState(false);
   const readingRef = useRef(false);
   readingRef.current = reading;
+  // The first time the mushaf opens, its page colour is offered once, a moment after it is up.
+  const [askColour, setAskColour] = useState(false);
+  useEffect(() => {
+    if (!reading || !display.ready || display.pageColorAsked) return;
+    const id = setTimeout(() => setAskColour(true), 700);
+    return () => clearTimeout(id);
+  }, [reading, display.ready, display.pageColorAsked]);
+  const doneAskingColour = useCallback(() => {
+    setAskColour(false);
+    display.set({ pageColorAsked: true });
+  }, [display.set]); // eslint-disable-line react-hooks/exhaustive-deps
   const { width, height: screenHeight } = useWindowDimensions();
   const landscape = width > screenHeight;
   // 0 with the reader on screen, 1 with it off to the right.
@@ -798,6 +810,7 @@ function Reader({ display }: { display: Display }) {
         onPassage={onPassage}
       />
       <ReaderSettingsSheet open={displayOpen} onClose={() => setDisplayOpen(false)} display={display} />
+      <PageColourPrompt visible={askColour} display={display} onDone={doneAskingColour} />
     </View>
   );
 }

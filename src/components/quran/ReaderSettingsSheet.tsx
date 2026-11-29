@@ -28,7 +28,7 @@ const LAYOUTS: { id: ReaderView; name: string }[] = [
   { id: 'translation', name: 'Ayah by ayah' },
   { id: 'words', name: 'Word by word' },
 ];
-const PAGE_COLOURS: { id: PageColour; name: string }[] = [
+export const PAGE_COLOURS: { id: PageColour; name: string }[] = [
   { id: 'system', name: 'App' },
   { id: 'white', name: 'White' },
   { id: 'cream', name: 'Cream' },

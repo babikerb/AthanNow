@@ -17,6 +17,8 @@ export interface DisplaySettings {
   pageColor: PageColour;
   /** Tajweed colouring on the printed page, in colours that suit the page colour. */
   tajweed: boolean;
+  /** The page colour has been offered once, the first time the mushaf opened. */
+  pageColorAsked: boolean;
 }
 
 export type PageColour = 'system' | 'white' | 'cream' | 'charcoal' | 'dusk' | 'midnight';
@@ -34,7 +36,7 @@ export interface PagePalette {
 /** Each page colour with text and accents chosen to read well on it. */
 export const PAGE_PALETTES: Record<Exclude<PageColour, 'system'>, PagePalette> = palette.page;
 
-const DEFAULTS: DisplaySettings = { view: 'mushaf', textScale: 1.6, translit: false, keepAwake: true, pageColor: 'system', tajweed: false };
+const DEFAULTS: DisplaySettings = { view: 'mushaf', textScale: 1.6, translit: false, keepAwake: true, pageColor: 'system', tajweed: false, pageColorAsked: false };
 
 export function useDisplaySettings() {
   const [s, setS] = useState<DisplaySettings>(DEFAULTS);
@@ -55,7 +57,7 @@ export function useDisplaySettings() {
   }, [s, ready]);
 
   const set = useCallback((p: Partial<DisplaySettings>) => setS((x) => ({ ...x, ...p })), []);
-  return { ...s, set };
+  return { ...s, ready, set };
 }
 
 export type Display = ReturnType<typeof useDisplaySettings>;

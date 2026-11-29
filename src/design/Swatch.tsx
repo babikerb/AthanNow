@@ -17,6 +17,7 @@ export function Swatch({
   split,
   chosen,
   onChoose,
+  on,
 }: {
   name: string;
   fill: string;
@@ -24,6 +25,8 @@ export function Swatch({
   split?: { fill: string; ink: string };
   chosen: boolean;
   onChoose: () => void;
+  /** Colours for the ring and the name when it sits on something other than the app's ground. */
+  on?: { text: string; secondary: string; accent: string; hairline: string };
 }) {
   const t = useTheme();
   const size = 52;
@@ -31,7 +34,7 @@ export function Swatch({
   return (
     <PressableScale haptic="select" onPress={onChoose} accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected: chosen }} style={{ flex: 1, alignItems: 'center' }}>
       <View style={{ alignItems: 'center', gap: t.spacing.sm }}>
-        <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: chosen ? t.c.accent : t.c.hairline, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: chosen ? (on?.accent ?? t.c.accent) : (on?.hairline ?? t.c.hairline), alignItems: 'center', justifyContent: 'center' }}>
           <View style={{ width: inner, height: inner, borderRadius: inner / 2, overflow: 'hidden', flexDirection: 'row' }}>
             <View style={{ flex: 1, backgroundColor: fill, alignItems: split ? 'flex-end' : 'center', justifyContent: 'center' }}>
               <Text variant="subhead" style={{ fontWeight: '600', color: ink }}>
@@ -47,7 +50,7 @@ export function Swatch({
             ) : null}
           </View>
         </View>
-        <Text variant="footnote" style={{ fontWeight: chosen ? '600' : '400' }} color={chosen ? 'text' : 'textSecondary'}>
+        <Text variant="footnote" style={[{ fontWeight: chosen ? '600' : '400' }, on ? { color: chosen ? on.text : on.secondary } : null]} color={chosen ? 'text' : 'textSecondary'}>
           {name}
         </Text>
       </View>

@@ -5,8 +5,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLocation } from '../context/LocationContext';
 import { useOnboarding } from '../context/OnboardingContext';
-import { PrayerKey, useSettings } from '../context/SettingsContext';
+import { Appearance, PrayerKey, useSettings } from '../context/SettingsContext';
 import { Button } from '../design/Button';
+import { PressableScale } from '../design/PressableScale';
+import { Swatch } from '../design/Swatch';
+import { colorTokens } from '../design/tokens.generated';
 import { haptic } from '../design/haptics';
 import { Text } from '../design/Text';
 import { useTheme } from '../design/theme';
@@ -19,10 +22,11 @@ import { SCENES, SKY_TONES } from './sky/palettes';
 import { HILLS_UNITS } from './sky/SkyIllustration';
 import { palette, radius, space } from '../theme/theme';
 
-// The sky moves through the day as you go: dawn, midday, dusk. That is the progress indicator.
-const STEP_SKY: ScenePeriod[] = ['fajr', 'dhuhr', 'maghrib'];
+// The sky moves through the day as you go: dawn, midday, afternoon, dusk. That is the progress indicator.
+const STEP_SKY: ScenePeriod[] = ['fajr', 'dhuhr', 'asr', 'maghrib'];
 // Where the sun or moon sits on its arc in each step's sky.
-const STEP_ARC = [0.9, 0.5, 1];
+const STEP_ARC = [0.9, 0.5, 0.75, 1];
+const STEPS = STEP_SKY.length;
 
 const PRAYERS: { key: PrayerKey; label: string }[] = [
   { key: 'fajr', label: 'Fajr' },
@@ -36,11 +40,11 @@ const PRAYERS: { key: PrayerKey; label: string }[] = [
 // One fixed screen: text grows with Dynamic Type up to this factor so every step still fits.
 const MAX_SCALE = 1.2;
 // The tallest step's content (title, body, a card) at 1x, used to size the open sky above it.
-const CONTENT_H = 250;
+const CONTENT_H = 280;
 
 /**
- * First-run setup, three steps over the full-screen sky (the same scene as Home): welcome, where you
- * are, and prayer notifications on or off. One fixed screen per step, never scrolling: the open sky at the top
+ * First-run setup, four steps over the full-screen sky (the same scene as Home): welcome, where you
+ * are, how the app looks, and which prayers to be told of (with the athan or a plain tone). One fixed screen per step, never scrolling: the open sky at the top
  * shrinks to make room. Buttons sit on the ink ground under the skyline.
  */
 export function Onboarding() {
@@ -156,21 +160,62 @@ export function Onboarding() {
       primary = { label: 'Use my location', onPress: () => refreshLocation(), loading: locating };
       secondary = { label: 'Choose a city instead', onPress: () => setSheetOpen(true) };
     }
+  } else if (step === 2) {
+    title = 'How should it look?';
+    body = 'Light, dark, or following your iPhone. Home and the Qibla keep their sky either way.';
+    const light = colorTokens.light;
+    const dark = colorTokens.dark;
+    const pick = (v: Appearance) => settings.update({ appearance: v });
+    const on = { text: tone.text, secondary: tone.secondary, accent: tone.accent, hairline: tone.hairline };
+    content = (
+      <View style={[styles.card, { backgroundColor: cardBg, paddingVertical: t.spacing.lg }]}>
+        <Swatch name="System" fill={light.bg} ink={light.text} split={{ fill: dark.bg, ink: dark.text }} chosen={settings.appearance === 'system'} onChoose={() => pick('system')} on={on} />
+        <Swatch name="Light" fill={light.bg} ink={light.text} chosen={settings.appearance === 'light'} onChoose={() => pick('light')} on={on} />
+        <Swatch name="Dark" fill={dark.bg} ink={dark.text} chosen={settings.appearance === 'dark'} onChoose={() => pick('dark')} on={on} />
+      </View>
+    );
+    primary = { label: 'Continue', onPress: () => go(3) };
   } else {
     title = 'Hear the athan';
-    body = 'Get a notification at each prayer you choose.';
-    // One switch: notifications are on for every prayer, or off.
-    const allOn = Object.values(settings.notifications.athanEnabled).some(Boolean);
+    body = 'Choose the prayers to be told of.';
+    const enabled = settings.notifications.athanEnabled;
+    const flip = (key: PrayerKey) => settings.updateNotifications({ athanEnabled: { ...enabled, [key]: !enabled[key] } });
     content = (
-      <View style={[styles.card, { backgroundColor: cardBg }]}>
-        <Text variant="body" maxFontSizeMultiplier={MAX_SCALE} style={[styles.cardText, { color: tone.text }]}>
-          Prayer notifications
-        </Text>
-        <Toggle
-          label="Prayer notifications"
-          value={allOn}
-          onValueChange={(v) => settings.updateNotifications({ athanEnabled: Object.fromEntries(PRAYERS.map((p) => [p.key, v])) as Record<PrayerKey, boolean> })}
-        />
+      <View style={{ gap: t.spacing.sm }}>
+        <View style={styles.grid}>
+          {PRAYERS.map((p) => {
+            const chosen = !!enabled[p.key];
+            return (
+              <PressableScale
+                key={p.key}
+                haptic="select"
+                onPress={() => flip(p.key)}
+                accessibilityRole="switch"
+                accessibilityLabel={p.label}
+                accessibilityState={{ checked: chosen }}
+                style={styles.tileWrap}
+              >
+                <View style={[styles.tile, { backgroundColor: chosen ? tone.text : cardBg }]}>
+                  <SymbolView name={chosen ? 'bell.fill' : 'bell.slash'} size={14} tintColor={chosen ? SCENES[period].full.sky[0][0] : tone.secondary} style={{ width: 18, height: 18 }} />
+                  <Text variant="subhead" maxFontSizeMultiplier={MAX_SCALE} numberOfLines={1} style={{ fontWeight: '600', color: chosen ? SCENES[period].full.sky[0][0] : tone.text }}>
+                    {p.label}
+                  </Text>
+                </View>
+              </PressableScale>
+            );
+          })}
+        </View>
+        <View style={[styles.card, { backgroundColor: cardBg, paddingVertical: t.spacing.md }]}>
+          <View style={styles.cardText}>
+            <Text variant="body" maxFontSizeMultiplier={MAX_SCALE} style={{ color: tone.text }}>
+              Athan sound
+            </Text>
+            <Text variant="footnote" maxFontSizeMultiplier={MAX_SCALE} style={{ color: tone.secondary }}>
+              {settings.notifications.athanSound ? 'The athan plays at each prayer.' : 'A short tone instead of the athan.'}
+            </Text>
+          </View>
+          <Toggle label="Athan sound" value={settings.notifications.athanSound} onValueChange={(v) => settings.updateNotifications({ athanSound: v })} />
+        </View>
       </View>
     );
     primary = notifGranted
@@ -215,7 +260,7 @@ export function Onboarding() {
           <View style={styles.back} />
         )}
         <Text variant="footnote" maxFontSizeMultiplier={MAX_SCALE} style={{ color: tone.secondary, marginRight: space.sm }}>
-          {step + 1} of 3
+          {step + 1} of {STEPS}
         </Text>
       </View>
 
@@ -259,4 +304,7 @@ const styles = StyleSheet.create({
   secondary: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   card: { flexDirection: 'row', alignItems: 'center', gap: space.md, borderRadius: radius.lg, borderCurve: 'continuous', padding: space.lg },
   cardText: { flex: 1 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  tileWrap: { width: '31.6%' },
+  tile: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs, borderRadius: radius.control, borderCurve: 'continuous', paddingHorizontal: space.sm },
 });

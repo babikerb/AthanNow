@@ -1,7 +1,7 @@
 import { SymbolView } from "expo-symbols";
 import { QuranReader } from "quran-reader";
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, AppState, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Animated, AppState, ScrollView, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { getSurah } from "../../data/surahs";
