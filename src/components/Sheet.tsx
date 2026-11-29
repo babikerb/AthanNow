@@ -1,4 +1,5 @@
 import { SymbolView } from 'expo-symbols';
+import { useStatusBarOverride } from '../hooks/useStatusBar';
 import React from 'react';
 import { Modal, TextInput, View, type TextInputProps } from 'react-native';
 
@@ -115,6 +116,8 @@ interface SheetProps {
  */
 export function Sheet({ visible, onClose, title, subtitle, headerRight, children }: SheetProps) {
   const t = useTheme();
+  // A page sheet pushes the screen back over black: the status bar's text goes light while it's up.
+  useStatusBarOverride(visible, 'light');
   return (
     <Modal visible={visible} onRequestClose={onClose} animationType="slide" presentationStyle="pageSheet">
       <View style={{ flex: 1, backgroundColor: t.c.bg }}>

@@ -9,7 +9,8 @@ import {
   useIsFocused,
   useNavigation,
 } from "@react-navigation/native";
-import { setStatusBarHidden, setStatusBarStyle } from "expo-status-bar";
+import { setStatusBarHidden } from "expo-status-bar";
+import { applyStatusBarStyle } from "../hooks/useStatusBar";
 
 // Screen orientation, where the build has it (it came with 4.0.0 build 26): only the reader turns.
 const Orientation: typeof import("expo-screen-orientation") | null = (() => {
@@ -334,10 +335,11 @@ function Reader({ display }: { display: Display }) {
       };
     }, []),
   );
+  // The status bar only shows with the reader's bars, which are in the app's colours (the page alone
+  // hides it), so its text follows the app's light or dark, never the page colour.
   useEffect(() => {
-    if (focused)
-      setStatusBarStyle((reading ? pagePalette.dark : appDark) ? "light" : "dark", true);
-  }, [focused, reading, dark, appDark]);
+    if (focused) applyStatusBarStyle(appDark ? "light" : "dark");
+  }, [focused, appDark]);
   // Only the open mushaf turns to landscape; everywhere else stays upright.
   useEffect(() => {
     if (!Orientation) return;

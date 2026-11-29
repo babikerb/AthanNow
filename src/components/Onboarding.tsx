@@ -4,6 +4,7 @@ import { Animated, Linking, Pressable, StyleSheet, useWindowDimensions, View } f
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLocation } from '../context/LocationContext';
+import { useStatusBarOverride } from '../hooks/useStatusBar';
 import { useOnboarding } from '../context/OnboardingContext';
 import { Appearance, PrayerKey, useSettings } from '../context/SettingsContext';
 import { Button } from '../design/Button';
@@ -78,6 +79,10 @@ export function Onboarding() {
     if (active && mode === 'initial' && country) settings.update({ calcMethod: calcMethodForCountry(country) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, mode, country]);
+
+  // Over the sky the status bar follows its tone: dark text on the bright midday skies.
+  const skyDark = SCENES[STEP_SKY[step]].full.tone === 'dark';
+  useStatusBarOverride(active, skyDark ? 'dark' : 'light');
 
   if (!active) return null;
 
