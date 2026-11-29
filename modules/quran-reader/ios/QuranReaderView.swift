@@ -406,10 +406,8 @@ struct SurahHeader: View {
     let h = w / SurahHeader.aspect
     let frame = GlyphShape(font: MushafFont.common, character: 0xE000)
     ZStack {
-      // In the ayah markers' colours (the page font's own, palette 0 or 1): their pale ground inside,
-      // their teal ring round it, so the headers and the markers are of one set.
-      frame.fill(Color(hexString: theme.dark ? "#2E544F" : "#D8E9D8").opacity(theme.dark ? 0.55 : 0.75))
-      frame.stroke(Color(hexString: theme.dark ? "#009B68" : "#2CA4AB"), lineWidth: max(0.8, h * 0.016))
+      frame.fill(theme.ink.opacity(theme.dark ? 0.05 : 0.04))
+      frame.stroke(theme.ink.opacity(theme.dark ? 0.55 : 0.6), lineWidth: max(0.5, h * 0.011))
       // The name, widened to fill the cartouche: drawn from its outline, so it stays sharp.
       GlyphShape(font: MushafFont.surahName, character: UInt32(0xE000 + surah), stretch: 1.3)
         .fill(theme.ink)
@@ -417,19 +415,14 @@ struct SurahHeader: View {
       // The medallions: the surah's number in the right one, its place in the order of revelation in
       // the left.
       ForEach(Array([(0.794, surah), (0.206, SurahHeader.revelationOrder[surah - 1])].enumerated()), id: \.offset) { _, m in
-        // Each medallion drawn as the page's ayah markers are: a pale green disc in a teal ring, a
-        // pink crown above and below, a teal bead at the top; the number inside in ink.
-        ZStack {
-          MarkerMedallion(dark: theme.dark)
-          Text(SurahHeader.arabic(m.1))
-            .font(.system(size: h * 0.26, weight: .semibold))
-            .foregroundColor(theme.ink.opacity(0.92))
-            .lineLimit(1)
-            .minimumScaleFactor(0.5)
-            .frame(width: h * 0.42, height: h * 0.42)
-        }
-        .frame(width: h * 0.62, height: h * 0.86)
-        .position(x: w * m.0, y: h * 0.5)
+        // Plain digits: the mushaf font draws its Arabic digits inside an ayah marker's ornament.
+        Text(SurahHeader.arabic(m.1))
+          .font(.system(size: h * 0.3, weight: .medium))
+          .foregroundColor(theme.ink.opacity(0.92))
+          .lineLimit(1)
+          .minimumScaleFactor(0.5)
+          .frame(width: h * 0.5, height: h * 0.5)
+          .position(x: w * m.0, y: h * 0.5)
       }
     }
     .frame(width: w, height: h)
@@ -1401,40 +1394,3 @@ struct PageFoot: View {
   }
 }
 
-
-/// A medallion in the style of the coloured page font's ayah markers (their own colours, palette 0 or
-/// 1): a pale green disc in a teal ring, a pink crown above and below it, a teal bead on top.
-struct MarkerMedallion: View {
-  let dark: Bool
-
-  var body: some View {
-    GeometryReader { g in
-      let w = g.size.width
-      let h = g.size.height
-      let d = min(w, h * 0.72)
-      let pink = Color(hexString: dark ? "#FF5E8E" : "#FF0080")
-      let teal = Color(hexString: dark ? "#009B68" : "#2CA4AB")
-      let ground = Color(hexString: dark ? "#2E544F" : "#D8E9D8")
-      ZStack {
-        // The crowns: a lobed cap above and below the disc.
-        ForEach([-1.0, 1.0], id: \.self) { side in
-          HStack(spacing: -d * 0.08) {
-            Circle().frame(width: d * 0.28, height: d * 0.28)
-            Circle().frame(width: d * 0.36, height: d * 0.36)
-            Circle().frame(width: d * 0.28, height: d * 0.28)
-          }
-          .foregroundColor(pink)
-          .offset(y: CGFloat(side) * d * 0.5)
-        }
-        Circle().fill(ground)
-          .overlay(Circle().stroke(teal, lineWidth: max(1, d * 0.07)))
-          .overlay(Circle().inset(by: d * 0.12).stroke(teal.opacity(0.7), lineWidth: max(0.5, d * 0.025)))
-          .frame(width: d, height: d)
-        // The bead at the top of the ring.
-        Circle().fill(teal).frame(width: d * 0.12, height: d * 0.12).offset(y: -d * 0.5)
-      }
-      .frame(width: w, height: h)
-    }
-    .accessibilityHidden(true)
-  }
-}
