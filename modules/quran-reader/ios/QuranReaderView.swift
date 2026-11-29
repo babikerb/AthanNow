@@ -405,11 +405,15 @@ struct SurahHeader: View {
     // end, its place in the mushaf on the right and its place in the order of revelation on the left.
     let w = width
     let h = w / SurahHeader.aspect
-    let green = Color(hexString: "#1F5A3A")
-    let deep = Color(hexString: "#164A2F")
-    let gold = Color(hexString: "#C9A54E")
-    let cream = Color(hexString: "#F6EFDC")
-    let ink = Color(hexString: "#1E1A14")
+    // Light pages: the printed colours. Dark pages: the same set in the dark, a near-black cartouche
+    // with the name in the page's light ink, the green and gold deepened.
+    let dark = theme.dark
+    let green = Color(hexString: dark ? "#163D28" : "#1F5A3A")
+    let deep = Color(hexString: dark ? "#0F2E1E" : "#164A2F")
+    let gold = Color(hexString: dark ? "#B08F45" : "#C9A54E")
+    let cream = Color(hexString: dark ? "#121A15" : "#F6EFDC")
+    let ink = dark ? theme.ink : Color(hexString: "#1E1A14")
+    let label = Color(hexString: dark ? "#E6DCC4" : "#F6EFDC")
     let band = RoundedRectangle(cornerRadius: h * 0.08, style: .continuous)
     ZStack {
       band.fill(green)
@@ -462,7 +466,7 @@ struct SurahHeader: View {
             Text(m.1).font(.system(size: h * 0.12, weight: .medium))
             Text(SurahHeader.arabic(m.2)).font(.system(size: h * 0.19, weight: .semibold))
           }
-          .foregroundColor(cream)
+          .foregroundColor(label)
           .lineLimit(1)
           .minimumScaleFactor(0.5)
           .padding(h * 0.08)
