@@ -50,7 +50,7 @@ function Control({ name, label, onPress, size = 20, active, disabled }: { name: 
  * and repeat. Away from the page being recited, a way back to it. Before anything plays, play starts
  * at the top of the page.
  */
-export function PagePlayer({ onPlayPage, onBackToRecitation }: { onPlayPage: () => void; /** Shown when the reader is away from the page being recited. */ onBackToRecitation?: () => void }) {
+export function PagePlayer({ onPlayPage, onBackToRecitation, flush }: { onPlayPage: () => void; /** Shown when the reader is away from the page being recited. */ onBackToRecitation?: () => void; /** Laid into a bar: no card of its own. */ flush?: boolean }) {
   const t = useTheme();
   const r = useRecitation();
   const p = useRecitationProgress();
@@ -61,16 +61,20 @@ export function PagePlayer({ onPlayPage, onBackToRecitation }: { onPlayPage: () 
 
   return (
     <View
-      style={{
-        borderRadius: radius.feature,
-        borderCurve: 'continuous',
-        backgroundColor: t.c.surface1,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderColor: t.c.hairline,
-        paddingHorizontal: t.spacing.md,
-        paddingTop: t.spacing.sm,
-        paddingBottom: t.spacing.sm,
-      }}
+      style={
+        flush
+          ? { paddingTop: t.spacing.xs }
+          : {
+              borderRadius: radius.feature,
+              borderCurve: 'continuous',
+              backgroundColor: t.c.surface1,
+              borderWidth: StyleSheet.hairlineWidth,
+              borderColor: t.c.hairline,
+              paddingHorizontal: t.spacing.md,
+              paddingTop: t.spacing.sm,
+              paddingBottom: t.spacing.sm,
+            }
+      }
     >
       {/* AirPlay, the reciter, stop. */}
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>

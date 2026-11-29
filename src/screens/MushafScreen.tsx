@@ -48,6 +48,7 @@ import { QuranHome } from "../components/quran/QuranHome";
 import { NativeMenu } from "../components/NativeMenu";
 import { PagePlayer } from "../components/quran/PagePlayer";
 import { PageScroller } from "../components/quran/PageScroller";
+import { TapTarget } from "../components/recitation/TapTarget";
 import { EdgeFade } from "../components/quran/EdgeFade";
 import { SurahPickerSheet } from "../components/SurahPickerSheet";
 import { getSurah, SURAHS } from "../data/surahs";
@@ -469,11 +470,6 @@ function Reader({ display }: { display: Display }) {
   const sideInset = Math.max(insets.left, insets.right);
   const gutter = Math.max(t.spacing.md, sideInset);
   const bottomInset = Math.max(insets.bottom - 6, 6) + FOOT + PAGE_GAP;
-  const capsule = {
-    backgroundColor: dark ? palette.reader.chromeDark : palette.reader.chromeLight,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: t.c.hairline,
-  };
 
   const pageMenu = (
     <>
@@ -665,153 +661,81 @@ function Reader({ display }: { display: Display }) {
                   </View>
                 ) : (
                   <>
-                {/* Surah (or surahs), juz and page; tap for the index and search. Focused, it widens to the
-              full width and the back and options buttons step aside. */}
+                {/* The top bar, in the app's colours above a hairline: back, the surahs on the page
+                    with their juz and page (tap for the contents), the contents and the page's options.
+                    Plain glyphs, nothing round them. */}
                 <View
-                  pointerEvents="box-none"
                   style={{
                     position: "absolute",
-                    top: insets.top + 4,
-                    left: gutter,
-                    right: gutter,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: t.spacing.sm,
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    paddingTop: insets.top,
+                    paddingHorizontal: Math.max(sideInset, space.xs),
+                    backgroundColor: t.c.bg,
+                    borderBottomWidth: StyleSheet.hairlineWidth,
+                    borderBottomColor: t.c.hairline,
                   }}
                 >
-                  {!hidden ? (
+                  <View style={{ height: TOP_BAR - 4, flexDirection: "row", alignItems: "center" }}>
+                    <TapTarget haptic="select" onPress={closeReader} accessibilityRole="button" accessibilityLabel="Quran home">
+                      <SymbolView name="chevron.backward" size={19} weight="semibold" tintColor={t.c.text} style={{ width: 24, height: 24 }} />
+                    </TapTarget>
                     <PressableScale
-                      haptic="select"
-                      onPress={closeReader}
+                      scaleTo={0.98}
+                      onPress={() => setPickerOpen(true)}
                       accessibilityRole="button"
-                      accessibilityLabel="Quran home"
-                      style={[
-                        capsule,
-                        { width: 44, height: 44, borderRadius: radius.pill },
-                      ]}
+                      accessibilityLabel={`${pageTitle}, Juz ${juz}, page ${page}`}
+                      accessibilityHint="Opens the contents"
+                      style={{ flex: 1 }}
                     >
-                      <View
-                        style={{
-                          flex: 1,
-                          alignItems: "center",
-                          justifyContent: "center",
-                        }}
-                      >
-                        <SymbolView
-                          name="chevron.backward"
-                          size={16}
-                          tintColor={t.c.text}
-                          style={{ width: 20, height: 20 }}
-                        />
-                      </View>
-                    </PressableScale>
-                  ) : null}
-                  <PressableScale
-                    haptic="select"
-                    onPress={() => setPickerOpen(true)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${pageTitle}, Juz ${juz}, page ${page}`}
-                    accessibilityHint="Opens the contents: surahs, juz and search"
-                    style={[capsule, { flex: 1, height: 44, borderRadius: radius.pill }]}
-                  >
-                    <View
-                      style={{
-                        flex: 1,
-                        flexDirection: "row",
-                        alignItems: "center",
-                        paddingLeft: space.sm,
-                        paddingRight: t.spacing.lg,
-                        gap: t.spacing.sm,
-                      }}
-                    >
-                      {/* The contents: a plain sign that this opens the surahs and search. */}
-                      <View style={{ width: 30, height: 30, borderRadius: radius.pill, backgroundColor: t.c.accentSoft, alignItems: "center", justifyContent: "center" }}>
-                        <SymbolView name="list.bullet" size={13} weight="semibold" tintColor={t.c.accentText} style={{ width: 16, height: 16 }} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text
-                          variant="subhead"
-                          numberOfLines={1}
-                          adjustsFontSizeToFit
-                          minimumFontScale={0.8}
-                          style={{ fontWeight: "600" }}
-                          maxFontSizeMultiplier={1.3}
-                        >
+                      <View style={{ alignItems: "center", justifyContent: "center", paddingHorizontal: space.sm }}>
+                        <Text variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3} >
                           {pageTitle}
                         </Text>
-                        <Text
-                          variant="caption"
-                          color="textSecondary"
-                          numberOfLines={1}
-                          maxFontSizeMultiplier={1.3}
-                          style={{ fontVariant: ["tabular-nums"] }}
-                        >
+                        <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={1.3} color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
                           Juz {juz}, page {page}
                         </Text>
                       </View>
-                    </View>
-                  </PressableScale>
-                  {!hidden ? (
-                    <NativeMenu
-                      width={44}
-                      height={44}
-                      colorScheme={dark ? "dark" : "light"}
-                      items={pageMenu}
-                    >
-                      <View
-                        style={[
-                          capsule,
-                          {
-                            width: 44,
-                            height: 44,
-                            borderRadius: radius.pill,
-                            alignItems: "center",
-                            justifyContent: "center",
-                          },
-                        ]}
-                        accessibilityLabel="Page options"
-                      >
-                        <SymbolView
-                          name="ellipsis"
-                          size={17}
-                          tintColor={t.c.text}
-                          style={{ width: 22, height: 22 }}
-                        />
+                    </PressableScale>
+                    <TapTarget haptic="select" onPress={() => setPickerOpen(true)} accessibilityRole="button" accessibilityLabel="Contents">
+                      <SymbolView name="list.bullet" size={18} weight="semibold" tintColor={t.c.text} style={{ width: 24, height: 24 }} />
+                    </TapTarget>
+                    <NativeMenu width={44} height={44} colorScheme={t.scheme} items={pageMenu}>
+                      <View style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Page options">
+                        <SymbolView name="ellipsis" size={19} weight="semibold" tintColor={t.c.text} style={{ width: 24, height: 24 }} />
                       </View>
                     </NativeMenu>
-                  ) : null}
+                  </View>
                 </View>
 
                   </>
                 )}
 
-                {/* The player over the foot of the page; focused, a small capsule of search, the page's
-              options and play. */}
+                {/* The foot: a bar in the app's colours below a hairline, the player laid into it, every
+                    page as a strip under it with search. */}
                 {!hidden ? (
                   <View
-                    pointerEvents="box-none"
                     style={{
                       position: "absolute",
-                      left: gutter,
-                      right: gutter,
-                      bottom: insets.bottom + t.spacing.sm,
-                      gap: t.spacing.sm,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      paddingBottom: insets.bottom,
+                      paddingHorizontal: Math.max(sideInset, space.sm),
+                      backgroundColor: t.c.bg,
+                      borderTopWidth: StyleSheet.hairlineWidth,
+                      borderTopColor: t.c.hairline,
                     }}
                   >
-                    <PagePlayer
-                      onPlayPage={playPage}
-                      onBackToRecitation={offRecitation ? () => playingPage && jumpTo(playingPage) : undefined}
-                    />
-                    {/* Every page as a strip, and search. */}
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.sm }}>
-                      <View style={[capsule, { flex: 1, height: 56, borderRadius: radius.pill, overflow: "hidden" }]}>
+                    <PagePlayer flush onPlayPage={playPage} onBackToRecitation={offRecitation ? () => playingPage && jumpTo(playingPage) : undefined} />
+                    <View style={{ flexDirection: "row", alignItems: "center" }}>
+                      <View style={{ flex: 1, height: 52, justifyContent: "center" }}>
                         <PageScroller page={page} onPage={leapTo} />
                       </View>
-                      <PressableScale haptic="select" onPress={() => setSearchOpen(true)} accessibilityRole="button" accessibilityLabel="Search">
-                        <View style={[capsule, { width: 56, height: 56, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }]}>
-                          <SymbolView name="magnifyingglass" size={19} tintColor={t.c.text} style={{ width: 24, height: 24 }} />
-                        </View>
-                      </PressableScale>
+                      <TapTarget haptic="select" onPress={() => setSearchOpen(true)} accessibilityRole="button" accessibilityLabel="Search">
+                        <SymbolView name="magnifyingglass" size={19} weight="semibold" tintColor={t.c.text} style={{ width: 24, height: 24 }} />
+                      </TapTarget>
                     </View>
                   </View>
                 ) : landscape ? null : (
