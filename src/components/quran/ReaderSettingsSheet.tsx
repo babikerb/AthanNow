@@ -60,6 +60,8 @@ export function PageSwatch({ id, name, chosen, onChoose }: { id: PageColour; nam
 
 export function ReaderSettingsSheet({ open, onClose, display }: { open: boolean; onClose: () => void; display: Display }) {
   const t = useTheme();
+  // The guide's colours as the page draws them: the light palette or the dark one.
+  const pageDark = display.pageColor === 'system' ? t.scheme === 'dark' : PAGE_PALETTES[display.pageColor].dark;
   return (
     <Host style={{ position: 'absolute', width: 0, height: 0 }} colorScheme={t.scheme}>
       <BottomSheet isPresented={open} onIsPresentedChange={(v) => !v && onClose()}>
@@ -107,7 +109,7 @@ export function ReaderSettingsSheet({ open, onClose, display }: { open: boolean;
               {display.tajweed
                 ? TAJWEED_RULES.map((r) => (
                     <HStack key={r.name} spacing={12} alignment="top" modifiers={[padding({ top: 2, bottom: 2 })]}>
-                      <Circle modifiers={[frame({ width: 10, height: 10 }), foregroundStyle(r.color), padding({ top: 5 })]} />
+                      <Circle modifiers={[frame({ width: 10, height: 10 }), foregroundStyle(pageDark ? r.dark : r.light), padding({ top: 5 })]} />
                       <VStack alignment="leading" spacing={2}>
                         <SwiftText modifiers={[font({ size: 15, weight: 'semibold' }), foregroundColor(t.c.text)]}>{r.name}</SwiftText>
                         <SwiftText modifiers={[font({ size: 13 }), foregroundColor(t.c.textSecondary)]}>{r.meaning}</SwiftText>

@@ -1,12 +1,13 @@
-// The tajweed rules the coloured page font marks, each in the colour it is drawn in (the font's own
-// palette, as on quran.com), with a few words on how it is read. The same list as the key at the foot
-// of the page (modules/quran-reader/ios/QuranReaderView.swift, TajweedKey).
-export const TAJWEED_RULES: { name: string; color: string; meaning: string }[] = [
-  { name: 'Madd', color: '#2145C2', meaning: 'Hold. Stretch the vowel, two to six counts.' },
-  { name: 'Ghunnah', color: '#FF7D1F', meaning: 'Hum. A nasal sound held for two counts.' },
-  { name: 'Qalqalah', color: '#DE0008', meaning: 'Echo. A light bounce on the letter as it stops.' },
-  { name: 'Ikhfa', color: '#9400A8', meaning: 'Hide. The noon is half hidden, with a nasal sound.' },
-  { name: 'Idgham', color: '#179778', meaning: 'Merge. The noon or meem blends into the next letter.' },
-  { name: 'Iqlab', color: '#26BFFC', meaning: 'Turn. The noon is read as a meem.' },
-  { name: 'Silent', color: '#A1A1A1', meaning: 'Written, but not read aloud.' },
+// The tajweed rules the coloured page font marks, in its own colours (the Dar al-Maarifah scheme,
+// read from the font's CPAL table: palette 0 on light pages, 1 on dark), with a few words on how each
+// is read. The same list as the key at the foot of the page (QuranReaderView.swift, TajweedKey).
+export const TAJWEED_RULES: { name: string; light: string; dark: string; meaning: string }[] = [
+  { name: 'Madd 6', light: '#B50000', dark: '#E30000', meaning: 'Necessary madd. Hold for six counts.' },
+  { name: 'Madd 4-5', light: '#F40000', dark: '#FF5E8E', meaning: 'Obligatory madd. Hold for four or five counts.' },
+  { name: 'Madd 2-6', light: '#FF7B00', dark: '#FF8E3B', meaning: 'Permissible madd. Hold for two, four or six counts.' },
+  { name: 'Madd 2', light: '#CE9E00', dark: '#FFC1E0', meaning: 'Natural madd. Hold for two counts.' },
+  { name: 'Ghunnah', light: '#09B000', dark: '#26B55D', meaning: 'Hum through the nose for two counts (ikhfa, idgham, iqlab).' },
+  { name: 'Heavy ra', light: '#3F48E6', dark: '#3C84D5', meaning: 'Read the ra full and heavy.' },
+  { name: 'Qalqalah', light: '#2FADFF', dark: '#00DEFF', meaning: 'Echo. A light bounce on the letter.' },
+  { name: 'Silent', light: '#A5A5A5', dark: '#9D9999', meaning: 'Written, but not read aloud.' },
 ];

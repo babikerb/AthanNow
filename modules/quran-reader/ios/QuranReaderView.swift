@@ -1330,14 +1330,17 @@ struct EightPointStar: Shape {
 
 /// The tajweed rules and the colours the page font draws them in.
 enum TajweedKey {
-  static let rules: [(name: String, color: Color)] = [
-    ("Madd", Color(red: 0.13, green: 0.27, blue: 0.76)),
-    ("Ghunnah", Color(red: 1.0, green: 0.49, blue: 0.12)),
-    ("Qalqalah", Color(red: 0.87, green: 0.0, blue: 0.03)),
-    ("Ikhfa", Color(red: 0.58, green: 0.0, blue: 0.66)),
-    ("Idgham", Color(red: 0.09, green: 0.59, blue: 0.47)),
-    ("Iqlab", Color(red: 0.15, green: 0.75, blue: 0.99)),
-    ("Silent", Color(red: 0.63, green: 0.63, blue: 0.63)),
+  /// The rules as the page font colours them (the Dar al-Maarifah scheme), read from its CPAL table:
+  /// palette 0 for light pages, 1 for dark. Name, then the light and dark colours as hex.
+  static let rules: [(name: String, light: String, dark: String)] = [
+    ("Madd 6", "#B50000", "#E30000"),
+    ("Madd 4-5", "#F40000", "#FF5E8E"),
+    ("Madd 2-6", "#FF7B00", "#FF8E3B"),
+    ("Madd 2", "#CE9E00", "#FFC1E0"),
+    ("Ghunnah", "#09B000", "#26B55D"),
+    ("Heavy ra", "#3F48E6", "#3C84D5"),
+    ("Qalqalah", "#2FADFF", "#00DEFF"),
+    ("Silent", "#A5A5A5", "#9D9999"),
   ]
 }
 
@@ -1355,7 +1358,7 @@ struct PageFoot: View {
       .accessibilityLabel("Page \(number)")
   }
 
-  /// The key in two lines (four rules, then three), so every name shows in full.
+  /// The key in two lines (the four madds, then the rest), so every name shows in full.
   private var key: some View {
     VStack(alignment: number % 2 == 1 ? .leading : .trailing, spacing: 3) {
       keyRow(Array(TajweedKey.rules.prefix(4)))
@@ -1365,11 +1368,11 @@ struct PageFoot: View {
     .foregroundColor(theme.ink.opacity(0.7))
   }
 
-  private func keyRow(_ rules: [(name: String, color: Color)]) -> some View {
+  private func keyRow(_ rules: [(name: String, light: String, dark: String)]) -> some View {
     HStack(spacing: 8) {
       ForEach(rules, id: \.name) { rule in
         HStack(spacing: 3) {
-          Circle().fill(rule.color).frame(width: 6, height: 6)
+          Circle().fill(Color(hexString: theme.dark ? rule.dark : rule.light)).frame(width: 6, height: 6)
           Text(rule.name).fixedSize()
         }
       }
