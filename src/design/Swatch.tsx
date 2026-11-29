@@ -1,0 +1,56 @@
+import React from 'react';
+import { View } from 'react-native';
+
+import { PressableScale } from './PressableScale';
+import { Text } from './Text';
+import { useTheme } from './theme';
+
+/**
+ * A colour choice shown as itself: a disc of the colour with "Aa" in its ink, ringed in the accent
+ * when chosen, its name under it. `split` shows two colours side by side (light and dark, for
+ * "System"). The same look as the page colours in Reading settings.
+ */
+export function Swatch({
+  name,
+  fill,
+  ink,
+  split,
+  chosen,
+  onChoose,
+}: {
+  name: string;
+  fill: string;
+  ink: string;
+  split?: { fill: string; ink: string };
+  chosen: boolean;
+  onChoose: () => void;
+}) {
+  const t = useTheme();
+  const size = 52;
+  const inner = chosen ? size - 8 : size - 3;
+  return (
+    <PressableScale haptic="select" onPress={onChoose} accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected: chosen }} style={{ flex: 1, alignItems: 'center' }}>
+      <View style={{ alignItems: 'center', gap: t.spacing.sm }}>
+        <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: chosen ? t.c.accent : t.c.hairline, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ width: inner, height: inner, borderRadius: inner / 2, overflow: 'hidden', flexDirection: 'row' }}>
+            <View style={{ flex: 1, backgroundColor: fill, alignItems: split ? 'flex-end' : 'center', justifyContent: 'center' }}>
+              <Text variant="subhead" style={{ fontWeight: '600', color: ink }}>
+                {split ? 'A' : 'Aa'}
+              </Text>
+            </View>
+            {split ? (
+              <View style={{ flex: 1, backgroundColor: split.fill, alignItems: 'flex-start', justifyContent: 'center' }}>
+                <Text variant="subhead" style={{ fontWeight: '600', color: split.ink }}>
+                  a
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        </View>
+        <Text variant="footnote" style={{ fontWeight: chosen ? '600' : '400' }} color={chosen ? 'text' : 'textSecondary'}>
+          {name}
+        </Text>
+      </View>
+    </PressableScale>
+  );
+}

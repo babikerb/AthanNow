@@ -3,7 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { PressableScale } from '../design/PressableScale';
+import { Swatch } from '../design/Swatch';
 import { colorTokens } from '../design/tokens.generated';
 import { QURAN_ENABLED } from '../config/features';
 import { useOnboarding } from '../context/OnboardingContext';
@@ -31,7 +31,7 @@ import { ATHAN_VOICES, AthanVoice, athanVoice } from '../config/athanVoices';
 import { playAthanPreview, stopAthanPreview } from '../utils/athanPreview';
 import { downloadAllPages, isOfflineDownloaded } from '../utils/mushafCache';
 import { classifyPermission, type PermissionUIState } from '../utils/permissionState';
-import { space, radius } from '../theme/theme';
+import { space } from '../theme/theme';
 
 const PRIVACY_URL = 'https://athannow.bbabiker.com/privacy';
 
@@ -436,52 +436,21 @@ function PickerSheet<T extends string | number>({
   );
 }
 
-/** A small picture of the app in a palette: its background, a card, lines of text and the accent. */
-function MiniScreen({ palette }: { palette: { bg: string; text: string; textSecondary: string; surface1: string; accent: string } }) {
-  return (
-    <View style={{ flex: 1, backgroundColor: palette.bg, padding: space.sm, gap: space.sm }}>
-      <View style={{ height: 6, width: '55%', borderRadius: radius.xs, backgroundColor: palette.text }} />
-      <View style={{ flex: 1, borderRadius: radius.sm, backgroundColor: palette.surface1, padding: space.sm, gap: space.xs }}>
-        <View style={{ height: 4, width: '80%', borderRadius: radius.xs, backgroundColor: palette.textSecondary }} />
-        <View style={{ height: 4, width: '60%', borderRadius: radius.xs, backgroundColor: palette.textSecondary }} />
-        <View style={{ marginTop: 'auto', height: 10, width: '45%', borderRadius: radius.xs, backgroundColor: palette.accent }} />
-      </View>
-    </View>
-  );
-}
-
-/** The app's appearance, each choice shown as a little picture of the app in it. */
+/** The app's appearance, each choice shown as its colours: the same swatches as the page colours. */
 function AppearanceSheet({ visible, onClose, value, onChange }: { visible: boolean; onClose: () => void; value: Appearance; onChange: (v: Appearance) => void }) {
   const dt = useDesignTheme();
+  const light = colorTokens.light;
+  const dark = colorTokens.dark;
   return (
     <Sheet visible={visible} onClose={onClose} title="Appearance">
-      <View style={{ flexDirection: 'row', gap: dt.spacing.md, paddingHorizontal: dt.spacing.xl, paddingTop: dt.spacing.lg }}>
-        {APPEARANCE_OPTIONS.map((o) => {
-          const chosen = o.value === value;
-          return (
-            <PressableScale
-              key={o.value}
-              haptic="select"
-              onPress={() => onChange(o.value)}
-              accessibilityRole="button"
-              accessibilityLabel={o.label}
-              accessibilityState={{ selected: chosen }}
-              style={{ flex: 1 }}
-            >
-              <View style={{ gap: dt.spacing.sm, alignItems: 'center' }}>
-                <View style={{ width: '100%', aspectRatio: 0.62, borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden', borderWidth: 2, borderColor: chosen ? dt.c.accent : dt.c.hairline, flexDirection: 'row' }}>
-                  {o.value === 'dark' ? null : <MiniScreen palette={colorTokens.light} />}
-                  {o.value === 'light' ? null : <MiniScreen palette={colorTokens.dark} />}
-                </View>
-                <Text variant="subhead" style={{ fontWeight: chosen ? '700' : '500' }} color={chosen ? 'text' : 'textSecondary'}>
-                  {o.label}
-                </Text>
-                <SymbolView name={chosen ? 'checkmark.circle.fill' : 'circle'} size={20} tintColor={chosen ? dt.c.accent : dt.c.glyphQuiet} />
-              </View>
-            </PressableScale>
-          );
-        })}
+      <View style={{ flexDirection: 'row', paddingHorizontal: dt.spacing.xl, paddingTop: dt.spacing.lg }}>
+        <Swatch name="System" fill={light.bg} ink={light.text} split={{ fill: dark.bg, ink: dark.text }} chosen={value === 'system'} onChoose={() => onChange('system')} />
+        <Swatch name="Light" fill={light.bg} ink={light.text} chosen={value === 'light'} onChoose={() => onChange('light')} />
+        <Swatch name="Dark" fill={dark.bg} ink={dark.text} chosen={value === 'dark'} onChoose={() => onChange('dark')} />
       </View>
+      <Text variant="footnote" color="textSecondary" style={{ textAlign: 'center', paddingHorizontal: dt.spacing.xl, paddingTop: dt.spacing.lg }}>
+        System follows your iPhone's light and dark setting.
+      </Text>
     </Sheet>
   );
 }
