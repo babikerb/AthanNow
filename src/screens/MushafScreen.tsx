@@ -703,6 +703,8 @@ function Reader({ display }: { display: Display }) {
                     <TapTarget haptic="select" onPress={closeReader} accessibilityRole="button" accessibilityLabel="Quran home">
                       <SymbolView name="chevron.backward" size={19} weight="semibold" tintColor={t.c.text} style={{ width: 24, height: 24 }} />
                     </TapTarget>
+                    {/* As wide as search on the other side, so the title stays centred. */}
+                    <View style={{ width: 44 }} />
                     {/* The middle, truly centred between back and options (each 44 wide); it opens the contents. */}
                     <PressableScale
                       scaleTo={0.98}
@@ -722,6 +724,9 @@ function Reader({ display }: { display: Display }) {
                         </Text>
                       </View>
                     </PressableScale>
+                    <TapTarget haptic="select" onPress={() => setSearchOpen(true)} accessibilityRole="button" accessibilityLabel="Search">
+                      <SymbolView name="magnifyingglass" size={18} weight="semibold" tintColor={t.c.text} style={{ width: 24, height: 24 }} />
+                    </TapTarget>
                     <NativeMenu width={44} height={44} colorScheme={t.scheme} items={pageMenu}>
                       <View style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Page options">
                         <SymbolView name="ellipsis" size={19} weight="semibold" tintColor={t.c.text} style={{ width: 24, height: 24 }} />
@@ -753,13 +758,7 @@ function Reader({ display }: { display: Display }) {
                     {playerAway && !r.surahId ? null : (
                       <PagePlayer flush onPlayPage={playPage} />
                     )}
-                    <View style={{ flexDirection: "row", alignItems: "center" }}>
-                      <View style={{ flex: 1, height: 52, justifyContent: "center" }}>
-                        <PageScroller page={page} onPage={leapTo} />
-                      </View>
-                      {/* Search: a round button, as the sheets' close. */}
-                      <IconButton name="magnifyingglass" label="Search" onPress={() => setSearchOpen(true)} />
-                    </View>
+                    <View style={{ height: t.spacing.sm }} />
                   </View>
                 ) : landscape || pageDrawsOwn ? null : (
                   // Flowing text alone: its number at the foot: on the right of odd pages
