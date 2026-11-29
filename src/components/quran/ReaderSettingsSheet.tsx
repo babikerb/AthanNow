@@ -47,7 +47,7 @@ export function PageSwatch({ id, name, chosen, onChoose }: { id: PageColour; nam
   const fill = id === 'system' ? t.c.bg : PAGE_PALETTES[id].bg;
   const ink = id === 'system' ? t.c.text : PAGE_PALETTES[id].text;
   return (
-    <VStack spacing={6} modifiers={[frame({ width: 92 }), onTapGesture(onChoose)]}>
+    <VStack spacing={6} modifiers={[frame({ width: 70 }), onTapGesture(onChoose)]}>
       <ZStack>
         <Circle modifiers={[frame({ width: 44, height: 44 }), foregroundStyle(chosen ? t.c.accent : t.c.hairline)]} />
         <Circle modifiers={[frame({ width: chosen ? 37 : 41, height: chosen ? 37 : 41 }), foregroundStyle(fill)]} />
@@ -95,7 +95,7 @@ export function ReaderSettingsSheet({ open, onClose, display }: { open: boolean;
             {/* The page's colour, shown as itself: tap a swatch. Only the mushaf's page changes. */}
             <Section title="Page colour">
               {[PAGE_COLOURS.slice(0, 3), PAGE_COLOURS.slice(3)].map((row, i) => (
-                <HStack key={i} spacing={8} modifiers={[frame({ maxWidth: 1000 }), padding({ top: 6, bottom: 6 })]}>
+                <HStack key={i} spacing={10} modifiers={[frame({ maxWidth: 1000 }), padding({ top: 6, bottom: 6 })]}>
                   {row.map((c) => (
                     <PageSwatch key={c.id} id={c.id} name={c.name} chosen={display.pageColor === c.id} onChoose={() => display.set({ pageColor: c.id })} />
                   ))}

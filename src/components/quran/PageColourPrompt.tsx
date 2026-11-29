@@ -24,9 +24,9 @@ export function PageColourPrompt({ visible, display, onDone }: { visible: boolea
         </Text>
         <View style={{ gap: t.spacing.xl, marginTop: t.spacing.xxl }}>
           {rows.map((row, i) => (
-            <View key={i} style={{ flexDirection: 'row', justifyContent: 'center' }}>
+            <View key={i} style={{ flexDirection: 'row', justifyContent: 'center', gap: t.spacing.md }}>
               {row.map((c) => (
-                <View key={c.id} style={{ width: '33.3%' }}>
+                <View key={c.id} style={{ width: 76 }}>
                 <Swatch
                   name={c.name}
                   fill={c.id === 'system' ? t.c.bg : PAGE_PALETTES[c.id].bg}
