@@ -149,6 +149,8 @@ function Reader({ display }: { display: Display }) {
   const [reading, setReading] = useState(false);
   // Opened to point out an ayah: the page and its bars, without the player, until it's used.
   const [playerAway, setPlayerAway] = useState(false);
+  // The foot bar's height, for what floats above it.
+  const [footH, setFootH] = useState(0);
   const readingRef = useRef(false);
   readingRef.current = reading;
   // The first time the mushaf opens, its page colour is offered once, a moment after it is up.
@@ -735,6 +737,7 @@ function Reader({ display }: { display: Display }) {
                     page as a strip under it with search. */}
                 {!hidden ? (
                   <View
+                    onLayout={(e) => setFootH(e.nativeEvent.layout.height)}
                     style={{
                       position: "absolute",
                       left: 0,
@@ -748,7 +751,7 @@ function Reader({ display }: { display: Display }) {
                     }}
                   >
                     {playerAway && !r.surahId ? null : (
-                      <PagePlayer flush onPlayPage={playPage} onBackToRecitation={offRecitation ? () => playingPage && jumpTo(playingPage) : undefined} />
+                      <PagePlayer flush onPlayPage={playPage} />
                     )}
                     <View style={{ flexDirection: "row", alignItems: "center" }}>
                       <View style={{ flex: 1, height: 52, justifyContent: "center" }}>
@@ -780,6 +783,31 @@ function Reader({ display }: { display: Display }) {
                     </Text>
                   </View>
                 )}
+
+                {/* Away from the page being recited: a small card floating just above the player (or
+                    above the page's foot when the bars are hidden), with where the recitation is. */}
+                {offRecitation && !landscape ? (
+                  <View
+                    pointerEvents="box-none"
+                    style={{ position: "absolute", left: 0, right: 0, bottom: (hidden ? bottomInset : footH) + t.spacing.sm, alignItems: "center" }}
+                  >
+                    <PressableScale
+                      haptic="select"
+                      onPress={() => playingPage && jumpTo(playingPage)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Back to the recitation, page ${playingPage}`}
+                    >
+                      <View style={{ minHeight: 44, paddingHorizontal: t.spacing.lg, paddingVertical: space.xs, borderRadius: t.radii.control, borderCurve: "continuous", backgroundColor: t.c.surface2, alignItems: "center", justifyContent: "center" }}>
+                        <Text variant="subhead" style={{ fontWeight: "600", color: t.c.accentText }}>
+                          Back to the recitation
+                        </Text>
+                        <Text variant="caption" color="textSecondary">
+                          Page {playingPage}
+                        </Text>
+                      </View>
+                    </PressableScale>
+                  </View>
+                ) : null}
 
                 {/* The left edge: swipe in to go back. */}
                 <View
