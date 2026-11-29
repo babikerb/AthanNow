@@ -751,15 +751,9 @@ function Reader({ display }: { display: Display }) {
                       gap: t.spacing.sm,
                     }}
                   >
-                    {/* The full player while a recitation is on. */}
-                    {!playerAway && r.surahId ? (
-                      <Glass style={{ borderRadius: t.radii.feature, borderCurve: "continuous", paddingHorizontal: t.spacing.md, paddingTop: t.spacing.sm, paddingBottom: t.spacing.xs }}>
-                        <PagePlayer flush onPlayPage={playPage} />
-                      </Glass>
-                    ) : null}
-                    {/* Under it, one row: the page's settings and search, round, at either end; between
-                        them the player condensed to a line when nothing plays, or, away from the page
-                        being recited, the way back to it. The row is always there, so nothing moves. */}
+                    {/* Above the player, one row: the page's settings and search, round, at either end;
+                        between them the way back to the page being recited, or, when nothing plays, the
+                        player itself condensed to a line. */}
                     <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.sm }}>
                       <Glass interactive style={{ width: 52, height: 52, borderRadius: radius.pill }}>
                         <NativeMenu width={52} height={52} colorScheme={pagePalette.dark ? "dark" : "light"} items={pageMenu}>
@@ -777,7 +771,7 @@ function Reader({ display }: { display: Display }) {
                           <PressableScale haptic="select" onPress={() => playingPage && jumpTo(playingPage)} accessibilityRole="button" accessibilityLabel={`Back to the recitation, page ${playingPage}`}>
                             <Glass interactive style={{ height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }}>
                               <Text variant="subhead" numberOfLines={1} style={{ fontWeight: "600", fontVariant: ["tabular-nums"] }}>
-                                Back to page {playingPage}
+                                Back to the recitation
                               </Text>
                             </Glass>
                           </PressableScale>
@@ -789,6 +783,12 @@ function Reader({ display }: { display: Display }) {
                         </Glass>
                       </PressableScale>
                     </View>
+                    {/* The full player while a recitation is on. */}
+                    {!playerAway && r.surahId ? (
+                      <Glass style={{ borderRadius: t.radii.feature, borderCurve: "continuous", paddingHorizontal: t.spacing.md, paddingTop: t.spacing.sm, paddingBottom: t.spacing.xs }}>
+                        <PagePlayer flush onPlayPage={playPage} />
+                      </Glass>
+                    ) : null}
                   </View>
                 ) : landscape || pageDrawsOwn ? null : (
                   // Flowing text alone: its number at the foot: on the right of odd pages
