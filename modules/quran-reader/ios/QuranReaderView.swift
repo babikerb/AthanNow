@@ -490,6 +490,19 @@ struct PageView: View {
   var waiting = false
   /// At most this many lines (the preview shows only whole lines).
   var maxLines: Int? = nil
+  /// Lines skipped from the top (the preview starts at a surah that begins low on its page).
+  var fromLine: Int = 0
+
+  private var shown: ArraySlice<(line: MushafLine, index: Int)> {
+    let all = rows.dropFirst(fromLine)
+    return all.prefix(maxLines ?? all.count)
+  }
+
+  /// A surah's header never shorter than its cartouche, so the line above can't run into it.
+  private func rowHeight(_ line: MushafLine) -> CGFloat {
+    if case .header(let s) = line, s >= 1 { return max(lineHeight, width / (8240 / 1016) + 6) }
+    return lineHeight
+  }
 
   /// Each line, with its index among the page's word lines (-1 for headers and Bismillahs).
   private var rows: [(line: MushafLine, index: Int)] {
@@ -518,9 +531,9 @@ struct PageView: View {
         .frame(width: width, height: lineHeight * CGFloat(maxLines.map { min($0, rows.count) } ?? rows.count))
     } else {
       VStack(spacing: 0) {
-        ForEach(Array(rows.prefix(maxLines ?? rows.count).enumerated()), id: \.offset) { _, row in
+        ForEach(Array(shown.enumerated()), id: \.offset) { _, row in
           lineView(row.line, row.index)
-            .frame(width: width, height: lineHeight)
+            .frame(width: width, height: rowHeight(row.line))
         }
       }
     }
@@ -571,7 +584,7 @@ extension PageView: Equatable {
           a.qcf?.name == b.qcf?.name, a.ctx.theme.background == b.ctx.theme.background, a.ctx.theme.ink == b.ctx.theme.ink,
           a.ctx.theme.dark == b.ctx.theme.dark, a.ctx.focusFrom == b.ctx.focusFrom, a.ctx.focusTo == b.ctx.focusTo,
           a.ctx.pressed == b.ctx.pressed, a.ctx.interactive == b.ctx.interactive, a.ctx.tajweed == b.ctx.tajweed,
-          a.tajweedReady == b.tajweedReady, a.waiting == b.waiting, a.maxLines == b.maxLines else { return false }
+          a.tajweedReady == b.tajweedReady, a.waiting == b.waiting, a.maxLines == b.maxLines, a.fromLine == b.fromLine else { return false }
     let n = a.page.number
     guard a.ctx.currentPage == n || b.ctx.currentPage == n else { return true }
     return a.ctx.playing == b.ctx.playing && a.ctx.current == b.ctx.current && a.ctx.from == b.ctx.from
@@ -786,6 +799,8 @@ struct QuranReaderView: ExpoSwiftUI.View {
   @State private var recitedBuilt = false
   /// The ayah being held (see ReaderContext.pressed).
   @State private var pressedAyah = 0
+  /// An ayah pointed out (from Ayah of the day or search): boxed a while, whatever is tapped meanwhile.
+  @State private var flashedAyah = 0
 
   private let maxZoom: CGFloat = 3.2
   private var sidePadding: CGFloat { max(8, CGFloat(props.sideInset)) }
@@ -875,14 +890,14 @@ struct QuranReaderView: ExpoSwiftUI.View {
     }
   }
 
-  /// Boxes `flashAyah` in grey, and lets it go after four seconds.
+  /// Boxes `flashAyah` in grey, and lets it go after six seconds.
   private func flash() {
     let key = props.flashAyah
     guard key > 0 else { return }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-      withAnimation(.easeOut(duration: 0.2)) { pressedAyah = key }
-      DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-        if pressedAyah == key { withAnimation(.easeOut(duration: 0.6)) { pressedAyah = 0 } }
+      withAnimation(.easeOut(duration: 0.2)) { flashedAyah = key }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+        if flashedAyah == key { withAnimation(.easeOut(duration: 0.8)) { flashedAyah = 0 } }
       }
     }
   }
@@ -959,7 +974,7 @@ struct QuranReaderView: ExpoSwiftUI.View {
         props.onAction(["action": action, "surah": word.surah, "ayah": word.ayah, "page": page])
       },
       tajweed: props.tajweed,
-      pressed: pressedAyah,
+      pressed: pressedAyah != 0 ? pressedAyah : flashedAyah,
       press: { key in withAnimation(.easeOut(duration: key == 0 ? 0.25 : 0.12)) { pressedAyah = key } }
     )
   }
@@ -977,9 +992,13 @@ struct QuranReaderView: ExpoSwiftUI.View {
           let metrics = fonts.metrics(p.number)
           let glyph = metrics.map { width * 0.97 / max($0.widest, 1) * 100 } ?? size
           let lineHeight = max(size * 1.9, glyph * 1.55)
-          let fit = max(1, Int((geo.size.height - 10) / lineHeight))
+          let headerHeight = max(lineHeight, width / (8240 / 1016) + 6)
+          // A surah that begins on this page starts the preview at its header (the surah being read),
+          // rather than the tail of the one before it.
+          let start = p.lines.firstIndex { if case .header(let s) = $0 { return s >= 1 } else { return false } } ?? 0
+          let fit = max(1, Int((geo.size.height - 10 - (start < p.lines.count ? headerHeight - lineHeight : 0)) / lineHeight))
           PageView(page: p, size: size, width: width, lineHeight: lineHeight, ctx: context(theme), qcf: metrics,
-                   waiting: !fonts.failed.contains(p.number), maxLines: fit)
+                   waiting: !fonts.failed.contains(p.number), maxLines: fit, fromLine: start)
         }
         Spacer(minLength: 0)
       }
@@ -1322,7 +1341,7 @@ enum TajweedKey {
   ]
 }
 
-/// The foot of a page: its number in a star, on the right of odd pages and the left of even ones as
+/// The foot of a page: its number, plain, on the right of odd pages and the left of even ones as
 /// printed; with tajweed on, the key to its colours on the other side, small, in the same line.
 struct PageFoot: View {
   let number: Int
@@ -1330,17 +1349,10 @@ struct PageFoot: View {
   let tajweed: Bool
 
   private var mark: some View {
-    ZStack {
-      EightPointStar()
-        .stroke(theme.ink.opacity(0.4), style: StrokeStyle(lineWidth: 1, lineJoin: .round))
-        .frame(width: 32, height: 32)
-      Text("\(number)")
-        .font(.system(size: number > 99 ? Theme.Size.caption2 : Theme.Size.caption, weight: .semibold).monospacedDigit())
-        .foregroundColor(theme.ink.opacity(0.85))
-        .minimumScaleFactor(0.7)
-        .frame(width: 22)
-    }
-    .accessibilityLabel("Page \(number)")
+    Text("\(number)")
+      .font(.system(size: Theme.Size.footnote, weight: .semibold).monospacedDigit())
+      .foregroundColor(theme.ink.opacity(0.7))
+      .accessibilityLabel("Page \(number)")
   }
 
   private var key: some View {

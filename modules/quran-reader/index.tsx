@@ -88,6 +88,7 @@ const NativeModule =
     ? requireOptionalNativeModule<{
         ayah: (surah: number, ayah: number) => { arabic: string; translation: string };
         shareAyah?: (surah: number, ayah: number, title: string, asImage: boolean, background: string, ink: string, accent: string, dark: boolean) => void;
+        ayahImageFile?: (surah: number, ayah: number, title: string, background: string, ink: string, accent: string, dark: boolean) => Promise<string | null>;
       }>('QuranReader')
     : null;
 
@@ -105,6 +106,16 @@ export function shareAyah(opts: { surah: number; ayah: number; title: string; as
     return true;
   } catch {
     return false;
+  }
+}
+
+/** The ayah's image card as a PNG file URL (for React Native's share sheet), or null where it can't be made. */
+export async function ayahImageFile(opts: { surah: number; ayah: number; title: string; colors: { bg: string; text: string; accent: string }; dark: boolean }): Promise<string | null> {
+  if (!NativeModule?.ayahImageFile) return null;
+  try {
+    return await NativeModule.ayahImageFile(opts.surah, opts.ayah, opts.title, opts.colors.bg, opts.colors.text, opts.colors.accent, opts.dark);
+  } catch {
+    return null;
   }
 }
 

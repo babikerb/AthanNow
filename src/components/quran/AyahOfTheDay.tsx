@@ -1,5 +1,5 @@
 import { SymbolView } from 'expo-symbols';
-import { ayahText, canShareAyahImage, shareAyah } from 'quran-reader';
+import { ayahImageFile, ayahText } from 'quran-reader';
 import React, { useMemo } from 'react';
 import { Text as RNText, Share, View } from 'react-native';
 
@@ -188,9 +188,12 @@ export function AyahOfTheDay({ dark, onOpenAyah }: { dark: boolean; onOpenAyah: 
   if (!arabic) return null;
   const title = surah.transliteration;
 
-  const share = (asImage: boolean) => {
-    const done = shareAyah({ surah: surahId, ayah, title, asImage, colors: { bg: t.c.bg, text: t.c.text, accent: t.c.accent }, dark });
-    if (!done) Share.share({ message: `${title} ${surahId}:${ayah}\n\n${arabic}\n\n“${translation}”\n\nShared from AthanNow, free on the App Store` }).catch(() => {});
+  // Through React Native's share sheet: the card as an image file, or the words. The image falls
+  // back to the words where the card can't be drawn.
+  const message = `${title} ${surahId}:${ayah}\n\n${arabic}\n\n“${translation}”\n\nShared from AthanNow, free on the App Store`;
+  const share = async (asImage: boolean) => {
+    const url = asImage ? await ayahImageFile({ surah: surahId, ayah, title, colors: { bg: t.c.bg, text: t.c.text, accent: t.c.accent }, dark }) : null;
+    Share.share(url ? { url } : { message }).catch(() => {});
   };
 
   return (
@@ -218,7 +221,7 @@ export function AyahOfTheDay({ dark, onOpenAyah }: { dark: boolean; onOpenAyah: 
           colorScheme={t.scheme}
           items={
             <>
-              <MenuButton label="As image" systemImage="photo" onPress={() => setTimeout(() => share(canShareAyahImage), 350)} />
+              <MenuButton label="As image" systemImage="photo" onPress={() => setTimeout(() => share(true), 350)} />
               <MenuButton label="As text" systemImage="text.quote" onPress={() => setTimeout(() => share(false), 350)} />
             </>
           }

@@ -241,6 +241,8 @@ function Reader({ display }: { display: Display }) {
   const openAyah = useCallback(
     (surahId: number, ayah: number) => {
       jumpTo(pageForAyah(surahId, ayah));
+      // The page alone, so the box shows at once with nothing over it to tap away.
+      setHidden(true);
       setFlash((f) => ({ key: surahId * 1000 + ayah, nonce: (f?.nonce ?? 0) + 1 }));
     },
     [jumpTo],
@@ -544,6 +546,7 @@ function Reader({ display }: { display: Display }) {
     (key: string) => {
       const [s, a] = key.split(":").map(Number);
       leapTo(pageForAyah(s, a));
+      setHidden(true);
       setFlash((f) => ({ key: s * 1000 + a, nonce: (f?.nonce ?? 0) + 1 }));
     },
     [leapTo],
@@ -699,8 +702,7 @@ function Reader({ display }: { display: Display }) {
                     <TapTarget haptic="select" onPress={closeReader} accessibilityRole="button" accessibilityLabel="Quran home">
                       <SymbolView name="chevron.backward" size={19} weight="semibold" tintColor={t.c.text} style={{ width: 24, height: 24 }} />
                     </TapTarget>
-                    {/* The middle, truly centred between back and options (each 44 wide): the
-                        contents glyph leads the surah's name as its prefix; the whole opens the contents. */}
+                    {/* The middle, truly centred between back and options (each 44 wide); it opens the contents. */}
                     <PressableScale
                       scaleTo={0.98}
                       onPress={() => setPickerOpen(true)}
@@ -709,13 +711,11 @@ function Reader({ display }: { display: Display }) {
                       accessibilityHint="Opens the contents"
                       style={{ flex: 1 }}
                     >
-                      <View style={{ minHeight: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: space.sm }}>
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs, maxWidth: "100%" }}>
-                          <SymbolView name="list.bullet" size={13} weight="semibold" tintColor={t.c.textSecondary} style={{ width: 16, height: 16 }} />
-                          <Text variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3} style={{ flexShrink: 1 }}>
-                            {pageTitle}
-                          </Text>
-                        </View>
+                      {/* On a raised ground, like the sky buttons at home: plainly something to tap. */}
+                      <View style={{ minHeight: 44, alignSelf: "center", maxWidth: "100%", alignItems: "center", justifyContent: "center", paddingHorizontal: t.spacing.lg, paddingVertical: space.xxs, borderRadius: t.radii.control, borderCurve: "continuous", backgroundColor: t.c.surface1 }}>
+                        <Text variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3}>
+                          {pageTitle}
+                        </Text>
                         <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={1.3} color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
                           Juz {juz}, page {page}
                         </Text>

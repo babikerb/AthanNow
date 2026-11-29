@@ -21,6 +21,22 @@ public class QuranReaderModule: Module {
       ]
     }
 
+    /// The ayah's image card written to a temporary PNG; its file URL, or nil if it can't be drawn.
+    /// The app shares it through React Native's share sheet.
+    AsyncFunction("ayahImageFile") { (surah: Int, ayah: Int, title: String, background: String, ink: String, accent: String, dark: Bool) async -> String? in
+      MushafStore.shared.load()
+      let theme = ReaderTheme.app(background: background, ink: ink, accent: accent, recited: "", dark: dark)
+      let png: Data? = await MainActor.run { AyahShare.image(surah: surah, ayah: ayah, title: title, theme: theme)?.pngData() }
+      guard let data = png else { return nil }
+      let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(title) \(surah)-\(ayah).png")
+      do {
+        try data.write(to: url, options: .atomic)
+        return url.absoluteString
+      } catch {
+        return nil
+      }
+    }
+
     /// Shares an ayah through the share sheet: as the image card, or as text. `title` is the surah's
     /// English name; the colours are the app's, as #RRGGBB.
     Function("shareAyah") { (surah: Int, ayah: Int, title: String, asImage: Bool, background: String, ink: String, accent: String, dark: Bool) in

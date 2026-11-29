@@ -23,7 +23,7 @@ import { useTabBarHeight } from '../hooks/useTabBarHeight';
 import { getCelestialConfig, getHijriDate, getPrayerTimes, prayerLabel } from '../utils/prayerEngine';
 import { formatClock, formatLongDate, localDayAnchor, msToMidnight } from '../utils/time';
 import { refreshWidgetData } from '../utils/widgetData';
-import { arabicStyle, colors, radius, space } from '../theme/theme';
+import { arabicStyle, colors, palette, radius, space } from '../theme/theme';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const DEBUG_PERIODS: ScenePeriod[] = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha', 'night'];
@@ -298,6 +298,8 @@ export default function AthanScreen() {
 
   const ink = { color: tone.text };
   const ink2 = { color: tone.secondary };
+  // The buttons' ground: a veil of the sky, light on a bright sky, dark on a night one.
+  const veil = toneName === 'dark' ? palette.sky.cardOnDark : palette.sky.cardOnLight;
   const ink3 = { color: tone.tertiary };
 
   // Past the fixed size the page scrolls over the skyline, so the list takes a panel of its own sky.
@@ -311,42 +313,43 @@ export default function AthanScreen() {
       </View>
 
       <HomePage scroll={large} minHeight={winH}>
-        {/* City on the left, today's dates on the right. */}
-        <View style={[styles.chrome, { paddingTop: insets.top + t.spacing.sm, paddingHorizontal: gutter }]}>
-          <Pressable
-            onPress={openLocation}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel={`${cityName}, location`}
-            accessibilityHint="Changes the city"
-            style={({ pressed }) => [styles.pill, { opacity: pressed ? 0.6 : 1 }]}
-          >
-            {!location?.isManual && status === 'ready' && <SymbolView name="location.fill" size={12} tintColor={tone.text} />}
-            <Text variant="subhead" numberOfLines={1} style={[styles.pillText, ink]}>
-              {!hasRestored ? 'Locating…' : cityName}
-            </Text>
-            <SymbolView name="chevron.down" size={11} tintColor={tone.secondary} />
-          </Pressable>
-          {/* Today's dates; tap for the month's prayer times. */}
-          <Pressable
-            onPress={() => setCalendarOpen(true)}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel={`${formatLongDate(now)}, ${getHijriDate(now)}`}
-            accessibilityHint="Opens the calendar"
-            style={({ pressed }) => [styles.dates, quiet && styles.quiet, { opacity: pressed ? 0.6 : 1, minHeight: 44, justifyContent: 'center' }]}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-              <SymbolView name="calendar" size={12} tintColor={tone.text} style={{ width: 14, height: 14 }} />
-              <Text variant="footnote" style={ink}>
-                {formatLongDate(now)}
+        {/* Two quiet buttons over the sky, the city and the month, on a veil of the sky's own tone
+            (no accent, no arrows); today's dates under them. */}
+        <View style={{ paddingTop: insets.top + t.spacing.sm, paddingHorizontal: gutter, gap: t.spacing.sm }}>
+          <View style={styles.chrome}>
+            <Pressable
+              onPress={openLocation}
+              accessibilityRole="button"
+              accessibilityLabel={`${cityName}, location`}
+              accessibilityHint="Changes the city"
+              style={({ pressed }) => [styles.skyButton, { backgroundColor: veil, opacity: pressed ? 0.7 : 1, flexShrink: 1 }]}
+            >
+              {!location?.isManual && status === 'ready' && <SymbolView name="location.fill" size={12} tintColor={tone.text} style={{ width: 14, height: 14 }} />}
+              <Text variant="subhead" numberOfLines={1} style={[styles.pillText, ink, { fontWeight: '600' }]}>
+                {!hasRestored ? 'Locating…' : cityName}
               </Text>
-              <SymbolView name="chevron.right" size={10} weight="semibold" tintColor={tone.secondary} style={{ width: 10, height: 12 }} />
-            </View>
+            </Pressable>
+            <Pressable
+              onPress={() => setCalendarOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Full month calendar"
+              accessibilityHint="Shows the prayer times for every day of the month"
+              style={({ pressed }) => [styles.skyButton, { backgroundColor: veil, opacity: pressed ? 0.7 : 1 }]}
+            >
+              <SymbolView name="calendar" size={13} tintColor={tone.text} style={{ width: 16, height: 16 }} />
+              <Text variant="subhead" numberOfLines={1} style={[ink, { fontWeight: '600' }]}>
+                Full month
+              </Text>
+            </Pressable>
+          </View>
+          <View style={[quiet && styles.quiet]} accessible accessibilityLabel={`${formatLongDate(now)}, ${getHijriDate(now)}`}>
+            <Text variant="footnote" style={ink}>
+              {formatLongDate(now)}
+            </Text>
             <Text variant="caption" numberOfLines={1} style={ink2}>
               {getHijriDate(now)}
             </Text>
-          </Pressable>
+          </View>
         </View>
 
         {/* Open sky for the sun or moon. */}
@@ -506,6 +509,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   chrome: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: space.md },
   pill: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 32, flexShrink: 1 },
+  skyButton: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 44, paddingHorizontal: space.md, borderRadius: radius.control, borderCurve: 'continuous' },
   pillText: { flexShrink: 1 },
   dates: { alignItems: 'flex-end', flexShrink: 0, maxWidth: '50%' },
   quiet: { opacity: 0.72 },
