@@ -784,12 +784,12 @@ function Reader({ display }: { display: Display }) {
                   </View>
                 )}
 
-                {/* Away from the page being recited: a small card floating just above the player (or
-                    above the page's foot when the bars are hidden), with where the recitation is. */}
-                {offRecitation && !landscape ? (
+                {/* Away from the page being recited, with the player in view: a small card floating just
+                    above it, with where the recitation is. */}
+                {offRecitation && !landscape && !hidden && !(playerAway && !r.surahId) ? (
                   <View
                     pointerEvents="box-none"
-                    style={{ position: "absolute", left: 0, right: 0, bottom: (hidden ? bottomInset : footH) + t.spacing.sm, alignItems: "center" }}
+                    style={{ position: "absolute", left: 0, right: 0, bottom: footH + t.spacing.sm, alignItems: "center" }}
                   >
                     <PressableScale
                       haptic="select"
