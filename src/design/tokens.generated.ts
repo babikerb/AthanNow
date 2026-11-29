@@ -132,7 +132,7 @@ export const spacingTokens = {"xxs":2,"xs":4,"sm":8,"md":12,"lg":16,"xl":20,"xxl
 export const radiiTokens = {"xs":4,"sm":8,"control":12,"lg":16,"card":20,"feature":24,"sheet":32,"pill":999} as const;
 export const typeTokens = {
   "families": {
-    "display": "Fraunces-SemiBold",
+    "display": "System",
     "text": "System"
   },
   "scale": {

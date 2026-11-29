@@ -5,7 +5,7 @@ import { Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, View } fro
 
 import { Swatch } from '../design/Swatch';
 import { colorTokens } from '../design/tokens.generated';
-import { QURAN_ENABLED } from '../config/features';
+import { QURAN_ENABLED, RECITATION_ENABLED } from '../config/features';
 import { useOnboarding } from '../context/OnboardingContext';
 import { Appearance, AsrMadhab, PrayerKey, useSettings } from '../context/SettingsContext';
 import { LocationSheet } from '../components/LocationSheet';
@@ -281,7 +281,7 @@ export default function SettingsScreen() {
             subtitle="When the last third of the night begins"
             accessory={<Toggle label="Tahajjud reminder, when the last third of the night begins" value={settings.notifications.tahajjudEnabled} onValueChange={(v) => settings.updateNotifications({ tahajjudEnabled: v })} />}
           />
-          {QURAN_ENABLED && (
+          {(QURAN_ENABLED || RECITATION_ENABLED) && (
             <ListRow
               title="Morning Quran reminder"
               accessory={

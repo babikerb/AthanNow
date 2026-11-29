@@ -24,16 +24,17 @@ export function PageColourPrompt({ visible, display, onDone }: { visible: boolea
         </Text>
         <View style={{ gap: t.spacing.xl, marginTop: t.spacing.xxl }}>
           {rows.map((row, i) => (
-            <View key={i} style={{ flexDirection: 'row' }}>
+            <View key={i} style={{ flexDirection: 'row', justifyContent: 'center' }}>
               {row.map((c) => (
+                <View key={c.id} style={{ width: '33.3%' }}>
                 <Swatch
-                  key={c.id}
                   name={c.name}
                   fill={c.id === 'system' ? t.c.bg : PAGE_PALETTES[c.id].bg}
                   ink={c.id === 'system' ? t.c.text : PAGE_PALETTES[c.id].text}
                   chosen={display.pageColor === c.id}
                   onChoose={() => display.set({ pageColor: c.id })}
                 />
+                </View>
               ))}
             </View>
           ))}

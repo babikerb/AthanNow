@@ -485,6 +485,11 @@ struct PageView: View {
   var qcf: PageFonts.Metrics? = nil
   /// This page's tajweed font has loaded (so it redraws in colour when it arrives).
   var tajweedReady = false
+  /// The page's font is still on its way: a quiet spinner in the page's place, never the plain face
+  /// first and the printed page after.
+  var waiting = false
+  /// At most this many lines (the preview shows only whole lines).
+  var maxLines: Int? = nil
 
   /// Each line, with its index among the page's word lines (-1 for headers and Bismillahs).
   private var rows: [(line: MushafLine, index: Int)] {
@@ -507,10 +512,16 @@ struct PageView: View {
   }
 
   var body: some View {
-    VStack(spacing: 0) {
-      ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-        lineView(row.line, row.index)
-          .frame(width: width, height: lineHeight)
+    if waiting && qcf == nil {
+      ProgressView()
+        .tint(ctx.theme.ink.opacity(0.5))
+        .frame(width: width, height: lineHeight * CGFloat(maxLines.map { min($0, rows.count) } ?? rows.count))
+    } else {
+      VStack(spacing: 0) {
+        ForEach(Array(rows.prefix(maxLines ?? rows.count).enumerated()), id: \.offset) { _, row in
+          lineView(row.line, row.index)
+            .frame(width: width, height: lineHeight)
+        }
       }
     }
   }
@@ -560,7 +571,7 @@ extension PageView: Equatable {
           a.qcf?.name == b.qcf?.name, a.ctx.theme.background == b.ctx.theme.background, a.ctx.theme.ink == b.ctx.theme.ink,
           a.ctx.theme.dark == b.ctx.theme.dark, a.ctx.focusFrom == b.ctx.focusFrom, a.ctx.focusTo == b.ctx.focusTo,
           a.ctx.pressed == b.ctx.pressed, a.ctx.interactive == b.ctx.interactive, a.ctx.tajweed == b.ctx.tajweed,
-          a.tajweedReady == b.tajweedReady else { return false }
+          a.tajweedReady == b.tajweedReady, a.waiting == b.waiting, a.maxLines == b.maxLines else { return false }
     let n = a.page.number
     guard a.ctx.currentPage == n || b.ctx.currentPage == n else { return true }
     return a.ctx.playing == b.ctx.playing && a.ctx.current == b.ctx.current && a.ctx.from == b.ctx.from
@@ -958,15 +969,21 @@ struct QuranReaderView: ExpoSwiftUI.View {
   /// The page's opening lines at a comfortable size, from the top.
   private func previewPage(width: CGFloat, theme: ReaderTheme) -> some View {
     let size = width / CGFloat(MushafStore.shared.ref)
-    return VStack(spacing: 0) {
-      if let p = MushafStore.shared.page(clampPage(props.page)) {
-        // Lines spaced from the page font's own size at this width, as on the page itself, so its
-        // marks never run into the line above or below.
-        let metrics = fonts.metrics(p.number)
-        let glyph = metrics.map { width * 0.97 / max($0.widest, 1) * 100 } ?? size
-        PageView(page: p, size: size, width: width, lineHeight: max(size * 1.9, glyph * 1.55), ctx: context(theme), qcf: metrics)
+    return GeometryReader { geo in
+      VStack(spacing: 0) {
+        if let p = MushafStore.shared.page(clampPage(props.page)) {
+          // Lines spaced from the page font's own size at this width, as on the page itself, so its
+          // marks never run into the line above or below; as many whole lines as fit, none cut.
+          let metrics = fonts.metrics(p.number)
+          let glyph = metrics.map { width * 0.97 / max($0.widest, 1) * 100 } ?? size
+          let lineHeight = max(size * 1.9, glyph * 1.55)
+          let fit = max(1, Int((geo.size.height - 10) / lineHeight))
+          PageView(page: p, size: size, width: width, lineHeight: lineHeight, ctx: context(theme), qcf: metrics,
+                   waiting: !fonts.failed.contains(p.number), maxLines: fit)
+        }
+        Spacer(minLength: 0)
       }
-      Spacer(minLength: 0)
+      .frame(maxWidth: .infinity)
     }
     .padding(.top, 10)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -1001,20 +1018,10 @@ struct QuranReaderView: ExpoSwiftUI.View {
                 .font(.system(size: Theme.Size.footnote, weight: .medium))
                 .foregroundColor(theme.ink.opacity(0.5))
                 .environment(\.layoutDirection, .leftToRight)
-                PageView(page: p, size: pageSize, width: area.width, lineHeight: lineHeight, ctx: ctx, qcf: fonts.metrics(p.number))
+                PageView(page: p, size: pageSize, width: area.width, lineHeight: lineHeight, ctx: ctx, qcf: fonts.metrics(p.number),
+                         waiting: !fonts.failed.contains(p.number))
                   .focusBands(dark: theme.dark)
-                // Odd pages carry their number on the right, even ones on the left, as printed.
-                HStack {
-                  if p.number % 2 == 1 { Spacer() }
-                  Text("\(p.number)")
-                    .font(.system(size: Theme.Size.footnote, weight: .semibold).monospacedDigit())
-                    .foregroundColor(theme.ink.opacity(0.85))
-                    .padding(.horizontal, Theme.Space.md)
-                    .padding(.vertical, Theme.Space.xs)
-                    .overlay(Capsule().stroke(theme.ink.opacity(0.35), lineWidth: 1))
-                  if p.number % 2 == 0 { Spacer() }
-                }
-                .environment(\.layoutDirection, .leftToRight)
+                PageFoot(number: p.number, theme: theme, tajweed: ctx.tajweed && fonts.tajweed[p.number] != nil)
               }
               .padding(.top, Theme.Space.lg)
               .padding(.bottom, CGFloat(props.bottomInset))
@@ -1034,13 +1041,39 @@ struct QuranReaderView: ExpoSwiftUI.View {
           } else {
             VStack(spacing: 0) {
               Spacer(minLength: 0)
-              PageView(page: p, size: size, width: area.width, lineHeight: lineHeight, ctx: ctx, qcf: fonts.metrics(p.number), tajweedReady: fonts.tajweed[p.number] != nil)
+              PageView(page: p, size: size, width: area.width, lineHeight: lineHeight, ctx: ctx, qcf: fonts.metrics(p.number),
+                       tajweedReady: fonts.tajweed[p.number] != nil, waiting: !fonts.failed.contains(p.number))
                 .equatable()
                 .focusBands(dark: theme.dark)
               Spacer(minLength: 0)
             }
             .padding(.top, CGFloat(props.topInset))
             .padding(.bottom, CGFloat(props.bottomInset))
+            // The running head above and the number below are part of the page, as printed: they
+            // turn with it instead of changing in place. (The reader's bars cover them when shown.)
+            .overlay(alignment: .top) {
+              if props.topInset > 30 {
+                HStack {
+                  Text(runningHead(p, ctx: ctx)).lineLimit(1)
+                  Spacer(minLength: 12)
+                  Text("Juz \(QuranReaderView.juz(p.number))")
+                }
+                .font(.system(size: Theme.Size.footnote, weight: .medium))
+                .foregroundColor(theme.ink.opacity(0.55))
+                .environment(\.layoutDirection, .leftToRight)
+                .frame(height: 26)
+                .padding(.horizontal, sidePadding)
+                .padding(.top, CGFloat(props.topInset) - 30)
+              }
+            }
+            .overlay(alignment: .bottom) {
+              if props.bottomInset > 38 {
+                PageFoot(number: p.number, theme: theme, tajweed: ctx.tajweed && fonts.tajweed[p.number] != nil)
+                  .frame(height: 34)
+                  .padding(.horizontal, sidePadding)
+                  .padding(.bottom, CGFloat(props.bottomInset) - 38)
+              }
+            }
           }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1252,5 +1285,91 @@ struct QuranReaderView: ExpoSwiftUI.View {
           props.onZoomChange(["zoomed": isZoomed])
         }
       }
+  }
+}
+
+
+// MARK: Page foot
+
+/// An eight-pointed star, two squares turned against each other: the frame round a page's number.
+struct EightPointStar: Shape {
+  func path(in rect: CGRect) -> Path {
+    let c = CGPoint(x: rect.midX, y: rect.midY)
+    let r = min(rect.width, rect.height) / 2
+    var path = Path()
+    for turn in [0.0, Double.pi / 4] {
+      for i in 0..<4 {
+        let a = turn + Double(i) * Double.pi / 2 + Double.pi / 4
+        let p = CGPoint(x: c.x + r * CGFloat(cos(a)), y: c.y + r * CGFloat(sin(a)))
+        if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
+      }
+      path.closeSubpath()
+    }
+    return path
+  }
+}
+
+/// The tajweed rules and the colours the page font draws them in.
+enum TajweedKey {
+  static let rules: [(name: String, color: Color)] = [
+    ("Madd", Color(red: 0.13, green: 0.27, blue: 0.76)),
+    ("Ghunnah", Color(red: 1.0, green: 0.49, blue: 0.12)),
+    ("Qalqalah", Color(red: 0.87, green: 0.0, blue: 0.03)),
+    ("Ikhfa", Color(red: 0.58, green: 0.0, blue: 0.66)),
+    ("Idgham", Color(red: 0.09, green: 0.59, blue: 0.47)),
+    ("Iqlab", Color(red: 0.15, green: 0.75, blue: 0.99)),
+    ("Silent", Color(red: 0.63, green: 0.63, blue: 0.63)),
+  ]
+}
+
+/// The foot of a page: its number in a star, on the right of odd pages and the left of even ones as
+/// printed; with tajweed on, the key to its colours on the other side, small, in the same line.
+struct PageFoot: View {
+  let number: Int
+  let theme: ReaderTheme
+  let tajweed: Bool
+
+  private var mark: some View {
+    ZStack {
+      EightPointStar()
+        .stroke(theme.ink.opacity(0.4), style: StrokeStyle(lineWidth: 1, lineJoin: .round))
+        .frame(width: 32, height: 32)
+      Text("\(number)")
+        .font(.system(size: number > 99 ? Theme.Size.caption2 : Theme.Size.caption, weight: .semibold).monospacedDigit())
+        .foregroundColor(theme.ink.opacity(0.85))
+        .minimumScaleFactor(0.7)
+        .frame(width: 22)
+    }
+    .accessibilityLabel("Page \(number)")
+  }
+
+  private var key: some View {
+    HStack(spacing: 6) {
+      ForEach(TajweedKey.rules, id: \.name) { rule in
+        HStack(spacing: 3) {
+          Circle().fill(rule.color).frame(width: 6, height: 6)
+          Text(rule.name)
+        }
+      }
+    }
+    .font(.system(size: Theme.Size.caption2, weight: .medium))
+    .foregroundColor(theme.ink.opacity(0.65))
+    .lineLimit(1)
+    .minimumScaleFactor(0.6)
+  }
+
+  var body: some View {
+    HStack(spacing: 10) {
+      if number % 2 == 1 {
+        if tajweed { key } else { Spacer(minLength: 0) }
+        if tajweed { Spacer(minLength: 0) }
+        mark
+      } else {
+        mark
+        if tajweed { Spacer(minLength: 0) }
+        if tajweed { key } else { Spacer(minLength: 0) }
+      }
+    }
+    .environment(\.layoutDirection, .leftToRight)
   }
 }

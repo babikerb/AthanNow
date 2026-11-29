@@ -14,6 +14,8 @@ export interface ButtonProps {
   onPress?: () => void;
   variant?: ButtonVariant;
   icon?: SFSymbol;
+  /** Something drawn in the icon's place (a small progress ring), when a symbol won't say it. */
+  leading?: React.ReactNode;
   loading?: boolean;
   disabled?: boolean;
   fullWidth?: boolean;
@@ -21,7 +23,7 @@ export interface ButtonProps {
   style?: StyleProp<ViewStyle>;
 }
 
-export function Button({ label, onPress, variant = 'primary', icon, loading, disabled, fullWidth, accessibilityHint, style }: ButtonProps) {
+export function Button({ label, onPress, variant = 'primary', icon, leading, loading, disabled, fullWidth, accessibilityHint, style }: ButtonProps) {
   const t = useTheme();
   const inactive = disabled || loading;
   const spec: Record<ButtonVariant, { bg: string; fg: TextColor; border?: string }> = {
@@ -59,7 +61,7 @@ export function Button({ label, onPress, variant = 'primary', icon, loading, dis
           gap: t.spacing.sm,
         }}
       >
-        {icon && !loading ? <SymbolView name={icon} size={18} tintColor={t.c[s.fg]} /> : null}
+        {leading && !loading ? leading : icon && !loading ? <SymbolView name={icon} size={18} tintColor={t.c[s.fg]} /> : null}
         <Text variant="headline" color={s.fg} numberOfLines={2} style={{ opacity: loading ? 0 : 1, textAlign: 'center' }}>
           {label}
         </Text>

@@ -484,6 +484,8 @@ function Reader({ display }: { display: Display }) {
   const sideInset = Math.max(insets.left, insets.right);
   const gutter = Math.max(t.spacing.md, sideInset);
   const bottomInset = Math.max(insets.bottom - 6, 6) + FOOT + PAGE_GAP;
+  // The printed page draws its own running head and number (they turn with it).
+  const pageDrawsOwn = display.view === "mushaf" && !zoomed;
 
   const pageMenu = (
     <>
@@ -649,8 +651,9 @@ function Reader({ display }: { display: Display }) {
                   </>
                 ) : null}
 
-                {hidden && landscape ? null : hidden ? (
-                  // The page alone: its running head, as printed. The surahs on the page, and the juz.
+                {hidden && (landscape || pageDrawsOwn) ? null : hidden ? (
+                  // Flowing text alone: its running head. (The printed page draws its own, so it turns
+                  // with the page.) The surahs on the page, and the juz.
                   <View
                     pointerEvents="none"
                     style={{
@@ -696,6 +699,8 @@ function Reader({ display }: { display: Display }) {
                     <TapTarget haptic="select" onPress={closeReader} accessibilityRole="button" accessibilityLabel="Quran home">
                       <SymbolView name="chevron.backward" size={19} weight="semibold" tintColor={t.c.text} style={{ width: 24, height: 24 }} />
                     </TapTarget>
+                    {/* The middle, truly centred between back and options (each 44 wide): the
+                        contents glyph leads the surah's name as its prefix; the whole opens the contents. */}
                     <PressableScale
                       scaleTo={0.98}
                       onPress={() => setPickerOpen(true)}
@@ -704,18 +709,18 @@ function Reader({ display }: { display: Display }) {
                       accessibilityHint="Opens the contents"
                       style={{ flex: 1 }}
                     >
-                      <View style={{ alignItems: "center", justifyContent: "center", paddingHorizontal: space.sm }}>
-                        <Text variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3} >
-                          {pageTitle}
-                        </Text>
+                      <View style={{ minHeight: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: space.sm }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs, maxWidth: "100%" }}>
+                          <SymbolView name="list.bullet" size={13} weight="semibold" tintColor={t.c.textSecondary} style={{ width: 16, height: 16 }} />
+                          <Text variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3} style={{ flexShrink: 1 }}>
+                            {pageTitle}
+                          </Text>
+                        </View>
                         <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={1.3} color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
                           Juz {juz}, page {page}
                         </Text>
                       </View>
                     </PressableScale>
-                    <TapTarget haptic="select" onPress={() => setPickerOpen(true)} accessibilityRole="button" accessibilityLabel="Contents">
-                      <SymbolView name="list.bullet" size={18} weight="semibold" tintColor={t.c.text} style={{ width: 24, height: 24 }} />
-                    </TapTarget>
                     <NativeMenu width={44} height={44} colorScheme={t.scheme} items={pageMenu}>
                       <View style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Page options">
                         <SymbolView name="ellipsis" size={19} weight="semibold" tintColor={t.c.text} style={{ width: 24, height: 24 }} />
@@ -753,8 +758,8 @@ function Reader({ display }: { display: Display }) {
                       </TapTarget>
                     </View>
                   </View>
-                ) : landscape ? null : (
-                  // The page alone: its number at the foot, as printed: on the right of odd pages
+                ) : landscape || pageDrawsOwn ? null : (
+                  // Flowing text alone: its number at the foot: on the right of odd pages
                   // (Al-Fatihah) and the left of even ones (Al-Baqarah), as the pages of a book face.
                   <View
                     pointerEvents="none"

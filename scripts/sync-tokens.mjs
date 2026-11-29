@@ -313,11 +313,9 @@ ${Object.entries(tokens.radii).map(([k, v]) => `  static let ${k}: CGFloat = ${v
 }
 
 enum DTFont {
-  /// Display numerals. The app uses Fraunces SemiBold; the widget extension cannot bundle a plain .ttf with the current
-  /// widget plugin (only .xcassets reach the Resources phase), so it uses the system serif (New York), the closest
-  /// system match in tone. See NATIVE_CHANGES.md for the upgrade path.
+  /// Display numerals: the system face, as everywhere in the app (one English family throughout).
   static func display(_ size: CGFloat) -> Font {
-    .system(size: size, weight: .semibold, design: .serif)
+    .system(size: size, weight: .semibold)
   }
   static func text(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
     .system(size: size, weight: weight)

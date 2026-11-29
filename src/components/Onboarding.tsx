@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Linking, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLocation } from '../context/LocationContext';
@@ -15,6 +15,7 @@ import { haptic } from '../design/haptics';
 import { Text } from '../design/Text';
 import { SchemeOverride, useTheme } from '../design/theme';
 import { Toggle } from '../design/Toggle';
+import { QURAN_ENABLED, RECITATION_ENABLED } from '../config/features';
 import { CALC_METHODS, calcMethodForCountry } from '../utils/calcMethodDefaults';
 import { getNotificationPermissionState, requestNotificationPermissionState } from '../utils/notifications';
 import { LocationSheet } from './LocationSheet';
@@ -58,8 +59,9 @@ export function Onboarding() {
 
   const [step, setStep] = useState(0);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [notifBusy, setNotifBusy] = useState(false);
-  const [notifGranted, setNotifGranted] = useState(false);
+  // Notification permission: unknown until checked, then asked for (the system's own popup) as the
+  // notifications step opens.
+  const [notif, setNotif] = useState<'unknown' | 'granted' | 'denied'>('unknown');
   const fade = useRef(new Animated.Value(1)).current;
   // Each step's content as laid out, so the open sky above gives way exactly as much as it needs.
   const [contentH, setContentH] = useState(CONTENT_H);
@@ -69,10 +71,21 @@ export function Onboarding() {
   }, [active]);
 
   useEffect(() => {
-    getNotificationPermissionState()
-      .then((p) => setNotifGranted(p.status === 'granted'))
-      .catch(() => {});
-  }, [step]);
+    if (!active || step !== STEPS - 1) return;
+    let alive = true;
+    (async () => {
+      try {
+        const now = await getNotificationPermissionState();
+        const p = now.status === 'granted' || !now.canAskAgain ? now : await requestNotificationPermissionState();
+        if (alive) setNotif(p.status === 'granted' ? 'granted' : 'denied');
+      } catch {
+        if (alive) setNotif('denied');
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [active, step]);
 
   // First run picks the calculation method for the user's region as soon as their country is known.
   // A replay never overrides a method someone already chose.
@@ -183,61 +196,68 @@ export function Onboarding() {
     );
     primary = { label: 'Continue', onPress: () => go(3) };
   } else {
-    title = 'Hear the athan';
-    body = 'Choose the prayers to be told of.';
-    const enabled = settings.notifications.athanEnabled;
-    const flip = (key: PrayerKey) => settings.updateNotifications({ athanEnabled: { ...enabled, [key]: !enabled[key] } });
-    content = (
-      <View style={{ gap: t.spacing.sm }}>
-        <View style={styles.grid}>
-          {PRAYERS.map((p) => {
-            const chosen = !!enabled[p.key];
-            return (
-              <PressableScale
-                key={p.key}
-                haptic="select"
-                onPress={() => flip(p.key)}
-                accessibilityRole="switch"
-                accessibilityLabel={p.label}
-                accessibilityState={{ checked: chosen }}
-                style={{ width: (width - gutter * 2 - space.sm * 2) / 3 - 0.5 }}
-              >
-                <View style={[styles.tile, { backgroundColor: chosen ? tone.text : cardBg }]}>
-                  <SymbolView name={chosen ? 'bell.fill' : 'bell.slash'} size={14} tintColor={chosen ? SCENES[period].full.sky[0][0] : tone.secondary} style={{ width: 18, height: 18 }} />
-                  <Text variant="subhead" maxFontSizeMultiplier={MAX_SCALE} numberOfLines={1} style={{ fontWeight: '600', color: chosen ? SCENES[period].full.sky[0][0] : tone.text }}>
-                    {p.label}
-                  </Text>
-                </View>
-              </PressableScale>
-            );
-          })}
-        </View>
-        <View style={[styles.card, { backgroundColor: cardBg, paddingVertical: t.spacing.md }]}>
+    title = 'Notifications';
+    const n = settings.notifications;
+    const ground = SCENES[period].full.sky[0][0];
+    if (notif === 'denied') {
+      body = 'Notifications are off for AthanNow. Turn them on in Settings to hear the athan and get reminders.';
+      primary = { label: 'Done', onPress: done };
+      secondary = { label: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) };
+    } else {
+      body = 'Choose what to be told of. You can change any of it in Settings.';
+      const flip = (key: PrayerKey) => settings.updateNotifications({ athanEnabled: { ...n.athanEnabled, [key]: !n.athanEnabled[key] } });
+      const row = (label: string, detail: string, value: boolean, onChange: (v: boolean) => void, first: boolean) => (
+        <View key={label} style={[styles.row, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: tone.hairline }]}>
           <View style={styles.cardText}>
             <Text variant="body" maxFontSizeMultiplier={MAX_SCALE} style={{ color: tone.text }}>
-              Athan sound
+              {label}
             </Text>
             <Text variant="footnote" maxFontSizeMultiplier={MAX_SCALE} style={{ color: tone.secondary }}>
-              {settings.notifications.athanSound ? 'The athan plays at each prayer.' : 'A short tone instead of the athan.'}
+              {detail}
             </Text>
           </View>
-          <Toggle label="Athan sound" value={settings.notifications.athanSound} onValueChange={(v) => settings.updateNotifications({ athanSound: v })} />
+          <Toggle label={label} value={value} onValueChange={onChange} />
         </View>
-      </View>
-    );
-    primary = notifGranted
-      ? { label: 'Done', onPress: done }
-      : {
-          label: 'Allow notifications',
-          loading: notifBusy,
-          onPress: async () => {
-            setNotifBusy(true);
-            await requestNotificationPermissionState().catch(() => null);
-            setNotifBusy(false);
-            done();
-          },
-        };
-    if (!notifGranted) secondary = { label: 'Not now', onPress: done };
+      );
+      content = (
+        <View style={{ gap: t.spacing.md }}>
+          <Text variant="footnote" header maxFontSizeMultiplier={MAX_SCALE} style={{ color: tone.secondary, fontWeight: '600' }}>
+            Prayer times
+          </Text>
+          <View style={styles.grid}>
+            {PRAYERS.map((p) => {
+              const chosen = !!n.athanEnabled[p.key];
+              return (
+                <PressableScale
+                  key={p.key}
+                  haptic="select"
+                  onPress={() => flip(p.key)}
+                  accessibilityRole="switch"
+                  accessibilityLabel={p.label}
+                  accessibilityState={{ checked: chosen }}
+                  style={{ width: (width - gutter * 2 - space.sm * 2) / 3 - 0.5 }}
+                >
+                  <View style={[styles.tile, { backgroundColor: chosen ? tone.text : cardBg }]}>
+                    <SymbolView name={chosen ? 'bell.fill' : 'bell.slash'} size={14} tintColor={chosen ? ground : tone.secondary} style={{ width: 18, height: 18 }} />
+                    <Text variant="subhead" maxFontSizeMultiplier={MAX_SCALE} numberOfLines={1} style={{ fontWeight: '600', color: chosen ? ground : tone.text }}>
+                      {p.label}
+                    </Text>
+                  </View>
+                </PressableScale>
+              );
+            })}
+          </View>
+          <View style={[styles.list, { backgroundColor: cardBg }]}>
+            {row('Athan sound', n.athanSound ? 'The athan plays at each prayer' : 'A short tone instead', n.athanSound, (v) => settings.updateNotifications({ athanSound: v }), true)}
+            {RECITATION_ENABLED || QURAN_ENABLED
+              ? row('Morning Quran', 'A reminder to read around sunrise', n.quranMorningEnabled, (v) => settings.updateNotifications({ quranMorningEnabled: v }), false)
+              : null}
+            {row('Tahajjud', 'When the last third of the night begins', n.tahajjudEnabled, (v) => settings.updateNotifications({ tahajjudEnabled: v }), false)}
+          </View>
+        </View>
+      );
+      primary = { label: 'Done', onPress: done };
+    }
   }
 
   return (
@@ -273,6 +293,7 @@ export function Onboarding() {
 
       {/* Content, below the open sky. */}
       <Animated.View style={[styles.content, { top: zone.bottom, bottom: height - contentBottom, paddingHorizontal: gutter, opacity: fade }]}>
+        <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
         <View onLayout={(e) => setContentH(Math.ceil(e.nativeEvent.layout.height))}>
           <Text variant={step === 0 ? 'display' : 'title1'} header maxFontSizeMultiplier={MAX_SCALE} style={{ color: tone.text }}>
             {title}
@@ -282,6 +303,7 @@ export function Onboarding() {
           </Text>
           {content && <View style={{ marginTop: t.spacing.xl }}>{content}</View>}
         </View>
+        </ScrollView>
       </Animated.View>
 
       {/* Buttons on the ink ground under the skyline. */}
@@ -316,5 +338,7 @@ const styles = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'center', gap: space.md, borderRadius: radius.lg, borderCurve: 'continuous', padding: space.lg },
   cardText: { flex: 1 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  list: { borderRadius: radius.lg, borderCurve: 'continuous', paddingHorizontal: space.lg },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md },
   tile: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xs, borderRadius: radius.control, borderCurve: 'continuous', paddingHorizontal: space.sm },
 });

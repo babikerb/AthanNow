@@ -231,6 +231,8 @@ final class PageFonts: ObservableObject {
 
   @Published private(set) var fonts: [Int: Metrics] = [:]
   private var loading = Set<Int>()
+  /// Pages whose font could not be fetched (offline): they show in the plain face, not a spinner.
+  @Published private(set) var failed = Set<Int>()
   private let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("qcf-v4", isDirectory: true)
 
   func metrics(_ page: Int) -> Metrics? { fonts[page] }
@@ -303,6 +305,7 @@ final class PageFonts: ObservableObject {
   func ensure(_ page: Int) {
     guard page >= 1, page <= 604, fonts[page] == nil, !loading.contains(page) else { return }
     loading.insert(page)
+    if failed.contains(page) { failed.remove(page) }
     let file = dir.appendingPathComponent("p\(page).ttf")
     let dir = self.dir
     DispatchQueue.global(qos: .userInitiated).async {
@@ -313,7 +316,10 @@ final class PageFonts: ObservableObject {
         // tables are switched off, so the page is drawn in its own ink.
         guard let url = URL(string: "https://verses.quran.foundation/fonts/quran/hafs/v4/colrv1/ttf/p\(page).ttf"),
               let data = try? Data(contentsOf: url), data.count > 10_000 else {
-          DispatchQueue.main.async { self.loading.remove(page) }
+          DispatchQueue.main.async {
+            self.loading.remove(page)
+            self.failed.insert(page)
+          }
           return
         }
         try? PageFonts.withoutColour(data).write(to: file, options: .atomic)
@@ -324,7 +330,7 @@ final class PageFonts: ObservableObject {
       if metrics == nil { try? FileManager.default.removeItem(at: file) }
       DispatchQueue.main.async {
         self.loading.remove(page)
-        if let metrics { self.fonts[page] = metrics }
+        if let metrics { self.fonts[page] = metrics } else { self.failed.insert(page) }
       }
     }
   }

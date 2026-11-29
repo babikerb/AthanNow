@@ -1,7 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { athanVoice } from '../config/athanVoices';
-import { QURAN_ENABLED } from '../config/features';
+import { QURAN_ENABLED, RECITATION_ENABLED } from '../config/features';
+
+const QURAN_TAB = QURAN_ENABLED || RECITATION_ENABLED;
 
 import { PrayerKey, Settings } from '../context/SettingsContext';
 import { getPrayerTimes, lastThirdStart, prayerLabel } from './prayerEngine';
@@ -22,7 +24,7 @@ export const MAX_PENDING = 60;
 /** Whether anything at all should be scheduled. */
 export function anyNotificationEnabled(s: Settings): boolean {
   const n = s.notifications;
-  return Object.values(n.athanEnabled).some(Boolean) || (QURAN_ENABLED && n.quranMorningEnabled) || n.tahajjudEnabled;
+  return Object.values(n.athanEnabled).some(Boolean) || (QURAN_TAB && n.quranMorningEnabled) || n.tahajjudEnabled;
 }
 
 export function configureNotificationHandler() {
@@ -245,7 +247,7 @@ async function rescheduleNotificationsImpl(coords: Coords, settings: Settings): 
         }
 
         // Morning Quran reminder around sunrise.
-        if (QURAN_ENABLED && notifications.quranMorningEnabled) {
+        if (QURAN_TAB && notifications.quranMorningEnabled) {
           await schedule({ title: 'Morning Quran', body: 'A few minutes with the Quran before the day begins.' }, time);
         }
       }

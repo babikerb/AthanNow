@@ -61,7 +61,7 @@ export function SheetHeader({
 /** A sheet's title: the app's display face, so every sheet reads as AthanNow's. */
 export function SheetTitle({ children }: { children: React.ReactNode }) {
   return (
-    <Text variant="title2" header numberOfLines={1} maxFontSizeMultiplier={1.4} style={{ fontFamily: 'Fraunces-SemiBold', fontWeight: undefined, letterSpacing: -0.2 }}>
+    <Text variant="title2" header numberOfLines={1} maxFontSizeMultiplier={1.4} style={{ letterSpacing: -0.2 }}>
       {children}
     </Text>
   );

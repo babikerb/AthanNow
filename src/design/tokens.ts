@@ -32,13 +32,13 @@ export function resolvePalette(scheme: ColorScheme, highContrast: boolean): Pale
 export const paperPalette = colorTokens.paper;
 
 /**
- * RN text style for a type variant. Display-family variants use the bundled
- * Fraunces SemiBold; everything else is the system font (SF Pro). Tabular +
- * lining figures are always on so times and countdowns never jitter.
+ * RN text style for a type variant. One English family throughout: the system font (SF Pro), its
+ * weights carrying the hierarchy. A display family other than "System" would be a bundled face.
+ * Tabular + lining figures are always on so times and countdowns never jitter.
  */
 export function textStyle(variant: TypeVariant): TextStyle {
   const t = typeTokens.scale[variant];
-  const display = t.family === 'display';
+  const display = t.family === 'display' && typeTokens.families.display !== 'System';
   return {
     fontFamily: display ? typeTokens.families.display : undefined,
     // Custom fonts ship a single weight; setting fontWeight on them would synthesize bold.
@@ -50,5 +50,3 @@ export function textStyle(variant: TypeVariant): TextStyle {
   };
 }
 
-export const FONT_FILES_NOTE =
-  'Load Fraunces_600SemiBold from @expo-google-fonts/fraunces under the family name "Fraunces-SemiBold" with expo-font.';

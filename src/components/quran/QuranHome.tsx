@@ -16,6 +16,7 @@ import type { QuranProgress } from "../../quran/useQuranProgress";
 import { useRecitation, useRecitationWord } from "../../recitation/RecitationProvider";
 import { AyahOfTheDay } from "./AyahOfTheDay";
 import { GoalRings } from "./GoalRings";
+import { Button } from "../../design/Button";
 import { arabicStyle, radius, space } from '../../theme/theme';
 import { Caption, Card } from '../../design/Card';
 
@@ -106,44 +107,15 @@ export function QuranHome({
         >
           Quran
         </Text>
-        <PressableScale
-          haptic="select"
+        {/* The same control as Today on the Calendar: a secondary button, today's rings in its icon's place. */}
+        <Button
+          label="Goals"
+          variant="secondary"
+          icon="target"
+          leading={today.length ? <GoalRings progress={today.map((s) => s.progress)} size={20} stroke={3} dark={dark} /> : undefined}
+          accessibilityHint={progress.goals.length ? `${open ? `${open} to go today` : "All done today"}. Opens your reading goals` : "Opens your reading goals"}
           onPress={onOpenGoals}
-          accessibilityRole="button"
-          accessibilityLabel={
-            progress.goals.length
-              ? `Goals, ${open ? `${open} to go today` : "all done today"}`
-              : "Goals"
-          }
-          accessibilityHint="Opens your reading goals"
-        >
-          <View
-            style={{
-              minHeight: 44,
-              flexDirection: "row",
-              alignItems: "center",
-              gap: space.sm,
-              paddingLeft: t.spacing.sm,
-            }}
-          >
-            {today.length ? (
-              <GoalRings
-                progress={today.map((s) => s.progress)}
-                size={24}
-                stroke={3.5}
-                dark={dark}
-              />
-            ) : (
-              <SymbolView
-                name="target"
-                size={17}
-                tintColor={t.c.text}
-                style={{ width: 20, height: 20 }}
-              />
-            )}
-            <Text variant="headline">Goals</Text>
-          </View>
-        </PressableScale>
+        />
       </View>
 
       <ScrollView

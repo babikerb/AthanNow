@@ -4,12 +4,14 @@ import React, { useMemo } from 'react';
 import { Text as RNText, Share, View } from 'react-native';
 
 import { getSurah } from '../../data/surahs';
+import { Button as MenuButton } from '@expo/ui/swift-ui';
 import { PressableScale } from '../../design/PressableScale';
+import { NativeMenu } from '../NativeMenu';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
 import MORE from '../../data/ayahOfTheDay.json';
 import { TOUCH_TARGET } from '../../design/IconButton';
-import { arabicStyle } from '../../theme/theme';
+import { arabicStyle, radius } from '../../theme/theme';
 import { Caption, Card } from '../../design/Card';
 
 // Short ayahs that speak to everyday life, each with its theme: worry, patience, family, money, anger,
@@ -208,22 +210,28 @@ export function AyahOfTheDay({ dark, onOpenAyah }: { dark: boolean; onOpenAyah: 
         <Text variant="footnote" style={{ fontWeight: '600' }}>
           {title} {surahId}:{ayah}
         </Text>
-        {/* Share: one tap, the ayah as a card (or its words where a card can't be made). The word
-            beside its glyph, in the accent, with the whole row's height to tap. */}
-        <PressableScale
-          haptic="select"
-          onPress={() => share(canShareAyahImage)}
-          accessibilityRole="button"
-          accessibilityLabel="Share this ayah"
-          hitSlop={{ top: 4, bottom: 4, left: 12, right: 4 }}
+        {/* Share, a pill: as the image card or as text. The choice is acted on once the menu has
+            closed, so the share sheet has somewhere to open. */}
+        <NativeMenu
+          width={112}
+          height={TOUCH_TARGET}
+          colorScheme={t.scheme}
+          items={
+            <>
+              <MenuButton label="As image" systemImage="photo" onPress={() => setTimeout(() => share(canShareAyahImage), 350)} />
+              <MenuButton label="As text" systemImage="text.quote" onPress={() => setTimeout(() => share(false), 350)} />
+            </>
+          }
         >
-          <View style={{ minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET, paddingLeft: t.spacing.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: t.spacing.xs }}>
-            <SymbolView name="square.and.arrow.up" size={17} weight="semibold" tintColor={t.c.accentText} style={{ width: 20, height: 20 }} />
-            <Text variant="body" style={{ fontWeight: '600', color: t.c.accentText }}>
-              Share
-            </Text>
+          <View style={{ width: 112, height: TOUCH_TARGET, alignItems: 'flex-end', justifyContent: 'center' }} accessibilityLabel="Share this ayah" accessibilityRole="button">
+            <View style={{ height: 36, flexDirection: 'row', alignItems: 'center', gap: t.spacing.xs, paddingHorizontal: t.spacing.md, borderRadius: radius.pill, backgroundColor: t.c.surface2 }}>
+              <SymbolView name="square.and.arrow.up" size={15} weight="semibold" tintColor={t.c.text} style={{ width: 18, height: 18 }} />
+              <Text variant="subhead" style={{ fontWeight: '600' }}>
+                Share
+              </Text>
+            </View>
           </View>
-        </PressableScale>
+        </NativeMenu>
       </View>
     </Card>
   );

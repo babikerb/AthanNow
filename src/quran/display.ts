@@ -21,7 +21,7 @@ export interface DisplaySettings {
   pageColorAsked: boolean;
 }
 
-export type PageColour = 'system' | 'white' | 'cream' | 'charcoal' | 'dusk' | 'midnight';
+export type PageColour = 'system' | 'white' | 'cream' | 'charcoal' | 'midnight';
 
 export interface PagePalette {
   bg: string;
@@ -36,6 +36,9 @@ export interface PagePalette {
 /** Each page colour with text and accents chosen to read well on it. */
 export const PAGE_PALETTES: Record<Exclude<PageColour, 'system'>, PagePalette> = palette.page;
 
+// Page colours no longer offered, and the one each becomes.
+const RETIRED: Record<string, PageColour> = { dusk: 'midnight' };
+
 const DEFAULTS: DisplaySettings = { view: 'mushaf', textScale: 1.6, translit: false, keepAwake: true, pageColor: 'system', tajweed: false, pageColorAsked: false };
 
 export function useDisplaySettings() {
@@ -47,7 +50,8 @@ export function useDisplaySettings() {
       .then((raw) => {
         if (!raw) return;
         const saved = JSON.parse(raw) as Partial<DisplaySettings>;
-        setS({ ...DEFAULTS, ...saved });
+        const pageColor = saved.pageColor && RETIRED[saved.pageColor] ? RETIRED[saved.pageColor] : saved.pageColor;
+        setS({ ...DEFAULTS, ...saved, ...(pageColor ? { pageColor } : {}) });
       })
       .catch(() => {})
       .finally(() => setReady(true));
