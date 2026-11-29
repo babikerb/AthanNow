@@ -15,9 +15,11 @@ export interface DisplaySettings {
   keepAwake: boolean;
   /** The page's colour, for the mushaf alone: the app's own (system), or a page of its own. */
   pageColor: PageColour;
+  /** Tajweed colouring on the printed page, in colours that suit the page colour. */
+  tajweed: boolean;
 }
 
-export type PageColour = 'system' | 'white' | 'cream' | 'charcoal' | 'midnight';
+export type PageColour = 'system' | 'white' | 'cream' | 'charcoal' | 'dusk' | 'midnight';
 
 export interface PagePalette {
   bg: string;
@@ -32,7 +34,7 @@ export interface PagePalette {
 /** Each page colour with text and accents chosen to read well on it. */
 export const PAGE_PALETTES: Record<Exclude<PageColour, 'system'>, PagePalette> = palette.page;
 
-const DEFAULTS: DisplaySettings = { view: 'mushaf', textScale: 1.6, translit: false, keepAwake: true, pageColor: 'system' };
+const DEFAULTS: DisplaySettings = { view: 'mushaf', textScale: 1.6, translit: false, keepAwake: true, pageColor: 'system', tajweed: false };
 
 export function useDisplaySettings() {
   const [s, setS] = useState<DisplaySettings>(DEFAULTS);

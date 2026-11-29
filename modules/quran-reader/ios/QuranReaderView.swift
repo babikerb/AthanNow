@@ -33,6 +33,8 @@ final class QuranReaderProps: ExpoSwiftUI.ViewProps {
   /// An ayah to point out (surah * 1000 + ayah): boxed in grey for a few seconds when `flashNonce`
   /// changes, so it's easy to spot on the page it was opened at.
   @Field var flashAyah: Int = 0
+  /// Tajweed colouring, in the palette that suits the page colour.
+  @Field var tajweed: Bool = false
   @Field var flashNonce: Int = 0
   /// A still snapshot of the page's opening lines (the home screen's Continue card): no gestures or menus.
   @Field var preview: Bool = false
@@ -153,6 +155,8 @@ struct ReaderContext {
   let bookmarked: Set<Int>
   let interactive: Bool
   let act: (String, MushafWord, Int) -> Void
+  /// Tajweed colouring on: the printed page's words in their tajweed colours.
+  var tajweed: Bool = false
   /// The ayah being pressed (a grey band shows round it until the menu opens); 0 for none.
   var pressed: Int = 0
   var press: (Int) -> Void = { _ in }
@@ -233,11 +237,23 @@ struct WordView: View {
     }
   }
 
+  /// The word's font: in tajweed colours where they're on and loaded, else the page font as drawn.
+  private var wordFont: Font {
+    if useGlyph && ctx.tajweed,
+       let colour = PageFonts.shared.tajweedFont(page, size: size, dark: ctx.theme.dark, ink: UIColor(ctx.theme.ink)) {
+      return colour
+    }
+    return .custom(font, size: size)
+  }
+
   private var label: some View {
     let isCurrent = ctx.isCurrent(word)
+    // In tajweed colours the words keep them; still to come they're dimmed, as without.
+    let tajweedOn = useGlyph && ctx.tajweed && PageFonts.shared.tajweed[page] != nil
     return Text(useGlyph ? word.glyph : word.text)
-      .font(.custom(font, size: size))
+      .font(wordFont)
       .foregroundColor(ctx.color(word, page: page))
+      .opacity(tajweedOn && ctx.playing && page == ctx.currentPage && word.order > ctx.current && ctx.wordLevel ? 0.4 : 1)
       .fixedSize()
       .background {
         if isCurrent {
@@ -467,6 +483,8 @@ struct PageView: View {
   let lineHeight: CGFloat
   let ctx: ReaderContext
   var qcf: PageFonts.Metrics? = nil
+  /// This page's tajweed font has loaded (so it redraws in colour when it arrives).
+  var tajweedReady = false
 
   /// Each line, with its index among the page's word lines (-1 for headers and Bismillahs).
   private var rows: [(line: MushafLine, index: Int)] {
@@ -539,7 +557,8 @@ extension PageView: Equatable {
     guard a.page.number == b.page.number, a.size == b.size, a.width == b.width, a.lineHeight == b.lineHeight,
           a.qcf?.name == b.qcf?.name, a.ctx.theme.background == b.ctx.theme.background, a.ctx.theme.ink == b.ctx.theme.ink,
           a.ctx.theme.dark == b.ctx.theme.dark, a.ctx.focusFrom == b.ctx.focusFrom, a.ctx.focusTo == b.ctx.focusTo,
-          a.ctx.pressed == b.ctx.pressed, a.ctx.interactive == b.ctx.interactive else { return false }
+          a.ctx.pressed == b.ctx.pressed, a.ctx.interactive == b.ctx.interactive, a.ctx.tajweed == b.ctx.tajweed,
+          a.tajweedReady == b.tajweedReady else { return false }
     let n = a.page.number
     guard a.ctx.currentPage == n || b.ctx.currentPage == n else { return true }
     return a.ctx.playing == b.ctx.playing && a.ctx.current == b.ctx.current && a.ctx.from == b.ctx.from
@@ -926,6 +945,7 @@ struct QuranReaderView: ExpoSwiftUI.View {
       act: { action, word, page in
         props.onAction(["action": action, "surah": word.surah, "ayah": word.ayah, "page": page])
       },
+      tajweed: props.tajweed,
       pressed: pressedAyah,
       press: { key in withAnimation(.easeOut(duration: key == 0 ? 0.25 : 0.12)) { pressedAyah = key } }
     )
@@ -1010,7 +1030,7 @@ struct QuranReaderView: ExpoSwiftUI.View {
           } else {
             VStack(spacing: 0) {
               Spacer(minLength: 0)
-              PageView(page: p, size: size, width: area.width, lineHeight: lineHeight, ctx: ctx, qcf: fonts.metrics(p.number))
+              PageView(page: p, size: size, width: area.width, lineHeight: lineHeight, ctx: ctx, qcf: fonts.metrics(p.number), tajweedReady: fonts.tajweed[p.number] != nil)
                 .equatable()
                 .focusBands(dark: theme.dark)
               Spacer(minLength: 0)

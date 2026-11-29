@@ -77,6 +77,7 @@ enum Theme {
     static let white = PagePalette(background: Theme.color(0xFFFFFFFF), ink: Theme.color(0x1B1C20FF), accent: Theme.color(0x1F3A5FFF), recited: Theme.color(0x2F6286FF), dark: false)
     static let cream = PagePalette(background: Theme.color(0xF4EDDCFF), ink: Theme.color(0x2B251CFF), accent: Theme.color(0x8A6420FF), recited: Theme.color(0x3B6584FF), dark: false)
     static let charcoal = PagePalette(background: Theme.color(0x121316FF), ink: Theme.color(0xF3EEE2FF), accent: Theme.color(0xE2B456FF), recited: Theme.color(0x7FA7C7FF), dark: true)
+    static let dusk = PagePalette(background: Theme.color(0x131B2CFF), ink: Theme.color(0xECE6D8FF), accent: Theme.color(0xE2B456FF), recited: Theme.color(0x8FB3D1FF), dark: true)
     static let midnight = PagePalette(background: Theme.color(0x000000FF), ink: Theme.color(0xECE6D8FF), accent: Theme.color(0xE2B456FF), recited: Theme.color(0x86AECDFF), dark: true)
   }
 }

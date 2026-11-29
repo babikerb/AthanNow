@@ -319,6 +319,13 @@ export const paletteTokens = {
       "recited": "#7FA7C7",
       "dark": true
     },
+    "dusk": {
+      "bg": "#131B2C",
+      "text": "#ECE6D8",
+      "accent": "#E2B456",
+      "recited": "#8FB3D1",
+      "dark": true
+    },
     "midnight": {
       "bg": "#000000",
       "text": "#ECE6D8",

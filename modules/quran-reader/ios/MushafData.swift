@@ -235,6 +235,59 @@ final class PageFonts: ObservableObject {
 
   func metrics(_ page: Int) -> Metrics? { fonts[page] }
 
+  // MARK: Tajweed
+
+  /// Each page's font in full colour, loaded (not registered: it shares its name with the plain one).
+  @Published private(set) var tajweed: [Int: CTFontDescriptor] = [:]
+  private var tajweedLoading = Set<Int>()
+
+  /// The page's tajweed font at a size, in the palette for a light or dark page, its plain letters in
+  /// the page's own ink. Nil until it has loaded (the plain font shows meanwhile).
+  func tajweedFont(_ page: Int, size: CGFloat, dark: Bool, ink: UIColor) -> Font? {
+    guard let base = tajweed[page] else {
+      ensureTajweed(page)
+      return nil
+    }
+    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+    ink.getRed(&r, green: &g, blue: &b, alpha: &a)
+    let key = "\(page)|\(Int(size * 10))|\(dark)|\(Int(r * 255)),\(Int(g * 255)),\(Int(b * 255))"
+    if let cached = tajweedCache[key] { return cached }
+    var desc = base
+    if #available(iOS 16.0, *) {
+      // Palette 0 is for light pages, 1 for dark. Entries 0, 13 and 14 are the plain letters.
+      let cg = ink.cgColor
+      let colours: [NSNumber: CGColor] = [0: cg, 13: cg, 14: cg]
+      desc = CTFontDescriptorCreateCopyWithAttributes(base, [
+        kCTFontPaletteAttribute: NSNumber(value: dark ? 1 : 0),
+        kCTFontPaletteColorsAttribute: colours,
+      ] as CFDictionary)
+    }
+    let font = Font(CTFontCreateWithFontDescriptor(desc, size, nil))
+    if tajweedCache.count > 400 { tajweedCache.removeAll() }
+    tajweedCache[key] = font
+    return font
+  }
+  /// Fonts already made, by page, size, palette and ink: every word of a page asks for the same one.
+  private var tajweedCache: [String: Font] = [:]
+
+  func ensureTajweed(_ page: Int) {
+    guard page >= 1, page <= 604, tajweed[page] == nil, !tajweedLoading.contains(page) else { return }
+    tajweedLoading.insert(page)
+    let file = dir.appendingPathComponent("p\(page).tajweed.ttf")
+    DispatchQueue.global(qos: .userInitiated).async {
+      if !FileManager.default.fileExists(atPath: file.path),
+         let url = URL(string: "https://verses.quran.foundation/fonts/quran/hafs/v4/colrv1/ttf/p\(page).ttf"),
+         let data = try? Data(contentsOf: url), data.count > 10_000 {
+        try? data.write(to: file, options: .atomic)
+      }
+      let desc = (try? Data(contentsOf: file)).flatMap { CTFontManagerCreateFontDescriptorFromData($0 as CFData) }
+      DispatchQueue.main.async {
+        self.tajweedLoading.remove(page)
+        if let desc { self.tajweed[page] = desc }
+      }
+    }
+  }
+
   /// This page and the ones either side, nearest first.
   func prepare(around page: Int) {
     for p in [page, page - 1, page + 1, page - 2, page + 2] { ensure(p) }
@@ -257,6 +310,8 @@ final class PageFonts: ObservableObject {
           return
         }
         try? PageFonts.withoutColour(data).write(to: file, options: .atomic)
+        // The font as published, colours and all, for tajweed.
+        try? data.write(to: dir.appendingPathComponent("p\(page).tajweed.ttf"), options: .atomic)
       }
       let metrics = PageFonts.register(file, page: page)
       if metrics == nil { try? FileManager.default.removeItem(at: file) }

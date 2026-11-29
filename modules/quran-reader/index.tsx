@@ -44,6 +44,8 @@ export interface QuranReaderProps {
   /** An ayah to point out (surah * 1000 + ayah), boxed in grey for a few seconds each time `flashNonce` changes. */
   flashAyah?: number;
   flashNonce?: number;
+  /** Tajweed colouring on the printed page. */
+  tajweed?: boolean;
   /** Mushaf (the printed page), Translation (each ayah with its meaning) or Word by word. */
   view?: ReaderView;
   pageColor?: PageColor;

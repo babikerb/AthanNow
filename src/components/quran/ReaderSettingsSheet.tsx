@@ -22,8 +22,6 @@ import React from 'react';
 
 import { useTheme } from '../../design/theme';
 import { PAGE_PALETTES, type Display, type PageColour } from '../../quran/display';
-import { RECITERS } from '../../recitation/reciters';
-import { useRecitation, type RepeatMode } from '../../recitation/RecitationProvider';
 
 const LAYOUTS: { id: ReaderView; name: string }[] = [
   { id: 'mushaf', name: 'Page' },
@@ -35,21 +33,33 @@ const PAGE_COLOURS: { id: PageColour; name: string }[] = [
   { id: 'white', name: 'White' },
   { id: 'cream', name: 'Cream' },
   { id: 'charcoal', name: 'Charcoal' },
+  { id: 'dusk', name: 'Dusk' },
   { id: 'midnight', name: 'Midnight' },
-];
-const REPEAT: { id: RepeatMode; name: string }[] = [
-  { id: 'off', name: 'Off' },
-  { id: 'ayah', name: 'One ayah' },
-  { id: 'surah', name: 'The whole surah' },
 ];
 
 /**
  * The reader's settings: a native iOS form in a sheet. How the Quran is laid out, and how the
  * recitation plays. The colours are the app's own.
  */
+/** A page colour as itself: a disc of the page with its ink, ringed in the accent when chosen. */
+export function PageSwatch({ id, name, chosen, onChoose }: { id: PageColour; name: string; chosen: boolean; onChoose: () => void }) {
+  const t = useTheme();
+  const fill = id === 'system' ? t.c.bg : PAGE_PALETTES[id].bg;
+  const ink = id === 'system' ? t.c.text : PAGE_PALETTES[id].text;
+  return (
+    <VStack spacing={6} modifiers={[frame({ maxWidth: 1000 }), onTapGesture(onChoose)]}>
+      <ZStack>
+        <Circle modifiers={[frame({ width: 44, height: 44 }), foregroundStyle(chosen ? t.c.accent : t.c.hairline)]} />
+        <Circle modifiers={[frame({ width: chosen ? 37 : 41, height: chosen ? 37 : 41 }), foregroundStyle(fill)]} />
+        <SwiftText modifiers={[font({ size: 14, weight: 'semibold' }), foregroundColor(ink)]}>Aa</SwiftText>
+      </ZStack>
+      <SwiftText modifiers={[font({ size: 12, weight: chosen ? 'semibold' : 'regular' }), foregroundColor(chosen ? t.c.text : t.c.textSecondary)]}>{name}</SwiftText>
+    </VStack>
+  );
+}
+
 export function ReaderSettingsSheet({ open, onClose, display }: { open: boolean; onClose: () => void; display: Display }) {
   const t = useTheme();
-  const r = useRecitation();
   return (
     <Host style={{ position: 'absolute', width: 0, height: 0 }} colorScheme={t.scheme}>
       <BottomSheet isPresented={open} onIsPresentedChange={(v) => !v && onClose()}>
@@ -82,41 +92,21 @@ export function ReaderSettingsSheet({ open, onClose, display }: { open: boolean;
 
             {/* The page's colour, shown as itself: tap a swatch. Only the mushaf's page changes. */}
             <Section title="Page colour">
-              <HStack spacing={0}>
-                {PAGE_COLOURS.map((c) => {
-                  const fill = c.id === 'system' ? t.c.bg : PAGE_PALETTES[c.id].bg;
-                  const chosen = display.pageColor === c.id;
-                  return (
-                    <VStack key={c.id} spacing={6} modifiers={[frame({ maxWidth: 1000 }), onTapGesture(() => display.set({ pageColor: c.id }))]}>
-                      <ZStack>
-                        <Circle modifiers={[frame({ width: 40, height: 40 }), foregroundStyle(chosen ? t.c.accent : t.c.hairline)]} />
-                        <Circle modifiers={[frame({ width: chosen ? 33 : 37, height: chosen ? 33 : 37 }), foregroundStyle(fill)]} />
-                        <SwiftText modifiers={[font({ size: 13, weight: 'semibold' }), foregroundColor(c.id === 'system' ? t.c.text : PAGE_PALETTES[c.id].text)]}>Aa</SwiftText>
-                      </ZStack>
-                      <SwiftText modifiers={[font({ size: 12, weight: chosen ? 'semibold' : 'regular' }), foregroundColor(chosen ? t.c.text : t.c.textSecondary)]}>{c.name}</SwiftText>
-                    </VStack>
-                  );
-                })}
-              </HStack>
+              {[PAGE_COLOURS.slice(0, 3), PAGE_COLOURS.slice(3)].map((row, i) => (
+                <HStack key={i} spacing={0} modifiers={[padding({ top: 6, bottom: 6 })]}>
+                  {row.map((c) => (
+                    <PageSwatch key={c.id} id={c.id} name={c.name} chosen={display.pageColor === c.id} onChoose={() => display.set({ pageColor: c.id })} />
+                  ))}
+                </HStack>
+              ))}
             </Section>
 
-            <Section title="Recitation">
-              <Picker label="Reciter" systemImage="person.wave.2" selection={r.reciter.id} onSelectionChange={(id: string) => r.setReciter(id)} modifiers={[pickerStyle('menu')]}>
-                {RECITERS.map((x) => (
-                  <SwiftText key={x.id} modifiers={[tag(x.id)]}>
-                    {x.name}
-                  </SwiftText>
-                ))}
-              </Picker>
-              <Picker label="Repeat" systemImage="repeat" selection={r.repeat} onSelectionChange={(v: string) => r.setRepeat(v as RepeatMode)} modifiers={[pickerStyle('menu')]}>
-                {REPEAT.map((x) => (
-                  <SwiftText key={x.id} modifiers={[tag(x.id)]}>
-                    {x.name}
-                  </SwiftText>
-                ))}
-              </Picker>
-              <Toggle label="Play on to the next surah" systemImage="forward.end" isOn={r.autoplay} onIsOnChange={r.setAutoplay} />
-              <Toggle label="Keep the screen on" systemImage="sun.max" isOn={display.keepAwake} onIsOnChange={(v) => display.set({ keepAwake: v })} />
+            <Section footer={<SwiftText>The rules of recitation in colour, on any page colour.</SwiftText>}>
+              <Toggle label="Tajweed colours" systemImage="paintbrush.pointed" isOn={display.tajweed} onIsOnChange={(v) => display.set({ tajweed: v })} />
+            </Section>
+
+            <Section>
+              <Toggle label="Keep the screen on while reading" systemImage="sun.max" isOn={display.keepAwake} onIsOnChange={(v) => display.set({ keepAwake: v })} />
             </Section>
           </Form>
           </VStack>

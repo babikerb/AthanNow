@@ -950,6 +950,7 @@ function ReaderSurface(props: {
       recitedHex={props.colors.recited}
       textScale={props.display.textScale}
       showTranslit={props.display.translit}
+      tajweed={props.display.tajweed}
       onTextScale={(scale) => props.display.set({ textScale: scale })}
       onZoomChange={props.onZoomChange}
       onPageChange={props.onPageChange}
