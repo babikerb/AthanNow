@@ -17,7 +17,8 @@ import { SheetHeader, SheetIconButton, SheetTitle } from '../Sheet';
 import { arabicStyle, radius, space } from '../../theme/theme';
 import { Caption } from '../../design/Card';
 
-const SOURCE_KEY = 'athannow.meaning.source.v1';
+// v2: the short commentary became the default; an earlier default choice isn't carried over.
+const SOURCE_KEY = 'athannow.meaning.source.v2';
 
 /**
  * The Meaning sheet: what a passage means. The ayahs it covers (each with its translation), then the
@@ -168,6 +169,21 @@ function SheetBody({
   const first = ayahs[0];
   const last = ayahs[ayahs.length - 1];
   const surah = first ? getSurah(first.surah) : undefined;
+  // A long commentary shows its opening (about 120 words) until asked for the rest.
+  const [full, setFull] = useState(false);
+  useEffect(() => setFull(false), [meaning]);
+  const words = (meaning?.blocks ?? []).map((b) => b.runs.map((r) => r.text).join('').split(/\s+/).length);
+  let shown = meaning?.blocks.length ?? 0;
+  if (!full) {
+    let n = 0;
+    shown = 0;
+    for (const w of words) {
+      shown++;
+      n += w;
+      if (n >= 120) break;
+    }
+  }
+  const more = !!meaning && shown < meaning.blocks.length;
 
   return (
     <>
@@ -251,7 +267,8 @@ function SheetBody({
               <ActivityIndicator color={t.c.textSecondary} />
             </View>
           ) : meaning.blocks.length ? (
-            meaning.blocks.map((b, i) => (
+            <>
+            {meaning.blocks.slice(0, shown).map((b, i) => (
               <Text
                 key={i}
                 variant={b.kind === 'heading' ? 'headline' : 'body'}
@@ -268,7 +285,17 @@ function SheetBody({
                   ),
                 )}
               </Text>
-            ))
+            ))}
+            {more ? (
+              <PressableScale haptic="select" onPress={() => setFull(true)} accessibilityRole="button" accessibilityLabel="Read the rest of the commentary">
+                <View style={{ minHeight: 44, justifyContent: 'center', marginTop: t.spacing.sm }}>
+                  <Text variant="subhead" style={{ fontWeight: '600', color: t.c.accentText }}>
+                    Read more
+                  </Text>
+                </View>
+              </PressableScale>
+            ) : null}
+            </>
           ) : (
             <Text variant="subhead" color="textSecondary">
               No commentary on this passage in {MEANING_SOURCES.find((s) => s.id === meaning.source)?.name}.

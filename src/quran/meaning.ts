@@ -10,13 +10,15 @@ export interface MeaningSource {
   name: string;
 }
 
+// Shortest first: Tazkirul Quran gives the gist of a passage in a paragraph or two; Ibn Kathir and
+// Ma'arif go into depth for those who want it.
 export const MEANING_SOURCES: MeaningSource[] = [
-  { id: 169, name: 'Ibn Kathir (abridged)' },
-  { id: 168, name: "Ma'arif al-Qur'an" },
-  { id: 817, name: 'Tazkirul Quran' },
+  { id: 817, name: 'Tazkirul Quran (short)' },
+  { id: 169, name: 'Ibn Kathir (in depth)' },
+  { id: 168, name: "Ma'arif al-Qur'an (in depth)" },
 ];
 
-export const DEFAULT_MEANING_SOURCE = 169;
+export const DEFAULT_MEANING_SOURCE = 817;
 
 export interface AyahRef {
   surah: number;
