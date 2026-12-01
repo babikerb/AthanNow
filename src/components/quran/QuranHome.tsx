@@ -133,7 +133,7 @@ export function QuranHome({
       >
         <HadithCard />
 
-        <ContinueCard pageColors={pageColors} lastPage={lastPage} started={started} onContinue={onContinue} onOpenPage={onOpenPage} />
+        <ContinueCard width={width - gutter * 2} pageColors={pageColors} lastPage={lastPage} started={started} onContinue={onContinue} onOpenPage={onOpenPage} />
 
         <AyahOfTheDay dark={dark} onOpenAyah={onOpenAyah} />
 
@@ -212,7 +212,7 @@ export function QuranHome({
  * Where you left off: the last page read, and one tap back to it. While a recitation is playing it
  * becomes Listening now: the page being recited (still, not tracked word by word), a way back to it, and pause.
  */
-function ContinueCard({ pageColors, lastPage, started, onContinue, onOpenPage }: { pageColors: { bg: string; text: string; dark: boolean }; lastPage: number; started: boolean; onContinue: () => void; onOpenPage: (page: number) => void }) {
+function ContinueCard({ width, pageColors, lastPage, started, onContinue, onOpenPage }: { width: number; pageColors: { bg: string; text: string; dark: boolean }; lastPage: number; started: boolean; onContinue: () => void; onOpenPage: (page: number) => void }) {
   const t = useTheme();
   const r = useRecitation();
   const listening = !!r.surahId && r.isPlaying;
@@ -228,31 +228,60 @@ function ContinueCard({ pageColors, lastPage, started, onContinue, onOpenPage }:
   // The page being recited, as it stands: no word lit as it goes (that's the reader's to show).
   const current = null;
 
-  // The page itself, small and upright in the mushaf's own colour: every line as printed.
-  const thumb = (
-    <View pointerEvents="none" style={{ width: 92, height: 134, borderRadius: radius.sm, borderCurve: "continuous", overflow: "hidden", backgroundColor: pageColors.bg }} importantForAccessibility="no-hide-descendants">
-      <QuranReader
-        style={{ flex: 1 }}
-        preview
-        thumbnail
-        backgroundHex={pageColors.bg}
-        inkHex={pageColors.text}
-        accentHex={t.c.accent}
-        recitedHex={t.c.info}
-        page={page}
-        pageNonce={page}
-        dark={pageColors.dark}
-        current={null}
-        bismillahSurah={0}
-        follow={false}
-        topInset={0}
-        bottomInset={0}
-        surahTitles={[]}
-        bookmarkedPages={NO_PAGES}
-        onPageChange={() => {}}
-        onTap={() => {}}
-        onAction={() => {}}
-      />
+  // Every size set outright (the native page inside reports no size of its own to lean on).
+  const pad = t.spacing.lg;
+  const bookW = 96;
+  const bookH = 136;
+  const textW = width - pad * 2 - bookW - t.spacing.lg - 6;
+
+  // The page as a book to pick up: the printed page itself, small, in the mushaf's own colour, a
+  // spine down its right edge (it opens right to left), and the leaves behind it showing at the
+  // other edges, each a step darker, so it reads as a volume rather than a flat picture.
+  const book = (
+    <View style={{ width: bookW + 6, height: bookH + 4 }} importantForAccessibility="no-hide-descendants">
+      {[2, 1].map((n) => (
+        <View
+          key={n}
+          style={{
+            position: "absolute",
+            left: n * 3,
+            top: n * 2,
+            width: bookW,
+            height: bookH,
+            borderRadius: radius.sm,
+            borderCurve: "continuous",
+            backgroundColor: pageColors.bg,
+            opacity: n === 2 ? 0.45 : 0.7,
+          }}
+        />
+      ))}
+      <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: bookW, height: bookH, borderRadius: radius.sm, borderCurve: "continuous", overflow: "hidden", backgroundColor: pageColors.bg }}>
+        <QuranReader
+          style={{ width: bookW, height: bookH }}
+          preview
+          thumbnail
+          backgroundHex={pageColors.bg}
+          inkHex={pageColors.text}
+          accentHex={t.c.accent}
+          recitedHex={t.c.info}
+          page={page}
+          pageNonce={page}
+          dark={pageColors.dark}
+          current={null}
+          bismillahSurah={0}
+          follow={false}
+          topInset={0}
+          bottomInset={0}
+          surahTitles={[]}
+          bookmarkedPages={NO_PAGES}
+          onPageChange={() => {}}
+          onTap={() => {}}
+          onAction={() => {}}
+        />
+        {/* The spine: the binding's fold, darker at the edge. */}
+        <View style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: 5, backgroundColor: pageColors.text, opacity: 0.16 }} />
+        <View style={{ position: "absolute", right: 5, top: 0, bottom: 0, width: StyleSheet.hairlineWidth, backgroundColor: pageColors.text, opacity: 0.22 }} />
+      </View>
     </View>
   );
 
@@ -262,23 +291,21 @@ function ContinueCard({ pageColors, lastPage, started, onContinue, onOpenPage }:
       onPress={open}
       accessibilityRole="button"
       accessibilityLabel={listening ? `Back to the recitation, ${surah.transliteration}, ayah ${ayah}` : fresh ? "Start reading from Al-Fatihah" : `Continue reading ${names}, page ${page}`}
-      style={{ marginTop: t.spacing.md }}
+      style={{ marginTop: t.spacing.md, width }}
     >
-      <Card feature padded={false}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.lg, padding: t.spacing.lg }}>
-          {thumb}
-          <View style={{ flex: 1, alignItems: "flex-start", gap: space.xxs }}>
-            <Caption>{listening ? "Listening now" : fresh ? "Start reading" : "Continue reading"}</Caption>
-            <Text variant="headline" numberOfLines={2}>
-              {names}
-            </Text>
-            <Text variant="footnote" color="textSecondary" numberOfLines={1}>
-              {listening ? `Ayah ${ayah}, ${r.reciter.name}` : fresh ? "The Opening, page 1" : `Ayah ${ayah}, page ${page}`}
-            </Text>
-            <Button label={listening ? "Listen" : fresh ? "Start" : "Continue"} variant="secondary" onPress={open} style={{ marginTop: t.spacing.sm }} />
-          </View>
+      <View style={{ width, flexDirection: "row", alignItems: "center", gap: t.spacing.lg, padding: pad, borderRadius: t.radii.feature, borderCurve: "continuous", backgroundColor: t.c.surface1 }}>
+        {book}
+        <View style={{ width: textW, alignItems: "flex-start", gap: space.xxs }}>
+          <Caption>{listening ? "Listening now" : fresh ? "Start reading" : "Continue reading"}</Caption>
+          <Text variant="headline" numberOfLines={2}>
+            {names}
+          </Text>
+          <Text variant="footnote" color="textSecondary" numberOfLines={1}>
+            {listening ? `Ayah ${ayah}, ${r.reciter.name}` : fresh ? "The Opening, page 1" : `Ayah ${ayah}, page ${page}`}
+          </Text>
+          <Button label={listening ? "Listen" : fresh ? "Start" : "Continue"} variant="secondary" onPress={open} style={{ marginTop: t.spacing.sm }} />
         </View>
-      </Card>
+      </View>
     </PressableScale>
   );
 }
