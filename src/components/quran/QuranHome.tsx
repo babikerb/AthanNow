@@ -1,7 +1,8 @@
 import { SymbolView } from "expo-symbols";
+import { pageImageFile } from "quran-reader";
 import { JUZ_START } from "../../utils/mushaf";
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Animated, AppState, Image, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Animated, AppState, Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { getSurah } from "../../data/surahs";
@@ -228,31 +229,40 @@ function ContinueCard({ width, pageColors, lastPage, started, onContinue, onOpen
   // The page being recited, as it stands: no word lit as it goes (that's the reader's to show).
   const current = null;
 
-  // How far through the Quran this page is, and the juz it falls in.
-  const through = Math.max(0, Math.min(1, page / 604));
   const juz = JUZ_START.filter((p) => p <= page).length;
 
-  // One column, as the other cards on this page: where you are in words, how far through the
-  // Quran as a line, and the way back in. Nothing in it sizes itself.
+  // The whole page as a still picture (drawn once by the reader into an image; no live reader in
+  // the card), centred, its size set outright from the card's width.
+  const inner = width - t.spacing.lg * 2;
+  const pageW = Math.min(inner, 240);
+  const pageH = Math.round(pageW * 1.48);
+  const [picture, setPicture] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setPicture(null);
+    pageImageFile({ page, width: pageW, height: pageH, colors: { bg: pageColors.bg, text: pageColors.text, accent: t.c.accent }, dark: pageColors.dark })
+      .then((uri) => alive && setPicture(uri))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [page, pageW, pageH, pageColors.bg, pageColors.text, pageColors.dark, t.c.accent]);
+
+  // One column: what it is, the page itself, where it is, the way in.
   return (
     <Card feature padded={false} style={{ marginTop: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: t.spacing.lg }}>
       <Caption>{listening ? "Listening now" : fresh ? "Start reading" : "Continue reading"}</Caption>
-      <Text variant="title2" header numberOfLines={2} style={{ marginTop: t.spacing.sm }}>
+      <Pressable onPress={open} accessibilityRole="button" accessibilityLabel={`Open page ${page}`} style={{ alignSelf: "center", marginTop: t.spacing.md }}>
+        <View style={{ width: pageW, height: pageH, borderRadius: radius.sm, borderCurve: "continuous", overflow: "hidden", backgroundColor: pageColors.bg, alignItems: "center", justifyContent: "center" }}>
+          {picture ? <Image source={{ uri: picture }} style={{ width: pageW, height: pageH }} /> : <ActivityIndicator color={pageColors.text} />}
+        </View>
+      </Pressable>
+      <Text variant="headline" numberOfLines={2} style={{ marginTop: t.spacing.md }}>
         {names}
       </Text>
       <Text variant="subhead" color="textSecondary" numberOfLines={1} style={{ marginTop: space.xxs }}>
         {listening ? `Ayah ${ayah}, ${r.reciter.name}` : fresh ? "The Opening, page 1" : `Ayah ${ayah}, page ${page}, juz ${juz}`}
       </Text>
-      {fresh ? null : (
-        <View accessible accessibilityLabel={`${Math.round(through * 100)} percent through the Quran`} style={{ marginTop: t.spacing.md }}>
-          <View style={{ height: 4, borderRadius: radius.pill, backgroundColor: t.c.surface2, overflow: "hidden" }}>
-            <View style={{ width: `${through * 100}%`, height: 4, borderRadius: radius.pill, backgroundColor: t.c.accent }} />
-          </View>
-          <Text variant="caption" color="textSecondary" style={{ marginTop: space.xs, fontVariant: ["tabular-nums"] }}>
-            Page {page} of 604
-          </Text>
-        </View>
-      )}
       <Button label={listening ? "Back to the recitation" : fresh ? "Start reading" : "Continue reading"} fullWidth onPress={open} style={{ marginTop: t.spacing.lg }} />
     </Card>
   );
