@@ -232,13 +232,13 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
                 !r.isToday && r.date < today && { opacity: 0.45 },
               ]}
             >
-              {/* Two lines: the day (its date bold), then the Hijri date. Friday, Jumu'ah, in the accent. */}
+              {/* Two lines: the day (its date bold), then the Hijri date. */}
               <View style={styles.dateCol}>
                 <View style={styles.dateLine}>
                   <Text variant="headline" color={r.isToday ? 'accentText' : 'text'} maxFontSizeMultiplier={1.2} style={styles.tabular}>
                     {r.date.getDate()}
                   </Text>
-                  <Text variant="caption2" color={r.isToday || r.date.getDay() === 5 ? 'accentText' : 'textSecondary'} maxFontSizeMultiplier={1.2} style={{ fontWeight: r.date.getDay() === 5 ? '700' : undefined }}>
+                  <Text variant="caption2" color={r.isToday ? 'accentText' : 'textSecondary'} maxFontSizeMultiplier={1.2}>
                     {r.weekday}
                   </Text>
                   {r.occasion && <View style={[styles.occasionDot, { backgroundColor: c.accent }]} />}
