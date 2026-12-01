@@ -84,7 +84,7 @@ ${arabic}
 
 “${translation}”
 
-Shared from AthanNow: Prayer Times
+Shared from MyDeen
 Get it for free on the App Store`;
   const share = () => {
     ActionSheetIOS.showActionSheetWithOptions(

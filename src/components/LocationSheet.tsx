@@ -71,7 +71,7 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
   const usingGps = !location.isManual && status === 'ready';
   const gpsSubtitle =
     permission === 'denied'
-      ? 'Location is off for AthanNow'
+      ? 'Location is off for MyDeen'
       : status === 'loading' && !location.isManual
         ? 'Finding you…'
         : status === 'error' && !location.isManual

@@ -5,5 +5,5 @@ import Foundation
 @available(iOS 16.2, *)
 struct AthanLiveActivityAttributes: ActivityAttributes {
   public struct ContentState: Codable, Hashable {}
-  var name: String = "AthanNow"
+  var name: String = "MyDeen"
 }
