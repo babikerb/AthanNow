@@ -223,7 +223,7 @@ struct AthanWidgetView: View {
       default: SmallView(data: data, now: entry.date)
       }
     } else {
-      Text("Open MyDeen to load prayer times.")
+      Text("Open AthanNow to load prayer times.")
         .font(DTFont.text(12))
         .foregroundColor(DTNight.skyTextSecondary)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
@@ -500,7 +500,7 @@ struct InlineView: View {
           Image(systemName: "moon.stars.fill")
         }
       } else {
-        Label("MyDeen", systemImage: "moon.stars.fill")
+        Label("AthanNow", systemImage: "moon.stars.fill")
       }
     }
     .accessoryContainer()
@@ -552,7 +552,7 @@ struct AthanGroupWidgetView: View {
     if let data = entry.data, nextPrayer(data, now: entry.date) != nil {
       PrayerGroupRectangularView(data: data, ids: ids, now: entry.date)
     } else {
-      Label("Open MyDeen", systemImage: "moon.stars.fill").font(.caption2).accessoryContainer()
+      Label("Open AthanNow", systemImage: "moon.stars.fill").font(.caption2).accessoryContainer()
     }
   }
 }

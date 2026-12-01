@@ -12,7 +12,7 @@ enum AyahShare {
   static func text(surah: Int, ayah: Int, title: String) -> String {
     let arabic = MushafStore.shared.ayahText[surah * 1000 + ayah] ?? ""
     let meaning = MushafStore.shared.translation(surah, ayah)
-    return "\(reference(surah: surah, ayah: ayah, title: title))\n\n\(arabic)\n\n\u{201C}\(meaning)\u{201D}\n\nShared from MyDeen\nGet it for free on the App Store"
+    return "\(reference(surah: surah, ayah: ayah, title: title))\n\n\(arabic)\n\n\u{201C}\(meaning)\u{201D}\n\nShared from AthanNow: Prayer Times\nGet it for free on the App Store"
   }
 
   static func text(_ word: MushafWord, title: String) -> String {
@@ -98,7 +98,7 @@ struct ShareCard: View {
             .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.sm, style: .continuous))
         }
         VStack(alignment: .leading, spacing: Theme.Space.xxs) {
-          Text("MyDeen")
+          Text("AthanNow")
             .font(.system(size: Theme.Size.footnote, weight: .bold))
             .foregroundColor(theme.ink)
           Text("Get it free on the App Store")

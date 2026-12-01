@@ -191,7 +191,7 @@ export default function SettingsScreen() {
   const [accessibilityOpen, setAccessibilityOpen] = useState(false);
 
   const confirmReset = () => {
-    Alert.alert('Reset all data', 'This erases everything MyDeen has saved: settings, location, bookmarks, goals and reading progress, downloads, and scheduled athans. The app then starts over as if newly installed. This cannot be undone.', [
+    Alert.alert('Reset all data', 'This erases everything AthanNow has saved: settings, location, bookmarks, goals and reading progress, downloads, and scheduled athans. The app then starts over as if newly installed. This cannot be undone.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Erase Everything',
@@ -360,7 +360,7 @@ export default function SettingsScreen() {
                 title="Spoken Qibla directions"
                 accessory={<Toggle label="Spoken Qibla directions" value={settings.accessibility.qiblaSpoken} onValueChange={(v) => settings.updateAccessibility({ qiblaSpoken: v })} />}
               />
-              <ListRow title="iOS accessibility settings" onPress={() => Linking.openSettings().catch(() => {})} accessibilityHint="Opens MyDeen in the iOS Settings app" />
+              <ListRow title="iOS accessibility settings" onPress={() => Linking.openSettings().catch(() => {})} accessibilityHint="Opens AthanNow in the iOS Settings app" />
             </ListGroup>
         </ScrollView>
       </Sheet>

@@ -198,7 +198,7 @@ export function Onboarding() {
 
   switch (step) {
     case 'welcome':
-      title = 'MyDeen';
+      title = 'AthanNow';
       body = 'Prayer times, the Qibla and the Quran, for wherever you are.';
       primary = { label: 'Get started', onPress: next };
       if (mode === 'replay') secondary = { label: 'Close', onPress: finish };
@@ -223,7 +223,7 @@ export function Onboarding() {
         primary = { label: 'Continue', onPress: next };
         secondary = { label: 'Choose a different city', onPress: () => setCitySheet(true) };
       } else if (permission === 'denied') {
-        body = 'Location is off for MyDeen, so choose your city.';
+        body = 'Location is off for AthanNow, so choose your city.';
         primary = { label: 'Choose a city', onPress: () => setCitySheet(true) };
         secondary = { label: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) };
       } else {
@@ -238,7 +238,7 @@ export function Onboarding() {
       const n = settings.notifications;
       const prayersOn = PRAYERS.some((p) => n.athanEnabled[p.key]);
       if (notif === 'denied') {
-        body = 'Notifications are off for MyDeen. Turn them on in Settings to hear the athan.';
+        body = 'Notifications are off for AthanNow. Turn them on in Settings to hear the athan.';
         secondary = { label: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) };
       } else {
         body = 'Choose what to be told of.';
