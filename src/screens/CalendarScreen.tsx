@@ -25,7 +25,7 @@ const COLUMNS: { id: string; label: string }[] = [
   { id: 'maghrib', label: 'Maghrib' },
   { id: 'isha', label: 'Isha' },
 ];
-const ROW_H = 62;
+const ROW_H = 54;
 const DATE_COL = 62;
 
 // Hijri date as numbers (the form Hermes reliably splits into parts on iOS; spelled-out months come
@@ -224,19 +224,25 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
               accessible
               accessibilityLabel={r.isToday ? `Today, ${label}` : label}
               onLayout={r.isToday ? (e) => onTodayLayout(e.nativeEvent.layout.y) : undefined}
-              style={[styles.row, { minHeight: ROW_H, paddingHorizontal: gutter, borderBottomColor: c.hairline }, r.isToday && { backgroundColor: c.surface2 }]}
+              style={[
+                styles.row,
+                { minHeight: ROW_H, paddingHorizontal: gutter, borderBottomColor: c.hairline },
+                r.isToday && { backgroundColor: c.surface2 },
+                // Days already gone recede, so today and what's ahead stand out.
+                !r.isToday && r.date < today && { opacity: 0.45 },
+              ]}
             >
-              {/* Three lines: weekday, the date in bold, then the Hijri month and day. */}
+              {/* Two lines: the day (its date bold), then the Hijri date. Friday, Jumu'ah, in the accent. */}
               <View style={styles.dateCol}>
                 <View style={styles.dateLine}>
-                  <Text variant="caption2" color={r.isToday ? 'accentText' : 'textSecondary'} maxFontSizeMultiplier={1.2}>
+                  <Text variant="headline" color={r.isToday ? 'accentText' : 'text'} maxFontSizeMultiplier={1.2} style={styles.tabular}>
+                    {r.date.getDate()}
+                  </Text>
+                  <Text variant="caption2" color={r.isToday || r.date.getDay() === 5 ? 'accentText' : 'textSecondary'} maxFontSizeMultiplier={1.2} style={{ fontWeight: r.date.getDay() === 5 ? '700' : undefined }}>
                     {r.weekday}
                   </Text>
                   {r.occasion && <View style={[styles.occasionDot, { backgroundColor: c.accent }]} />}
                 </View>
-                <Text variant="headline" color={r.isToday ? 'accentText' : 'text'} maxFontSizeMultiplier={1.2} style={styles.tabular}>
-                  {r.date.getDate()}
-                </Text>
                 <Text variant="caption2" color="textTertiary" numberOfLines={1} maxFontSizeMultiplier={1.2}>
                   {r.hijriShort} {r.hijriDay}
                 </Text>
