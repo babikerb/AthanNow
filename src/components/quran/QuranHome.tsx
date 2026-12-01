@@ -1,7 +1,7 @@
 import { SymbolView } from "expo-symbols";
 import { QuranReader } from "quran-reader";
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, AppState, ScrollView, useWindowDimensions, View } from "react-native";
+import { Animated, AppState, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { getSurah } from "../../data/surahs";
@@ -239,7 +239,7 @@ function ContinueCard({ dark, lastPage, started, onContinue, onOpenPage }: { dar
       >
         <Card feature padded={false} style={{ paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: t.spacing.md }}>
           <Caption header>{listening ? "Listening now" : fresh ? "Start reading" : "Continue reading"}</Caption>
-          <View pointerEvents="none" style={{ height: 104, marginTop: t.spacing.xs, marginHorizontal: -t.spacing.sm }}>
+          <View pointerEvents="none" style={{ height: 96, marginTop: t.spacing.xs }}>
             <QuranReader
               style={{ flex: 1 }}
               preview
@@ -262,7 +262,9 @@ function ContinueCard({ dark, lastPage, started, onContinue, onOpenPage }: { dar
               onAction={() => {}}
             />
           </View>
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: t.spacing.md, marginTop: t.spacing.sm }}>
+          {/* As Ayah of the day ends: a hairline, then where it is and the way in. */}
+          <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: t.c.hairline, marginTop: t.spacing.sm }} />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingTop: t.spacing.md }}>
             <View style={{ flex: 1 }}>
               <Text variant="headline" numberOfLines={2}>
                 {names}
@@ -271,9 +273,8 @@ function ContinueCard({ dark, lastPage, started, onContinue, onOpenPage }: { dar
                 {listening ? `Ayah ${ayah}, ${r.reciter.name}` : fresh ? "The Opening, page 1" : `Ayah ${ayah}, page ${page}`}
               </Text>
             </View>
-            {onPage.length > 1 ? null : <Text style={{ ...arabicStyle('name'), color: t.c.text }}>{surah.arabicName}</Text>}
+            <Button label={listening ? "Listen" : fresh ? "Start" : "Continue"} variant="secondary" onPress={open} />
           </View>
-          <Button label={listening ? "Back to the recitation" : fresh ? "Start reading" : "Continue reading"} variant="secondary" fullWidth onPress={open} style={{ marginTop: t.spacing.md }} />
         </Card>
       </PressableScale>
     </>
