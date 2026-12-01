@@ -93,6 +93,7 @@ const NativeModule =
         ayah: (surah: number, ayah: number) => { arabic: string; translation: string };
         shareAyah?: (surah: number, ayah: number, title: string, asImage: boolean, background: string, ink: string, accent: string, dark: boolean) => void;
         ayahImageFile?: (surah: number, ayah: number, title: string, background: string, ink: string, accent: string, dark: boolean) => Promise<string | null>;
+        pageImageFile?: (page: number, width: number, height: number, background: string, ink: string, accent: string, dark: boolean) => Promise<string | null>;
       }>('QuranReader')
     : null;
 
@@ -118,6 +119,16 @@ export async function ayahImageFile(opts: { surah: number; ayah: number; title: 
   if (!NativeModule?.ayahImageFile) return null;
   try {
     return await NativeModule.ayahImageFile(opts.surah, opts.ayah, opts.title, opts.colors.bg, opts.colors.text, opts.colors.accent, opts.dark);
+  } catch {
+    return null;
+  }
+}
+
+/** A whole page as a still picture, its file URL (null where it can't be drawn). */
+export async function pageImageFile(opts: { page: number; width: number; height: number; colors: { bg: string; text: string; accent: string }; dark: boolean }): Promise<string | null> {
+  if (!NativeModule?.pageImageFile) return null;
+  try {
+    return await NativeModule.pageImageFile(opts.page, opts.width, opts.height, opts.colors.bg, opts.colors.text, opts.colors.accent, opts.dark);
   } catch {
     return null;
   }

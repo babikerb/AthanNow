@@ -1,7 +1,7 @@
 import { SymbolView } from "expo-symbols";
-import { QuranReader } from "quran-reader";
+import { pageImageFile } from "quran-reader";
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, AppState, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Animated, AppState, Image, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { getSurah } from "../../data/surahs";
@@ -228,62 +228,23 @@ function ContinueCard({ width, pageColors, lastPage, started, onContinue, onOpen
   // The page being recited, as it stands: no word lit as it goes (that's the reader's to show).
   const current = null;
 
-  // Every size set outright (the native page inside reports no size of its own to lean on).
+  // The whole page, as a still picture drawn once by the reader (a plain image here: no live reader
+  // inside the card, so nothing in it can size itself). Sizes set outright.
   const pad = t.spacing.lg;
-  const bookW = 96;
-  const bookH = 136;
-  const textW = width - pad * 2 - bookW - t.spacing.lg - 6;
-
-  // The page as a book to pick up: the printed page itself, small, in the mushaf's own colour, a
-  // spine down its right edge (it opens right to left), and the leaves behind it showing at the
-  // other edges, each a step darker, so it reads as a volume rather than a flat picture.
-  const book = (
-    <View style={{ width: bookW + 6, height: bookH + 4 }} importantForAccessibility="no-hide-descendants">
-      {[2, 1].map((n) => (
-        <View
-          key={n}
-          style={{
-            position: "absolute",
-            left: n * 3,
-            top: n * 2,
-            width: bookW,
-            height: bookH,
-            borderRadius: radius.sm,
-            borderCurve: "continuous",
-            backgroundColor: pageColors.bg,
-            opacity: n === 2 ? 0.45 : 0.7,
-          }}
-        />
-      ))}
-      <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: bookW, height: bookH, borderRadius: radius.sm, borderCurve: "continuous", overflow: "hidden", backgroundColor: pageColors.bg }}>
-        <QuranReader
-          style={{ width: bookW, height: bookH }}
-          preview
-          thumbnail
-          backgroundHex={pageColors.bg}
-          inkHex={pageColors.text}
-          accentHex={t.c.accent}
-          recitedHex={t.c.info}
-          page={page}
-          pageNonce={page}
-          dark={pageColors.dark}
-          current={null}
-          bismillahSurah={0}
-          follow={false}
-          topInset={0}
-          bottomInset={0}
-          surahTitles={[]}
-          bookmarkedPages={NO_PAGES}
-          onPageChange={() => {}}
-          onTap={() => {}}
-          onAction={() => {}}
-        />
-        {/* The spine: the binding's fold, darker at the edge. */}
-        <View style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: 5, backgroundColor: pageColors.text, opacity: 0.16 }} />
-        <View style={{ position: "absolute", right: 5, top: 0, bottom: 0, width: StyleSheet.hairlineWidth, backgroundColor: pageColors.text, opacity: 0.22 }} />
-      </View>
-    </View>
-  );
+  const pageW = 108;
+  const pageH = 160;
+  const textW = width - pad * 2 - pageW - t.spacing.lg;
+  const [picture, setPicture] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setPicture(null);
+    pageImageFile({ page, width: pageW, height: pageH, colors: { bg: pageColors.bg, text: pageColors.text, accent: t.c.accent }, dark: pageColors.dark })
+      .then((uri) => alive && setPicture(uri))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [page, pageColors.bg, pageColors.text, pageColors.dark, t.c.accent]);
 
   return (
     <PressableScale
@@ -294,7 +255,9 @@ function ContinueCard({ width, pageColors, lastPage, started, onContinue, onOpen
       style={{ marginTop: t.spacing.md, width }}
     >
       <View style={{ width, flexDirection: "row", alignItems: "center", gap: t.spacing.lg, padding: pad, borderRadius: t.radii.feature, borderCurve: "continuous", backgroundColor: t.c.surface1 }}>
-        {book}
+        <View style={{ width: pageW, height: pageH, borderRadius: radius.sm, borderCurve: "continuous", overflow: "hidden", backgroundColor: pageColors.bg, alignItems: "center", justifyContent: "center" }} importantForAccessibility="no-hide-descendants">
+          {picture ? <Image source={{ uri: picture }} style={{ width: pageW, height: pageH }} /> : <ActivityIndicator color={pageColors.text} />}
+        </View>
         <View style={{ width: textW, alignItems: "flex-start", gap: space.xxs }}>
           <Caption>{listening ? "Listening now" : fresh ? "Start reading" : "Continue reading"}</Caption>
           <Text variant="headline" numberOfLines={2}>

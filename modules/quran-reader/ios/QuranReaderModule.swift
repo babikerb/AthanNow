@@ -21,6 +21,12 @@ public class QuranReaderModule: Module {
       ]
     }
 
+    /// A whole page as a still picture (PNG in the caches folder), for the Quran home's Continue card.
+    AsyncFunction("pageImageFile") { (page: Int, width: Double, height: Double, background: String, ink: String, accent: String, dark: Bool) async -> String? in
+      let theme = ReaderTheme.app(background: background, ink: ink, accent: accent, recited: "", dark: dark)
+      return await PageSnapshot.png(page: page, width: width, height: height, theme: theme)
+    }
+
     /// The ayah's image card written to a temporary PNG; its file URL, or nil if it can't be drawn.
     /// The app shares it through React Native's share sheet.
     AsyncFunction("ayahImageFile") { (surah: Int, ayah: Int, title: String, background: String, ink: String, accent: String, dark: Bool) async -> String? in
