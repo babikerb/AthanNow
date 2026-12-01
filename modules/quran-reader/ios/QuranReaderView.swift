@@ -40,6 +40,8 @@ final class QuranReaderProps: ExpoSwiftUI.ViewProps {
   @Field var flashNonce: Int = 0
   /// A still snapshot of the page's opening lines (the home screen's Continue card): no gestures or menus.
   @Field var preview: Bool = false
+  /// The whole page, small, as a thumbnail (with `preview`): every line fitted into the frame.
+  @Field var thumbnail: Bool = false
   /// "mushaf" (the printed page, pinch to zoom), "translation" (each ayah with its meaning under it)
   /// or "words" (each word with its meaning under it).
   @Field var view: String = "mushaf"
@@ -852,6 +854,8 @@ struct QuranReaderView: ExpoSwiftUI.View {
         theme.background.ignoresSafeArea()
         if !ready {
           ProgressView()
+        } else if props.preview && props.thumbnail {
+          thumbnailPage(size: geo.size, theme: theme)
         } else if props.preview {
           previewPage(width: geo.size.width - 28, theme: theme)
         } else if !flowing && zoom <= 1.001 {
@@ -1008,6 +1012,25 @@ struct QuranReaderView: ExpoSwiftUI.View {
   }
 
   // MARK: Preview
+
+  /// The whole page drawn small, as printed: every line fitted to the frame, its own page font.
+  private func thumbnailPage(size: CGSize, theme: ReaderTheme) -> some View {
+    let pad: CGFloat = 6
+    let width = size.width - pad * 2
+    return VStack(spacing: 0) {
+      if let p = MushafStore.shared.page(clampPage(props.page)) {
+        let lineHeight = (size.height - pad * 2) / CGFloat(max(p.lines.count, 15))
+        PageView(page: p, size: width / CGFloat(MushafStore.shared.ref), width: width, lineHeight: lineHeight, ctx: context(theme),
+                 qcf: fonts.metrics(p.number), waiting: !fonts.failed.contains(p.number))
+      }
+      Spacer(minLength: 0)
+    }
+    .padding(pad)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    .clipped()
+    .allowsHitTesting(false)
+    .onAppear { fonts.prepare(around: clampPage(props.page)) }
+  }
 
   /// The page's opening lines at a comfortable size, from the top.
   private func previewPage(width: CGFloat, theme: ReaderTheme) -> some View {

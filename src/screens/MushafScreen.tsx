@@ -593,7 +593,7 @@ function Reader({ display }: { display: Display }) {
   return (
     <View style={{ flex: 1 }}>
       <QuranHome
-        pageColors={{ bg: pagePalette.bg, text: pagePalette.text }}
+        pageColors={{ bg: pagePalette.bg, text: pagePalette.text, dark: pagePalette.dark }}
         dark={appDark}
         lastPage={page}
         started={!restored || hasRead}

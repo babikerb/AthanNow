@@ -40,6 +40,8 @@ export interface QuranReaderProps {
   onZoomChange?: (zoomed: boolean) => void;
   /** A still snapshot of the page's opening lines, with no gestures or menus. */
   preview?: boolean;
+  /** With preview: the whole page drawn small, as a thumbnail. */
+  thumbnail?: boolean;
   /** Ayahs being explained (the Meaning sheet), from and to as surah * 1000 + ayah: a soft tint. */
   focusFrom?: number;
   focusTo?: number;
