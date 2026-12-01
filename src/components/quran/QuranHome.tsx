@@ -273,6 +273,7 @@ function ContinueCard({ dark, lastPage, started, onContinue, onOpenPage }: { dar
             </View>
             {onPage.length > 1 ? null : <Text style={{ ...arabicStyle('name'), color: t.c.text }}>{surah.arabicName}</Text>}
           </View>
+          <Button label={listening ? "Back to the recitation" : fresh ? "Start reading" : "Continue reading"} variant="secondary" fullWidth onPress={open} style={{ marginTop: t.spacing.md }} />
         </Card>
       </PressableScale>
     </>
@@ -327,20 +328,16 @@ function HadithCard() {
           card never changes size as they turn; only the current one shows, centred between the
           heading and its source, which keeps to the card's foot. */}
       <View style={{ marginVertical: t.spacing.sm }}>
-        {HADITH.map((x, i) => (
-          <Animated.View
-            key={i}
-            importantForAccessibility="no"
-            style={[
-              { opacity: i === index ? fade : 0, justifyContent: "center" },
-              i === LONGEST ? null : { position: "absolute", top: 0, bottom: 0, left: 0, right: 0 },
-            ]}
-          >
-            <Text variant="body" style={{ lineHeight: 22, fontWeight: "600" }}>
-              “{x.text}”
-            </Text>
-          </Animated.View>
-        ))}
+        {/* The longest, unseen, holds the card's height; only the current one is drawn over it (one
+            animated view, so no earlier hadith can be left showing beneath it). */}
+        <Text variant="body" style={{ lineHeight: 22, fontWeight: "600", opacity: 0 }} importantForAccessibility="no">
+          “{HADITH[LONGEST].text}”
+        </Text>
+        <Animated.View key={index} importantForAccessibility="no" style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, justifyContent: "center", opacity: fade }}>
+          <Text variant="body" style={{ lineHeight: 22, fontWeight: "600" }}>
+            “{h.text}”
+          </Text>
+        </Animated.View>
       </View>
       <Animated.View style={{ opacity: fade }} importantForAccessibility="no">
         <Text variant="footnote" color="textSecondary" numberOfLines={1}>

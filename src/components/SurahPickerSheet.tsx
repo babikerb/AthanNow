@@ -394,7 +394,7 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ mode, vis
     <Sheet visible={visible} onClose={onClose} title={mode === 'search' ? 'Search' : 'Contents'} size="large">
       {mode === 'search' ? (
         <SheetSearchField
-          placeholder="Surahs, ayahs, pages, juz or words"
+          placeholder="Surah, ayah, page or word"
           value={query}
           onChangeText={setQuery}
           returnKeyType="search"
@@ -435,28 +435,14 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ mode, vis
                   ))}
                 </View>
               ) : null}
-              <Caption header style={{ paddingHorizontal: t.spacing.xl, marginBottom: t.spacing.md }}>
-                Search for
-              </Caption>
-              <View style={{ paddingHorizontal: t.spacing.xl, gap: t.spacing.lg }}>
-                {[
-                  ['text.book.closed', 'A surah', 'Al-Kahf, kahf, yasin, or its number'],
-                  ['number', 'An ayah', '2:255, or baqarah 255'],
-                  ['book.pages', 'A page or juz', 'page 50, juz 30'],
-                  ['character.book.closed', 'Words in Arabic', 'الرحمن, صبر, without the marks'],
-                  ['magnifyingglass', 'Words in the meaning', 'mercy, patience, gardens'],
-                ].map(([icon, title, hint]) => (
-                  <View key={title} style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.md }}>
-                    <View style={{ flex: 1 }}>
-                      <Text variant="body" style={{ fontWeight: '600' }}>
-                        {title}
-                      </Text>
-                      <Text variant="footnote" color="textSecondary">
-                        {hint}
-                      </Text>
-                    </View>
-                  </View>
-                ))}
+              {/* With nothing typed: one quiet line of what it finds, under any recent searches. */}
+              <View style={{ paddingHorizontal: t.spacing.xxl, paddingTop: recent.length ? t.spacing.sm : t.spacing.xxxl, alignItems: 'center', gap: t.spacing.xs }}>
+                <Text variant="headline" color="textSecondary" style={{ textAlign: 'center' }}>
+                  Find anything in the Quran
+                </Text>
+                <Text variant="subhead" color="textSecondary" style={{ textAlign: 'center' }}>
+                  A surah by name or number, an ayah like 2:255, a page or juz, or any word in Arabic or English.
+                </Text>
               </View>
             </View>
           }

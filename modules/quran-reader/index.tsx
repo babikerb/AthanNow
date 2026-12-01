@@ -127,7 +127,8 @@ export function ayahText(surah: number, ayah: number): { arabic: string; transla
     const t = NativeModule?.ayah(surah, ayah) ?? { arabic: '', translation: '' };
     // The end-of-ayah mark held to the last word (a no-break space), so it never wraps onto a line
     // of its own.
-    return { ...t, arabic: t.arabic.replace(/\s+(\S+)\s*$/, '\u00A0$1') };
+    // Without the rub el hizb mark (\u06DE) that opens an ayah starting a quarter of a juz.
+    return { ...t, arabic: t.arabic.replace(/^[\u06DE\u06E9]\s*/, '').replace(/\s+(\S+)\s*$/, '\u00A0$1') };
   } catch {
     return { arabic: '', translation: '' };
   }

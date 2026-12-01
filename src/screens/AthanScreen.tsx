@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Linking, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, AppState, Linking, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LocationSheet } from '../components/LocationSheet';
@@ -67,6 +67,15 @@ export default function AthanScreen() {
   const [locationSheetOpen, setLocationSheetOpen] = useState(false);
   // The month's times, a page pushed over this one.
   const [calendarOpen, setCalendarOpen] = useState(false);
+  // The sky is drawn afresh whenever the app comes back to the front: after a long while away iOS
+  // can hand it back blank.
+  const [skyKey, setSkyKey] = useState(0);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setSkyKey((k) => k + 1);
+    });
+    return () => sub.remove();
+  }, []);
   const calendarRef = useRef<CalendarHandle>(null);
   // The open sky between the chrome and the hero, where the sun or moon travels (pt, screen coords).
   const [zone, setZone] = useState<{ top: number; bottom: number } | null>(null);
@@ -240,7 +249,7 @@ export default function AthanScreen() {
   if (!prayerData) {
     return (
       <View style={[styles.container, { backgroundColor: SCENES.night.full.sky[0][0] }]}>
-        <SkyScene period="night" width={winW} height={winH} layout="full" clearTop={chromeH} groundLift={groundLift} />
+        <SkyScene key={skyKey} period="night" width={winW} height={winH} layout="full" clearTop={chromeH} groundLift={groundLift} />
         {locationSheet}
       </View>
     );
@@ -311,7 +320,7 @@ export default function AthanScreen() {
   return (
     <View style={[styles.container, { backgroundColor: SCENES[period].full.sky[0][0] }]}>
       <View style={StyleSheet.absoluteFill}>
-        <SkyScene period={period} width={winW} height={winH} layout="full" clearTop={chromeH} zone={zone ?? undefined} arc={arc} groundLift={groundLift} instant={debugSwitch} blend={blend} moon={moon} />
+        <SkyScene key={skyKey} period={period} width={winW} height={winH} layout="full" clearTop={chromeH} zone={zone ?? undefined} arc={arc} groundLift={groundLift} instant={debugSwitch} blend={blend} moon={moon} />
       </View>
 
       <HomePage scroll={large} minHeight={winH}>

@@ -33,6 +33,7 @@ import {
   Animated,
   AppState,
   Easing,
+  Alert,
   LayoutAnimation,
   PanResponder,
   StyleSheet,
@@ -650,7 +651,7 @@ function Reader({ display }: { display: Display }) {
                 ) : null}
 
                 {/* Flowing text fades out under the bars instead of running behind them. */}
-                {display.view !== "mushaf" || zoomed || landscape ? (
+                {(display.view !== "mushaf" || zoomed) && !landscape ? (
                   <>
                     {/* In landscape the page's own head and number scroll with it: a soft fade at each edge. */}
                     <EdgeFade edge="top" color={pageBg} height={landscape && hidden ? 44 : hidden ? topInset + 18 : insets.top + TOP_BAR + 36} solid={landscape && hidden ? 4 : hidden ? topInset - 6 : insets.top + TOP_BAR - 4} />
@@ -722,8 +723,10 @@ function Reader({ display }: { display: Display }) {
                         Juz {juz}, page {page}
                       </Text>
                   </GlassButton>
-                  {/* As wide as back, so the title's capsule sits in the middle. */}
-                  <View style={{ width: 48 }} />
+                  {/* Reading settings at the top right, as wide as back, so the title sits in the middle. */}
+                  <GlassButton onPress={() => setDisplayOpen(true)} label="Reading settings" style={{ width: 48, height: 48, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+                    <SymbolView name="gearshape" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                  </GlassButton>
                 </View>
                 </SchemeOverride>
 
@@ -749,8 +752,8 @@ function Reader({ display }: { display: Display }) {
                     {/* Above the player, one row: the page's settings and search, round, at either end;
                         between them, away from the page being recited, the way back to it. */}
                     <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.sm }}>
-                      <GlassButton onPress={() => setDisplayOpen(true)} label={"Reading settings"} style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
-                          <SymbolView name="gearshape" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                      <GlassButton onPress={() => setSearchOpen(true)} label={"Search"} style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+                          <SymbolView name="magnifyingglass" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                       </GlassButton>
                       <View pointerEvents="box-none" style={{ flex: 1, alignItems: "center" }}>
                         {offRecitation && !playerAway ? (
@@ -761,8 +764,13 @@ function Reader({ display }: { display: Display }) {
                           </GlassButton>
                         ) : null}
                       </View>
-                      <GlassButton onPress={() => setSearchOpen(true)} label={"Search"} style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
-                          <SymbolView name="magnifyingglass" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                      {/* Reciting to the page, followed as you read: coming. */}
+                      <GlassButton
+                        onPress={() => Alert.alert("Recite with the page", "Coming soon, in sha Allah. Recite aloud and the page follows you as you read.")}
+                        label="Recite with the page, coming soon"
+                        style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}
+                      >
+                        <SymbolView name="mic" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                       </GlassButton>
                     </View>
                     {/* Nothing playing: the player condensed to one line, the width of the screen so the
