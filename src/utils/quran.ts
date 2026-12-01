@@ -194,8 +194,8 @@ export async function searchMeaning(query: string, limit = 300): Promise<AyahHit
   const words = query.toLowerCase().replace(/[^a-z' ]/g, ' ').split(/\s+/).filter((w) => w.length >= 2);
   if (!words.length || words.join('').length < 3) return [];
   const index = await buildIndex();
-  const starts = words.map((w) => new RegExp(`\b${w.replace(/'/g, "'?")}`));
-  const whole = words.map((w) => new RegExp(`\b${w.replace(/'/g, "'?")}\b`));
+  const starts = words.map((w) => new RegExp(`\\b${w.replace(/'/g, "'?")}`));
+  const whole = words.map((w) => new RegExp(`\\b${w.replace(/'/g, "'?")}\\b`));
   const scored: { hit: AyahHit; score: number; order: number }[] = [];
   index.forEach((a, order) => {
     if (!starts.every((r) => r.test(a.normEn))) return;
