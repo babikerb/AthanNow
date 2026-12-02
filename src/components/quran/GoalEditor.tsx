@@ -112,7 +112,7 @@ export function GoalEditor({
   const daysLeft = Math.max(1, Math.round((fromKey(dayKey(by)).getTime() - fromKey(dayKey()).getTime()) / 86400000) + 1);
   const perDay = Math.ceil(pagesInAll / daysLeft);
   const explain = `About ${perDay} ${perDay === 1 ? 'page' : 'pages'} a day for ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}.`;
-  const reminderNote = blocked ? 'Notifications are off for AthanNow. Turn them on in Settings to get this reminder.' : undefined;
+  const reminderNote = blocked ? 'Notifications are off for MyDeen. Turn them on in Settings to get this reminder.' : undefined;
 
   const turnReminder = async (on: boolean) => {
     setRemind(on);
