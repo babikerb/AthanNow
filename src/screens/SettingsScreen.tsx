@@ -33,7 +33,7 @@ import { downloadAllPages, isOfflineDownloaded } from '../utils/mushafCache';
 import { classifyPermission, type PermissionUIState } from '../utils/permissionState';
 import { space } from '../theme/theme';
 
-const PRIVACY_URL = 'https://athannow.bbabiker.com/privacy';
+const PRIVACY_URL = 'https://mydeen.bbabiker.com/privacy';
 
 const MINUTE_OPTIONS = [0, 5, 10, 15, 20, 30];
 
