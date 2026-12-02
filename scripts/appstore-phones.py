@@ -38,7 +38,7 @@ def background():
 
 
 def phone(shot):
-    """The screenshot in a phone: a thin rim, a black bezel, rounded corners and the Dynamic Island."""
+    """The screenshot in a phone: a thin rim, a black bezel and rounded corners."""
     sw = 1000 * SS
     s = shot.convert('RGB').resize((sw, int(shot.height * sw / shot.width)), Image.LANCZOS)
     bez = 34 * SS
@@ -52,10 +52,6 @@ def phone(shot):
     mask = Image.new('L', s.size, 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, s.width - 1, s.height - 1), radius=R - bez, fill=255)
     out.paste(s, (rim + bez, rim + bez), mask)
-    # The Dynamic Island, over the status bar.
-    iw, ih = int(sw * 0.3), int(sw * 0.088)
-    ix, iy = rim + bez + (sw - iw) // 2, rim + bez + int(sw * 0.03)
-    d.rounded_rectangle((ix, iy, ix + iw, iy + ih), radius=ih // 2, fill=(0, 0, 0))
     return out
 
 
