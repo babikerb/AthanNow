@@ -102,8 +102,6 @@ const TOP_BAR = 4 + 52;
 const HEAD = 26;
 const FOOT = 34;
 const PAGE_GAP = 4;
-// A page counts as read after this long on it.
-const READ_AFTER_MS = 12000;
 
 /**
  * The Quran tab: the mushaf set word by word (modules/quran-reader), pinch to zoom from the printed
@@ -263,9 +261,24 @@ function Reader({ display }: { display: Display }) {
     },
     [jumpTo],
   );
+  // A page turned during that moment isn't lost: the last one reported is kept and taken as soon as
+  // the moment is over, so every turn counts for Continue reading however briefly the page was open.
+  const heldPage = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onReaderPage = useCallback((p: number) => {
-    if (Date.now() - leapAt.current < 900) return;
+    if (heldPage.current) clearTimeout(heldPage.current);
+    heldPage.current = null;
+    const wait = 900 - (Date.now() - leapAt.current);
+    if (wait > 0) {
+      heldPage.current = setTimeout(() => {
+        heldPage.current = null;
+        setPage(p);
+      }, wait);
+      return;
+    }
     setPage(p);
+  }, []);
+  useEffect(() => () => {
+    if (heldPage.current) clearTimeout(heldPage.current);
   }, []);
 
   // Swiping in from the left edge goes back, as on any pushed page.
@@ -321,7 +334,7 @@ function Reader({ display }: { display: Display }) {
     };
   }, [reading, focused, display.keepAwake]);
 
-  // A page counts towards today once it has been open a little while, with the app in front.
+  // A page counts towards today as soon as it is turned to, with the app in front.
   const [active, setActive] = useState(AppState.currentState === "active");
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) =>
@@ -331,8 +344,7 @@ function Reader({ display }: { display: Display }) {
   }, []);
   useEffect(() => {
     if (!reading || !focused || !active) return;
-    const id = setTimeout(() => progress.markRead(page), READ_AFTER_MS);
-    return () => clearTimeout(id);
+    progress.markRead(page);
   }, [page, reading, focused, active]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The tab bar is hidden while the mushaf is open, and back when leaving the tab.
