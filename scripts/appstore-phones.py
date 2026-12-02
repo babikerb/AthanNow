@@ -97,7 +97,10 @@ def slide(path, out, lean):
 
 if __name__ == '__main__':
     FLAT = '--flat' in sys.argv  # face on, no turn
-    src_dir, out_dir = [a for a in sys.argv[1:] if a != '--flat'][:2]
+    for a in sys.argv:  # --size=1206x2622 for the 6.3" slot (default 1320x2868, 6.9")
+        if a.startswith('--size='):
+            W, H = (int(n) for n in a[7:].split('x'))
+    src_dir, out_dir = [a for a in sys.argv[1:] if not a.startswith('--')][:2]
     os.makedirs(out_dir, exist_ok=True)
     files = sorted(f for f in glob.glob(os.path.join(src_dir, '*')) if f.lower().endswith(('.png', '.jpg', '.jpeg')))
     for i, f in enumerate(files):
