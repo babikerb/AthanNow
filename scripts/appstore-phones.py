@@ -84,7 +84,9 @@ def tilt(img, lean):
 
 def slide(path, out, lean):
     bg = background().resize((W * SS, H * SS), Image.BILINEAR)
-    ph = tilt(phone(Image.open(path)), lean)
+    ph = phone(Image.open(path))
+    if lean:
+        ph = tilt(ph, lean)
     scale = min(W * SS * 0.84 / ph.width, H * SS * 0.86 / ph.height)
     ph = ph.resize((int(ph.width * scale), int(ph.height * scale)), Image.LANCZOS)
     x, y = (bg.width - ph.width) // 2, (bg.height - ph.height) // 2
@@ -98,10 +100,11 @@ def slide(path, out, lean):
 
 
 if __name__ == '__main__':
-    src_dir, out_dir = sys.argv[1], sys.argv[2]
+    FLAT = '--flat' in sys.argv  # face on, no turn
+    src_dir, out_dir = [a for a in sys.argv[1:] if a != '--flat'][:2]
     os.makedirs(out_dir, exist_ok=True)
     files = sorted(f for f in glob.glob(os.path.join(src_dir, '*')) if f.lower().endswith(('.png', '.jpg', '.jpeg')))
     for i, f in enumerate(files):
         out = os.path.join(out_dir, os.path.splitext(os.path.basename(f))[0] + '.png')
-        slide(f, out, 1 if i % 2 == 0 else -1)
+        slide(f, out, 0 if FLAT else (1 if i % 2 == 0 else -1))
         print(out)
