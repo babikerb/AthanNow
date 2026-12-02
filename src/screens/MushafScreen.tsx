@@ -752,9 +752,8 @@ function Reader({ display }: { display: Display }) {
                     {/* Above the player, one row: the page's settings and search, round, at either end;
                         between them, away from the page being recited, the way back to it. */}
                     <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.sm }}>
-                      <GlassButton onPress={() => setSearchOpen(true)} label={"Search"} style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
-                          <SymbolView name="magnifyingglass" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
-                      </GlassButton>
+                      {/* Balances the search button so the way back to the recitation sits centred. */}
+                      <View style={{ width: 52, height: 52 }} />
                       <View pointerEvents="box-none" style={{ flex: 1, alignItems: "center" }}>
                         {offRecitation && !playerAway ? (
                           <GlassButton onPress={() => playingPage && jumpTo(playingPage)} label={`Back to the recitation, page ${playingPage}`} style={{ height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }}>
@@ -764,8 +763,9 @@ function Reader({ display }: { display: Display }) {
                           </GlassButton>
                         ) : null}
                       </View>
-                      {/* Balances the search button so the way back to the recitation sits centred. */}
-                      <View style={{ width: 52, height: 52 }} />
+                      <GlassButton onPress={() => setSearchOpen(true)} label={"Search"} style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+                          <SymbolView name="magnifyingglass" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                      </GlassButton>
                     </View>
                     {/* Nothing playing: the player condensed to one line, the width of the screen so the
                         reciter's name shows in full. */}
