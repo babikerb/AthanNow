@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "AthanNow",
+    "name": "MyDeen",
     "slug": "AthanNow",
     "version": "4.0.0",
     "orientation": "default",
@@ -20,9 +20,7 @@
         "CFBundleDisplayName": "MyDeen",
         "CADisableMinimumFrameDurationOnPhone": true,
         "ITSAppUsesNonExemptEncryption": false,
-        "NSLocationWhenInUseUsageDescription": "MyDeen uses your location to calculate prayer times and the Qibla direction. You can search for a city instead.",
-        "NSMicrophoneUsageDescription": "MyDeen listens while you recite, to follow along word by word. Your voice stays on your iPhone.",
-        "NSSpeechRecognitionUsageDescription": "MyDeen recognises your recitation on your iPhone to follow along word by word."
+        "NSLocationWhenInUseUsageDescription": "MyDeen uses your location to calculate prayer times and the Qibla direction. You can search for a city instead."
       },
       "entitlements": {
         "com.apple.developer.usernotifications.time-sensitive": true,
@@ -80,7 +78,7 @@
         "expo-audio",
         {
           "enableBackgroundPlayback": true,
-          "microphonePermission": "MyDeen listens while you recite, to follow along word by word. Your voice stays on your iPhone."
+          "microphonePermission": false
         }
       ]
     ],

@@ -33,7 +33,6 @@ import {
   Animated,
   AppState,
   Easing,
-  Alert,
   LayoutAnimation,
   PanResponder,
   StyleSheet,
@@ -765,14 +764,8 @@ function Reader({ display }: { display: Display }) {
                           </GlassButton>
                         ) : null}
                       </View>
-                      {/* Reciting to the page, followed as you read: coming. */}
-                      <GlassButton
-                        onPress={() => Alert.alert("Recite with the page", "Coming soon, in sha Allah. Recite aloud and the page follows you as you read.")}
-                        label="Recite with the page, coming soon"
-                        style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}
-                      >
-                        <SymbolView name="mic" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
-                      </GlassButton>
+                      {/* Balances the search button so the way back to the recitation sits centred. */}
+                      <View style={{ width: 52, height: 52 }} />
                     </View>
                     {/* Nothing playing: the player condensed to one line, the width of the screen so the
                         reciter's name shows in full. */}

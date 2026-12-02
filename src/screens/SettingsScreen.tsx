@@ -247,7 +247,7 @@ export default function SettingsScreen() {
         sticky
         right={
           <Button
-            label={cityName.length > 16 ? `${cityName.slice(0, 15)}…` : cityName}
+            label={cityName.split(',')[0]}
             variant="secondary"
             accessibilityHint="Changes the location"
             onPress={() => setLocationSheetOpen(true)}
