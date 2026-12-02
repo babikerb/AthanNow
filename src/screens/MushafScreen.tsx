@@ -72,7 +72,6 @@ import {
   useBookmarks,
 } from "../hooks/useBookmarks";
 import { setImmersive } from "../navigation/immersive";
-import { surahPages, type Goal } from "../quran/goals";
 import {
   firstAyahOnPage,
   pageForAyah,
@@ -406,16 +405,6 @@ function Reader({ display }: { display: Display }) {
       progress.markHeard(s.id);
   }, [r.surahId, r.ayahIndex, r.isPlaying]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const openGoal = useCallback(
-    (goal: Goal) => {
-      setGoalsOpen(false);
-      if (goal.target.kind === "surah")
-        jumpTo(surahPages(goal.target.surah)[0]);
-      else jumpTo(pageRef.current);
-    },
-    [jumpTo],
-  );
-
   const playFrom = useCallback(
     (ref: AyahRef, onPage: number) => {
       haptic.light();
@@ -596,7 +585,6 @@ function Reader({ display }: { display: Display }) {
         onClose={() => setGoalsOpen(false)}
         progress={progress}
         dark={appDark}
-        onOpenGoal={openGoal}
       />
     </>
   );
@@ -665,9 +653,11 @@ function Reader({ display }: { display: Display }) {
                 {/* Flowing text fades out under the bars instead of running behind them. */}
                 {(display.view !== "mushaf" || zoomed) && !landscape ? (
                   <>
-                    {/* In landscape the page's own head and number scroll with it: a soft fade at each edge. */}
-                    <EdgeFade edge="top" color={pageBg} height={landscape && hidden ? 44 : hidden ? topInset + 18 : insets.top + TOP_BAR + 36} solid={landscape && hidden ? 4 : hidden ? topInset - 6 : insets.top + TOP_BAR - 4} />
-                    <EdgeFade edge="bottom" color={pageBg} height={landscape && hidden ? insets.bottom + 44 : hidden ? bottomInset + 18 : insets.bottom + 170} solid={landscape && hidden ? insets.bottom + 4 : hidden ? bottomInset - 6 : insets.bottom + 128} />
+                    {/* In landscape the page's own head and number scroll with it: a soft fade at each edge.
+                        With the bars hidden, the running head and the page number sit on solid page colour,
+                        so the text never shows through behind them. */}
+                    <EdgeFade edge="top" color={pageBg} height={landscape && hidden ? 44 : hidden ? topInset + 40 : insets.top + TOP_BAR + 36} solid={landscape && hidden ? 4 : hidden ? topInset + 4 : insets.top + TOP_BAR - 4} />
+                    <EdgeFade edge="bottom" color={pageBg} height={landscape && hidden ? insets.bottom + 44 : hidden ? bottomInset + 40 : insets.bottom + 170} solid={landscape && hidden ? insets.bottom + 4 : hidden ? bottomInset + 4 : insets.bottom + 128} />
                   </>
                 ) : null}
 

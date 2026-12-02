@@ -382,8 +382,9 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ mode, vis
                 Page {pageForAyah(h.surahId, h.ayah)}
               </Text>
             </View>
-            <HighlightedArabic text={h.text} words={markAr} color={t.c.accentText} ink={t.c.text} numberOfLines={isArabic ? 4 : 2} />
-            {h.translation ? <Highlighted text={h.translation} words={markEn} color={t.c.text} numberOfLines={isArabic ? 2 : 4} /> : null}
+            {/* Shown in full: cut short, the word searched for can fall in the part left out. */}
+            <HighlightedArabic text={h.text} words={markAr} color={t.c.accentText} ink={t.c.text} />
+            {h.translation ? <Highlighted text={h.translation} words={markEn} color={t.c.text} /> : null}
           </View>
         )}
       </PressableScale>

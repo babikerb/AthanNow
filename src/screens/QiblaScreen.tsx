@@ -106,7 +106,8 @@ const Rose = React.memo(function Rose({
     <Animated.View style={[styles.fill, { transform: [{ rotate: dialSpin }] }]}>
       {ticks}
 
-      {MARKS.map((m, i) => (
+      {/* A mark the Kaaba sits on is left out, so the two never draw over each other. */}
+      {MARKS.map((m, i) => (hasLocation && Math.abs(((((m.deg - qiblaBearing) % 360) + 540) % 360) - 180) < 14 ? null : (
         <View
           key={m.deg}
           style={{
@@ -127,7 +128,7 @@ const Rose = React.memo(function Rose({
             {m.label}
           </Animated.Text>
         </View>
-      ))}
+      )))}
 
       {/* Qibla marker riding the rim at the Qibla bearing: the Kaaba glyph, light until facing it, then gold. */}
       {hasLocation && (

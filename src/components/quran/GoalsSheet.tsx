@@ -22,7 +22,6 @@ import { GoalRings, ringColors } from './GoalRings';
 function GoalRow({
   status,
   color,
-  onOpen,
   onEdit,
   onRemove,
   onTick,
@@ -30,7 +29,6 @@ function GoalRow({
 }: {
   status: GoalStatus;
   color?: string;
-  onOpen: () => void;
   onEdit: () => void;
   onRemove: () => void;
   /** Ticks it done today (or, for one in your own time, finished). */
@@ -41,35 +39,28 @@ function GoalRow({
   const t = useTheme();
   const { use24Hour } = useSettings();
   const reminder = status.goal.reminder;
-  const detail = reminder ? `${status.detail}. Reminder at ${reminderClock(reminder, use24Hour)}` : status.detail;
+  const streak = status.streak > 1 ? `. ${status.streak} ${status.goal.schedule.kind === 'days' ? 'in a row' : 'day streak'}` : '';
+  const detail = `${status.detail}${streak}${reminder ? `. Reminder at ${reminderClock(reminder, use24Hour)}` : ''}`;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      {/* The whole row is the tick: only the reader marks a goal done. */}
       <PressableScale
         scaleTo={1}
-        haptic="select"
-        onPress={onOpen}
-        accessibilityRole="button"
+        haptic="success"
+        onPress={onTick}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: status.done }}
         accessibilityLabel={`${status.title}, ${detail}`}
-        accessibilityHint="Opens it in the reader"
+        accessibilityHint={status.done ? 'Unticks it' : 'Ticks it as done'}
         style={{ flex: 1 }}
       >
         {({ pressed }) => (
           <View style={{ minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md, paddingVertical: t.spacing.md, paddingLeft: t.spacing.lg, backgroundColor: pressed ? t.c.surface2 : 'transparent' }}>
-            {/* The tick: only the reader marks a goal done. */}
-            <PressableScale
-              haptic="success"
-              onPress={onTick}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: status.done }}
-              accessibilityLabel={status.done ? 'Done. Tap to untick' : 'Tick as done'}
-              hitSlop={10}
-            >
-              {status.done ? (
-                <SymbolView name="checkmark.circle.fill" size={26} tintColor={color ?? t.c.accent} style={{ width: 28, height: 28 }} />
-              ) : (
-                <View style={{ width: 24, height: 24, margin: space.xxs, borderRadius: radius.pill, borderWidth: 2, borderColor: color ?? t.c.glyphQuiet }} />
-              )}
-            </PressableScale>
+            {status.done ? (
+              <SymbolView name="checkmark.circle.fill" size={26} tintColor={color ?? t.c.accent} style={{ width: 28, height: 28 }} />
+            ) : (
+              <View style={{ width: 24, height: 24, margin: space.xxs, borderRadius: radius.pill, borderWidth: 2, borderColor: color ?? t.c.glyphQuiet }} />
+            )}
             <View style={{ flex: 1 }}>
               <Text variant="body" numberOfLines={1} style={{ fontWeight: '600' }}>
                 {status.title}
@@ -87,7 +78,6 @@ function GoalRow({
         colorScheme={t.scheme}
         items={
           <>
-            <MenuButton label="Open in the reader" onPress={onOpen} />
             {onFinish ? (
               <MenuButton label={status.goal.finished ? 'Not finished yet' : 'Mark as finished'} onPress={onFinish} />
             ) : null}
@@ -120,7 +110,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
  * Reading goals: today's rings, then each goal with how it stands and its reminder. With none yet,
  * a few words and a button to set one; nothing opens by itself.
  */
-export function GoalsSheet({ visible, onClose, progress, dark, onOpenGoal }: { visible: boolean; onClose: () => void; progress: QuranProgress; dark: boolean; onOpenGoal: (goal: Goal) => void }) {
+export function GoalsSheet({ visible, onClose, progress, dark }: { visible: boolean; onClose: () => void; progress: QuranProgress; dark: boolean }) {
   const t = useTheme();
   const today = progress.statuses.filter((s) => s.today);
   const later = progress.statuses.filter((s) => !s.today);
@@ -134,7 +124,6 @@ export function GoalsSheet({ visible, onClose, progress, dark, onOpenGoal }: { v
       key={s.goal.id}
       status={s}
       color={color}
-      onOpen={() => onOpenGoal(s.goal)}
       onEdit={() => setEditing(s.goal)}
       onRemove={() => progress.removeGoal(s.goal.id)}
       onTick={() =>

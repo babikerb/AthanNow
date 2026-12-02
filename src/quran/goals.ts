@@ -130,6 +130,35 @@ export interface GoalStatus {
   progress: number;
   /** "Done for today", "1 of 2 pages", "Next on Friday", "42% read". */
   detail: string;
+  /** Times in a row it was ticked when due (days for a daily goal, its days for one on chosen days). */
+  streak: number;
+}
+
+/** Whether a goal is due on a day (yyyy-mm-dd): every day, its weekdays, or each day up to its date. */
+function dueOn(g: Goal, key: string): boolean {
+  if (g.schedule.kind === 'daily') return true;
+  if (g.schedule.kind === 'days') return g.schedule.days.includes(fromKey(key).getDay());
+  if (g.schedule.kind === 'by') return key <= g.schedule.date;
+  return false;
+}
+
+/**
+ * The run of ticks up to today: each day it was due and ticked adds one, days it wasn't due are passed
+ * over, and today not yet ticked doesn't break it (there's still time). A goal in your own time has none.
+ */
+export function goalStreak(g: Goal, now = new Date()): number {
+  if (g.schedule.kind === 'open') return 0;
+  const ticks = new Set(g.checked ?? []);
+  const today = dayKey(now);
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let n = 0;
+  for (let i = 0; i < 366; i++, d.setDate(d.getDate() - 1)) {
+    const key = dayKey(d);
+    if (!dueOn(g, key)) continue;
+    if (ticks.has(key)) n++;
+    else if (key !== today) break;
+  }
+  return n;
 }
 
 /** Pages of a target covered by a set of read pages (and, for a surah, hearing it in full). */
@@ -150,10 +179,14 @@ function nextDue(days: number[], from: Date): string {
 }
 
 /**
- * How a goal stands today. Done only when the reader has ticked it (for today, or as finished):
+ * How a goal stands today, with its streak. Done only when the reader has ticked it (for today, or as finished):
  * nothing is ticked for them from what they read.
  */
-export function goalStatus(g: Goal, _log: ReadingLog, now = new Date()): GoalStatus {
+export function goalStatus(g: Goal, log: ReadingLog, now = new Date()): GoalStatus {
+  return { ...statusOf(g, log, now), streak: goalStreak(g, now) };
+}
+
+function statusOf(g: Goal, _log: ReadingLog, now: Date): Omit<GoalStatus, 'streak'> {
   const today = dayKey(now);
   const title = goalTitle(g);
   const need = targetPages(g.target);
