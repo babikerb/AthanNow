@@ -17,7 +17,6 @@ import {
 } from 'recitation-mic';
 import type { WordMark, WordRef } from 'quran-reader';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import * as Application from 'expo-application';
 
 import { downloadModel, loadModel, modelDownloaded } from './model';
 import { FollowSession, QUIET, SAMPLE_RATE, STEP_SECONDS, WINDOW_SECONDS } from './session';
@@ -57,15 +56,11 @@ export type FollowView = {
   mistakes: number;
 };
 
-/** The test build (5.0.0, never released): it reports to the developer's computer on their Wi-Fi. */
-const TEST_VERSION = '5.0.0';
-const TEST_HOST = '192.168.1.79';
-
-// Development builds, and the test build only: every hearing (what was heard, where the marker is, and
-// the audio once a second) is also sent to poc/recitation/clip_server.py on the developer's computer,
-// to be checked there. Nothing is sent from any released version.
+// Development builds only: every hearing (what was heard, where the marker is, and the audio once a
+// second) is also sent to poc/recitation/clip_server.py on the developer's computer, the one serving
+// the JavaScript, to be checked there. A release build sends nothing: the audio never leaves the phone.
 const devHost: string | undefined = (() => {
-  if (!__DEV__) return Application.nativeApplicationVersion === TEST_VERSION ? TEST_HOST : undefined;
+  if (!__DEV__) return undefined;
   try {
     const mod = require('react-native/Libraries/Core/Devtools/getDevServer');
     const getDevServer = (mod.default ?? mod) as () => { url: string };
