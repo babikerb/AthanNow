@@ -284,7 +284,7 @@ export default function SettingsScreen() {
           {/* Development builds only: replays first-run setup. */}
           {__DEV__ ? <ListRow title="Set up again" onPress={() => onboarding.start('replay')} /> : null}
           <ListRow title="Privacy policy" onPress={() => Linking.openURL(PRIVACY_URL).catch(() => {})} />
-          {ATHAN_VOICES.some((v) => v.credit) ? <ListRow title="Credits" onPress={() => setCreditsOpen(true)} /> : null}
+          <ListRow title="Credits" onPress={() => setCreditsOpen(true)} />
           {versionLabel ? <ListRow title="Version" value={versionLabel} /> : null}
         </ListGroup>
 
@@ -400,6 +400,21 @@ export default function SettingsScreen() {
                 onPress={() => Linking.openURL(v.credit!.sourceUrl).catch(() => {})}
               />
             ))}
+          </ListGroup>
+          <SectionHeader title="Following a recitation" />
+          <ListGroup>
+            <ListRow
+              title="quran-asr-tiny"
+              subtitle="The speech model, by Abdou. MIT License."
+              accessibilityHint="Opens the model and its license"
+              onPress={() => Linking.openURL('https://huggingface.co/Abdou/quran-asr-tiny').catch(() => {})}
+            />
+            <ListRow
+              title="Tarteel tlog"
+              subtitle="Recitations the model learned from, by Tarteel AI. CC BY 4.0."
+              accessibilityHint="Opens the dataset and its license"
+              onPress={() => Linking.openURL('https://huggingface.co/datasets/tarteel-ai/tlog').catch(() => {})}
+            />
           </ListGroup>
         </ScrollView>
       </Sheet>
