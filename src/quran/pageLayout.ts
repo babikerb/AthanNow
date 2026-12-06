@@ -20,7 +20,12 @@ export function firstAyahOnPage(page: number): AyahRef | null {
 
 /** The page an ayah starts on. */
 export function pageForAyah(surah: number, ayah: number): number {
-  const target = order(surah, ayah, 1);
+  return pageForWord(surah, ayah, 1);
+}
+
+/** The page a word is printed on (its place in its ayah, from 1): an ayah can run onto the next page. */
+export function pageForWord(surah: number, ayah: number, word: number): number {
+  const target = order(surah, ayah, word);
   let lo = 0;
   let hi = STARTS.length - 1;
   while (lo < hi) {

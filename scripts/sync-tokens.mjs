@@ -361,6 +361,11 @@ ${Object.entries(A).filter(([k]) => typeof A[k] === 'object').map(([k, v]) => ` 
   enum Reader {
 ${swiftConst('focusBand', P.reader.focusBand).replace('  static', '    static')}
 ${swiftConst('pressBand', P.reader.pressBand).replace('  static', '    static')}
+    /// Following a recitation: a word missed or changed, and a word the follower wasn't sure of.
+${swiftConst('mistakeLight', P.reader.mistakeLight).replace('  static', '    static')}
+${swiftConst('mistakeDark', P.reader.mistakeDark).replace('  static', '    static')}
+${swiftConst('unsureLight', P.reader.unsureLight).replace('  static', '    static')}
+${swiftConst('unsureDark', P.reader.unsureDark).replace('  static', '    static')}
   }
 
   struct PagePalette {

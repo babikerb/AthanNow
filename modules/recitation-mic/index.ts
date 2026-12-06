@@ -1,0 +1,127 @@
+import { Host } from '@expo/ui/swift-ui';
+import { requireNativeView } from 'expo';
+import { NativeModule, requireOptionalNativeModule } from 'expo-modules-core';
+import React from 'react';
+import { Platform, type StyleProp, type ViewStyle } from 'react-native';
+
+type RecitationMicEvents = {
+  /** The microphone stopped on its own: a call or Siri took it, or the input changed. */
+  onStop: (event: { reason: 'interrupted' | 'route' }) => void;
+};
+
+export type MicPermission = 'granted' | 'denied' | 'undetermined';
+
+export type Heard = {
+  /** What the last few seconds say: words of bare Uthmani letters. */
+  text: string;
+  /** Loudness (RMS) of the last second. */
+  level: number;
+  /** Samples heard since start. */
+  total: number;
+  /** How long the hearing took, in ms. */
+  ms: number;
+};
+
+export type RecentAudio = {
+  /** 16 kHz mono float32 samples, base64. */
+  audio: string;
+  /** Loudness (RMS) of the last second. */
+  level: number;
+  /** Samples heard since start. */
+  total: number;
+};
+
+declare class RecitationMicModuleType extends NativeModule<RecitationMicEvents> {
+  permission(): Promise<MicPermission>;
+  requestPermission(): Promise<boolean>;
+  start(): Promise<void>;
+  stop(): Promise<void>;
+  recent(seconds: number): Promise<RecentAudio>;
+  canHear(): boolean;
+  loadHearing(model: string, tokens: string): Promise<void>;
+  hear(seconds: number): Promise<Heard>;
+}
+
+// iOS only. Optional so a build made before this module was added (or Expo Go) runs without
+// following along instead of crashing at import.
+const nativeModule: RecitationMicModuleType | null =
+  Platform.OS === 'ios' ? requireOptionalNativeModule<RecitationMicModuleType>('RecitationMic') : null;
+
+/** Whether this build has the microphone module at all. */
+export const micAvailable = nativeModule !== null;
+
+export async function micPermission(): Promise<MicPermission> {
+  return nativeModule ? nativeModule.permission() : 'denied';
+}
+
+export async function requestMicPermission(): Promise<boolean> {
+  return nativeModule ? nativeModule.requestPermission() : false;
+}
+
+export async function startMic(): Promise<void> {
+  if (!nativeModule) throw new Error('The microphone module is not in this build');
+  await nativeModule.start();
+}
+
+export async function stopMic(): Promise<void> {
+  await nativeModule?.stop();
+}
+
+/** Whether this build carries the speech model's runtime (sherpa-onnx). */
+export const hearingAvailable = !!nativeModule && typeof nativeModule.canHear === 'function' && nativeModule.canHear();
+
+/** Loads the speech model from its downloaded files (file URIs or paths). Once per launch is enough. */
+export async function loadHearing(model: string, tokens: string): Promise<void> {
+  if (!nativeModule || !hearingAvailable) throw new Error('This build cannot hear recitation');
+  await nativeModule.loadHearing(model, tokens);
+}
+
+/** What the last `seconds` of audio say (at most thirty), heard on the phone. */
+export async function hear(seconds: number): Promise<Heard> {
+  if (!nativeModule) return { text: '', level: 0, total: 0, ms: 0 };
+  return nativeModule.hear(seconds);
+}
+
+/** The last `seconds` of audio (at most thirty), for development checks. */
+export async function recentAudio(seconds: number): Promise<RecentAudio> {
+  if (!nativeModule) return { audio: '', level: 0, total: 0 };
+  return nativeModule.recent(seconds);
+}
+
+export function addMicStopListener(listener: (reason: 'interrupted' | 'route') => void): () => void {
+  if (!nativeModule) return () => {};
+  const sub = nativeModule.addListener('onStop', ({ reason }) => listener(reason));
+  return () => sub.remove();
+}
+
+// ---------------------------------------------------------------- the listening capsule
+
+type OrbNativeProps = {
+  label: string;
+  inkHex: string;
+  orbHex: string[];
+  dark: boolean;
+  onStop: () => void;
+};
+
+// Optional: a build from before the capsule simply goes without it (the caller shows its own button).
+const NativeOrb: React.ComponentType<OrbNativeProps> | null = (() => {
+  if (!nativeModule) return null;
+  try {
+    return requireNativeView<OrbNativeProps>('RecitationMic');
+  } catch {
+    return null;
+  }
+})();
+
+export const hasListeningOrb = NativeOrb !== null;
+
+/**
+ * While following a recitation: a glass capsule, the stop button at its start and the label over soft
+ * colour that swells with the reciter's voice (read straight from the microphone, natively).
+ */
+export function ListeningOrb(props: { label: string; ink: string; colours: readonly string[]; dark: boolean; onStop: () => void; style?: StyleProp<ViewStyle> }) {
+  if (!NativeOrb) return null;
+  const orb = React.createElement(NativeOrb, { label: props.label, inkHex: props.ink, orbHex: [...props.colours], dark: props.dark, onStop: props.onStop });
+  return React.createElement(Host, { style: [{ height: 56 }, props.style], children: orb });
+}

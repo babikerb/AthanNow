@@ -338,7 +338,16 @@ export const paletteTokens = {
     "chromeDark": "#1A1B1FF0",
     "chromeLight": "#FAF5E9F0",
     "focusBand": "#9473DB",
-    "pressBand": "#8E8E93"
+    "pressBand": "#8E8E93",
+    "mistakeLight": "#A33F3F",
+    "mistakeDark": "#E08A8A",
+    "unsureLight": "#7E5410",
+    "unsureDark": "#D9A25E",
+    "orb": [
+      "#B7A4FF",
+      "#F3A6DF",
+      "#9FC9FF"
+    ]
   },
   "sky": {
     "cardOnDark": "#FFFFFF6B",

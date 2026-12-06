@@ -34,6 +34,7 @@ import {
   AppState,
   Easing,
   LayoutAnimation,
+  Linking,
   PanResponder,
   StyleSheet,
   useColorScheme,
@@ -75,6 +76,7 @@ import { setImmersive } from "../navigation/immersive";
 import {
   firstAyahOnPage,
   pageForAyah,
+  pageForWord,
   surahsOnPage,
   type AyahRef,
 } from "../quran/pageLayout";
@@ -83,9 +85,12 @@ import {
   useRecitation,
   useRecitationWord,
 } from "../recitation/RecitationProvider";
+import { RECITATION_ENABLED } from "../config/features";
+import { hasListeningOrb, ListeningOrb } from "recitation-mic";
+import { canFollow, useFollowAlong, type FollowPhase, type FollowView } from "../recitation/follow/useFollowAlong";
 import { darkPalette, lightPalette } from "../theme/colors";
 import { juzForPage } from "../utils/mushaf";
-import { radius, space } from '../theme/theme';
+import { palette, radius, space } from '../theme/theme';
 
 const LAST_PAGE_KEY = "athannow.quran.lastpage.v1";
 const LAST_COLOR_KEY = "athannow.quran.lastcolor.v1";
@@ -127,6 +132,9 @@ function Reader({ display }: { display: Display }) {
       : PAGE_PALETTES[display.pageColor];
   const pageBg = pagePalette.bg;
   const r = useRecitation();
+  // Following the reader's own recitation from the microphone.
+  const follow = useFollowAlong();
+  const listening = follow.phase.kind === "listening" || follow.phase.kind === "preparing" || follow.phase.kind === "downloading";
   const insets = useSafeAreaInsets();
   const { bookmarks, bookmarkForPage, setPageBookmark, removeBookmark } =
     useBookmarks();
@@ -390,6 +398,17 @@ function Reader({ display }: { display: Display }) {
     if (!reading || !r.isPlaying || !playingPage || !before || playingPage === before) return;
     if (pageRef.current === before) jumpTo(playingPage);
   }, [playingPage]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Following the mic, the same: reciting on past the foot of the page (an ayah running over onto the
+  // back of the page, or the next ayah) turns to the page the word being recited is on.
+  const followed = follow.view?.current;
+  const followPage = followed && listening ? pageForWord(followed.surah, followed.ayah, followed.word) : undefined;
+  const lastFollowPage = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const before = lastFollowPage.current;
+    lastFollowPage.current = followPage;
+    if (!reading || !followPage || !before || followPage === before) return;
+    if (pageRef.current === before) jumpTo(followPage);
+  }, [followPage]); // eslint-disable-line react-hooks/exhaustive-deps
   const offRecitation = !!playingPage && playingPage !== page;
   // Turning to landscape during a recitation goes to the page being recited, as zooming in does.
   useEffect(() => {
@@ -419,6 +438,33 @@ function Reader({ display }: { display: Display }) {
     if (r.repeat === "ayah") r.setRepeat("off");
     playFrom(first, pageRef.current);
   }, [playFrom, r]);
+
+  // The mic: follow the reader's recitation from the top of the page, or stop listening. From
+  // memory, the page is blank and each word shows as it's recited.
+  const [fromMemory, setFromMemory] = useState(false);
+  const startFollow = (memory: boolean) => {
+    haptic.light();
+    const first = firstAyahOnPage(pageRef.current);
+    if (!first) return;
+    if (r.isPlaying) r.pause();
+    setFromMemory(memory);
+    void follow.begin(first.surah, first.ayah, memory);
+  };
+  const toggleFollow = () => {
+    if (!listening) return startFollow(fromMemory);
+    haptic.light();
+    void follow.stop();
+  };
+  const followNote = followLabel(follow.phase, follow.view);
+  const onFollowNote = () => {
+    if (follow.phase.kind === "denied") Linking.openSettings().catch(() => {});
+    else if (follow.phase.kind === "error") toggleFollow();
+    else if (!listening) follow.clear();
+  };
+  // Leaving the page for the Quran home stops listening.
+  useEffect(() => {
+    if (!reading) void follow.stop();
+  }, [reading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- Bookmarks ----
   const markPage = useCallback(
@@ -628,7 +674,9 @@ function Reader({ display }: { display: Display }) {
                     page={target.page}
                     nonce={target.nonce}
                     from={from}
-                    follow={!!playingPage && r.isPlaying && playingPage === page}
+                    followed={follow.view}
+                    hideAhead={fromMemory && listening}
+                    follow={follow.view ? listening : !!playingPage && r.isPlaying && playingPage === page}
                     topInset={topInset}
                     bottomInset={bottomInset}
                     sideInset={sideInset}
@@ -754,10 +802,47 @@ function Reader({ display }: { display: Display }) {
                     {/* Above the player, one row: the page's settings and search, round, at either end;
                         between them, away from the page being recited, the way back to it. */}
                     <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.sm }}>
-                      {/* Balances the search button so the way back to the recitation sits centred. */}
-                      <View style={{ width: 52, height: 52 }} />
+                      {/* While listening: the glass capsule, stop at its start, the note over colour that
+                          moves with the voice. Otherwise the mic, balancing the search button. */}
+                      {RECITATION_ENABLED && listening && hasListeningOrb ? (
+                        <ListeningOrb style={{ flex: 1 }} label={followNote ?? "Listening"} ink={pagePalette.text} colours={palette.reader.orb} dark={pagePalette.dark} onStop={toggleFollow} />
+                      ) : null}
+                      {RECITATION_ENABLED && listening && hasListeningOrb ? null : RECITATION_ENABLED && canFollow && listening ? (
+                        <GlassButton onPress={toggleFollow} label="Stop listening" style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+                          <SymbolView name="stop.fill" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                        </GlassButton>
+                      ) : RECITATION_ENABLED && canFollow ? (
+                        // Two ways to recite: with the page, or from memory on a blank page.
+                        <Glass interactive style={{ width: 52, height: 52, borderRadius: radius.pill, overflow: "hidden" }}>
+                          <NativeMenu
+                            width={52}
+                            height={52}
+                            colorScheme={pagePalette.dark ? "dark" : "light"}
+                            items={
+                              <>
+                                <MenuButton label="Follow my recitation" systemImage="text.book.closed" onPress={() => startFollow(false)} />
+                                <MenuButton label="Recite from memory" systemImage="eye.slash" onPress={() => startFollow(true)} />
+                              </>
+                            }
+                          >
+                            <View style={{ width: 52, height: 52, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Recite" accessibilityHint="Follow your recitation on the page, or recite from memory">
+                              <SymbolView name="mic" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                            </View>
+                          </NativeMenu>
+                        </Glass>
+                      ) : (
+                        <View style={{ width: 52, height: 52 }} />
+                      )}
+                      {RECITATION_ENABLED && listening && hasListeningOrb ? null : (
                       <View pointerEvents="box-none" style={{ flex: 1, alignItems: "center" }}>
-                        {offRecitation && !playerAway ? (
+                        {followNote ? (
+                          <GlassButton onPress={onFollowNote} label={followNote} style={{ height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }}>
+                            <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontWeight: "600" }}>
+                              {followNote}
+                            </Text>
+                          </GlassButton>
+                        ) : null}
+                        {!followNote && offRecitation && !playerAway ? (
                           <GlassButton onPress={() => playingPage && jumpTo(playingPage)} label={`Back to the recitation, page ${playingPage}`} style={{ height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }}>
                               <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontWeight: "600" }}>
                                 Back to the recitation
@@ -765,10 +850,18 @@ function Reader({ display }: { display: Display }) {
                           </GlassButton>
                         ) : null}
                       </View>
+                      )}
                       <GlassButton onPress={() => setSearchOpen(true)} label={"Search"} style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
                           <SymbolView name="magnifyingglass" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                       </GlassButton>
                     </View>
+                    {__DEV__ && follow.debug && listening ? (
+                      // Development builds only: what the follower hears, to tune it on a phone.
+                      <Text variant="caption" numberOfLines={3} style={{ color: pagePalette.text, textAlign: "center" }}>
+                        {`level ${follow.debug.level.toFixed(4)} (quiet < ${follow.debug.quiet})  mic ${follow.debug.seconds.toFixed(0)}s  heard ${follow.debug.hearings}x ${follow.debug.ms}ms  word ${follow.debug.cursor}
+${follow.debug.heard || "(nothing yet)"}`}
+                      </Text>
+                    ) : null}
                     {/* Nothing playing: the player condensed to one line, the width of the screen so the
                         reciter's name shows in full. */}
                     {!playerAway && !r.surahId ? (
@@ -851,8 +944,33 @@ function Reader({ display }: { display: Display }) {
   );
 }
 
+/** What the note beside the mic says while following along, or after; null for nothing. */
+function followLabel(phase: FollowPhase, view: FollowView | null): string | null {
+  // Short enough for the listening capsule whole: it shows that it hears by its moving lights, so
+  // the words only say what to know.
+  const n = view?.mistakes ?? 0;
+  const toCheck = n === 1 ? "1 mistake" : `${n} mistakes`;
+  switch (phase.kind) {
+    case "downloading":
+      return `Downloading ${Math.round(phase.progress * 100)}%`;
+    case "preparing":
+      return "Getting ready";
+    case "listening":
+      return n ? toCheck : "Listening";
+    case "denied":
+      return "Allow the microphone";
+    case "error":
+      return "Tap to try again";
+    default:
+      return n ? toCheck : null;
+  }
+}
+
 /** The native reader, kept apart so the word-by-word progress re-renders only it. */
 function ReaderSurface(props: {
+  followed?: FollowView | null;
+  /** Reciting from memory: the words not yet recited are blank. */
+  hideAhead?: boolean;
   chromeShown?: boolean;
   dark: boolean;
   page: number;
@@ -888,13 +1006,17 @@ function ReaderSurface(props: {
   if (word > 0) last.current = { key, word };
   else
     shown = last.current.key === key ? last.current.word : 1;
-  const current: WordRef | null = r.surahId
-    ? { surah: r.surahId, ayah: r.ayahIndex + 1, word: shown }
-    : null;
+  const followed = props.followed ?? null;
+  const current: WordRef | null = followed
+    ? followed.current
+    : r.surahId
+      ? { surah: r.surahId, ayah: r.ayahIndex + 1, word: shown }
+      : null;
   // The recited run starts where play began, or earlier if the recitation has gone back before it.
   const order = (w: WordRef) => w.surah * 1_000_000 + w.ayah * 1000 + w.word;
-  const from =
-    current && props.from && order(props.from) <= order(current)
+  const from = followed
+    ? followed.from
+    : current && props.from && order(props.from) <= order(current)
       ? props.from
       : current
         ? { ...current, word: 1 }
@@ -907,7 +1029,9 @@ function ReaderSurface(props: {
       dark={props.dark}
       current={current}
       from={from}
-      bismillahSurah={r.inBismillah && r.surahId ? r.surahId : 0}
+      marks={followed?.marks}
+      hideAhead={!!followed && !!props.hideAhead}
+      bismillahSurah={!followed && r.inBismillah && r.surahId ? r.surahId : 0}
       follow={props.follow}
       topInset={props.topInset}
       sideInset={props.sideInset}

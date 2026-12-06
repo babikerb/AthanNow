@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Recitation proof of concept</title>
+<style>
+  @font-face { font-family: Hafs; src: url(/hafs.ttf); }
+  :root {
+    --bg: #14142a; --surface: #1d1d35; --raised: #26264a; --text: #ecebf5; --dim: #8d8ca8; --faint: #4a4a6e;
+    --ok: #4fae86; --missed: #e0a84a; --wrong: #e26a6a; --now: #4fae86;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--surface); padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  h1 { font-size: 17px; font-weight: 600; margin: 0 12px 0 0; }
+  select, input, button { font: inherit; color: var(--text); background: var(--raised); border: 0; border-radius: 10px; min-height: 44px; padding: 0 14px; }
+  input[type=number] { width: 84px; }
+  button { cursor: pointer; }
+  button.go { background: var(--ok); color: #0d2a1f; font-weight: 600; }
+  button.stop { background: var(--wrong); color: #2a0d0d; font-weight: 600; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  label { color: var(--dim); display: flex; gap: 8px; align-items: center; }
+  .spacer { flex: 1; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 20px 120px; }
+  .status { color: var(--dim); min-height: 24px; margin-bottom: 8px; }
+  .heard { font-family: Hafs, serif; direction: rtl; color: var(--dim); font-size: 20px; min-height: 36px; text-align: right; }
+  .page { direction: rtl; text-align: justify; font-family: Hafs, serif; font-size: 34px; line-height: 2.1; background: var(--surface); border-radius: 16px; padding: 24px 28px; }
+  .w { transition: color .25s; color: var(--faint); border-radius: 6px; padding: 0 2px; }
+  .w.ok { color: var(--text); }
+  .w.missed { color: var(--missed); text-decoration: underline wavy var(--missed); text-underline-offset: 12px; }
+  .w.wrong { color: var(--wrong); text-decoration: underline var(--wrong); text-underline-offset: 12px; }
+  .w.unsure { color: var(--text); text-decoration: underline dotted var(--dim); text-underline-offset: 12px; }
+  .w.now { color: var(--now); }
+  .hide .w.todo, .hide .w.now { color: transparent; text-decoration: underline dotted var(--faint); text-underline-offset: 12px; }
+  .end { color: var(--ok); font-size: 26px; padding: 0 4px; }
+  .legend { display: flex; gap: 20px; color: var(--dim); margin: 16px 0 0; font-size: 14px; }
+  .legend b { font-weight: 600; }
+  .find { margin-top: 32px; background: var(--surface); border-radius: 16px; padding: 20px 24px; }
+  .find h2 { font-size: 16px; margin: 0 0 12px; }
+  .hit { display: grid; grid-template-columns: 140px 1fr; gap: 12px; padding: 12px 0; border-top: 1px solid rgba(255,255,255,.06); }
+  .hit:first-of-type { border-top: 0; }
+  .hit .ar { font-family: Hafs, serif; direction: rtl; font-size: 24px; line-height: 1.9; }
+  .hit .ref { color: var(--dim); }
+  .hit .ref b { color: var(--text); display: block; }
+  .meter { width: 80px; height: 6px; background: var(--raised); border-radius: 3px; overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--ok); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Recitation</h1>
+  <select id="surah">
+    <option value="1">1 Al-Fatihah</option>
+    <option value="36">36 Ya-Sin</option>
+    <option value="56">56 Al-Waqi'ah</option>
+    <option value="67" selected>67 Al-Mulk</option>
+    <option value="78">78 An-Naba'</option>
+    <option value="112">112 Al-Ikhlas</option>
+  </select>
+  <label>From ayah <input id="ayah" type="number" min="1" value="1" /></label>
+  <button id="mic" class="go">Recite</button>
+  <button id="play">Play Alafasy</button>
+  <button id="stop" class="stop" disabled>Stop</button>
+  <label><input id="hide" type="checkbox" /> Hide the words</label>
+  <span class="spacer"></span>
+  <div class="meter" title="Microphone level"><i id="level"></i></div>
+</header>
+<main>
+  <div class="status" id="status">Loading the surah</div>
+  <div class="heard" id="heard"></div>
+  <div class="page" id="page"></div>
+  <div class="legend"><span><b style="color:var(--text)">Recited</b></span><span><b style="color:var(--missed)">Missed</b></span><span><b style="color:var(--wrong)">Said differently</b></span><span><b style="color:var(--dim)">Not sure</b></span><span><b style="color:var(--faint)">Still to come</b></span></div>
+
+  <section class="find">
+    <h2>Find an ayah</h2>
+    <p class="status" id="findStatus">Recite any ayah for five seconds and it's found anywhere in the Quran.</p>
+    <button id="findBtn" class="go">Listen for 5 seconds</button>
+    <div id="hits"></div>
+  </section>
+</main>
+
+<script>
+const SR = 16000, WINDOW = 8, $ = id => document.getElementById(id);
+let words = [], spans = [], sid = null, ctx = null, tap = null, source = null, stream = null, timer = null, busy = false, onFrames = null;
+const ring = new Float32Array(SR * WINDOW); let at = 0, filled = 0;
+
+const arabicDigits = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+
+async function loadSurah() {
+  $('status').textContent = 'Loading the surah';
+  words = await (await fetch('/api/surah?n=' + $('surah').value)).json();
+  const page = $('page'); page.innerHTML = ''; spans = [];
+  words.forEach((w, i) => {
+    const s = document.createElement('span'); s.className = 'w todo'; s.textContent = w.t; spans.push(s);
+    page.append(s, ' ');
+    if (i === words.length - 1 || words[i + 1].a !== w.a) {
+      const e = document.createElement('span'); e.className = 'end'; e.textContent = arabicDigits(w.a); page.append(e, ' ');
+    }
+  });
+  $('ayah').max = words[words.length - 1].a;
+  $('status').textContent = 'Press Recite and start from the ayah above, or let a reciter play.';
+}
+
+function paint(st) {
+  st.status.forEach((s, i) => { spans[i].className = 'w ' + (i === st.cursor && s === 'todo' ? 'now todo' : s); });
+  Object.entries(st.wrongAs || {}).forEach(([i, h]) => spans[i].title = 'Heard: ' + h);
+  if (st.heard) $('heard').textContent = st.heard;
+  const c = spans[Math.min(st.cursor, spans.length - 1)];
+  if (c) { const r = c.getBoundingClientRect(); if (r.top < 140 || r.bottom > innerHeight - 80) c.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  const n = st.status.filter(s => s !== 'todo').length, m = st.status.filter(s => s === 'missed').length, w = st.status.filter(s => s === 'wrong').length;
+  $('status').textContent = `${n} words followed` + (m ? `, ${m} missed` : '') + (w ? `, ${w} said differently` : '');
+}
+
+function lastSeconds(sec) {
+  const n = Math.min(filled, sec * SR), out = new Float32Array(n);
+  for (let k = 0; k < n; k++) out[k] = ring[(at - n + k + ring.length) % ring.length];
+  return out;
+}
+
+function rms(a) { let s = 0; for (const x of a) s += x * x; return Math.sqrt(s / Math.max(1, a.length)); }
+
+async function ensureAudio() {
+  if (ctx) return;
+  ctx = new AudioContext({ sampleRate: SR });
+  const code = `class Tap extends AudioWorkletProcessor { process(i) { const c = i[0] && i[0][0]; if (c) this.port.postMessage(c.slice(0)); return true; } } registerProcessor('tap', Tap);`;
+  await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+  tap = new AudioWorkletNode(ctx, 'tap');
+  tap.port.onmessage = e => {
+    const f = e.data;
+    for (let k = 0; k < f.length; k++) { ring[at] = f[k]; at = (at + 1) % ring.length; }
+    filled = Math.min(ring.length, filled + f.length);
+    $('level').style.width = Math.min(100, rms(f) * 600) + '%';
+    if (onFrames) onFrames(f);
+  };
+}
+
+async function hear(final) {
+  if (busy && !final) return;
+  const clip = lastSeconds(WINDOW);
+  if (!final && rms(clip.subarray(clip.length - SR)) < 0.003) return; // quiet: nothing new to hear
+  busy = true;
+  try {
+    const r = await fetch(`/api/hear?sid=${sid}&final=${final ? 1 : 0}`, { method: 'POST', body: clip.buffer });
+    paint(await r.json());
+  } finally { busy = false; }
+}
+
+async function begin(kind) {
+  await ensureAudio(); await ctx.resume();
+  at = 0; filled = 0; ring.fill(0);
+  const st = await (await fetch(`/api/start?n=${$('surah').value}&ayah=${$('ayah').value}`, { method: 'POST' })).json();
+  sid = st.sid; paint(st); $('heard').textContent = '';
+  if (kind === 'mic') {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+    source = ctx.createMediaStreamSource(stream); source.connect(tap);
+    $('status').textContent = 'Listening. Begin reciting.';
+  } else {
+    $('status').textContent = 'Loading the recitation';
+    const buf = await ctx.decodeAudioData(await (await fetch(`/api/reciter?n=${$('surah').value}&ayah=${$('ayah').value}`)).arrayBuffer());
+    source = ctx.createBufferSource(); source.buffer = buf;
+    source.connect(tap); source.connect(ctx.destination);
+    source.start(0, 0); source.onended = () => end();
+    $('status').textContent = 'Playing. The page follows along.';
+  }
+  timer = setInterval(() => hear(false), 1000);
+  $('mic').disabled = $('play').disabled = $('findBtn').disabled = true; $('stop').disabled = false;
+}
+
+async function end() {
+  if (!timer) return;
+  clearInterval(timer); timer = null;
+  try { source && source.disconnect(); if (source && source.stop) source.stop(); } catch (e) {}
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; source = null;
+  while (busy) await new Promise(r => setTimeout(r, 50));
+  await hear(true);
+  $('mic').disabled = $('play').disabled = $('findBtn').disabled = false; $('stop').disabled = true;
+  $('level').style.width = '0';
+}
+
+async function find() {
+  await ensureAudio(); await ctx.resume();
+  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+  source = ctx.createMediaStreamSource(stream); source.connect(tap);
+  const parts = []; let got = 0;
+  $('findBtn').disabled = $('mic').disabled = $('play').disabled = true;
+  $('findStatus').textContent = 'Listening';
+  await new Promise(done => { onFrames = f => { parts.push(f); got += f.length; if (got >= SR * 5) done(); }; });
+  onFrames = null; source.disconnect(); stream.getTracks().forEach(t => t.stop()); stream = null; source = null;
+  const clip = new Float32Array(got); let o = 0; for (const p of parts) { clip.set(p, o); o += p.length; }
+  $('findStatus').textContent = 'Looking';
+  const r = await (await fetch('/api/find', { method: 'POST', body: clip.buffer })).json();
+  $('hits').innerHTML = '';
+  if (!r.found.length) $('findStatus').textContent = "Couldn't place that one. Try again a little louder.";
+  else $('findStatus').textContent = 'Heard: ' + r.heard;
+  r.found.forEach((h, i) => {
+    const d = document.createElement('div'); d.className = 'hit';
+    d.innerHTML = `<div class="ref"><b>${h.name} ${h.surah}:${h.ayah}</b>${i ? 'Also close' : 'Best match'}</div><div class="ar"></div>`;
+    d.querySelector('.ar').textContent = h.text; $('hits').append(d);
+  });
+  $('findBtn').disabled = $('mic').disabled = $('play').disabled = false;
+  $('level').style.width = '0';
+}
+
+$('surah').onchange = () => { $('ayah').value = 1; loadSurah(); };
+$('hide').onchange = () => $('page').classList.toggle('hide', $('hide').checked);
+$('mic').onclick = () => begin('mic').catch(e => $('status').textContent = "The microphone isn't available: " + e.message);
+$('play').onclick = () => begin('play').catch(e => $('status').textContent = "Couldn't play the recitation: " + e.message);
+$('stop').onclick = end;
+$('findBtn').onclick = () => find().catch(e => { $('findStatus').textContent = "Couldn't listen: " + e.message; $('findBtn').disabled = false; });
+loadSurah().catch(() => $('status').textContent = "Couldn't load the surah. Is the server running?");
+</script>
+</body>
+</html>

@@ -47,8 +47,8 @@
     "react-native-shared-group-preferences": "^1.1.24",
     "react-native-svg": "15.15.4",
     "react-native-widget-extension": "^0.3.0",
-    "tz-lookup": "^6.1.25",
-    "whisper.rn": "^0.7.4"
+    "recitation-mic": "file:modules/recitation-mic",
+    "tz-lookup": "^6.1.25"
   },
   "devDependencies": {
     "@types/geojson": "^7946.0.16",
@@ -65,7 +65,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "tokens": "node scripts/sync-tokens.mjs",
-    "tokens:check": "node scripts/sync-tokens.mjs --check"
+    "tokens:check": "node scripts/sync-tokens.mjs --check",
+    "postinstall": "node scripts/fetch-sherpa-onnx.mjs"
   },
   "expo": {
     "doctor": {

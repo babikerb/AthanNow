@@ -1,0 +1,12 @@
+{
+  "name": "recitation-mic",
+  "version": "1.0.0",
+  "description": "The microphone for following a recitation: keeps the last thirty seconds as 16 kHz mono samples and hears them with quran-asr-tiny on sherpa-onnx, on the device only. iOS only.",
+  "main": "index.ts",
+  "types": "index.ts",
+  "license": "UNLICENSED",
+  "private": true,
+  "peerDependencies": {
+    "expo": "*"
+  }
+}

@@ -62,6 +62,11 @@ enum Theme {
   enum Reader {
     static let focusBand = Theme.color(0x9473DBFF)
     static let pressBand = Theme.color(0x8E8E93FF)
+    /// Following a recitation: a word missed or changed, and a word the follower wasn't sure of.
+    static let mistakeLight = Theme.color(0xA33F3FFF)
+    static let mistakeDark = Theme.color(0xE08A8AFF)
+    static let unsureLight = Theme.color(0x7E5410FF)
+    static let unsureDark = Theme.color(0xD9A25EFF)
   }
 
   struct PagePalette {

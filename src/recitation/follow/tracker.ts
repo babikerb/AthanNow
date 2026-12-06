@@ -1,0 +1,388 @@
+/**
+ * Follows a recitation through the expected words. Every hearing is the last few seconds of audio,
+ * transcribed; it is lined up against the words around where the reciter is, and the reciter moves on
+ * only when two hearings in a row agree. Words passed over are missed; words heard as something else
+ * are wrong. A flag is shown only once a second hearing, told what should have been said, agrees.
+ */
+import { alignAll, MATCH_AT } from "./align";
+import { similarity, words as skeletons } from "./arabic";
+
+/** What a reciter says before the surah's own words: the isti'adha, and the Bismillah (an ayah of
+ *  Al-Fatihah only, so not among the other surahs' words). Their words look like surah words (الرجيم
+ *  is a letter from الرحيم), so they are taken out of what is heard. */
+const OPENINGS = ["اعوذ بالله من الشيطان الرجيم", "بسم الله الرحمن الرحيم"].map((t) => skeletons(t));
+
+export type Status = "todo" | "ok" | "missed" | "wrong" | "unsure";
+
+export type ExpectedWord = {
+  ayah: number;
+  /** The word's place in its ayah, from 1. */
+  pos: number;
+  /** Its skeleton (arabic.skeleton of the Uthmani text). */
+  key: string;
+  /** The plain spelling, as the model writes it (arabic.asHeard), for prompts. */
+  heard: string;
+};
+
+/** A word as a hearing heard it; end: how many of the hearing's words came up to and with it. */
+type Seen = { kind: "ok" | "wrong"; text: string; sim: number; end: number };
+
+export class Tracker {
+  static BEHIND = 15; // how far either side of the reciter the heard words are looked for
+  static AHEAD = 30;
+  /** This many missed words in a row is a skipped stretch: sure without a second hearing. */
+  static RUN = 3;
+  /** A word heard as something at least this alike (0 to 1) is taken as misheard, not as changed. */
+  static CLOSE = 0.25;
+
+  /** How far past the cursor a single hearing may move what's shown (see lead). */
+  static LEAD = 8;
+  /** Past the words a hearing could have covered, how much further its words are looked for first. */
+  static NEAR = 3;
+  /** Further ahead than that (a skipped stretch), a hearing must match at least this many words, of
+   *  which FAR_STRONG closely, before the reciter is taken to be there. */
+  static FAR_MATCHES = 3;
+  static FAR_STRONG = 2;
+  static STRONG = 0.8;
+  /** How many more words further ahead must match than near before the reciter is taken there. */
+  static FAR_BETTER = 2;
+  /** Words heard properly past a changed word, with more heard after them, before it settles. */
+  static CHANGED_AFTER = 3;
+  /** A word said right is heard this alike at least once in the hearings that cover it (each word is
+   *  in about a dozen); one never heard closer than this, in at least JUDGE_HEARINGS of them, was said
+   *  differently (بالكذبين for بالكافرين, 0.67: alike enough to follow by, not to pass). */
+  static SAID_RIGHT = 0.8;
+  static JUDGE_HEARINGS = 3;
+  /** ...and heard as the same thing in at least this share of them: a reciter who says another word
+   *  says it the same way each time (بالكذبين, hearing after hearing), where the model, struggling
+   *  with a word said right, writes something different each time (أوتادا as وتب, تب, ترب). */
+  static SAME_SHARE = 0.6;
+
+  readonly words: ExpectedWord[];
+  readonly keys: string[];
+  cursor: number;
+  /**
+   * Where the reciter seems to be from the latest hearing alone: one past the furthest word it heard
+   * properly, cut-off last word included. Ahead of the cursor, which waits for two hearings to agree,
+   * so the screen can keep up with the voice; only the cursor decides what was missed or changed.
+   */
+  lead: number;
+  /**
+   * The word the reciter is saying: the last word of the run behind lead while nothing has been heard
+   * after it (a reciter still drawing out a word has it written already), else lead. Once the voice
+   * stops, the reciter has finished it, and the screen moves on to lead.
+   */
+  saying: number;
+  status: Status[];
+  /** What a word flagged as wrong was heard as. */
+  heardAs = new Map<number, string>();
+  private prev = new Map<number, Seen>();
+  /** Words heard properly in some hearing, even if not in two in a row. */
+  private seen = new Set<number>();
+  /** How alike a word flagged as changed was to what the first hearing heard. */
+  private firstSim = new Map<number, number>();
+  /** For each word: the closest any hearing heard it, how many hearings heard it, and as what. */
+  private best = new Map<number, number>();
+  private hits = new Map<number, number>();
+  private heardAsCount = new Map<number, Map<string, number>>();
+  /** Words before this are judged (see judge). */
+  private judged = 0;
+  /** Whether the surah's own words open with the Bismillah (Al-Fatihah): then it is never taken out. */
+  private readonly ownBismillah: boolean;
+
+  constructor(words: ExpectedWord[], start = 0) {
+    this.words = words;
+    this.keys = words.map((w) => w.key);
+    this.cursor = start;
+    this.lead = start;
+    this.saying = start;
+    this.status = words.map(() => "todo" as Status);
+    this.judged = start;
+    this.ownBismillah = Tracker.runOf(OPENINGS[1], this.keys.slice(0, 4), 0).length >= 3;
+  }
+
+  /**
+   * One hearing: the text the model heard in the last few seconds. final: the recitation has ended, so
+   * the last word heard isn't cut off. Returns the words newly flagged that a second hearing should
+   * check (see confirm), with the stretch of expected words the hearing covered.
+   */
+  update(text: string, final = false): { flagged: number[]; from: number } | null {
+    const heard = this.withoutOpenings(skeletons(text));
+    if (!heard.length) return null;
+    const lo = Math.max(0, this.cursor - Tracker.BEHIND);
+    const pairs = this.place(heard, lo);
+    const cur = new Map<number, Seen>();
+    // The last word heard may be cut off, so it counts only once the hearing before also heard it
+    // properly (a reciter pausing after a word leaves it last in hearing after hearing). It is kept
+    // for the next hearing to compare with either way.
+    const tail = new Map<number, Seen>();
+    for (const p of pairs) {
+      const kind = p.sim >= MATCH_AT ? "ok" : "wrong";
+      const last = !final && p.h1 >= heard.length;
+      for (let e = p.e0; e < p.e1; e++) {
+        const seen: Seen = { kind, text: heard.slice(p.h0, p.h1).join(" "), sim: p.sim, end: p.h1 };
+        // Cut off, a last word is heard less alike, never more: it counts towards how closely the
+        // word was ever heard (judge), so a word said last before a pause is judged too.
+        this.tally(lo + e, seen);
+        if (!last) cur.set(lo + e, seen);
+        else if (kind === "ok") {
+          tail.set(lo + e, seen);
+          if (this.prev.get(lo + e)?.kind === "ok") cur.set(lo + e, seen);
+        }
+      }
+    }
+    for (const [e, s] of cur) if (s.kind === "ok") this.seen.add(e);
+    const okBefore = (e: number) => final || this.prev.get(e)?.kind === "ok";
+    // A word already passed over but heard properly now (twice) was not missed after all.
+    for (const [e, s] of cur) {
+      if (s.kind === "ok" && e < this.cursor && this.status[e] !== "ok" && this.status[e] !== "todo" && okBefore(e)) {
+        this.status[e] = "ok";
+        this.heardAs.delete(e);
+      }
+    }
+    const sure = [...cur].filter(([e, s]) => s.kind === "ok" && e >= this.cursor && okBefore(e)).map(([e]) => e);
+    let result: { flagged: number[]; from: number } | null = null;
+    let next = this.cursor;
+    if (sure.length) {
+      const okAt = (e: number) => cur.get(e)?.kind === "ok" || this.prev.get(e)?.kind === "ok" || this.seen.has(e);
+      next = Math.max(...sure) + 1;
+      // Words heard past a gap (words not heard) count only once something more has been heard after
+      // them. A reciter who really skipped goes on, and the next hearings bear the gap out; but the
+      // model, trained on so much Al-Fatihah, sometimes writes the ending it expects (عليهم ولا
+      // الضالين for عليهم غير المغضوب), and what the reciter really says next shows it.
+      const gap = Array.from({ length: next - this.cursor }, (_, k) => this.cursor + k).find((e) => !okAt(e));
+      // A gap of words heard as something else (said differently, not left out) settles sooner: once
+      // CHANGED_AFTER words past it have more heard after them. The endings the model writes from memory
+      // are shorter than that, and a reciter who pauses at the end of the ayah leaves its last word last.
+      if (gap !== undefined && !final) {
+        const after = sure.filter((e) => e > gap);
+        const edge = Math.max(...after.map((e) => cur.get(e)!.end));
+        const holes = Array.from({ length: next - gap }, (_, k) => gap + k).filter((e) => !okAt(e));
+        const changed = holes.every((e) => cur.get(e)?.kind === "wrong") && after.filter((e) => cur.get(e)!.end < heard.length).length >= Tracker.CHANGED_AFTER;
+        if (after.length < 2 || (edge >= heard.length && !changed)) next = gap;
+      }
+    }
+    if (sure.length && next > this.cursor) {
+      const flagged: number[] = [];
+      for (let e = this.cursor; e < next; e++) {
+        const now = cur.get(e), before = this.prev.get(e);
+        if (now?.kind === "ok" || before?.kind === "ok" || this.seen.has(e)) this.status[e] = "ok";
+        else if (now?.kind === "wrong" && (final || before?.kind === "wrong")) {
+          this.status[e] = "wrong";
+          this.heardAs.set(e, now.text);
+          this.firstSim.set(e, now.sim);
+          flagged.push(e);
+        } else {
+          this.status[e] = "missed";
+          flagged.push(e);
+        }
+      }
+      // In a skipped stretch, a word between two missed ones heard "properly" was a stray match (the
+      // كنتم said next taken for the skipped وأنتم): missed with the rest.
+      for (let e = this.cursor; e < next; e++) {
+        if (this.status[e] === "ok" && this.status[e - 1] === "missed" && this.status[e + 1] === "missed" && e + 1 < next) {
+          this.status[e] = "missed";
+          flagged.push(e);
+        }
+      }
+      // A run of missed words (a skipped ayah) needs no second opinion; single flags do.
+      const check = flagged.filter((e) => !(this.status[e] === "missed" && this.runAt(e) >= Tracker.RUN));
+      if (check.length) {
+        // The first word this hearing heard properly is about where its audio starts: the expected text
+        // before it is the second hearing's prompt, as if already heard.
+        const heardOk = [...cur].filter(([, s]) => s.kind === "ok").map(([e]) => e);
+        const from = Math.min(check[0], ...heardOk);
+        result = { flagged: check, from };
+      }
+      this.cursor = next;
+    }
+    this.prev = new Map([...tail, ...cur]);
+    // Words the audio has moved past (before the first word this hearing heard) are judged.
+    const inView = Math.min(...[...cur.keys()], this.cursor);
+    this.judge(final ? this.cursor : inView);
+    // The marker runs ahead only over words heard in a row from the cursor: never across a gap (words
+    // not heard at all). A word heard as something else is passed over once two words after it are
+    // heard properly with more heard after them: the reciter said something there and went on. Words
+    // at the very end of a hearing don't count for that, as the model writes the ending it expects
+    // there (ولا الضالين while the reciter is still on غير المغضوب).
+    let lead = this.cursor;
+    let changed = -1, after = 0;
+    for (let k = this.cursor; k < this.keys.length && k < this.cursor + Tracker.LEAD; k++) {
+      const s = this.prev.get(k);
+      if (!s) break;
+      if (s.kind === "wrong") {
+        if (changed < 0) (changed = k), (after = 0);
+      } else if (changed < 0) lead = k + 1;
+      else if (s.end < heard.length && ++after >= 2) (lead = k + 1), (changed = -1);
+    }
+    this.lead = lead;
+    const last = lead > 0 ? this.prev.get(lead - 1) : undefined;
+    this.saying = !final && last && last.end >= heard.length ? lead - 1 : lead;
+    return result;
+  }
+
+  private tally(e: number, s: Seen) {
+    this.best.set(e, Math.max(this.best.get(e) ?? 0, s.sim));
+    this.hits.set(e, (this.hits.get(e) ?? 0) + 1);
+    const as = this.heardAsCount.get(e) ?? new Map<string, number>();
+    as.set(s.text, (as.get(s.text) ?? 0) + 1);
+    this.heardAsCount.set(e, as);
+  }
+
+  /**
+   * A word passed as heard, or as not sure, but never heard closely (SAID_RIGHT) in all the hearings
+   * that covered it was said differently: the same near word, hearing after hearing, is the reciter,
+   * not the model, which slips differently each time.
+   */
+  private judge(upTo: number) {
+    for (; this.judged < upTo; this.judged++) {
+      const e = this.judged;
+      const st = this.status[e];
+      if (st === "todo") continue;
+      const hits = this.hits.get(e) ?? 0;
+      const best = this.best.get(e) ?? 0;
+      const [as, count] = [...(this.heardAsCount.get(e) ?? new Map<string, number>())].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
+      const same = count >= Tracker.JUDGE_HEARINGS && count >= hits * Tracker.SAME_SHARE;
+      if (st === "ok" || st === "unsure") {
+        if (hits >= Tracker.JUDGE_HEARINGS && best < Tracker.SAID_RIGHT && same) {
+          this.status[e] = "wrong";
+          this.heardAs.set(e, as);
+        }
+        continue;
+      }
+      // Flagged from two hearings (a single word, not a skipped stretch): heard closely at some point,
+      // or heard as something different from hearing to hearing, the model struggled with a word said.
+      if (st === "missed" && this.runAt(e) >= Tracker.RUN) continue;
+      if (best >= Tracker.SAID_RIGHT || (hits >= Tracker.JUDGE_HEARINGS && !same)) {
+        this.status[e] = "unsure";
+        this.heardAs.delete(e);
+      }
+    }
+  }
+
+  /**
+   * The words heard with the isti'adha and the Bismillah taken out: any run of two or more of their
+   * words in order, at either end of the hearing (cut off there), or three or more anywhere. Not where
+   * the surah itself has that phrase near the reciter (Al-Fatihah's Bismillah, An-Naml 30, An-Nahl 98).
+   */
+  private withoutOpenings(heard: string[]): string[] {
+    const nearby = this.keys.slice(Math.max(0, this.cursor - 2), this.cursor + 12);
+    let out = heard;
+    for (const [k, phrase] of OPENINGS.entries()) {
+      if (k === 1 && this.ownBismillah) continue;
+      if (Tracker.runOf(phrase, nearby, 0).length >= 2) continue;
+      for (;;) {
+        const run = Tracker.runOf(phrase, out, 2);
+        if (!run.length) break;
+        const [from, to] = [run[0], run[run.length - 1] + 1];
+        const atEdge = from === 0 || to === out.length;
+        if (run.length < 3 && !atEdge) break;
+        out = [...out.slice(0, from), ...out.slice(to)];
+      }
+    }
+    return out;
+  }
+
+  /** The longest run of words (indices into words) matching consecutive words of phrase closely (ان
+   *  الذين is 0.67 like من الشيطان: alike, but not the isti'adha), at least min. */
+  private static runOf(phrase: string[], words: string[], min: number): number[] {
+    let best: number[] = [];
+    for (let i = 0; i < words.length; i++) {
+      for (let p = 0; p < phrase.length; p++) {
+        const run: number[] = [];
+        while (i + run.length < words.length && p + run.length < phrase.length && similarity(words[i + run.length], phrase[p + run.length]) >= Tracker.STRONG) run.push(i + run.length);
+        if (run.length > best.length) best = run;
+      }
+    }
+    return best.length >= Math.max(min, 1) ? best : [];
+  }
+
+  /**
+   * Where a hearing's words fall among the expected ones (indices from lo). First among the words it
+   * could have covered from the cursor, a few more for slack: a reciter going on as they should is
+   * always found there. Only if nothing matches there is it looked for further ahead, where it must
+   * match several words, closely, before it counts: a short phrase that comes again later (ثم كلا
+   * سيعلمون, heard as ثم يتساءلون; الرحيم, or الرجيم from the isti'adha) would otherwise pull the
+   * reciter ahead of where they are.
+   */
+  private place(heard: string[], lo: number) {
+    const near = Math.min(this.keys.length, this.cursor + heard.length + Tracker.NEAR);
+    const close = alignAll(heard, this.keys.slice(lo, near));
+    const far = alignAll(heard, this.keys.slice(lo, Math.min(this.keys.length, this.cursor + Tracker.AHEAD)));
+    const ok = far.filter((p) => p.sim >= MATCH_AT);
+    const strong = ok.filter((p) => p.sim >= Tracker.STRONG);
+    const farOk = ok.length >= Tracker.FAR_MATCHES && strong.length >= Tracker.FAR_STRONG;
+    const closeOk = close.filter((p) => p.sim >= MATCH_AT).length;
+    // Near words found, the reciter is there; unless further ahead fits clearly better: after a
+    // skipped stretch, the common words of the skipped words (الله, في, ما) match a word or two near,
+    // and would hold the reciter there while they go on reciting far ahead.
+    if (closeOk && !(farOk && ok.length >= closeOk + Tracker.FAR_BETTER)) return this.withSkipAfter(heard, lo, close);
+    return farOk ? far : [];
+  }
+
+  /**
+   * A hearing that starts near and goes on past a skipped stretch: lined up as a whole, the jump costs
+   * more than the words after it gain, so they are left unmatched. Those words are looked for on their
+   * own, further ahead, and taken if they match as a far hearing must (FAR_MATCHES, FAR_STRONG).
+   */
+  private withSkipAfter(heard: string[], lo: number, close: ReturnType<typeof alignAll>) {
+    const ok = close.filter((p) => p.sim >= MATCH_AT);
+    const lastOk = ok[ok.length - 1];
+    if (!lastOk || heard.length - lastOk.h1 < Tracker.FAR_MATCHES) return close;
+    const from = lo + lastOk.e1;
+    const to = Math.min(this.keys.length, this.cursor + Tracker.AHEAD);
+    const rest = alignAll(heard.slice(lastOk.h1), this.keys.slice(from, to));
+    const restOk = rest.filter((p) => p.sim >= MATCH_AT);
+    if (restOk.length < Tracker.FAR_MATCHES || restOk.filter((p) => p.sim >= Tracker.STRONG).length < Tracker.FAR_STRONG) return close;
+    // Only a real jump: words found just past the near ones were already within reach.
+    if (from + restOk[0].e0 <= lo + lastOk.e1 + Tracker.NEAR) return close;
+    const shift = from - lo;
+    return [
+      ...close.filter((p) => p.h1 <= lastOk.h1),
+      ...rest.map((p) => ({ ...p, h0: p.h0 + lastOk.h1, h1: p.h1 + lastOk.h1, e0: p.e0 + shift, e1: p.e1 + shift })),
+    ];
+  }
+
+  /**
+   * The second hearing of the same audio, made with the expected text before it as the prompt. A flag
+   * stands only if this hearing flags the word too; if it hears the word properly the first hearing
+   * slipped, and the word is shown as not sure rather than as a mistake.
+   */
+  confirm(flagged: number[], from: number, text: string): void {
+    const heard = skeletons(text);
+    const lo = Math.max(0, from - 2);
+    const hi = Math.min(this.keys.length, Math.max(...flagged) + 8);
+    const okNow = new Set<number>();
+    const simNow = new Map<number, number>();
+    for (const p of alignAll(heard, this.keys.slice(lo, hi), 1)) {
+      for (let e = p.e0; e < p.e1; e++) {
+        simNow.set(lo + e, p.sim);
+        if (p.sim >= MATCH_AT) okNow.add(lo + e);
+      }
+    }
+    for (const e of flagged) {
+      if (this.status[e] !== "missed" && this.status[e] !== "wrong") continue;
+      // A word heard as something else is a mistake only if what was heard is nothing like it, in both
+      // hearings. Heard as something close (غير as ريد, from a soft غ on a phone's microphone) it is
+      // more likely the model than the reciter.
+      const close = this.status[e] === "wrong" && (simNow.get(e) ?? 0) >= Tracker.CLOSE && this.firstSim.get(e)! >= Tracker.CLOSE;
+      if (okNow.has(e) || close) {
+        this.status[e] = "unsure";
+        this.heardAs.delete(e);
+      }
+    }
+  }
+
+  /** The prompt for a second hearing: the expected words before `from`, as the model writes them. */
+  promptBefore(from: number, count = 12): string {
+    return this.words.slice(Math.max(0, from - count), from).map((w) => w.heard).join(" ");
+  }
+
+  private runAt(e: number): number {
+    let run = 1;
+    for (const d of [-1, 1]) {
+      for (let k = e + d; k >= 0 && k < this.status.length && this.status[k] === "missed"; k += d) run++;
+    }
+    return run;
+  }
+}

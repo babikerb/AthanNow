@@ -36,7 +36,17 @@ yarn-error.*
 # typescript
 *.tsbuildinfo
 
+# sherpa-onnx for iOS, fetched on install (scripts/fetch-sherpa-onnx.mjs)
+modules/recitation-mic/ios/Frameworks/
+
 # generated native folders
 /ios
 /android
 /builds
+
+# recitation test tools: downloads, models, and recordings (phone sessions are a reciter's voice)
+poc/recitation/cache/
+poc/recitation/models/
+poc/recitation/vendor/
+poc/recitation/.venv/
+__pycache__/

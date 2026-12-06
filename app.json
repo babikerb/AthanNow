@@ -2,7 +2,7 @@
   "expo": {
     "name": "AthanNow",
     "slug": "AthanNow",
-    "version": "4.0.0",
+    "version": "5.0.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -78,7 +78,7 @@
         "expo-audio",
         {
           "enableBackgroundPlayback": true,
-          "microphonePermission": false
+          "microphonePermission": "MyDeen listens while you recite to follow along in the mushaf and point out a missed or changed word. Your voice is heard on your iPhone and never recorded or sent anywhere."
         }
       ]
     ],

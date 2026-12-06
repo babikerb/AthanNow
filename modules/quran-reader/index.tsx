@@ -13,6 +13,13 @@ export interface WordRef {
   word: number;
 }
 
+/** A word marked while following a recitation from the microphone. */
+export interface WordMark extends WordRef {
+  kind: 'missed' | 'wrong' | 'unsure';
+}
+
+const MARK_KIND = { missed: 1, wrong: 2, unsure: 3 } as const;
+
 export interface QuranReaderProps {
   style?: StyleProp<ViewStyle>;
   /** The page to show. Applied on first show and whenever `pageNonce` changes. */
@@ -26,6 +33,10 @@ export interface QuranReaderProps {
   bismillahSurah?: number;
   /** Zoomed in, keep the recited word in view. */
   follow: boolean;
+  /** Following a recitation: words missed, changed, or not sure of. */
+  marks?: WordMark[];
+  /** Reciting from memory: the words after `current` are blank until recited (marks still show). */
+  hideAhead?: boolean;
   topInset: number;
   /** The safe area at the sides (landscape's notch and corners). */
   sideInset?: number;
@@ -71,9 +82,11 @@ export type ReaderView = 'mushaf' | 'translation' | 'words';
 export type PageColor = 'night' | 'charcoal' | 'sepia' | 'paper';
 export type TextTone = 'standard' | 'soft' | 'warm';
 
-type NativeProps = Omit<QuranReaderProps, 'current' | 'from' | 'onPageChange' | 'onTap' | 'onAction' | 'onZoomChange' | 'onTextScale'> & {
+type NativeProps = Omit<QuranReaderProps, 'current' | 'from' | 'marks' | 'onPageChange' | 'onTap' | 'onAction' | 'onZoomChange' | 'onTextScale'> & {
   onTextScale: (e: { nativeEvent: { scale: number } }) => void;
   highlighting: boolean;
+  /** Each mark as the word's order (surah * 1e6 + ayah * 1e3 + word) * 10 + kind. */
+  marks: number[];
   curSurah: number;
   curAyah: number;
   curWord: number;
@@ -151,7 +164,7 @@ export function ayahText(surah: number, ayah: number): { arabic: string; transla
 export const HAFS_FONT = 'KFGQPCHAFSUthmanicScript-Regula';
 
 /** The native mushaf (modules/quran-reader/ios). iOS only. */
-export function QuranReader({ current, from, onPageChange, onTap, onAction, onZoomChange, onTextScale, style, ...rest }: QuranReaderProps) {
+export function QuranReader({ current, from, marks, onPageChange, onTap, onAction, onZoomChange, onTextScale, style, ...rest }: QuranReaderProps) {
   if (!NativeReader) return <View style={style} />;
   const cur = current ?? null;
   const start = from ?? cur;
@@ -162,6 +175,7 @@ export function QuranReader({ current, from, onPageChange, onTap, onAction, onZo
       <NativeReader
         {...rest}
         highlighting={!!cur}
+        marks={(marks ?? []).map((m) => (m.surah * 1_000_000 + m.ayah * 1000 + m.word) * 10 + MARK_KIND[m.kind])}
         curSurah={cur?.surah ?? 0}
         curAyah={cur?.ayah ?? 0}
         curWord={cur?.word ?? 0}

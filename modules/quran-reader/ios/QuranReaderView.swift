@@ -20,6 +20,12 @@ final class QuranReaderProps: ExpoSwiftUI.ViewProps {
   @Field var fromWord: Int = 0
   /// Zoomed in, keep the recited word in view.
   @Field var follow: Bool = true
+  /// Following a recitation from the microphone: words marked as missed (1), changed (2) or not sure
+  /// (3), each as `MushafWord.order * 10 + kind`.
+  @Field var marks: [Int] = []
+  /// Reciting from memory: words not yet recited (after `cur`, from `from` on) are left blank, each
+  /// shown as it's recited; marks still show on the words missed or changed.
+  @Field var hideAhead: Bool = false
   @Field var topInset: Double = 0
   @Field var bottomInset: Double = 0
   /// The safe area at the sides (the notch and rounded corners in landscape).
@@ -165,6 +171,25 @@ struct ReaderContext {
   var pressed: Int = 0
   var press: (Int) -> Void = { _ in }
 
+  /// Words marked while following a recitation: `MushafWord.order` to 1 missed, 2 changed, 3 not sure.
+  var marks: [Int: Int] = [:]
+  /// Reciting from memory: the words still to come are blank.
+  var hideAhead: Bool = false
+
+  /// A word not yet recited, while reciting from memory: kept in its place, but not drawn.
+  func isHidden(_ word: MushafWord) -> Bool {
+    hideAhead && playing && word.order > current && word.order >= from && marks[word.order] == nil
+  }
+
+  /// The colour of a word's mark, if it has one.
+  func markColor(_ word: MushafWord) -> Color? {
+    switch marks[word.order] {
+    case 1, 2: return theme.dark ? Theme.Reader.mistakeDark : Theme.Reader.mistakeLight
+    case 3: return theme.dark ? Theme.Reader.unsureDark : Theme.Reader.unsureLight
+    default: return nil
+    }
+  }
+
   /// Whether this word is the one being recited (or, without word timing, in the ayah being recited).
   func isCurrent(_ word: MushafWord) -> Bool {
     playing && bismillah == 0 && wordLevel && word.order == current
@@ -260,10 +285,11 @@ struct WordView: View {
     let isCurrent = ctx.isCurrent(word)
     // In tajweed colours the words keep them; still to come they're dimmed, as without.
     let tajweedOn = useGlyph && PageFonts.shared.tajweed[page] != nil
+    let mark = ctx.markColor(word)
     return Text(useGlyph ? word.glyph : word.text)
       .font(wordFont)
-      .foregroundColor(ctx.color(word, page: page))
-      .opacity(tajweedOn && ctx.playing && page == ctx.currentPage && word.order > ctx.current && ctx.wordLevel ? 0.4 : 1)
+      .foregroundColor(mark ?? ctx.color(word, page: page))
+      .opacity(ctx.isHidden(word) ? 0 : tajweedOn && ctx.playing && page == ctx.currentPage && word.order > ctx.current && ctx.wordLevel ? 0.4 : 1)
       .fixedSize()
       .background {
         if isCurrent {
@@ -274,6 +300,13 @@ struct WordView: View {
             .frame(height: size * 1.15)
             .padding(.horizontal, -size * 0.18)
             .matchedGeometryEffect(id: "highlight", in: ctx.ns)
+        } else if let mark {
+          // A missed or changed word (or one not sure of) while following: a soft band of its colour,
+          // which shows in tajweed colours too, where the word keeps its own.
+          RoundedRectangle(cornerRadius: size * 0.42, style: .continuous)
+            .fill(mark.opacity(ctx.theme.dark ? 0.22 : 0.14))
+            .frame(height: size * 1.15)
+            .padding(.horizontal, -size * 0.18)
         }
       }
       // Being explained in the Meaning sheet: reported to the page, which draws one band per line.
@@ -609,9 +642,11 @@ extension PageView: Equatable {
           a.qcf?.name == b.qcf?.name, a.ctx.theme.background == b.ctx.theme.background, a.ctx.theme.ink == b.ctx.theme.ink,
           a.ctx.theme.dark == b.ctx.theme.dark, a.ctx.focusFrom == b.ctx.focusFrom, a.ctx.focusTo == b.ctx.focusTo,
           a.ctx.pressed == b.ctx.pressed, a.ctx.interactive == b.ctx.interactive, a.ctx.tajweed == b.ctx.tajweed,
-          a.tajweedReady == b.tajweedReady, a.waiting == b.waiting, a.maxLines == b.maxLines, a.fromLine == b.fromLine else { return false }
+          a.tajweedReady == b.tajweedReady, a.waiting == b.waiting, a.maxLines == b.maxLines, a.fromLine == b.fromLine,
+          a.ctx.marks == b.ctx.marks, a.ctx.hideAhead == b.ctx.hideAhead else { return false }
     let n = a.page.number
-    guard a.ctx.currentPage == n || b.ctx.currentPage == n else { return true }
+    // Reciting from memory, every page has words to hide or show (the next page waits blank).
+    guard a.ctx.hideAhead || a.ctx.currentPage == n || b.ctx.currentPage == n else { return true }
     return a.ctx.playing == b.ctx.playing && a.ctx.current == b.ctx.current && a.ctx.from == b.ctx.from
       && a.ctx.currentAyah == b.ctx.currentAyah && a.ctx.wordLevel == b.ctx.wordLevel && a.ctx.bismillah == b.ctx.bismillah
   }
@@ -734,6 +769,8 @@ struct TranslationPage: View {
               .foregroundColor(ctx.theme.ink.opacity(0.82))
               .fixedSize(horizontal: false, vertical: true)
               .frame(width: width, alignment: .leading)
+              // Reciting from memory, the meaning waits for the ayah to be recited.
+              .opacity(words.last.map { ctx.isHidden($0) } == true ? 0 : 1)
             if let first = words.first {
               Button {
                 ctx.act("meaning", first, page.number)
@@ -791,11 +828,13 @@ struct WordsPage: View {
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: max(glyphSize * 3.2, 90))
                     .fixedSize(horizontal: false, vertical: true)
+                    .opacity(ctx.isHidden(word) ? 0 : 1)
                   if translit {
                     Text(word.translit)
                       .font(.system(size: gloss * 0.92).italic())
                       .foregroundColor(ctx.theme.quiet)
                       .lineLimit(1)
+                      .opacity(ctx.isHidden(word) ? 0 : 1)
                   }
                 }
               }
@@ -1007,7 +1046,9 @@ struct QuranReaderView: ExpoSwiftUI.View {
       },
       tajweed: props.tajweed,
       pressed: pressedAyah != 0 ? pressedAyah : flashedAyah,
-      press: { key in withAnimation(.easeOut(duration: key == 0 ? 0.25 : 0.12)) { pressedAyah = key } }
+      press: { key in withAnimation(.easeOut(duration: key == 0 ? 0.25 : 0.12)) { pressedAyah = key } },
+      marks: Dictionary(props.marks.map { ($0 / 10, $0 % 10) }, uniquingKeysWith: { _, last in last }),
+      hideAhead: props.hideAhead
     )
   }
 
