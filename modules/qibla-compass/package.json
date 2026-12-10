@@ -1,0 +1,12 @@
+{
+  "name": "qibla-compass",
+  "version": "1.0.0",
+  "description": "The Qibla compass drawn in SwiftUI and fed by Core Location's heading, at the display's own rate. iOS only.",
+  "main": "index.ts",
+  "types": "index.ts",
+  "license": "UNLICENSED",
+  "private": true,
+  "peerDependencies": {
+    "expo": "*"
+  }
+}

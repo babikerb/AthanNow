@@ -1,7 +1,7 @@
 import { Coordinates, Qibla } from 'adhan';
 import * as Location from 'expo-location';
 import * as geomagnetism from 'geomagnetism';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated } from 'react-native';
 
 const MAKKAH_LAT = 21.4225;
@@ -72,9 +72,16 @@ export interface QiblaData {
   usingTrueHeading: boolean;
   /** expo-location accuracy level: 3 = within 20 degrees, 2 = 20-35, 1 = 35-50, 0 = worse or unknown; -1 before any reading. */
   headingAccuracy: number;
-  /** null while detecting, true if the device reports a compass heading, false
-   *  when no heading ever arrives (e.g. a Wi-Fi iPad with no magnetometer). */
+  /** null while detecting, true once a heading has come in. Never false here: whether the device has
+   *  a magnetometer at all is only known natively (see modules/qibla-compass). */
   compassAvailable: boolean | null;
+  /** No heading has come in a few seconds after starting (the sensor is there but silent, or iOS
+   *  refused it). Cleared as soon as one arrives. */
+  stalled: boolean;
+  /** Starts the compass afresh. */
+  restart: () => void;
+  /** Magnetic declination here today (east positive), for the native compass. */
+  declination: number;
   /** False from each start of the compass until its readings have settled; the dial waits for it. */
   settled: boolean;
 }
@@ -88,7 +95,7 @@ export interface QiblaData {
  * restarting an animation per sensor event; React state only changes when the shown degree or the
  * calibration state actually changes.
  */
-export function useQibla(latitude: number | null, longitude: number | null, active = true, useLiveFix = false): QiblaData {
+export function useQibla(latitude: number | null, longitude: number | null, active = true, useLiveFix = false, nativeHeading = false): QiblaData {
   const [heading, setHeading] = useState(0);
   const [settled, setSettled] = useState(false);
   // A fresh GPS fix taken each time the compass starts, so the bearing is for where the phone is
@@ -99,6 +106,10 @@ export function useQibla(latitude: number | null, longitude: number | null, acti
   const [usingTrueHeading, setUsingTrueHeading] = useState(false);
   const [headingAccuracy, setHeadingAccuracy] = useState(-1);
   const [compassAvailable, setCompassAvailable] = useState<boolean | null>(null);
+  const [stalled, setStalled] = useState(false);
+  const [runs, setRuns] = useState(0);
+  const restart = useCallback(() => setRuns((n) => n + 1), []);
+  const [declinationDeg, setDeclinationDeg] = useState(0);
 
   const headingAnim = useRef(new Animated.Value(0)).current;
   // Unwrapped angles (degrees, can run past 360) so the dial always turns the short way.
@@ -119,12 +130,32 @@ export function useQibla(latitude: number | null, longitude: number | null, acti
     } catch {
       declination.current = 0;
     }
+    setDeclinationDeg(declination.current);
   }, [lat, lng]);
 
+  // A fresh fix for the bearing and the declination (see `fix` above).
   useEffect(() => {
     if (!active) return;
-    let headingSub: Location.LocationSubscription | null = null;
     let gpsSub: Location.LocationSubscription | null = null;
+    let cancelled = false;
+    Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, distanceInterval: 200 }, (p) => {
+      if (!cancelled) setFix({ latitude: p.coords.latitude, longitude: p.coords.longitude });
+    })
+      .then((sub) => {
+        if (!cancelled) gpsSub = sub;
+        else sub.remove();
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      gpsSub?.remove();
+    };
+  }, [active]);
+
+  // The heading, here only when the compass isn't drawn natively (a build from before it).
+  useEffect(() => {
+    if (!active || nativeHeading) return;
+    let headingSub: Location.LocationSubscription | null = null;
     let cancelled = false;
     let sawHeading = false;
     // Start from nothing every time: no heading, accuracy or settling carried over from last time.
@@ -136,6 +167,7 @@ export function useQibla(latitude: number | null, longitude: number | null, acti
     accuracyLevel.current = null;
     setHeadingAccuracy(-1);
     setSettled(false);
+    setStalled(false);
 
     // Eases `shown` toward `target` each frame; stops itself once settled.
     const step = (now: number) => {
@@ -154,27 +186,18 @@ export function useQibla(latitude: number | null, longitude: number | null, acti
       if (frame.current == null) frame.current = requestAnimationFrame(step);
     };
 
-    // If no heading arrives shortly after subscribing, the device has no usable compass (Wi-Fi
-    // iPads). Distinct from "needs calibration", where events arrive with accuracy < 0.
+    // If no heading arrives shortly after subscribing, say so (and keep listening: a slow first
+    // reading still clears it). Not "no compass": every iPhone has one, and only native code can tell.
     const noCompassTimer = setTimeout(() => {
-      if (!cancelled && !sawHeading) setCompassAvailable(false);
-    }, 4000);
-
-    // A fresh fix for the bearing and the declination (see `fix` above).
-    Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, distanceInterval: 200 }, (p) => {
-      if (!cancelled) setFix({ latitude: p.coords.latitude, longitude: p.coords.longitude });
-    })
-      .then((sub) => {
-        if (!cancelled) gpsSub = sub;
-        else sub.remove();
-      })
-      .catch(() => {});
+      if (!cancelled && !sawHeading) setStalled(true);
+    }, 5000);
 
     Location.watchHeadingAsync((data) => {
       if (cancelled) return;
       if (!sawHeading) {
         sawHeading = true;
         setCompassAvailable(true);
+        setStalled(false);
       }
       if (accuracyLevel.current !== data.accuracy) {
         accuracyLevel.current = data.accuracy;
@@ -221,7 +244,7 @@ export function useQibla(latitude: number | null, longitude: number | null, acti
         else sub.remove();
       })
       .catch(() => {
-        if (!cancelled) setCompassAvailable(false);
+        if (!cancelled) setStalled(true);
       });
 
     return () => {
@@ -231,9 +254,8 @@ export function useQibla(latitude: number | null, longitude: number | null, acti
       frame.current = null;
       lastFrameAt.current = 0;
       headingSub?.remove();
-      gpsSub?.remove();
     };
-  }, [active, headingAnim]);
+  }, [active, headingAnim, nativeHeading, runs]);
 
   const qiblaInfo = useMemo(() => {
     if (lat == null || lng == null) return null;
@@ -243,12 +265,12 @@ export function useQibla(latitude: number | null, longitude: number | null, acti
   }, [lat, lng]);
 
   if (!qiblaInfo) {
-    return { headingAnim, heading, qiblaBearing: 0, distanceKm: 0, cardinal: toCardinal(heading), isAligned: false, toleranceDeg: SENSOR_TOL_DEG, hasLocation: false, usingTrueHeading, headingAccuracy, compassAvailable, settled };
+    return { headingAnim, heading, qiblaBearing: 0, distanceKm: 0, cardinal: toCardinal(heading), isAligned: false, toleranceDeg: SENSOR_TOL_DEG, hasLocation: false, usingTrueHeading, headingAccuracy, compassAvailable, settled, stalled, restart, declination: declinationDeg };
   }
 
   const { bearing: qiblaBearing, distanceKm, tolerance } = qiblaInfo;
   const needleRotation = (((qiblaBearing - heading) % 360) + 360) % 360;
   const diff = needleRotation > 180 ? 360 - needleRotation : needleRotation;
 
-  return { headingAnim, heading, qiblaBearing, distanceKm, cardinal: toCardinal(heading), isAligned: diff < tolerance, toleranceDeg: tolerance, hasLocation: true, usingTrueHeading, headingAccuracy, compassAvailable, settled };
+  return { headingAnim, heading, qiblaBearing, distanceKm, cardinal: toCardinal(heading), isAligned: diff < tolerance, toleranceDeg: tolerance, hasLocation: true, usingTrueHeading, headingAccuracy, compassAvailable, settled, stalled, restart, declination: declinationDeg };
 }

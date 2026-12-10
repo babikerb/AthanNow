@@ -1,5 +1,6 @@
 import { useIsFocused } from '@react-navigation/native';
 import { SymbolView } from 'expo-symbols';
+import { hasNativeCompass, QiblaCompass, type CompassStatus } from 'qibla-compass';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Linking, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../design/Button';
 import { haptic } from '../design/haptics';
 import { useTheme as useDesignTheme } from '../design/theme';
-import { colorTokens, textStyle } from '../design/tokens';
+import { colorTokens, textStyle, typeTokens } from '../design/tokens';
 import { LocationSheet } from '../components/LocationSheet';
 import { useLocation } from '../context/LocationContext';
 import { useSettings } from '../context/SettingsContext';
@@ -262,26 +263,37 @@ export default function QiblaScreen() {
   // The compass only runs while this tab is on screen.
   const focused = useIsFocused();
   // A chosen city is honoured as is; otherwise the compass takes a fresh fix each time it opens.
-  const qibla = useQibla(latitude, longitude, focused, !location?.isManual);
+  // The compass is drawn natively where the build has it (SwiftUI, turned by Core Location at the
+  // display's rate); the JavaScript one is for builds from before it.
+  const qibla = useQibla(latitude, longitude, focused, !location?.isManual, hasNativeCompass);
+  const [native, setNative] = useState<CompassStatus | null>(null);
+  const [restartNonce, setRestartNonce] = useState(0);
+  const heading = native ? native.heading : qibla.heading;
+  const settled = native ? native.settled : qibla.settled;
+  const accuracy = native ? native.accuracy : qibla.headingAccuracy;
+  const stalled = native ? native.stalled : qibla.stalled;
+  const tryAgain = () => (hasNativeCompass ? setRestartNonce((n) => n + 1) : qibla.restart());
   // Unresolved location (denied, failed, or never resolved) must not present Mecca's bearing as the user's.
   const error = status === 'denied' || status === 'error' || (status === 'idle' && hasRestored && !location?.isManual);
-  const compassUnavailable = qibla.compassAvailable === false;
+  // Only native code can tell that a device has no magnetometer at all (a Wi-Fi iPad).
+  const compassUnavailable = native?.available === false;
   // Accuracy levels from expo-location: 3 within 20 degrees, 2 within 35, 1 within 50, 0 worse.
   // Below 2 the dial can't be trusted, so ask for calibration; at 2, show it but say so.
   // Also while the readings settle after the compass starts (each time the tab opens).
-  const calibrating = !compassUnavailable && (!qibla.settled || (qibla.headingAccuracy >= 0 && qibla.headingAccuracy <= 1));
-  const settling = !compassUnavailable && !qibla.settled && qibla.headingAccuracy !== 0 && qibla.headingAccuracy !== 1;
-  const lowAccuracy = qibla.headingAccuracy === 2;
+  const calibrating = !compassUnavailable && (!settled || (accuracy >= 0 && accuracy <= 1));
+  const settling = !compassUnavailable && !settled && accuracy !== 0 && accuracy !== 1;
+  const lowAccuracy = accuracy === 2;
 
   // Only count a lock when the compass is real, calibrated, and this tab is on screen (no buzzing from another tab,
   // no false lock from the static 0 heading when there is no compass).
   // Only call it facing the Qibla when the compass is at its best accuracy.
-  const aligned = qibla.isAligned && qibla.headingAccuracy === 3 && !compassUnavailable && focused;
+  const aligned = native ? native.aligned && focused : qibla.isAligned && qibla.headingAccuracy === 3 && focused;
 
   const wasAligned = useRef(false);
   const lastLockAt = useRef(0);
   useEffect(() => {
-    if (aligned && !wasAligned.current && Date.now() - lastLockAt.current > 1500) {
+    // The native compass taps and announces it itself, in step with the dial turning gold.
+    if (!hasNativeCompass && aligned && !wasAligned.current && Date.now() - lastLockAt.current > 1500) {
       lastLockAt.current = Date.now();
       haptic.medium();
       AccessibilityInfo.announceForAccessibility('Facing the Qibla');
@@ -292,9 +304,9 @@ export default function QiblaScreen() {
   // Turning towards the Qibla without looking: vibrations that quicken as it nears, and spoken turns
   // under VoiceOver.
   const { accessibility } = useSettings();
-  const guiding = focused && qibla.settled && qibla.hasLocation && !compassUnavailable && !qibla.isAligned && !error;
+  const guiding = focused && settled && qibla.hasLocation && !compassUnavailable && !stalled && !aligned && !error;
   // Degrees to turn: positive is right.
-  const turn = ((((qibla.qiblaBearing - qibla.heading) % 360) + 540) % 360) - 180;
+  const turn = ((((qibla.qiblaBearing - heading) % 360) + 540) % 360) - 180;
   const turnRef = useRef(turn);
   turnRef.current = turn;
 
@@ -345,17 +357,43 @@ export default function QiblaScreen() {
     <View style={[styles.container, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]}>
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false} bounces={false}>
         <>
-            <View style={{ transform: [{ scale: dialScale }] }}>
-            <Compass
-              headingAnim={qibla.headingAnim}
-              heading={qibla.heading}
-              qiblaBearing={qibla.qiblaBearing}
-              isAligned={aligned}
-              hasLocation={qibla.hasLocation}
-              calibrating={calibrating}
-              unavailable={compassUnavailable}
-            />
-            </View>
+            {hasNativeCompass ? (
+              <QiblaCompass
+                size={(DIAL + 24) * dialScale}
+                qiblaBearing={qibla.qiblaBearing}
+                hasLocation={qibla.hasLocation}
+                tolerance={qibla.toleranceDeg}
+                declination={qibla.declination}
+                active={focused}
+                restartNonce={restartNonce}
+                textHex={c.skyText}
+                secondaryHex={c.textSecondary}
+                markHex={c.skyTextSecondary}
+                hairlineHex={c.hairline}
+                rimHex={c.skyHairline}
+                northHex={c.danger}
+                accentHex={c.accent}
+                accentSoftHex={c.accentSoft}
+                heroSize={typeTokens.scale.hero.size}
+                heroTracking={typeTokens.scale.hero.tracking}
+                headlineSize={typeTokens.scale.headline.size}
+                captionSize={typeTokens.scale.caption.size}
+                subheadSize={typeTokens.scale.subhead.size}
+                onStatus={setNative}
+              />
+            ) : (
+              <View style={{ transform: [{ scale: dialScale }] }}>
+                <Compass
+                  headingAnim={qibla.headingAnim}
+                  heading={qibla.heading}
+                  qiblaBearing={qibla.qiblaBearing}
+                  isAligned={aligned}
+                  hasLocation={qibla.hasLocation}
+                  calibrating={calibrating}
+                  unavailable={compassUnavailable}
+                />
+              </View>
+            )}
 
             <View style={styles.infoBlock}>
               {error ? (
@@ -371,6 +409,11 @@ export default function QiblaScreen() {
                   This device has no compass. Hold it with the top pointing north; the Qibla is{' '}
                   {qibla.toleranceDeg >= 30 ? 'in every direction from here' : `${toCardinal(qibla.qiblaBearing)}, ${Math.round(qibla.qiblaBearing)}° from north`}.
                 </Text>
+              ) : stalled ? (
+                <View style={styles.errorState}>
+                  <Text style={styles.infoText}>The compass isn’t answering. Check it in Apple’s Compass app, then try again.</Text>
+                  <Button label="Try again" variant="secondary" onPress={tryAgain} />
+                </View>
               ) : settling ? (
                 <Text style={styles.infoText}>Finding your direction. Hold your phone flat, away from magnets and metal.</Text>
               ) : calibrating ? (
