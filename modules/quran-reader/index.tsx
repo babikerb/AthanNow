@@ -4,7 +4,7 @@ import { requireOptionalNativeModule } from 'expo-modules-core';
 import React from 'react';
 import { Platform, View, type StyleProp, type ViewStyle } from 'react-native';
 
-export type ReaderAction = 'meaning' | 'play' | 'repeat' | 'bookmark' | 'unbookmark';
+export type ReaderAction = 'meaning' | 'play' | 'repeat' | 'bookmark' | 'unbookmark' | 'recite';
 
 export interface WordRef {
   surah: number;
@@ -49,6 +49,8 @@ export interface QuranReaderProps {
   bottomInset: number;
   surahTitles: string[];
   bookmarkedPages: number[];
+  /** Following a recitation is possible in this build: the ayah sheet offers Recite. */
+  canRecite?: boolean;
   onPageChange: (page: number) => void;
   onTap: () => void;
   onAction: (action: ReaderAction, surah: number, ayah: number, page: number) => void;

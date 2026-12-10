@@ -40,6 +40,8 @@ final class QuranReaderProps: ExpoSwiftUI.ViewProps {
   /// English surah names for the menus, Al-Fatihah first.
   @Field var surahTitles: [String] = []
   @Field var bookmarkedPages: [Int] = []
+  /// This build can follow a recitation from the microphone: the ayah sheet offers to recite from it.
+  @Field var canRecite: Bool = false
   /// Ayahs being explained (the Meaning sheet), from and to as surah * 1000 + ayah: a soft tint.
   @Field var focusFrom: Int = 0
   @Field var focusTo: Int = 0
@@ -175,6 +177,8 @@ struct ReaderContext {
   /// The ayah being pressed (a grey band shows round it until the menu opens); 0 for none.
   var pressed: Int = 0
   var press: (Int) -> Void = { _ in }
+  /// Held long enough: the ayah's sheet opens (its word, and the page it's on).
+  var hold: (MushafWord, Int) -> Void = { _, _ in }
 
   /// Words marked while following a recitation: `MushafWord.order` to 1 missed, 2 changed, 3 not sure.
   var marks: [Int: Int] = [:]
@@ -271,8 +275,11 @@ struct WordView: View {
     if ctx.interactive {
       label
         .anchorPreference(key: PressRectsKey.self, value: .bounds) { ctx.pressed == word.ayahKey ? [$0] : [] }
-        // Held: the whole ayah is boxed in grey at once, until the menu opens (or the finger lifts).
-        .onLongPressGesture(minimumDuration: 0.6, maximumDistance: 12, perform: {}, onPressingChanged: { pressing in
+        // Held: the whole ayah is boxed in grey at once, and stays boxed while its sheet is open.
+        .onLongPressGesture(minimumDuration: 0.45, maximumDistance: 12, perform: {
+          UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+          ctx.hold(word, page)
+        }, onPressingChanged: { pressing in
           // Boxed only once the finger has stayed a moment (a hold), never on a tap.
           if pressing {
             let key = word.ayahKey
@@ -282,11 +289,6 @@ struct WordView: View {
             ctx.press(0)
           }
         })
-        .contextMenu {
-          WordMenu(word: word, page: page, ctx: ctx)
-        } preview: {
-          AyahPreview(word: word, ctx: ctx)
-        }
     } else {
       label
     }
@@ -332,82 +334,6 @@ struct WordView: View {
       .anchorPreference(key: ThreadKey.self, value: .bounds) { a in
         ctx.threadKinds(word).map { ThreadSpot(anchor: a, kind: $0, size: size, place: markerPlace) }
       }
-  }
-}
-
-struct WordMenu: View {
-  let word: MushafWord
-  let page: Int
-  let ctx: ReaderContext
-
-  var body: some View {
-    Section("\(ctx.title(word.surah)), Ayah \(word.ayah)") {
-      Button { ctx.act("meaning", word, page) } label: { Text("Meaning") }
-      Button { ctx.act("play", word, page) } label: { Text("Play from here") }
-      Button { ctx.act("repeat", word, page) } label: { Text("Repeat this ayah") }
-    }
-    Button {
-      UIPasteboard.general.string = MushafStore.shared.ayahText[word.ayahKey]
-      UINotificationFeedbackGenerator().notificationOccurred(.success)
-    } label: { Text("Copy ayah") }
-    Menu {
-      Button {
-        let title = ctx.title(word.surah)
-        if let image = AyahShare.image(word, title: title, theme: ctx.theme) {
-          AyahShare.present([image])
-        }
-      } label: { Text("As image") }
-      Button {
-        AyahShare.present([AyahShare.text(word, title: ctx.title(word.surah))])
-      } label: { Text("As text") }
-    } label: { Text("Share ayah") }
-    if ctx.bookmarked.contains(page) {
-      Button(role: .destructive) { ctx.act("unbookmark", word, page) } label: { Text("Remove bookmark") }
-    } else {
-      Button { ctx.act("bookmark", word, page) } label: { Text("Bookmark this page") }
-    }
-  }
-}
-
-/// The held ayah, whole, above the menu.
-struct AyahPreview: View {
-  let word: MushafWord
-  let ctx: ReaderContext
-
-  var body: some View {
-    // Kept to a size the system never has to squeeze: iOS shrinks a preview that's too large by
-    // clipping it, not by laying it out again. Longer ayahs get a smaller size and are cut short.
-    let arabic = MushafStore.shared.ayahText[word.ayahKey] ?? word.text
-    let size: CGFloat = arabic.count > 300 ? Theme.Arabic.small.size : arabic.count > 180 ? Theme.Arabic.name.size : arabic.count > 100 ? Theme.Arabic.ayah.size : Theme.Arabic.ayahLarge.size
-    let width = min(UIScreen.main.bounds.width - 48, 340)
-    VStack(spacing: Theme.Space.md) {
-      Text(arabic)
-        .font(.custom(MushafFont.name, size: size))
-        .foregroundColor(ctx.theme.ink)
-        .multilineTextAlignment(.center)
-        .lineSpacing(4)
-        .lineLimit(5)
-        .truncationMode(.tail)
-        .environment(\.layoutDirection, .rightToLeft)
-        .fixedSize(horizontal: false, vertical: true)
-      let meaning = MushafStore.shared.translation(word.surah, word.ayah)
-      if !meaning.isEmpty {
-        Text(meaning)
-          .font(.callout)
-          .foregroundColor(ctx.theme.ink.opacity(0.85))
-          .multilineTextAlignment(.center)
-          .lineLimit(4)
-          .fixedSize(horizontal: false, vertical: true)
-      }
-      Text("\(ctx.title(word.surah)), Ayah \(word.ayah)")
-        .font(.footnote)
-        .foregroundColor(ctx.theme.quiet)
-    }
-    .padding(.horizontal, Theme.Space.xl)
-    .padding(.vertical, Theme.Space.xl)
-    .frame(width: width)
-    .fixedSize(horizontal: false, vertical: true)
-    .background(ctx.theme.background)
   }
 }
 
@@ -888,6 +814,8 @@ struct QuranReaderView: ExpoSwiftUI.View {
   @State private var recitedBuilt = false
   /// The ayah being held (see ReaderContext.pressed).
   @State private var pressedAyah = 0
+  /// The ayah whose sheet is open (held long enough).
+  @State private var held: HeldAyah? = nil
   /// An ayah pointed out (from Ayah of the day or search): boxed a while, whatever is tapped meanwhile.
   @State private var flashedAyah = 0
 
@@ -941,6 +869,26 @@ struct QuranReaderView: ExpoSwiftUI.View {
       }
     }
     .ignoresSafeArea()
+    .sheet(item: $held, onDismiss: {
+      withAnimation(.easeOut(duration: 0.25)) { pressedAyah = 0 }
+    }) { h in
+      AyahSheet(
+        word: h.word,
+        page: h.page,
+        theme: sheetTheme,
+        title: context(sheetTheme).title(h.word.surah),
+        bookmarked: props.bookmarkedPages.contains(h.page),
+        canRecite: props.canRecite,
+        act: { action in
+          held = nil
+          // After the sheet has gone: the meaning opens a sheet of its own.
+          DispatchQueue.main.asyncAfter(deadline: .now() + (action == "meaning" ? 0.35 : 0.05)) {
+            props.onAction(["action": action, "surah": h.word.surah, "ayah": h.word.ayah, "page": h.page])
+          }
+        },
+        close: { held = nil }
+      )
+    }
     .animation(.spring(response: 0.32, dampingFraction: 0.86), value: currentOrder)
     .onAppear {
       page = clampPage(props.page)
@@ -1049,6 +997,13 @@ struct QuranReaderView: ExpoSwiftUI.View {
     return MushafWord.order(props.curSurah, props.curAyah, props.bismillahSurah > 0 ? 1 : max(props.curWord, 1))
   }
 
+  /// The page's colours, for the ayah sheet.
+  private var sheetTheme: ReaderTheme {
+    !props.backgroundHex.isEmpty
+      ? ReaderTheme.app(background: props.backgroundHex, ink: props.inkHex, accent: props.accentHex, recited: props.recitedHex, dark: props.dark)
+      : props.pageColor.isEmpty ? ReaderTheme.make(dark: props.dark) : ReaderTheme.make(color: props.pageColor, tone: props.textTone)
+  }
+
   private func context(_ theme: ReaderTheme) -> ReaderContext {
     ReaderContext(
       theme: theme,
@@ -1069,8 +1024,13 @@ struct QuranReaderView: ExpoSwiftUI.View {
         props.onAction(["action": action, "surah": word.surah, "ayah": word.ayah, "page": page])
       },
       tajweed: props.tajweed,
-      pressed: pressedAyah != 0 ? pressedAyah : flashedAyah,
-      press: { key in withAnimation(.easeOut(duration: key == 0 ? 0.25 : 0.12)) { pressedAyah = key } },
+      pressed: held?.word.ayahKey ?? (pressedAyah != 0 ? pressedAyah : flashedAyah),
+      press: { key in
+        // Let go once the sheet is open: the ayah stays boxed until the sheet closes.
+        if key == 0 && held != nil { return }
+        withAnimation(.easeOut(duration: key == 0 ? 0.25 : 0.12)) { pressedAyah = key }
+      },
+      hold: { word, page in held = HeldAyah(word: word, page: page) },
       marks: Dictionary(props.marks.map { ($0 / 10, $0 % 10) }, uniquingKeysWith: { _, last in last }),
       hideAhead: props.hideAhead,
       thread: props.thread,

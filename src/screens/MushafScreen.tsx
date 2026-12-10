@@ -566,6 +566,13 @@ function Reader({ display }: { display: Display }) {
       } else if (action === "repeat") {
         r.setRepeat("ayah");
         playFrom({ surah, ayah }, onPage);
+      } else if (action === "recite") {
+        // Following the reader's recitation from this ayah.
+        haptic.light();
+        if (r.isPlaying) r.pause();
+        setFromMemory(false);
+        follow.clear();
+        void follow.begin(surah, ayah, false, Math.max(surah, ...surahsOnPage(onPage)));
       } else if (action === "bookmark") {
         markPage({ page: onPage, surahId: surah, ayah });
       } else {
@@ -576,7 +583,7 @@ function Reader({ display }: { display: Display }) {
         }
       }
     },
-    [r, playFrom, markPage, bookmarkForPage, removeBookmark],
+    [r, playFrom, markPage, bookmarkForPage, removeBookmark, follow],
   );
 
   // A page that ends one surah and begins another is named for the one that begins.
@@ -1151,6 +1158,7 @@ function ReaderSurface(props: {
       bottomInset={props.bottomInset}
       surahTitles={TITLES}
       bookmarkedPages={props.bookmarkedPages}
+      canRecite={RECITATION_ENABLED && canFollow}
       focusFrom={props.focus?.from ?? 0}
       focusTo={props.focus?.to ?? 0}
       flashAyah={props.flash?.key ?? 0}
