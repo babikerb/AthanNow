@@ -1,8 +1,9 @@
 import React from 'react';
-import { RefreshControl, ScrollView, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, RefreshControl, ScrollView, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTabBarHeight } from '../hooks/useTabBarHeight';
+import { ScreenHeader, useHeaderScroll, type HeaderAction } from './ScreenHeader';
 import { Text } from './Text';
 import { useTheme } from './theme';
 
@@ -12,6 +13,8 @@ export interface ScreenContainerProps {
   subtitle?: string;
   /** Trailing header slot, e.g. an IconButton. */
   right?: React.ReactNode;
+  /** With `sticky`: the header's actions, as floating glass buttons (see ScreenHeader). */
+  actions?: HeaderAction[];
   /** Scrolls with pull-to-refresh when onRefresh is given. Default true. */
   scroll?: boolean;
   refreshing?: boolean;
@@ -25,13 +28,14 @@ export interface ScreenContainerProps {
 }
 
 /** Screen shell: ink background, safe areas, 20pt gutters, optional large title, keyboard-aware scrolling. */
-export function ScreenContainer({ title, subtitle, right, scroll = true, sticky, refreshing, onRefresh, tabBarInset = true, contentStyle, children }: ScreenContainerProps) {
+export function ScreenContainer({ title, subtitle, right, actions, scroll = true, sticky, refreshing, onRefresh, tabBarInset = true, contentStyle, children }: ScreenContainerProps) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const tabBar = useTabBarHeight();
   const { width } = useWindowDimensions();
   const gutter = width <= 375 ? t.spacing.lg : t.spacing.xl; // 16 on SE-width, 20 otherwise
   const bottom = (tabBarInset ? tabBar : insets.bottom) + t.spacing.xxl;
+  const header_ = useHeaderScroll();
 
   const header =
     title || right ? (
@@ -64,28 +68,11 @@ export function ScreenContainer({ title, subtitle, right, scroll = true, sticky,
   if (sticky) {
     return (
       <View style={{ flex: 1, backgroundColor: t.c.bg }}>
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: t.spacing.md,
-            paddingTop: insets.top + t.spacing.sm,
-            paddingBottom: t.spacing.sm,
-            paddingHorizontal: gutter,
-          }}
-        >
-          {title ? (
-            <Text variant="title1" header maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ flexShrink: 1 }}>
-              {title}
-            </Text>
-          ) : (
-            <View />
-          )}
-          {right}
-        </View>
-        <ScrollView
+        <ScreenHeader title={title ?? ''} actions={actions} scrolled={header_.scrolled} />
+        <Animated.ScrollView
           style={{ flex: 1 }}
+          onScroll={header_.onScroll}
+          scrollEventThrottle={16}
           contentContainerStyle={[{ paddingHorizontal: gutter, paddingBottom: bottom }, contentStyle]}
           contentInsetAdjustmentBehavior="never"
           automaticallyAdjustKeyboardInsets
@@ -94,7 +81,7 @@ export function ScreenContainer({ title, subtitle, right, scroll = true, sticky,
           refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={t.c.textSecondary} /> : undefined}
         >
           {children}
-        </ScrollView>
+        </Animated.ScrollView>
       </View>
     );
   }

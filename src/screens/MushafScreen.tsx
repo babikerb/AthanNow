@@ -47,6 +47,8 @@ import { BookmarkSheet } from "../components/BookmarkSheet";
 import { GoalsSheet } from "../components/quran/GoalsSheet";
 import { MeaningSheet } from "../components/quran/MeaningSheet";
 import { QuranHome } from "../components/quran/QuranHome";
+import { SurahPickerSheet } from "../components/SurahPickerSheet";
+import { listenForOpenAyah } from "../navigation/openAyah";
 import { NativeMenu } from "../components/NativeMenu";
 import { ContentsItems } from "../components/quran/ContentsMenu";
 import { CondensedPlayer, PagePlayer } from "../components/quran/PagePlayer";
@@ -647,6 +649,10 @@ function Reader({ display }: { display: Display }) {
     },
     [leapTo],
   );
+  // The Quran tab's own search, from its home.
+  const [homeSearchOpen, setHomeSearchOpen] = useState(false);
+  // An ayah asked for from elsewhere (the Ayah of the day on Home) opens here, pointed out on its page.
+  useEffect(() => listenForOpenAyah(({ surah: s, ayah: a }) => openAyah(s, a)), [openAyah]);
   const onSelectBookmark = useCallback((b: Bookmark) => leapTo(b.page ?? pageForAyah(b.surahId, b.ayah)), [leapTo]);
 
   const sheets = (
@@ -679,6 +685,15 @@ function Reader({ display }: { display: Display }) {
         onRemove={removeBookmark}
         palette={dark ? darkPalette : lightPalette}
       />
+      <SurahPickerSheet
+        mode="search"
+        visible={homeSearchOpen}
+        onClose={() => setHomeSearchOpen(false)}
+        currentSurahId={surah.id}
+        onSelect={onSelectSurah}
+        onSelectVerse={onSelectVerse}
+        onSelectPage={leapTo}
+      />
       <GoalsSheet
         visible={goalsOpen}
         onClose={() => setGoalsOpen(false)}
@@ -699,7 +714,8 @@ function Reader({ display }: { display: Display }) {
         bookmarks={bookmarks}
         onContinue={() => jumpTo(page)}
         onOpenPage={jumpTo}
-        onOpenAyah={openAyah}
+        onOpenSurah={onSelectSurah}
+        onSearch={() => setHomeSearchOpen(true)}
         onOpenGoals={() => setGoalsOpen(true)}
       />
       {reading ? (

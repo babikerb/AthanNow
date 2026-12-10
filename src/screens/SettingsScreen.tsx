@@ -10,7 +10,6 @@ import { useOnboarding } from '../context/OnboardingContext';
 import { Appearance, AsrMadhab, PrayerKey, useSettings } from '../context/SettingsContext';
 import { LocationSheet } from '../components/LocationSheet';
 import { Sheet } from '../components/Sheet';
-import { Button } from '../design/Button';
 import { haptic } from '../design/haptics';
 import { ListGroup, ListRow, SectionHeader } from '../design/List';
 import { ScreenContainer } from '../design/ScreenContainer';
@@ -245,14 +244,15 @@ export default function SettingsScreen() {
       <ScreenContainer
         title="Settings"
         sticky
-        right={
-          <Button
-            label={cityName.split(',')[0]}
-            variant="secondary"
-            accessibilityHint="Changes the location"
-            onPress={() => setLocationSheetOpen(true)}
-          />
-        }
+        actions={[
+          {
+            text: cityName.split(',')[0],
+            icon: 'location.fill',
+            label: `${cityName.split(',')[0]}, location`,
+            hint: 'Changes the location',
+            onPress: () => setLocationSheetOpen(true),
+          },
+        ]}
       >
         <SectionHeader title="Prayer times" />
         <ListGroup>

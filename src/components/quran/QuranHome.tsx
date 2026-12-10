@@ -1,55 +1,34 @@
 import { SymbolView } from "expo-symbols";
 import { pageImageFile } from "quran-reader";
-import { JUZ_START } from "../../utils/mushaf";
-import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Animated, AppState, Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import React, { useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Animated, Image, Text as RNText, useWindowDimensions, View } from "react-native";
 
-import { getSurah } from "../../data/surahs";
-import { pageForSurah, surahForPage } from "../../data/surahPages";
+import { getSurah, SURAHS, type Surah } from "../../data/surahs";
+import { surahForPage } from "../../data/surahPages";
+import { Caption, Card } from "../../design/Card";
+import { ListGroup } from "../../design/List";
 import { PressableScale } from "../../design/PressableScale";
+import { ScreenHeader, useHeaderScroll } from "../../design/ScreenHeader";
+import { SegmentedControl } from "../../design/SegmentedControl";
 import { Text } from "../../design/Text";
 import { useTheme } from "../../design/theme";
 import { bookmarkColor, type Bookmark } from "../../hooks/useBookmarks";
 import { useTabBarHeight } from "../../hooks/useTabBarHeight";
 import { firstAyahOnPage, pageForAyah, surahsOnPage } from "../../quran/pageLayout";
 import type { QuranProgress } from "../../quran/useQuranProgress";
-import { useRecitation, useRecitationWord } from "../../recitation/RecitationProvider";
-import { AyahOfTheDay } from "./AyahOfTheDay";
+import { useRecitation } from "../../recitation/RecitationProvider";
+import { arabicStyle, radius, space, TOUCH_TARGET } from "../../theme/theme";
+import { JUZ_START } from "../../utils/mushaf";
 import { GoalRings } from "./GoalRings";
-import { Button } from "../../design/Button";
-import { ListGroup } from "../../design/List";
-import { arabicStyle, radius, space } from '../../theme/theme';
-import { Caption, Card } from '../../design/Card';
 
-const NO_PAGES: number[] = [];
+type Tab = "surah" | "juz" | "bookmarks";
 
-/** Hadith on reciting and listening to the Quran, shown in turn on the home. */
-const HADITH: { text: string; source: string }[] = [
-  {
-    text: "The person who recites the Qur’an and masters it by heart will be with the noble righteous scribes in Heaven.",
-    source: "Sahih al-Bukhari 4937",
-  },
-  {
-    text: "The person who exerts himself to learn the Qur’an by heart and recites it with great difficulty will have a double reward.",
-    source: "Sahih al-Bukhari 4937",
-  },
-  {
-    text: "Whoever recites a verse will have a light on the Day of Resurrection.",
-    source: "Musnad Ahmad 8494",
-  },
-  {
-    text: "Whoever listens to a verse from the Book of Allah Almighty will have a multiplied reward.",
-    source: "Musnad Ahmad 8494",
-  },
-];
-const HADITH_MS = 6000;
-// The longest hadith sets the card's height.
-const LONGEST = HADITH.reduce((best, h, i) => (h.text.length > HADITH[best].text.length ? i : best), 0);
+/** Where a juz begins: its page and its first ayah. */
+const JUZ = JUZ_START.map((page, i) => ({ juz: i + 1, page, first: firstAyahOnPage(page) }));
 
 /**
- * The Quran tab's home: the title with goals at its right, a hadith on reciting and listening, and
- * where you left off (the page, and one tap back to it), then bookmarks.
+ * The Quran tab's home, as a Quran app's index: the title with search and goals, where you left off,
+ * then every surah (or every juz, or your bookmarks) in a list. Tap one to read it.
  */
 export function QuranHome({
   dark,
@@ -59,138 +38,127 @@ export function QuranHome({
   bookmarks,
   onContinue,
   onOpenPage,
-  onOpenAyah,
+  onOpenSurah,
+  onSearch,
   onOpenGoals,
   pageColors,
 }: {
-  /** The mushaf's page colour and ink, for the Continue card's little page. */
+  /** The mushaf's page colour and ink, for the Continue row's little page. */
   pageColors: { bg: string; text: string; dark: boolean };
   dark: boolean;
   lastPage: number;
-  /** False until the reader has first been opened: the card then offers to start, from Al-Fatihah. */
+  /** False until the reader has first been opened: the row then offers to start, from Al-Fatihah. */
   started: boolean;
   progress: QuranProgress;
   bookmarks: Bookmark[];
   onContinue: () => void;
   onOpenPage: (page: number) => void;
-  /** Opens an ayah in the mushaf, pointed out on its page. */
-  onOpenAyah: (surah: number, ayah: number) => void;
+  onOpenSurah: (surah: number) => void;
+  onSearch: () => void;
   onOpenGoals: () => void;
 }) {
   const t = useTheme();
-  const insets = useSafeAreaInsets();
   const tabBar = useTabBarHeight();
+  const { onScroll, scrolled } = useHeaderScroll();
   const { width } = useWindowDimensions();
   const gutter = width <= 375 ? t.spacing.lg : t.spacing.xl;
+  const [tab, setTab] = useState<Tab>("surah");
   const today = progress.statuses.filter((s) => s.today);
   const open = today.filter((s) => !s.done).length;
   const friday = new Date().getDay() === 5;
-  const kahfGoal = progress.statuses.find(
-    (s) => s.goal.target.kind === "surah" && s.goal.target.surah === 18,
-  );
+  const kahfGoal = progress.statuses.find((s) => s.goal.target.kind === "surah" && s.goal.target.surah === 18);
+  // The surah last read, marked in the list.
+  const reading = started ? surahForPage(lastPage) : 0;
 
   return (
     <View style={{ flex: 1, backgroundColor: t.c.bg }}>
-      {/* The title and its one action, as on Calendar and Settings. */}
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: t.spacing.md,
-          paddingTop: insets.top + t.spacing.sm,
-          paddingBottom: t.spacing.sm,
-          paddingHorizontal: gutter,
-          backgroundColor: t.c.bg,
-        }}
-      >
-        <Text
-          variant="title1"
-          header
-          maxFontSizeMultiplier={1.3}
-          numberOfLines={1}
-        >
-          Quran
-        </Text>
-        {/* Goals: a secondary button, today's rings in its icon's place. */}
-        <View style={{ flexDirection: "row", gap: t.spacing.sm }}>
-          <Button
-            label="Goals"
-            variant="secondary"
-            leading={today.length ? <GoalRings progress={today.map((s) => s.progress)} size={20} stroke={3} dark={dark} /> : undefined}
-            accessibilityHint={progress.goals.length ? `${open ? `${open} to go today` : "All done today"}. Opens your reading goals` : "Opens your reading goals"}
-            onPress={onOpenGoals}
-          />
-        </View>
-      </View>
+      {/* The title, then search and goals as floating glass buttons (today's rings in the goals one). */}
+      <ScreenHeader
+        title="Quran"
+        scrolled={scrolled}
+        actions={[
+          { icon: "magnifyingglass", label: "Search the Quran", onPress: onSearch },
+          today.length
+            ? {
+                content: <GoalRings progress={today.map((s) => s.progress)} size={22} stroke={3} dark={dark} />,
+                label: "Goals",
+                hint: `${open ? `${open} to go today` : "All done today"}. Opens your reading goals`,
+                onPress: onOpenGoals,
+              }
+            : { icon: "target", label: "Goals", hint: "Opens your reading goals", onPress: onOpenGoals },
+        ]}
+      />
 
-      <ScrollView
-        contentContainerStyle={{
-          paddingHorizontal: gutter,
-          paddingTop: t.spacing.xs,
-          paddingBottom: tabBar + t.spacing.lg,
-        }}
+      <Animated.ScrollView
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        stickyHeaderIndices={[1]}
+        contentContainerStyle={{ paddingBottom: tabBar + t.spacing.lg }}
         contentInsetAdjustmentBehavior="never"
       >
-        <HadithCard />
+        <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.xs, gap: t.spacing.md }}>
+          <ContinueRow pageColors={pageColors} lastPage={lastPage} started={started} onContinue={onContinue} onOpenPage={onOpenPage} />
+          {friday && !(kahfGoal && kahfGoal.done) ? (
+            <PressableScale scaleTo={0.99} onPress={() => onOpenSurah(18)} accessibilityRole="button" accessibilityLabel="It's Friday. Read Al-Kahf">
+              <Card padded={false} style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.sm }}>
+                <View style={{ flex: 1 }}>
+                  <Caption>It’s Friday</Caption>
+                  <Text variant="headline">Al-Kahf</Text>
+                </View>
+                <RNText style={{ ...arabicStyle("ayah"), color: t.c.text }}>الكهف</RNText>
+              </Card>
+            </PressableScale>
+          ) : null}
+        </View>
 
-        <ContinueCard width={width - gutter * 2} pageColors={pageColors} lastPage={lastPage} started={started} onContinue={onContinue} onOpenPage={onOpenPage} />
+        {/* Stays at the top as the list scrolls under it. */}
+        <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.lg, paddingBottom: t.spacing.sm, backgroundColor: t.c.bg }}>
+          <SegmentedControl<Tab>
+            options={[
+              { value: "surah", label: "Surah" },
+              { value: "juz", label: "Juz" },
+              { value: "bookmarks", label: "Bookmarks" },
+            ]}
+            value={tab}
+            onChange={setTab}
+          />
+        </View>
 
-        <AyahOfTheDay dark={dark} onOpenAyah={onOpenAyah} />
-
-        {friday && !(kahfGoal && kahfGoal.done) ? (
-          <PressableScale
-            scaleTo={0.99}
-            onPress={() => onOpenPage(293)}
-            accessibilityRole="button"
-            accessibilityLabel="It's Friday. Read Al-Kahf"
-            style={{ marginTop: t.spacing.md }}
-          >
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: t.spacing.md,
-                borderRadius: t.radii.card,
-                borderCurve: "continuous",
-                backgroundColor: t.c.surface1,
-                paddingHorizontal: t.spacing.lg,
-                paddingVertical: t.spacing.sm,
-              }}
-            >
-              <View style={{ flex: 1 }}>
-                <Caption>
-                  It’s Friday
-                </Caption>
-                <Text variant="headline">Al-Kahf</Text>
-              </View>
-              <Text
-                style={{ ...arabicStyle('ayah'), color: t.c.text }}
-              >
-                الكهف
-              </Text>
-            </View>
-          </PressableScale>
-        ) : null}
-
-        {bookmarks.length ? (
-          <View style={{ marginTop: t.spacing.xl, gap: t.spacing.sm }}>
-            <Caption header style={{ paddingHorizontal: t.spacing.lg }}>
-              Bookmarks
-            </Caption>
-            <ListGroup dividerInset={t.spacing.lg + 10 + t.spacing.md}>
-              {bookmarks.slice(0, 12).map((b) => (
+        <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.xs }}>
+          {tab === "surah" ? (
+            <ListGroup dividerInset={t.spacing.lg + space.xxxl + t.spacing.md}>
+              {SURAHS.map((s) => (
+                <SurahRow key={s.id} surah={s} current={s.id === reading} onPress={() => onOpenSurah(s.id)} />
+              ))}
+            </ListGroup>
+          ) : tab === "juz" ? (
+            <ListGroup dividerInset={t.spacing.lg + space.xxxl + t.spacing.md}>
+              {JUZ.map((j) => (
+                <IndexRow
+                  key={j.juz}
+                  number={j.juz}
+                  title={`Juz ${j.juz}`}
+                  subtitle={j.first ? `${getSurah(j.first.surah)?.transliteration ?? ""} ${j.first.surah}:${j.first.ayah}` : undefined}
+                  value={`Page ${j.page}`}
+                  current={started && lastPage >= j.page && (j.juz === 30 || lastPage < JUZ_START[j.juz])}
+                  onPress={() => onOpenPage(j.page)}
+                />
+              ))}
+            </ListGroup>
+          ) : bookmarks.length ? (
+            <ListGroup dividerInset={t.spacing.lg + space.sm + t.spacing.md}>
+              {bookmarks.map((b) => (
                 <PressableScale
                   key={`${b.page}-${b.createdAt}`}
                   scaleTo={1}
                   haptic="select"
-                  onPress={() => b.page && onOpenPage(b.page)}
+                  onPress={() => onOpenPage(b.page ?? pageForAyah(b.surahId, b.ayah))}
                   accessibilityRole="button"
                   accessibilityLabel={`${b.surahName}, page ${b.page}`}
                 >
                   {({ pressed }) => (
-                    <View style={{ minHeight: 48, flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, backgroundColor: pressed ? t.c.surface2 : "transparent" }}>
-                      <View style={{ width: 10, height: 10, borderRadius: radius.pill, backgroundColor: bookmarkColor(b) }} />
+                    <View style={{ minHeight: TOUCH_TARGET + space.xs, flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, backgroundColor: pressed ? t.c.surface2 : "transparent" }}>
+                      <View style={{ width: space.sm, height: space.sm, borderRadius: radius.pill, backgroundColor: bookmarkColor(b) }} />
                       <Text variant="body" numberOfLines={1} style={{ flex: 1 }}>
                         {b.surahName}
                       </Text>
@@ -202,45 +170,109 @@ export function QuranHome({
                 </PressableScale>
               ))}
             </ListGroup>
-          </View>
-        ) : null}
-      </ScrollView>
+          ) : (
+            <View style={{ alignItems: "center", gap: t.spacing.sm, paddingVertical: t.spacing.xxxl, paddingHorizontal: t.spacing.xl }}>
+              <SymbolView name="bookmark" size={28} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
+              <Text variant="headline">No bookmarks yet</Text>
+              <Text variant="subhead" color="textSecondary" style={{ textAlign: "center" }}>
+                Tap the bookmark on a page to keep your place.
+              </Text>
+            </View>
+          )}
+        </View>
+      </Animated.ScrollView>
     </View>
   );
 }
 
+/** One surah: its number, its name and meaning with how many ayahs, and its name in Arabic. */
+const SurahRow = React.memo(function SurahRow({ surah, current, onPress }: { surah: Surah; current: boolean; onPress: () => void }) {
+  const t = useTheme();
+  return (
+    <PressableScale
+      scaleTo={1}
+      haptic="select"
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${surah.id}. ${surah.transliteration}, ${surah.translation}, ${surah.totalVerses} ayahs${current ? ", reading now" : ""}`}
+    >
+      {({ pressed }) => (
+        <View style={{ minHeight: TOUCH_TARGET + space.md, flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.sm, backgroundColor: pressed ? t.c.surface2 : "transparent" }}>
+          <Text variant="subhead" color={current ? "accentText" : "textTertiary"} style={{ width: space.xxxl, fontVariant: ["tabular-nums"], fontWeight: current ? "600" : undefined }}>
+            {surah.id}
+          </Text>
+          <View style={{ flex: 1 }}>
+            <Text variant={current ? "bodyEmph" : "body"} numberOfLines={1}>
+              {surah.transliteration}
+            </Text>
+            <Text variant="footnote" color="textSecondary" numberOfLines={1}>
+              {surah.translation}, {surah.totalVerses} ayahs
+            </Text>
+          </View>
+          <RNText style={{ ...arabicStyle("name"), color: t.c.text }} accessible={false}>
+            {surah.arabicName}
+          </RNText>
+        </View>
+      )}
+    </PressableScale>
+  );
+});
+
+/** A juz: its number, where it begins, and its page. */
+function IndexRow({ number, title, subtitle, value, current, onPress }: { number: number; title: string; subtitle?: string; value: string; current: boolean; onPress: () => void }) {
+  const t = useTheme();
+  return (
+    <PressableScale scaleTo={1} haptic="select" onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}${subtitle ? `, from ${subtitle}` : ""}, ${value}${current ? ", reading now" : ""}`}>
+      {({ pressed }) => (
+        <View style={{ minHeight: TOUCH_TARGET + space.md, flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.sm, backgroundColor: pressed ? t.c.surface2 : "transparent" }}>
+          <Text variant="subhead" color={current ? "accentText" : "textTertiary"} style={{ width: space.xxxl, fontVariant: ["tabular-nums"], fontWeight: current ? "600" : undefined }}>
+            {number}
+          </Text>
+          <View style={{ flex: 1 }}>
+            <Text variant={current ? "bodyEmph" : "body"} numberOfLines={1}>
+              {title}
+            </Text>
+            {subtitle ? (
+              <Text variant="footnote" color="textSecondary" numberOfLines={1}>
+                {subtitle}
+              </Text>
+            ) : null}
+          </View>
+          <Text variant="subhead" color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
+            {value}
+          </Text>
+        </View>
+      )}
+    </PressableScale>
+  );
+}
+
 /**
- * Where you left off: the last page read, and one tap back to it. While a recitation is playing it
- * becomes Listening now: the page being recited (still, not tracked word by word), a way back to it, and pause.
+ * Where you left off, in a row: the page as a little picture, the surahs on it and where it is; tap to
+ * go back to it. While a recitation plays it is Listening now, the page being recited.
  */
-function ContinueCard({ width, pageColors, lastPage, started, onContinue, onOpenPage }: { width: number; pageColors: { bg: string; text: string; dark: boolean }; lastPage: number; started: boolean; onContinue: () => void; onOpenPage: (page: number) => void }) {
+function ContinueRow({ pageColors, lastPage, started, onContinue, onOpenPage }: { pageColors: { bg: string; text: string; dark: boolean }; lastPage: number; started: boolean; onContinue: () => void; onOpenPage: (page: number) => void }) {
   const t = useTheme();
   const r = useRecitation();
   const listening = !!r.surahId && r.isPlaying;
-  // Nothing read yet: the card offers the Quran from its first page.
+  // Nothing read yet: the row offers the Quran from its first page.
   const fresh = !started && !listening;
   const page = listening ? pageForAyah(r.surahId!, r.ayahIndex + 1) : fresh ? 1 : lastPage;
   const surah = getSurah(listening ? r.surahId! : (surahsOnPage(page)[0] ?? surahForPage(page)))!;
-  // Every surah on the page, in order, as its preview shows them (Al-Layl, Ad-Duha and Ash-Sharh).
   const onPage = listening ? [surah] : surahsOnPage(page).map((id) => getSurah(id)!).filter(Boolean);
   const names = onPage.length > 1 ? `${onPage.slice(0, -1).map((x) => x.transliteration).join(", ")} and ${onPage[onPage.length - 1].transliteration}` : surah.transliteration;
   const ayah = listening ? r.ayahIndex + 1 : (firstAyahOnPage(page)?.ayah ?? 1);
-  const open = () => (listening || fresh ? onOpenPage(page) : onContinue());
-  // The page being recited, as it stands: no word lit as it goes (that's the reader's to show).
-  const current = null;
-
   const juz = JUZ_START.filter((p) => p <= page).length;
+  const go = () => (listening || fresh ? onOpenPage(page) : onContinue());
 
-  // The whole page as a still picture (drawn once by the reader into an image; no live reader in
-  // the card), centred, its size set outright from the card's width.
-  const inner = width - t.spacing.lg * 2;
-  const pageW = Math.min(inner, 240);
+  // The page as a still picture, drawn once by the reader into an image.
+  const pageW = space.huge;
   const pageH = Math.round(pageW * 1.48);
   const [picture, setPicture] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
     setPicture(null);
-    pageImageFile({ page, width: pageW, height: pageH, colors: { bg: pageColors.bg, text: pageColors.text, accent: t.c.accent }, dark: pageColors.dark })
+    pageImageFile({ page, width: pageW * 2, height: pageH * 2, colors: { bg: pageColors.bg, text: pageColors.text, accent: t.c.accent }, dark: pageColors.dark })
       .then((uri) => alive && setPicture(uri))
       .catch(() => {});
     return () => {
@@ -248,90 +280,29 @@ function ContinueCard({ width, pageColors, lastPage, started, onContinue, onOpen
     };
   }, [page, pageW, pageH, pageColors.bg, pageColors.text, pageColors.dark, t.c.accent]);
 
-  // One column: what it is, the page itself, where it is, the way in.
-  return (
-    <Card feature padded={false} style={{ marginTop: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: t.spacing.lg }}>
-      <Caption>{listening ? "Listening now" : fresh ? "Start reading" : "Continue reading"}</Caption>
-      <Pressable onPress={open} accessibilityRole="button" accessibilityLabel={`Open page ${page}`} style={{ alignSelf: "center", marginTop: t.spacing.md }}>
-        <View style={{ width: pageW, height: pageH, borderRadius: radius.sm, borderCurve: "continuous", overflow: "hidden", backgroundColor: pageColors.bg, alignItems: "center", justifyContent: "center" }}>
-          {picture ? <Image source={{ uri: picture }} style={{ width: pageW, height: pageH }} /> : <ActivityIndicator color={pageColors.text} />}
-        </View>
-      </Pressable>
-      <Text variant="headline" numberOfLines={2} style={{ marginTop: t.spacing.md }}>
-        {names}
-      </Text>
-      <Text variant="subhead" color="textSecondary" numberOfLines={1} style={{ marginTop: space.xxs }}>
-        {listening ? `Ayah ${ayah}, ${r.reciter.name}` : fresh ? "The Opening, page 1" : `Ayah ${ayah}, page ${page}, juz ${juz}`}
-      </Text>
-      <Button label={listening ? "Back to the recitation" : fresh ? "Start reading" : "Continue reading"} fullWidth onPress={open} style={{ marginTop: t.spacing.lg }} />
-    </Card>
+  const caption = listening ? "Listening now" : fresh ? "Start reading" : "Continue reading";
+  const detail = useMemo(
+    () => (listening ? `Ayah ${ayah}, ${r.reciter.name}` : fresh ? "The Opening, page 1" : `Ayah ${ayah}, page ${page}, juz ${juz}`),
+    [listening, fresh, ayah, page, juz, r.reciter.name],
   );
-}
 
-/** One hadith at a time, fading to the next every few seconds. Still under Reduce Motion. */
-function HadithCard() {
-  const t = useTheme();
-  const [index, setIndex] = useState(0);
-  const fade = useRef(new Animated.Value(1)).current;
-
-  // Turns every few seconds while the app is in front. Leaving the app stops it, and coming back
-  // shows the card whole: a fade iOS paused halfway would otherwise leave it blank or doubled.
-  const [active, setActive] = useState(AppState.currentState === "active");
-  useEffect(() => {
-    const sub = AppState.addEventListener("change", (state) => {
-      const on = state === "active";
-      if (on) {
-        fade.stopAnimation();
-        fade.setValue(1);
-      }
-      setActive(on);
-    });
-    return () => sub.remove();
-  }, [fade]);
-  useEffect(() => {
-    if (t.reduceMotion || !active) return;
-    const id = setInterval(() => {
-      Animated.timing(fade, { toValue: 0, duration: 220, useNativeDriver: true }).start(({ finished }) => {
-        setIndex((n) => (n + 1) % HADITH.length);
-        Animated.timing(fade, { toValue: 1, duration: 320, useNativeDriver: true }).start();
-        if (!finished) fade.setValue(1);
-      });
-    }, HADITH_MS);
-    return () => clearInterval(id);
-  }, [t.reduceMotion, fade, active]);
-
-  const h = HADITH[index];
   return (
-    <Card
-      feature
-      padded={false}
-      accessible
-      accessibilityLabel={`The Prophet said: ${h.text} ${h.source}`}
-      style={{ paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.md }}
-    >
-      <Caption>
-        The Prophet ﷺ said
-      </Caption>
-      {/* Every hadith is laid out in the same place, the longest setting the card's height, so the
-          card never changes size as they turn; only the current one shows, centred between the
-          heading and its source, which keeps to the card's foot. */}
-      <View style={{ marginVertical: t.spacing.sm }}>
-        {/* The longest, unseen, holds the card's height; only the current one is drawn over it (one
-            animated view, so no earlier hadith can be left showing beneath it). */}
-        <Text variant="body" style={{ lineHeight: 22, fontWeight: "600", opacity: 0 }} importantForAccessibility="no">
-          “{HADITH[LONGEST].text}”
-        </Text>
-        <Animated.View key={index} importantForAccessibility="no" style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, justifyContent: "center", opacity: fade }}>
-          <Text variant="body" style={{ lineHeight: 22, fontWeight: "600" }}>
-            “{h.text}”
+    <PressableScale scaleTo={0.99} haptic="select" onPress={go} accessibilityRole="button" accessibilityLabel={`${caption}. ${names}. ${detail}`}>
+      <Card feature padded={false} style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.md }}>
+        <View style={{ width: pageW, height: pageH, borderRadius: radius.xs, borderCurve: "continuous", overflow: "hidden", backgroundColor: pageColors.bg, alignItems: "center", justifyContent: "center" }}>
+          {picture ? <Image source={{ uri: picture }} style={{ width: pageW, height: pageH }} /> : <ActivityIndicator size="small" color={pageColors.text} />}
+        </View>
+        <View style={{ flex: 1, gap: space.xxs }}>
+          <Caption>{caption}</Caption>
+          <Text variant="headline" numberOfLines={2}>
+            {names}
           </Text>
-        </Animated.View>
-      </View>
-      <Animated.View style={{ opacity: fade }} importantForAccessibility="no">
-        <Text variant="footnote" color="textSecondary" numberOfLines={1}>
-          {h.source}
-        </Text>
-      </Animated.View>
-    </Card>
+          <Text variant="subhead" color="textSecondary" numberOfLines={1}>
+            {detail}
+          </Text>
+        </View>
+        <SymbolView name="chevron.right" size={14} weight="semibold" tintColor={t.c.glyphQuiet} style={{ width: space.lg, height: space.lg }} />
+      </Card>
+    </PressableScale>
   );
 }

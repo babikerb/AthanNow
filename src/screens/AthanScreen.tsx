@@ -24,6 +24,9 @@ import { useTabBarHeight } from '../hooks/useTabBarHeight';
 import { getCelestialConfig, getHijriDate, getPrayerTimes, prayerLabel } from '../utils/prayerEngine';
 import { formatClock, formatLongDate, localDayAnchor, msToMidnight } from '../utils/time';
 import { refreshWidgetData } from '../utils/widgetData';
+import { AyahOfTheDaySheet, useAyahOfTheDay } from '../components/quran/AyahOfTheDay';
+import { navigateToTab } from '../navigation/navigationRef';
+import { requestOpenAyah } from '../navigation/openAyah';
 import { arabicStyle, colors, palette, radius, space } from '../theme/theme';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -67,6 +70,8 @@ export default function AthanScreen() {
   const [locationSheetOpen, setLocationSheetOpen] = useState(false);
   // The month's times, a page pushed over this one.
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const [ayahOpen, setAyahOpen] = useState(false);
+  const ayahToday = useAyahOfTheDay(t.scheme === 'dark');
   // The sky is drawn afresh whenever the app comes back to the front: after a long while away iOS
   // can hand it back blank.
   const [skyKey, setSkyKey] = useState(0);
@@ -359,6 +364,21 @@ export default function AthanScreen() {
               {getHijriDate(now)}
             </Text>
           </View>
+          {/* The ayah of the day, its meaning in two lines on the same veil as the buttons; the sheet has the rest. */}
+          <Pressable
+            onPress={() => setAyahOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`Ayah of the day, ${ayahToday.title} ${ayahToday.surahId}:${ayahToday.ayah}. ${ayahToday.translation}`}
+            accessibilityHint="Shows the ayah in Arabic, to read or share"
+            style={({ pressed }) => [styles.ayahCard, { backgroundColor: veil, opacity: pressed ? 0.7 : 1 }, quiet && styles.quiet]}
+          >
+            <Text variant="caption" numberOfLines={1} style={[ink2, { fontWeight: '600' }]}>
+              Ayah of the day, {ayahToday.title} {ayahToday.surahId}:{ayahToday.ayah}
+            </Text>
+            <Text variant="footnote" numberOfLines={2} style={ink}>
+              {ayahToday.translation}
+            </Text>
+          </Pressable>
         </View>
 
         {/* Open sky for the sun or moon. */}
@@ -469,6 +489,15 @@ export default function AthanScreen() {
       </HomePage>
 
       {locationSheet}
+      <AyahOfTheDaySheet
+        visible={ayahOpen}
+        onClose={() => setAyahOpen(false)}
+        dark={t.scheme === 'dark'}
+        onOpenAyah={(s, a) => {
+          requestOpenAyah(s, a);
+          navigateToTab('Quran');
+        }}
+      />
       {/* The month's times in a sheet, full height; it opens on today each time. */}
       <Sheet
         visible={calendarOpen}
@@ -528,6 +557,7 @@ const styles = StyleSheet.create({
   pillText: { flexShrink: 1 },
   dates: { alignItems: 'flex-end', flexShrink: 0, maxWidth: '50%' },
   quiet: { opacity: 0.72 },
+  ayahCard: { gap: space.xxs, paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.control, borderCurve: 'continuous' },
   listHead: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: space.md },
   devClock: { position: 'absolute', bottom: 4, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.sm, borderRadius: radius.sm, backgroundColor: colors.dark.scrim },
   devTrack: { width: 170, height: 28, justifyContent: 'center' },

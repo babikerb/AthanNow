@@ -1,16 +1,13 @@
-import { SymbolView } from 'expo-symbols';
 import { ayahImageFile, ayahText } from 'quran-reader';
 import React, { useMemo } from 'react';
-import { ActionSheetIOS, Share, StyleSheet, Text as RNText, View } from 'react-native';
+import { ActionSheetIOS, ScrollView, Share, Text as RNText, View } from 'react-native';
 
 import { getSurah } from '../../data/surahs';
 import { Button } from '../../design/Button';
-import { PressableScale } from '../../design/PressableScale';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
-import { TOUCH_TARGET } from '../../design/IconButton';
-import { arabicStyle, radius } from '../../theme/theme';
-import { Caption, Card } from '../../design/Card';
+import { arabicStyle } from '../../theme/theme';
+import { Sheet } from '../Sheet';
 
 // Every ayah chosen by hand to stand on its own and speak to a day: comfort, hope, patience,
 // gratitude, mercy, character, duas, Allah's nearness and the purpose of life. Where it is a prophet's
@@ -63,21 +60,19 @@ const ORDER = (() => {
   return order;
 })();
 
-function todaysAyah(): [number, number] {
+export function todaysAyah(): [number, number] {
   const now = new Date();
   const day = Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(2026, 0, 1)) / 86_400_000);
   return AYAHS[ORDER[((day % ORDER.length) + ORDER.length) % ORDER.length]];
 }
 
-/** One ayah for the day: the Arabic, its meaning, where it's from, and a quick share. Tap to open it. */
-export function AyahOfTheDay({ dark, onOpenAyah }: { dark: boolean; onOpenAyah: (surah: number, ayah: number) => void }) {
+/** Today's ayah: where it is, the Arabic and its meaning, and a share that asks as image or as text. */
+export function useAyahOfTheDay(dark: boolean) {
   const t = useTheme();
   const [surahId, ayah] = useMemo(todaysAyah, []);
   const surah = getSurah(surahId)!;
   const { arabic, translation } = useMemo(() => ayahText(surahId, ayah), [surahId, ayah]);
-  if (!arabic) return null;
   const title = surah.transliteration;
-
   const message = `${title} ${surahId}:${ayah}
 
 ${arabic}
@@ -97,27 +92,35 @@ Get it for free on the App Store`;
       },
     );
   };
+  return { surahId, ayah, title, arabic, translation, share };
+}
 
-
-  // As the app's other cards: its caption, the ayah (Arabic set right, as on the page), its meaning,
-  // then where it's from and Share. Tap it to read it in its place in the mushaf.
+/**
+ * The ayah of the day in full, in a sheet: the Arabic (set right, as on the page), its meaning, where
+ * it's from, then Read it in its place in the mushaf, and Share.
+ */
+export function AyahOfTheDaySheet({ visible, onClose, dark, onOpenAyah }: { visible: boolean; onClose: () => void; dark: boolean; onOpenAyah: (surah: number, ayah: number) => void }) {
+  const t = useTheme();
+  const a = useAyahOfTheDay(dark);
   return (
-    <Card feature padded={false} style={{ marginTop: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: t.spacing.xs }}>
-      <Caption>Ayah of the day</Caption>
-      <PressableScale scaleTo={0.99} onPress={() => onOpenAyah(surahId, ayah)} accessibilityRole="button" accessibilityLabel={`${title} ${surahId}:${ayah}: ${translation}`} accessibilityHint="Opens it in the mushaf">
-        <RNText style={{ ...arabicStyle('ayah'), color: t.c.text, textAlign: 'right', writingDirection: 'rtl', marginTop: t.spacing.xs }}>
-          {arabic}
-        </RNText>
-        <Text variant="subhead" color="textSecondary" style={{ marginTop: t.spacing.sm }}>
-          {translation}
+    <Sheet visible={visible} onClose={onClose} title="Ayah of the day" subtitle={`${a.title} ${a.surahId}:${a.ayah}`}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: t.spacing.huge, gap: t.spacing.md }}>
+        <RNText style={{ ...arabicStyle('ayahLarge'), color: t.c.text, textAlign: 'right', writingDirection: 'rtl' }}>{a.arabic}</RNText>
+        <Text variant="body" color="textSecondary">
+          {a.translation}
         </Text>
-      </PressableScale>
-      <Text variant="footnote" style={{ fontWeight: '600', marginTop: t.spacing.sm }}>
-        {title} {surahId}:{ayah}
-      </Text>
-      {/* Share, a row of its own: plain React Native, so it always sits where the card puts it. It asks
-          as image or as text, then opens the share sheet with it. */}
-      <Button label="Share" variant="secondary" fullWidth onPress={share} style={{ marginTop: t.spacing.md, marginBottom: t.spacing.sm }} />
-    </Card>
+        <View style={{ gap: t.spacing.sm, marginTop: t.spacing.md }}>
+          <Button
+            label="Read in the mushaf"
+            fullWidth
+            onPress={() => {
+              onClose();
+              setTimeout(() => onOpenAyah(a.surahId, a.ayah), 250);
+            }}
+          />
+          <Button label="Share" variant="secondary" fullWidth onPress={a.share} />
+        </View>
+      </ScrollView>
+    </Sheet>
   );
 }

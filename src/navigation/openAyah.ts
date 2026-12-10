@@ -1,0 +1,26 @@
+/**
+ * An ayah to open in the Quran tab's reader, asked for from elsewhere (the Ayah of the day on Home).
+ * The Quran tab may not be mounted yet, so the request waits until it listens.
+ */
+type Request = { surah: number; ayah: number };
+
+let pending: Request | null = null;
+let listener: ((r: Request) => void) | null = null;
+
+export function requestOpenAyah(surah: number, ayah: number) {
+  if (listener) listener({ surah, ayah });
+  else pending = { surah, ayah };
+}
+
+/** The reader listens while it's mounted; a request made before that is handed over at once. */
+export function listenForOpenAyah(fn: (r: Request) => void): () => void {
+  listener = fn;
+  if (pending) {
+    const r = pending;
+    pending = null;
+    fn(r);
+  }
+  return () => {
+    if (listener === fn) listener = null;
+  };
+}
