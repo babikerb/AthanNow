@@ -34,7 +34,12 @@
     },
     "plugins": [
       "expo-location",
-      ["expo-screen-orientation", { "initialOrientation": "PORTRAIT_UP" }],
+      [
+        "expo-screen-orientation",
+        {
+          "initialOrientation": "PORTRAIT_UP"
+        }
+      ],
       [
         "expo-notifications",
         {
@@ -80,7 +85,8 @@
           "enableBackgroundPlayback": true,
           "microphonePermission": "MyDeen listens while you recite to follow along in the mushaf and point out a missed or changed word. Your voice is heard on your iPhone and never recorded or sent anywhere."
         }
-      ]
+      ],
+      "expo-asset"
     ],
     "extra": {
       "eas": {
