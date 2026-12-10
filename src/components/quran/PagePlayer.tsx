@@ -98,7 +98,7 @@ export function PagePlayer({ onPlayPage, onBackToRecitation, flush, leading }: {
         </NativeMenu>
         {leading ? <View style={{ width: 44 }} /> : null}
         <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-          {surah ? <IconButton name="xmark" label="Stop the recitation" onPress={r.stop} /> : null}
+          {surah ? <IconButton name="xmark" label="Stop the recitation" onPress={r.stop} plain /> : null}
         </View>
       </View>
 

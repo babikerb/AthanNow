@@ -3,7 +3,8 @@ import { NavigationContainer } from '@react-navigation/native';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect } from 'react';
+import * as Notifications from 'expo-notifications';
+import React, { useEffect, useState } from 'react';
 import { Appearance, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -24,7 +25,8 @@ import { ThemeProvider as DesignThemeProvider, useTheme as useDesignTheme } from
 import { Fraunces_600SemiBold } from '@expo-google-fonts/fraunces/600SemiBold';
 import { LaunchSplash, SPLASH_BG } from './src/components/LaunchSplash';
 import { Onboarding } from './src/components/Onboarding';
-import { navigationRef } from './src/navigation/navigationRef';
+import { navigateToTab, navigationRef } from './src/navigation/navigationRef';
+import { requestOpenAyah } from './src/navigation/openAyah';
 
 // Side-effect import: defines the background-refresh task at module scope so the
 // headless JS runtime can find it.
@@ -54,12 +56,30 @@ const Tab = createNativeBottomTabNavigator();
 const tabIcon = (name: 'moon.stars' | 'calendar' | 'book' | 'book.closed' | 'safari' | 'gearshape', fill: boolean) =>
   ({ sfSymbol: name === 'calendar' ? name : `${name}.fill` }) as never;
 
+/**
+ * A tap on the Ayah of the day notification opens that ayah in the Quran tab, also when the tap
+ * launched the app (the navigator is ready only after it mounts, hence `ready`).
+ */
+function useOpenAyahFromNotification(ready: boolean) {
+  const response = Notifications.useLastNotificationResponse();
+  useEffect(() => {
+    if (!ready || !response || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+    const open = response.notification.request.content.data?.openAyah as { surah?: number; ayah?: number } | undefined;
+    if (!open?.surah || !open.ayah || !RECITATION_ENABLED) return;
+    Notifications.clearLastNotificationResponse();
+    requestOpenAyah(open.surah, open.ayah);
+    navigateToTab('Quran');
+  }, [ready, response]);
+}
+
 function MainTabs() {
   const { c } = useDesignTheme();
   const immersive = useImmersive();
+  const [navReady, setNavReady] = useState(false);
+  useOpenAyahFromNotification(navReady);
   return (
     <View style={{ flex: 1 }}>
-      <NavigationContainer ref={navigationRef}>
+      <NavigationContainer ref={navigationRef} onReady={() => setNavReady(true)}>
         <Tab.Navigator
           tabBarActiveTintColor={c.accent}
           tabBarInactiveTintColor={c.textSecondary}

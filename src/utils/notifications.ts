@@ -8,6 +8,9 @@ const QURAN_TAB = QURAN_ENABLED;
 
 import { PrayerKey, Settings } from '../context/SettingsContext';
 import { getPrayerTimes, lastThirdStart, prayerLabel } from './prayerEngine';
+import { ayahText } from 'quran-reader';
+import { ayahForDate } from '../components/quran/AyahOfTheDay';
+import { getSurah } from '../data/surahs';
 
 /** How many days ahead to schedule. Prayer times shift daily, so we use exact
  *  DATE triggers and refresh this window whenever the app opens or settings change.
@@ -25,7 +28,7 @@ export const MAX_PENDING = 60;
 /** Whether anything at all should be scheduled. */
 export function anyNotificationEnabled(s: Settings): boolean {
   const n = s.notifications;
-  return Object.values(n.athanEnabled).some(Boolean) || (QURAN_TAB && n.quranMorningEnabled) || n.tahajjudEnabled;
+  return Object.values(n.athanEnabled).some(Boolean) || (QURAN_TAB && n.quranMorningEnabled) || n.tahajjudEnabled || n.ayahEnabled;
 }
 
 export function configureNotificationHandler() {
@@ -185,6 +188,22 @@ async function rescheduleNotificationsImpl(coords: Coords, settings: Settings): 
     const day = new Date();
     day.setDate(now.getDate() + offset);
     const { listRows } = getPrayerTimes(coords, day, settings.calcMethod, settings.asrMadhab);
+
+    // The day's ayah, its meaning, at the time chosen. A tap opens it in the mushaf.
+    if (notifications.ayahEnabled) {
+      const at = new Date(day);
+      at.setHours(notifications.ayahTime.hour, notifications.ayahTime.minute, 0, 0);
+      try {
+        const [s, a] = ayahForDate(at);
+        const { translation } = ayahText(s, a);
+        await schedule(
+          { title: `Ayah of the day, ${getSurah(s)?.transliteration ?? ''} ${s}:${a}`, body: translation, sound: 'default', data: { openAyah: { surah: s, ayah: a } } },
+          at,
+        );
+      } catch {
+        // The ayah's text couldn't be read: no notification today rather than none at all.
+      }
+    }
 
     // The night that ends at this day's Fajr.
     if (notifications.tahajjudEnabled) {

@@ -1,3 +1,4 @@
+import { DatePicker, Host } from '@expo/ui/swift-ui';
 import Constants from 'expo-constants';
 import { SymbolView } from 'expo-symbols';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -179,6 +180,13 @@ export default function SettingsScreen() {
   const onboarding = useOnboarding();
   const { location, cityName } = useLocation();
   useFocusedStatusBar(dt.scheme === 'dark' ? 'light' : 'dark');
+  // The ayah of the day's time as a date today, for the time picker.
+  const { hour: ayahHour, minute: ayahMinute } = settings.notifications.ayahTime;
+  const ayahAt = useMemo(() => {
+    const d = new Date();
+    d.setHours(ayahHour, ayahMinute, 0, 0);
+    return d;
+  }, [ayahHour, ayahMinute]);
   const [locationSheetOpen, setLocationSheetOpen] = useState(false);
   const [methodSheetOpen, setMethodSheetOpen] = useState(false);
   const [reminderSheetOpen, setReminderSheetOpen] = useState(false);
@@ -314,6 +322,23 @@ export default function SettingsScreen() {
                 subtitle="When the last third of the night begins"
                 accessory={<Toggle label="Tahajjud reminder, when the last third of the night begins" value={settings.notifications.tahajjudEnabled} onValueChange={(v) => settings.updateNotifications({ tahajjudEnabled: v })} />}
               />
+              <ListRow
+                title="Ayah of the day"
+                subtitle="An ayah and its meaning, once a day"
+                accessory={<Toggle label="Ayah of the day notification" value={settings.notifications.ayahEnabled} onValueChange={(v) => settings.updateNotifications({ ayahEnabled: v })} />}
+              />
+              {settings.notifications.ayahEnabled ? (
+                <View style={{ minHeight: 44, paddingHorizontal: dt.spacing.lg, justifyContent: 'center' }}>
+                  <Host matchContents={{ vertical: true }} colorScheme={dt.scheme} style={{ minHeight: 44 }}>
+                    <DatePicker
+                      title="Time"
+                      selection={ayahAt}
+                      displayedComponents={['hourAndMinute']}
+                      onDateChange={(d) => settings.updateNotifications({ ayahTime: { hour: d.getHours(), minute: d.getMinutes() } })}
+                    />
+                  </Host>
+                </View>
+              ) : null}
               {QURAN_ENABLED && (
                 <ListRow
                   title="Morning Quran reminder"

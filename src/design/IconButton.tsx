@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { Glass, GlassButton } from './Glass';
+import { PressableScale } from './PressableScale';
 import { useTheme } from './theme';
 import { radius, space } from '../theme/theme';
 
@@ -48,6 +49,7 @@ export function IconButton({
   disabled,
   tint,
   hint,
+  plain,
 }: {
   name: SFSymbol;
   label: string;
@@ -56,9 +58,20 @@ export function IconButton({
   /** Tinted with the accent: the sheet's main action. */
   tint?: 'accent';
   hint?: string;
+  /** The glyph alone, for a control already on glass (the reciter's bar): glass in glass draws badly. */
+  plain?: boolean;
 }) {
   const t = useTheme();
   const accent = tint === 'accent' && !disabled;
+  if (plain) {
+    return (
+      <PressableScale haptic="select" onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled }}>
+        <IconTarget>
+          <Glyph name={name} disabled={disabled} />
+        </IconTarget>
+      </PressableScale>
+    );
+  }
   return (
     <GlassButton onPress={onPress} label={label} hint={hint} disabled={disabled} tint={accent ? t.c.accent : undefined} style={{ width: TOUCH_TARGET, height: TOUCH_TARGET, borderRadius: radius.pill }}>
       <Glyph name={name} accent={accent} disabled={disabled} />

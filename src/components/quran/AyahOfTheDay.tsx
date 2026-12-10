@@ -61,7 +61,11 @@ const ORDER = (() => {
 })();
 
 export function todaysAyah(): [number, number] {
-  const now = new Date();
+  return ayahForDate(new Date());
+}
+
+/** The ayah of a given day (the notifications book the coming week's ahead). */
+export function ayahForDate(now: Date): [number, number] {
   const day = Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(2026, 0, 1)) / 86_400_000);
   return AYAHS[ORDER[((day % ORDER.length) + ORDER.length) % ORDER.length]];
 }

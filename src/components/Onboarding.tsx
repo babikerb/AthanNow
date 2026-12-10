@@ -33,7 +33,7 @@ import { HILLS_UNITS } from './sky/SkyIllustration';
  * settings and location contexts, so it takes effect at once and is changed later in Settings. The
  * look follows the iPhone unless changed in Settings.
  *
- *  1 Welcome   2 Location   3 Notifications (the iOS prompt, then prayer times, the athan, Tahajjud)
+ *  1 Welcome   2 Location   3 Notifications (the iOS prompt, then prayer times, the athan, Tahajjud, the ayah of the day)
  */
 type Step = 'welcome' | 'location' | 'notify';
 const STEPS: Step[] = ['welcome', 'location', 'notify'];
@@ -241,7 +241,7 @@ export function Onboarding() {
         body = 'Notifications are off for MyDeen. Turn them on in Settings to hear the athan.';
         secondary = { label: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) };
       } else {
-        body = 'Choose what to be told of.';
+        body = 'Choose what to be told of. The ayah of the day comes at 8 AM; change it in Settings.';
         const choice = (label: string, value: boolean, onPress: () => void, disabled = false) => (
           <PressableScale
             key={label}
@@ -269,6 +269,7 @@ export function Onboarding() {
             )}
             {choice('Athan sound', prayersOn && n.athanSound, () => settings.updateNotifications({ athanSound: !n.athanSound }), !prayersOn)}
             {choice('Tahajjud', n.tahajjudEnabled, () => settings.updateNotifications({ tahajjudEnabled: !n.tahajjudEnabled }))}
+            {choice('Ayah of the day', n.ayahEnabled, () => settings.updateNotifications({ ayahEnabled: !n.ayahEnabled }))}
           </View>
         );
       }
