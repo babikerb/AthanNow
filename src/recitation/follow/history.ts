@@ -11,7 +11,13 @@ const KEY = 'athannow.follow.history.v1';
 const KEEP = 300;
 
 /** A word slipped: missed, or said differently. `text` as printed, where known. */
-export type SlipWord = { word: number; kind: 'missed' | 'wrong'; text?: string };
+export type SlipWord = {
+  word: number;
+  kind: 'missed' | 'wrong';
+  text?: string;
+  /** Said with one letter for another: which letter, and what was said ("" for left out). */
+  letter?: { expected: string; said: string };
+};
 /** One slip: a stretch of words next to each other in one ayah. */
 export type Slip = { surah: number; ayah: number; words: SlipWord[] };
 

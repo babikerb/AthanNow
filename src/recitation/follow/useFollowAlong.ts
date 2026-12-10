@@ -18,10 +18,11 @@ import {
 import type { WordMark, WordRef } from 'quran-reader';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { haptic } from '../../design/haptics';
 import { recordRecitation, type Slip } from './history';
 import { downloadModel, loadModel, modelDownloaded } from './model';
 import { FollowSession, QUIET, SAMPLE_RATE, STEP_SECONDS, WINDOW_SECONDS } from './session';
-import type { ExpectedWord, Status } from './tracker';
+import type { ExpectedWord, LetterSlip, Status } from './tracker';
 import { surahWords } from './words';
 
 export type FollowPhase =
@@ -92,6 +93,12 @@ function devSend(session: string, index: number, clip: string, heard: string, in
 /** Whether this build can follow along at all (the microphone module and the speech runtime came in with it). */
 export const canFollow = micAvailable && hearingAvailable;
 
+/** How often the last few seconds are heard while following: quicker than the tests' half second, so
+ *  the page keeps up with the voice (a hearing takes tens of milliseconds). */
+const HEAR_EVERY_S = 0.3;
+/** Hearings of a voice found nowhere among the words before the reciter is taken to have gone off. */
+const OFF_AFTER = 5;
+
 /** How long the reciter is quiet at the end of the surah before following stops. */
 const END_QUIET_MS = 2000;
 /** How long the marker takes per word when it catches up over several: it walks, never leaps. */
@@ -100,7 +107,7 @@ const GLIDE_MS = 90;
 const GLIDE_MAX = 4;
 
 /** The words missed or said differently, as slips: words next to each other in one ayah together. */
-function slipsOf(words: ExpectedWord[], status: Status[], surah: number): Slip[] {
+function slipsOf(words: ExpectedWord[], status: Status[], surah: number, letters?: Map<number, LetterSlip>): Slip[] {
   const out: Slip[] = [];
   status.forEach((st, i) => {
     if (st !== 'missed' && st !== 'wrong') return;
@@ -108,21 +115,25 @@ function slipsOf(words: ExpectedWord[], status: Status[], surah: number): Slip[]
     const s = w.surah ?? surah;
     const last = out[out.length - 1];
     const prev = status[i - 1];
-    const word = { word: w.pos, kind: st, text: w.text };
+    const letter = st === 'wrong' ? letters?.get(i) : undefined;
+    const word = { word: w.pos, kind: st, text: w.text, ...(letter ? { letter } : {}) };
     if (last && (prev === 'missed' || prev === 'wrong') && last.surah === s && last.ayah === w.ayah) last.words.push(word);
     else out.push({ surah: s, ayah: w.ayah, words: [word] });
   });
   return out;
 }
 
-export function useFollowAlong() {
+export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes?: boolean } = {}) {
+  // Read inside the running loop, so turning it off or on takes effect at once.
+  const vibrate = useRef(vibrateOnMistakes);
+  vibrate.current = vibrateOnMistakes;
   const [phase, setPhase] = useState<FollowPhase>({ kind: 'off' });
   const [words, setWords] = useState<ExpectedWord[] | null>(null);
   const [surah, setSurah] = useState(0);
   const [start, setStart] = useState(0);
   // cursor: settled (two hearings agree); lead: where the latest hearing puts the reciter; at: the word
   // to show, the one being said while the voice goes on, the next one once it stops.
-  const [progress, setProgress] = useState<{ status: Status[]; cursor: number; lead: number; at: number; begun?: number } | null>(null);
+  const [progress, setProgress] = useState<{ status: Status[]; cursor: number; lead: number; at: number; begun?: number; letters?: Map<number, LetterSlip> } | null>(null);
   /** The word the marker is on: walks to progress.lead a word at a time. */
   const [shown, setShown] = useState(0);
   const [debug, setDebug] = useState<FollowDebug | null>(null);
@@ -162,8 +173,10 @@ export function useFollowAlong() {
         }
         setPhase({ kind: 'preparing' });
         const surahs = Array.from({ length: Math.max(1, throughSurah - atSurah + 1) }, (_, i) => atSurah + i);
-        const [, lists] = await Promise.all([loadModel(), Promise.all(surahs.map((n) => surahWords(n)))]);
-        if (!live()) return;
+        // The microphone starts at once, alongside the model and the words: it keeps the last thirty
+        // seconds, so a reciter who begins straight away loses nothing while they load.
+        const [, lists] = await Promise.all([loadModel(), Promise.all(surahs.map((n) => surahWords(n))), startMic()]);
+        if (!live()) return void stopMic();
         const list: ExpectedWord[] = lists.flatMap((l, i) => l.map((w) => ({ ...w, surah: surahs[i] })));
         const first = Math.max(0, list.findIndex((w) => w.surah === atSurah && w.ayah >= atAyah));
         setWords(list);
@@ -183,8 +196,6 @@ export function useFollowAlong() {
         // From memory nothing shows until it's said: the marker starts just before the first word.
         setProgress({ status: [...session.tracker.status], cursor: first, lead: first, at: memory ? first - 1 : first });
         setShown(memory ? first - 1 : first);
-        await startMic();
-        if (!live()) return void stopMic();
         setPhase({ kind: 'listening' });
 
         let seen = 0;
@@ -193,6 +204,11 @@ export function useFollowAlong() {
         // otherwise blank the words after it again, and the page would flicker. And only words heard:
         // never the next one while the reciter pauses before it (that would give it away).
         let reached = first - 1;
+        // Felt as well as seen: a tap when a mistake is marked, and when the reciter has gone off
+        // the words (heard, but found nowhere near), once until they're found again.
+        let slipsFelt = 0;
+        let offFor = 0;
+        const slipCount = (st: Status[]) => st.filter((x, i) => (x === 'missed' || x === 'wrong') && !(i > 0 && (st[i - 1] === 'missed' || st[i - 1] === 'wrong'))).length;
         while (live()) {
           const t = Date.now();
           const got = await hear(WINDOW_SECONDS);
@@ -216,11 +232,19 @@ export function useFollowAlong() {
               } else devSend(devSession, i, '', got.text, info);
             }
             const tr = session.tracker;
+            if (vibrate.current && session.hearings > before) {
+              const slips = slipCount(tr.status);
+              if (slips > slipsFelt) haptic.warning();
+              slipsFelt = slips;
+              if (tr.begun >= 0 && tr.placed === false && got.level >= QUIET) {
+                if (++offFor === OFF_AFTER) haptic.warning();
+              } else if (tr.placed) offFor = 0;
+            }
             // Paused at the end of an ayah, the marker stays on its last word (its end marker lit with it),
             // not on the first word of the next ayah before the reciter has begun it.
             const paused = got.level < QUIET ? (tr.lead > 0 && list[tr.lead]?.pos === 1 ? tr.lead - 1 : tr.lead) : tr.saying;
             const at = memory ? (reached = Math.max(reached, tr.lead - 1)) : paused;
-            setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.lead, at, begun: tr.begun });
+            setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.lead, at, begun: tr.begun, letters: new Map(tr.letters) });
             if (__DEV__) {
               const ms = session.hearings > before ? got.ms : 0;
               setDebug({ level: got.level, quiet: QUIET, seconds: got.total / SAMPLE_RATE, hearings: session.hearings, ms, heard: session.lastHeard, cursor: tr.cursor });
@@ -237,14 +261,14 @@ export function useFollowAlong() {
             if (nearEnd && quietSince && Date.now() - quietSince >= END_QUIET_MS) {
               const last = await hear(WINDOW_SECONDS);
               await session.step(last, last.level, true);
-              setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.cursor, at: memory ? tr.cursor - 1 : tr.cursor, begun: tr.begun });
+              setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.cursor, at: memory ? tr.cursor - 1 : tr.cursor, begun: tr.begun, letters: new Map(tr.letters) });
               await stop();
               break;
             }
           } else if (__DEV__) {
             setDebug((d) => ({ ...(d ?? { hearings: 0, ms: 0, heard: '', cursor: 0 }), level: got.level, quiet: QUIET, seconds: got.total / SAMPLE_RATE }));
           }
-          await new Promise((r) => setTimeout(r, Math.max(20, STEP_SECONDS * 1000 - (Date.now() - t))));
+          await new Promise((r) => setTimeout(r, Math.max(20, HEAR_EVERY_S * 1000 - (Date.now() - t))));
         }
       } catch (e) {
         if (!live()) return;
@@ -293,7 +317,7 @@ export function useFollowAlong() {
       // A mistake is one slip: a skipped stretch, however long, or a word said differently. Marks next
       // to each other are one.
       mistakes: progress.status.filter((st, i) => (st === 'missed' || st === 'wrong') && !(i > 0 && (progress.status[i - 1] === 'missed' || progress.status[i - 1] === 'wrong'))).length,
-      slips: slipsOf(words, progress.status, surah),
+      slips: slipsOf(words, progress.status, surah, progress.letters),
       id: sessionId,
     };
   }, [words, progress, surah, start, shown, sessionId]);
@@ -318,7 +342,7 @@ export function useFollowAlong() {
       words: recited.length,
       right: recited.filter((st) => st === 'ok' || st === 'unsure').length,
       memory: fromMemory,
-      slips: slipsOf(words, progress.status, surah),
+      slips: slipsOf(words, progress.status, surah, progress.letters),
     });
   }, [phase, words, progress, sessionId, surah, fromMemory]);
 

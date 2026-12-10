@@ -67,6 +67,9 @@ function PlaceRow({ title, words, detail, onPress }: { title: string; words: str
 
 /** What a slip was: words missed, said differently, or both. */
 function slipKind(s: Slip): string {
+  // A letter said for another: which, as the reciter will want to know.
+  const letter = s.words.length === 1 ? s.words[0].letter : undefined;
+  if (letter) return letter.said ? `Said ${letter.said} for ${letter.expected}` : `${letter.expected} not said`;
   const missed = s.words.filter((w) => w.kind === 'missed').length;
   const wrong = s.words.length - missed;
   if (!wrong) return 'Missed';

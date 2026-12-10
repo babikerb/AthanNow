@@ -28,6 +28,45 @@ export type ExpectedWord = {
   text?: string;
 };
 
+/**
+ * Letters a reciter is likely to say one for another (the harf said wrong): the throat letters, the
+ * heavy letters said light, and the letters said with the tongue between the teeth said without it.
+ * Unordered pairs, as skeleton letters (alef and hamza are left out of skeletons, so ع said as an alef
+ * shows as ع left out: see letterSlip).
+ */
+const CONFUSABLE: [string, string][] = [
+  ["ح", "ه"], ["ح", "خ"], ["خ", "غ"], ["ق", "ك"], ["ص", "س"], ["ض", "د"], ["ض", "ظ"],
+  ["ط", "ت"], ["ظ", "ز"], ["ظ", "ذ"], ["ذ", "ز"], ["ذ", "د"], ["ث", "س"], ["ث", "ت"], ["ص", "ز"],
+];
+const SWAPS = new Set(CONFUSABLE.flatMap(([a, b]) => [a + b, b + a]));
+
+/** A letter said for another: what the mushaf has and what was said ("" for left out). */
+export type LetterSlip = { expected: string; said: string };
+
+/**
+ * Whether a word was heard as itself with one letter said for another it's often said for (حمد as
+ * همد), or with its ع left out (said as an alef). Not for anything else: two letters off, or letters
+ * not alike in the mouth, are another word, or the model.
+ */
+export function letterSlip(expected: string, heard: string): LetterSlip | null {
+  if (!expected || !heard || expected === heard || expected.length < 2) return null;
+  if (expected.length === heard.length) {
+    let at = -1;
+    for (let i = 0; i < expected.length; i++) {
+      if (expected[i] === heard[i]) continue;
+      if (at >= 0) return null;
+      at = i;
+    }
+    return at >= 0 && SWAPS.has(expected[at] + heard[at]) ? { expected: expected[at], said: heard[at] } : null;
+  }
+  if (heard.length === expected.length - 1) {
+    for (let i = 0; i < expected.length; i++) {
+      if (expected[i] === "ع" && expected.slice(0, i) + expected.slice(i + 1) === heard) return { expected: "ع", said: "" };
+    }
+  }
+  return null;
+}
+
 /** A word as a hearing heard it; end: how many of the hearing's words came up to and with it. */
 type Seen = { kind: "ok" | "wrong"; text: string; sim: number; end: number };
 
@@ -66,6 +105,9 @@ export class Tracker {
    *  says it the same way each time (بالكذبين, hearing after hearing), where the model, struggling
    *  with a word said right, writes something different each time (أوتادا as وتب, تب, ترب). */
   static SAME_SHARE = 0.6;
+  /** A letter said for another counts only when most hearings heard it so: the model slips on a
+   *  letter now and then, a reciter who says it wrong says it wrong each time. */
+  static LETTER_SHARE = 0.7;
 
   readonly words: ExpectedWord[];
   readonly keys: string[];
@@ -90,6 +132,13 @@ export class Tracker {
   begun = -1;
   /** What a word flagged as wrong was heard as. */
   heardAs = new Map<number, string>();
+  /** Words said with one letter for another (see letterSlip): which letter, and what was said. */
+  letters = new Map<number, LetterSlip>();
+  /** Whether the latest hearing's words were found among the expected ones (null: nothing heard). A
+   *  reciter heard but found nowhere, hearing after hearing, has gone off the page. */
+  placed: boolean | null = null;
+  /** Where following was started: an ayah's first word. */
+  private readonly startAt: number;
   private prev = new Map<number, Seen>();
   /** Words heard properly in some hearing, even if not in two in a row. */
   private seen = new Set<number>();
@@ -112,6 +161,7 @@ export class Tracker {
     this.saying = start;
     this.status = words.map(() => "todo" as Status);
     this.judged = start;
+    this.startAt = start;
     this.ownBismillah = Tracker.runOf(OPENINGS[1], this.keys.slice(0, 4), 0).length >= 3;
   }
 
@@ -125,6 +175,18 @@ export class Tracker {
     if (!heard.length) return null;
     const lo = Math.max(0, this.cursor - Tracker.BEHIND);
     const pairs = this.place(heard, lo);
+    this.placed = pairs.some((p) => p.sim >= MATCH_AT);
+    // Before anything has settled: the words heard closely from the very word following began on, in
+    // a row, count at once, from this one hearing, the last one included. A reciter who begins where
+    // they said they would shows on the page with their first word, not three words and a hearing later.
+    const quick = new Set<number>();
+    if (this.begun < 0) {
+      const strong = new Map<number, number>();
+      for (const p of pairs) if (p.sim >= Tracker.STRONG && p.e1 - p.e0 === 1) strong.set(lo + p.e0, p.sim);
+      for (let e = this.startAt; strong.has(e); e++) quick.add(e);
+      // One short word alone (من, في) is too easily something else.
+      if (quick.size === 1 && this.keys[this.startAt].length <= Tracker.SHORT) quick.clear();
+    }
     const cur = new Map<number, Seen>();
     // The last word heard may be cut off, so it counts only once the hearing before also heard it
     // properly (a reciter pausing after a word leaves it last in hearing after hearing). It is kept
@@ -141,17 +203,18 @@ export class Tracker {
         if (!last) cur.set(lo + e, seen);
         else if (kind === "ok") {
           tail.set(lo + e, seen);
-          if (this.prev.get(lo + e)?.kind === "ok") cur.set(lo + e, seen);
+          if (this.prev.get(lo + e)?.kind === "ok" || quick.has(lo + e)) cur.set(lo + e, seen);
         }
       }
     }
     for (const [e, s] of cur) if (s.kind === "ok") this.seen.add(e);
-    const okBefore = (e: number) => final || this.prev.get(e)?.kind === "ok";
+    const okBefore = (e: number) => final || this.prev.get(e)?.kind === "ok" || quick.has(e);
     // A word already passed over but heard properly now (twice) was not missed after all.
     for (const [e, s] of cur) {
       if (s.kind === "ok" && e < this.cursor && this.status[e] !== "ok" && this.status[e] !== "todo" && okBefore(e)) {
         this.status[e] = "ok";
         this.heardAs.delete(e);
+        this.letters.delete(e);
       }
     }
     const sure = [...cur].filter(([e, s]) => s.kind === "ok" && e >= this.cursor && okBefore(e)).map(([e]) => e);
@@ -312,7 +375,14 @@ export class Tracker {
       const [as, count] = [...(this.heardAsCount.get(e) ?? new Map<string, number>())].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
       const same = count >= Tracker.JUDGE_HEARINGS && count >= hits * Tracker.SAME_SHARE;
       if (st === "ok" || st === "unsure") {
-        if (hits >= Tracker.JUDGE_HEARINGS && best < Tracker.SAID_RIGHT && same) {
+        // One letter said for another it's often said for, the same way in most hearings and never
+        // heard right: a harf said wrong, however alike the rest of the word.
+        const slip = !as.includes(" ") && best < 1 && hits >= Tracker.JUDGE_HEARINGS && count >= hits * Tracker.LETTER_SHARE ? letterSlip(this.keys[e], as) : null;
+        if (slip) {
+          this.status[e] = "wrong";
+          this.heardAs.set(e, as);
+          this.letters.set(e, slip);
+        } else if (hits >= Tracker.JUDGE_HEARINGS && best < Tracker.SAID_RIGHT && same) {
           this.status[e] = "wrong";
           this.heardAs.set(e, as);
         }
@@ -396,6 +466,12 @@ export class Tracker {
    * the same words near the top.
    */
   private placeStart(heard: string[], lo: number) {
+    // Begun where following was started: its first word heard closely is enough.
+    if (this.startAt >= lo) {
+      const near = alignAll(heard, this.keys.slice(lo, Math.min(this.keys.length, this.startAt + heard.length + Tracker.NEAR)));
+      const first = near.find((p) => lo + p.e0 === this.startAt && p.e1 - p.e0 === 1);
+      if (first && first.sim >= Tracker.STRONG && first.h0 <= 1 && (this.keys[this.startAt].length > Tracker.SHORT || near.some((p) => lo + p.e0 === this.startAt + 1 && p.sim >= MATCH_AT))) return near;
+    }
     const all = alignAll(heard, this.keys.slice(lo, Math.min(this.keys.length, this.cursor + Tracker.START_REACH)));
     const ok = all.filter((p) => p.sim >= MATCH_AT);
     return ok.length >= Tracker.FAR_MATCHES && ok.filter((p) => p.sim >= Tracker.STRONG).length >= Tracker.FAR_STRONG ? all : [];
