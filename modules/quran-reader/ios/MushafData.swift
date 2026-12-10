@@ -283,52 +283,6 @@ final class PageFonts: ObservableObject {
     tajweedCache[key] = font
     return font
   }
-  // MARK: The ayah marker's colours
-
-  /// The page fonts' colour palettes (every page has the same), as RGBA, read from the first coloured
-  /// font loaded: what the ayah end markers are drawn in. Nil until one has loaded.
-  @Published private(set) var markerPalettes: [[UInt32]]? = nil
-
-  /// The ayah end marker's colours on a light or dark page: its fill, its crowns and its jewel (palette
-  /// entries 12, 11 and 10, palette 0 for light pages and 1 for dark, as `tajweedFont` uses). The surah
-  /// header is drawn in them, so it matches the markers. Until a font has loaded, the same colours as
-  /// read from the fonts ahead of time (`Theme.Reader.ayah*`).
-  func markerColours(dark: Bool) -> AyahMarkerColours {
-    if let all = markerPalettes, all.count > 1 {
-      let p = all[dark ? 1 : 0]
-      if p.count > 12 { return AyahMarkerColours(fill: Theme.color(p[12]), crown: Theme.color(p[11]), jewel: Theme.color(p[10])) }
-    }
-    return dark
-      ? AyahMarkerColours(fill: Theme.Reader.ayahFillDark, crown: Theme.Reader.ayahCrownDark, jewel: Theme.Reader.ayahJewelDark)
-      : AyahMarkerColours(fill: Theme.Reader.ayahFillLight, crown: Theme.Reader.ayahCrownLight, jewel: Theme.Reader.ayahJewelLight)
-  }
-
-  /// A font's CPAL palettes, each entry as RGBA. The table stores BGRA records, palettes as offsets
-  /// into them.
-  static func palettes(_ desc: CTFontDescriptor) -> [[UInt32]]? {
-    let font = CTFontCreateWithFontDescriptor(desc, 12, nil)
-    // 'CPAL'
-    guard let table = CTFontCopyTable(font, CTFontTableTag(0x4350_414C), []) else { return nil }
-    let b = [UInt8](table as Data)
-    guard b.count >= 12 else { return nil }
-    func u16(_ o: Int) -> Int { Int(b[o]) << 8 | Int(b[o + 1]) }
-    let entries = u16(2), count = u16(4)
-    let records = u16(8) << 16 | u16(10)
-    guard b.count >= 12 + count * 2 else { return nil }
-    var out: [[UInt32]] = []
-    for p in 0..<count {
-      let first = u16(12 + p * 2)
-      var palette: [UInt32] = []
-      for e in 0..<entries {
-        let o = records + (first + e) * 4
-        guard o + 3 < b.count else { return nil }
-        palette.append(UInt32(b[o + 2]) << 24 | UInt32(b[o + 1]) << 16 | UInt32(b[o]) << 8 | UInt32(b[o + 3]))
-      }
-      out.append(palette)
-    }
-    return out
-  }
-
   /// A CoreText attribute key by its symbol name, if this iOS has it.
   static func coreTextKey(_ name: String) -> CFString? {
     guard let handle = dlopen(nil, RTLD_NOW), let sym = dlsym(handle, name) else { return nil }
@@ -349,11 +303,9 @@ final class PageFonts: ObservableObject {
         try? data.write(to: file, options: .atomic)
       }
       let desc = (try? Data(contentsOf: file)).flatMap { CTFontManagerCreateFontDescriptorFromData($0 as CFData) }
-      let palettes = desc.flatMap { PageFonts.palettes($0) }
       DispatchQueue.main.async {
         self.tajweedLoading.remove(page)
         if let desc { self.tajweed[page] = desc }
-        if self.markerPalettes == nil, let palettes { self.markerPalettes = palettes }
       }
     }
   }
@@ -431,11 +383,4 @@ final class PageFonts: ObservableObject {
     }
     return Metrics(name: name, lines: lines)
   }
-}
-
-/// The colours an ayah end marker is drawn in, from the page fonts.
-struct AyahMarkerColours {
-  let fill: Color
-  let crown: Color
-  let jewel: Color
 }

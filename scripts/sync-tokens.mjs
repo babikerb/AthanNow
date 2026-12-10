@@ -372,9 +372,6 @@ ${swiftConst('startDark', P.reader.startDark).replace('  static', '    static')}
 ${swiftConst('endLight', P.reader.endLight).replace('  static', '    static')}
 ${swiftConst('endDark', P.reader.endDark).replace('  static', '    static')}
 ${swiftConst('markerLabel', P.reader.markerLabel).replace('  static', '    static')}
-    /// The ayah end marker's colours (the page fonts' palette: its fill, its crowns, its jewel), for the
-    /// surah header until a page's own font has loaded and its palette is read.
-${['ayahFillLight', 'ayahCrownLight', 'ayahJewelLight', 'ayahFillDark', 'ayahCrownDark', 'ayahJewelDark'].map((k) => swiftConst(k, P.reader[k]).replace('  static', '    static')).join('\n')}
   }
 
   struct PagePalette {

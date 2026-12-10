@@ -73,14 +73,6 @@ enum Theme {
     static let endLight = Theme.color(0xA33F3FFF)
     static let endDark = Theme.color(0xE08A8AFF)
     static let markerLabel = Theme.color(0xF6EFDCFF)
-    /// The ayah end marker's colours (the page fonts' palette: its fill, its crowns, its jewel), for the
-    /// surah header until a page's own font has loaded and its palette is read.
-    static let ayahFillLight = Theme.color(0xD8E9D8FF)
-    static let ayahCrownLight = Theme.color(0xFF0080FF)
-    static let ayahJewelLight = Theme.color(0x2CA4ABFF)
-    static let ayahFillDark = Theme.color(0x2E544FFF)
-    static let ayahCrownDark = Theme.color(0xAA8A1CFF)
-    static let ayahJewelDark = Theme.color(0x009B68FF)
   }
 
   struct PagePalette {

@@ -375,14 +375,6 @@ struct SurahHeader: View {
   /// The frame's width to its height.
   private static let aspect: CGFloat = 8240 / 1016
 
-  /// Each surah's place in the order of revelation, 1 to 114 (from quran.com's chapter data).
-  static let revelationOrder: [Int] = [5, 87, 89, 92, 112, 55, 39, 88, 113, 51, 52, 53, 96, 72, 54, 70, 50, 69, 44, 45, 73, 103, 74, 102, 42, 47, 48, 49, 85, 84, 57, 75, 90, 58, 43, 41, 56, 38, 59, 60, 61, 62, 63, 64, 65, 66, 95, 111, 106, 34, 67, 76, 23, 37, 97, 46, 94, 105, 101, 91, 109, 110, 104, 108, 99, 107, 77, 2, 78, 79, 71, 40, 3, 4, 31, 98, 33, 80, 81, 24, 7, 82, 86, 83, 27, 36, 8, 68, 10, 35, 26, 9, 11, 12, 28, 1, 25, 100, 93, 14, 30, 16, 13, 32, 19, 29, 17, 15, 18, 114, 6, 22, 20, 21]
-
-  /// A number in Arabic-Indic digits.
-  private static func arabic(_ n: Int) -> String {
-    String(String(n).compactMap { c in c.wholeNumberValue.flatMap { UnicodeScalar(0x0660 + $0).map(Character.init) } })
-  }
-
   var body: some View {
     if surah >= 1 && surah <= 114 { header } else {
       // An empty line in the printed grid (under Al-Fatihah's header, where a Bismillah would be).
@@ -391,41 +383,18 @@ struct SurahHeader: View {
   }
 
   @ViewBuilder private var header: some View {
-    // Drawn as the page's ayah end markers are, in their colours read from its font: the classic
-    // ornament in the page's ink (the marker's frame) straight on the page, and inside it, the
-    // cartouche with the surah's name and a medallion at each end in the marker's pale fill (its place
-    // in the mushaf on the right, in the order of revelation on the left).
+    // As the printed v4 mushaf heads a surah (and as the Quranic Universal Library draws it): the
+    // classic ornament in the page's ink straight on the page, its rings left empty, the surah's name
+    // in the middle.
     let w = width
     let h = w / SurahHeader.aspect
-    let marker = PageFonts.shared.markerColours(dark: theme.dark)
     let ink = theme.ink
     ZStack {
-      Capsule(style: .continuous)
-        .fill(marker.fill)
-        .frame(width: w * 0.46, height: h * 0.6)
-      ForEach([0.206, 0.794], id: \.self) { x in
-        Circle()
-          .fill(marker.fill)
-          .frame(width: h * 0.5, height: h * 0.5)
-          .position(x: w * x, y: h * 0.5)
-      }
       GlyphShape(font: MushafFont.common, character: 0xE000)
         .fill(ink)
       GlyphShape(font: MushafFont.surahName, character: UInt32(0xE000 + surah), stretch: 1.3)
         .fill(ink)
         .frame(width: w * 0.36, height: h * 0.5)
-      // The medallions: its place in the mushaf on the right, in the order of revelation on the left.
-      ForEach(Array([(0.794, "ترتيبها", surah), (0.206, "نزولها", SurahHeader.revelationOrder[surah - 1])].enumerated()), id: \.offset) { _, m in
-        VStack(spacing: 0) {
-          Text(m.1).font(.system(size: h * 0.09, weight: .medium))
-          Text(SurahHeader.arabic(m.2)).font(.system(size: h * 0.2, weight: .semibold))
-        }
-        .foregroundColor(ink)
-        .lineLimit(1)
-        .minimumScaleFactor(0.5)
-        .frame(width: h * 0.42, height: h * 0.46)
-        .position(x: w * m.0, y: h * 0.5)
-      }
     }
     .frame(width: w, height: h)
     // A printed line's height on the page; its own height where it flows.
