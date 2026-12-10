@@ -67,6 +67,12 @@ enum Theme {
     static let mistakeDark = Theme.color(0xE08A8AFF)
     static let unsureLight = Theme.color(0x7E5410FF)
     static let unsureDark = Theme.color(0xD9A25EFF)
+    /// Where a recitation followed began and, once it stops, where it ended: a tag over the page.
+    static let startLight = Theme.color(0x1F5A3AFF)
+    static let startDark = Theme.color(0x7FB89AFF)
+    static let endLight = Theme.color(0xA33F3FFF)
+    static let endDark = Theme.color(0xE08A8AFF)
+    static let markerLabel = Theme.color(0xF6EFDCFF)
   }
 
   struct PagePalette {

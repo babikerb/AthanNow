@@ -25,7 +25,8 @@ export function pageForAyah(surah: number, ayah: number): number {
 
 /** The page a word is printed on (its place in its ayah, from 1): an ayah can run onto the next page. */
 export function pageForWord(surah: number, ayah: number, word: number): number {
-  const target = order(surah, ayah, word);
+  // A word before the first (nothing said yet) is on the ayah's page.
+  const target = order(surah, ayah, Math.max(word, 1));
   let lo = 0;
   let hi = STARTS.length - 1;
   while (lo < hi) {

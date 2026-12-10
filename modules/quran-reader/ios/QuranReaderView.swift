@@ -26,6 +26,11 @@ final class QuranReaderProps: ExpoSwiftUI.ViewProps {
   /// Reciting from memory: words not yet recited (after `cur`, from `from` on) are left blank, each
   /// shown as it's recited; marks still show on the words missed or changed.
   @Field var hideAhead: Bool = false
+  /// Following the reader's own recitation: a thread in the margin from where they began, down the
+  /// lines they've recited, a notch on it at each mistake.
+  @Field var thread: Bool = false
+  /// Following has stopped: the place it reached shows as an end marker, not a lozenge.
+  @Field var ended: Bool = false
   @Field var topInset: Double = 0
   @Field var bottomInset: Double = 0
   /// The safe area at the sides (the notch and rounded corners in landscape).
@@ -175,10 +180,24 @@ struct ReaderContext {
   var marks: [Int: Int] = [:]
   /// Reciting from memory: the words still to come are blank.
   var hideAhead: Bool = false
+  /// Following the reader's own recitation: where it began is marked.
+  var thread: Bool = false
+  /// Following has stopped: where it reached is marked as its end, and there's no lozenge.
+  var ended: Bool = false
+
+  /// The markers a word carries: 1 where the recitation began, 2 where it ended (once stopped).
+  func threadKinds(_ word: MushafWord) -> [Int] {
+    guard thread, playing, bismillah == 0, word.order >= from else { return [] }
+    var kinds: [Int] = []
+    // Where it began, once a word has been said (not while waiting for the first).
+    if word.order == from && current >= from { kinds.append(1) }
+    if ended && word.place == current && word.order > from { kinds.append(2) }
+    return kinds
+  }
 
   /// A word not yet recited, while reciting from memory: kept in its place, but not drawn.
   func isHidden(_ word: MushafWord) -> Bool {
-    hideAhead && playing && word.order > current && word.order >= from && marks[word.order] == nil
+    hideAhead && playing && word.place > current && word.order >= from && marks[word.order] == nil
   }
 
   /// The colour of a word's mark, if it has one.
@@ -191,8 +210,9 @@ struct ReaderContext {
   }
 
   /// Whether this word is the one being recited (or, without word timing, in the ayah being recited).
+  /// On an ayah's last word, its end marker is lit with it.
   func isCurrent(_ word: MushafWord) -> Bool {
-    playing && bismillah == 0 && wordLevel && word.order == current
+    playing && !ended && bismillah == 0 && wordLevel && word.place == current
   }
 
   func color(_ word: MushafWord, page: Int) -> Color {
@@ -205,7 +225,7 @@ struct ReaderContext {
     }
     // Words still to come are dimmed; the rest stay in plain ink (no colour for recited words), the
     // word being recited marked by its soft lozenge.
-    return word.order > current ? theme.quiet : theme.ink
+    return word.place > current ? theme.quiet : theme.ink
   }
 
   func title(_ surah: Int) -> String {
@@ -244,6 +264,8 @@ struct WordView: View {
   /// The page's QCF V2 font (the word's glyph), or KFGQPC Hafs (the word's text).
   var font: String = MushafFont.name
   var useGlyph: Bool = false
+  /// Where this layout has room for a recitation's Start and End tags.
+  @Environment(\.markerPlace) private var markerPlace
 
   var body: some View {
     if ctx.interactive {
@@ -289,28 +311,27 @@ struct WordView: View {
     return Text(useGlyph ? word.glyph : word.text)
       .font(wordFont)
       .foregroundColor(mark ?? ctx.color(word, page: page))
-      .opacity(ctx.isHidden(word) ? 0 : tajweedOn && ctx.playing && page == ctx.currentPage && word.order > ctx.current && ctx.wordLevel ? 0.4 : 1)
+      .opacity(ctx.isHidden(word) ? 0 : tajweedOn && ctx.playing && page == ctx.currentPage && word.place > ctx.current && ctx.wordLevel ? 0.4 : 1)
       .fixedSize()
-      .background {
-        if isCurrent {
-          // A soft lozenge of the recited colour behind the word, the height of the writing rather
-          // than the glyph's whole box (whose marks above and below made a short word a disc).
-          RoundedRectangle(cornerRadius: size * 0.42, style: .continuous)
-            .fill(ctx.theme.highlight.opacity(ctx.theme.dark ? 0.26 : 0.16))
-            .frame(height: size * 1.15)
-            .padding(.horizontal, -size * 0.18)
-            .matchedGeometryEffect(id: "highlight", in: ctx.ns)
-        } else if let mark {
-          // A missed or changed word (or one not sure of) while following: a soft band of its colour,
-          // which shows in tajweed colours too, where the word keeps its own.
-          RoundedRectangle(cornerRadius: size * 0.42, style: .continuous)
-            .fill(mark.opacity(ctx.theme.dark ? 0.22 : 0.14))
-            .frame(height: size * 1.15)
-            .padding(.horizontal, -size * 0.18)
-        }
+      // A missed or changed word (or one not sure of) while following: reported to the page, which
+      // draws a soft band of its colour, one across words marked alike side by side. It shows in
+      // tajweed colours too, where the word keeps its own.
+      .anchorPreference(key: MarkKey.self, value: .bounds) { a in
+        guard !isCurrent, mark != nil, let m = ctx.marks[word.order] else { return [] }
+        return [MarkSpot(anchor: a, order: word.order, mistake: m != 3, size: size)]
       }
       // Being explained in the Meaning sheet: reported to the page, which draws one band per line.
       .anchorPreference(key: FocusRectsKey.self, value: .bounds) { ctx.inFocus(word) ? [$0] : [] }
+      // Being recited: reported to the page, which draws one lozenge that glides from word to word (a
+      // lozenge per word faded out on one and in on the next). The height of the writing rather than
+      // the glyph's whole box, whose marks above and below made a short word a disc.
+      .anchorPreference(key: HighlightKey.self, value: .bounds) {
+        isCurrent ? [HighlightSpot(anchor: $0, padX: size * 0.18, height: size * 1.15, padY: 0, radius: size * 0.42)] : []
+      }
+      // Following the reader's own recitation: the word it began on, and the one it ended on.
+      .anchorPreference(key: ThreadKey.self, value: .bounds) { a in
+        ctx.threadKinds(word).map { ThreadSpot(anchor: a, kind: $0, size: size, place: markerPlace) }
+      }
   }
 }
 
@@ -517,14 +538,8 @@ struct BismillahLine: View {
       .font(.custom(MushafFont.common, size: fontSize))
       .foregroundColor(color)
       .fixedSize()
-      .background {
-        if reciting && ctx.wordLevel {
-          Capsule(style: .continuous)
-            .fill(ctx.theme.highlight.opacity(ctx.theme.dark ? 0.26 : 0.16))
-            .padding(.horizontal, -fontSize * 0.25)
-            .padding(.vertical, -fontSize * 0.05)
-            .matchedGeometryEffect(id: "highlight", in: ctx.ns)
-        }
+      .anchorPreference(key: HighlightKey.self, value: .bounds) {
+        reciting && ctx.wordLevel ? [HighlightSpot(anchor: $0, padX: fontSize * 0.25, height: 0, padY: fontSize * 0.05, radius: -1)] : []
       }
       .frame(width: width)
       .accessibilityElement(children: .ignore)
@@ -643,7 +658,7 @@ extension PageView: Equatable {
           a.ctx.theme.dark == b.ctx.theme.dark, a.ctx.focusFrom == b.ctx.focusFrom, a.ctx.focusTo == b.ctx.focusTo,
           a.ctx.pressed == b.ctx.pressed, a.ctx.interactive == b.ctx.interactive, a.ctx.tajweed == b.ctx.tajweed,
           a.tajweedReady == b.tajweedReady, a.waiting == b.waiting, a.maxLines == b.maxLines, a.fromLine == b.fromLine,
-          a.ctx.marks == b.ctx.marks, a.ctx.hideAhead == b.ctx.hideAhead else { return false }
+          a.ctx.marks == b.ctx.marks, a.ctx.hideAhead == b.ctx.hideAhead, a.ctx.thread == b.ctx.thread, a.ctx.ended == b.ctx.ended else { return false }
     let n = a.page.number
     // Reciting from memory, every page has words to hide or show (the next page waits blank).
     guard a.ctx.hideAhead || a.ctx.currentPage == n || b.ctx.currentPage == n else { return true }
@@ -705,6 +720,7 @@ struct FlowPage: View {
               }
             }
             .frame(width: width)
+            .environment(\.markerPlace, MarkerPlace(pitch: qcfSize * 1.75))
           } else {
             FlowingLines(gap: size * 0.3, lineHeight: size * 2.05) {
               ForEach(words, id: \.order) { word in
@@ -713,6 +729,7 @@ struct FlowPage: View {
               }
             }
             .frame(width: width)
+            .environment(\.markerPlace, MarkerPlace(pitch: size * 2.05))
           }
         }
       }
@@ -754,6 +771,7 @@ struct TranslationPage: View {
                 }
               }
               .frame(width: width)
+              .environment(\.markerPlace, MarkerPlace(pitch: qcfSize * 1.75))
             } else {
               FlowingLines(gap: size * 0.3, lineHeight: size * 2.05) {
                 ForEach(words, id: \.order) { word in
@@ -762,6 +780,7 @@ struct TranslationPage: View {
                 }
               }
               .frame(width: width)
+              .environment(\.markerPlace, MarkerPlace(pitch: size * 2.05))
             }
             Text(MushafStore.shared.translation(key / 1000, key % 1000))
               .font(.system(size: meaningSize))
@@ -843,6 +862,7 @@ struct WordsPage: View {
             }
           }
           .frame(width: width)
+          .environment(\.markerPlace, MarkerPlace(edgeGap: gloss * 0.9))
         }
       }
     }
@@ -900,11 +920,15 @@ struct QuranReaderView: ExpoSwiftUI.View {
         } else if !flowing && zoom <= 1.001 {
           pageMode(area: area, size: base, theme: theme, full: geo.size)
             .scaleEffect(pinch)
+            // Swapped at once for the zoomed text (the pinch carries the eye across): never both on
+            // screen together, each with its own highlight and tags.
+            .transition(.identity)
         } else {
           let z = flowing ? CGFloat(props.textScale) : zoom
           flowMode(area: area, size: base * z, zoom: z, theme: theme, full: geo.size)
             .scaleEffect(pinch)
             .id("flow-\(props.view)")
+            .transition(.identity)
         }
       }
       // Landscape sets the page to the width already: no pinching there.
@@ -1048,7 +1072,9 @@ struct QuranReaderView: ExpoSwiftUI.View {
       pressed: pressedAyah != 0 ? pressedAyah : flashedAyah,
       press: { key in withAnimation(.easeOut(duration: key == 0 ? 0.25 : 0.12)) { pressedAyah = key } },
       marks: Dictionary(props.marks.map { ($0 / 10, $0 % 10) }, uniquingKeysWith: { _, last in last }),
-      hideAhead: props.hideAhead
+      hideAhead: props.hideAhead,
+      thread: props.thread,
+      ended: props.ended
     )
   }
 
@@ -1129,7 +1155,8 @@ struct QuranReaderView: ExpoSwiftUI.View {
                 .environment(\.layoutDirection, .leftToRight)
                 PageView(page: p, size: pageSize, width: area.width, lineHeight: lineHeight, ctx: ctx, qcf: fonts.metrics(p.number),
                          waiting: !fonts.failed.contains(p.number))
-                  .focusBands(dark: theme.dark)
+                  .focusBands(dark: theme.dark, highlight: theme.highlight.opacity(theme.dark ? 0.26 : 0.16), ink: theme.ink, accent: theme.highlight)
+                .environment(\.markerPlace, MarkerPlace(pitch: lineHeight))
                 PageFoot(number: p.number, theme: theme, tajweed: ctx.tajweed && fonts.tajweed[p.number] != nil)
               }
               .padding(.top, Theme.Space.lg)
@@ -1153,7 +1180,8 @@ struct QuranReaderView: ExpoSwiftUI.View {
               PageView(page: p, size: size, width: area.width, lineHeight: lineHeight, ctx: ctx, qcf: fonts.metrics(p.number),
                        tajweedReady: fonts.tajweed[p.number] != nil, waiting: !fonts.failed.contains(p.number))
                 .equatable()
-                .focusBands(dark: theme.dark)
+                .focusBands(dark: theme.dark, highlight: theme.highlight.opacity(theme.dark ? 0.26 : 0.16), ink: theme.ink, accent: theme.highlight)
+                .environment(\.markerPlace, MarkerPlace(pitch: lineHeight))
               Spacer(minLength: 0)
             }
             .padding(.top, CGFloat(props.topInset))
@@ -1241,7 +1269,7 @@ struct QuranReaderView: ExpoSwiftUI.View {
                 FlowPage(page: p, size: size, width: area.width, ctx: ctx, qcf: metrics, qcfSize: qs)
               }
             }
-              .focusBands(dark: theme.dark)
+              .focusBands(dark: theme.dark, highlight: theme.highlight.opacity(theme.dark ? 0.26 : 0.16), ink: theme.ink, accent: theme.highlight)
               .onAppear {
                 if p.number == recitedPage { recitedBuilt = true }
                 // Near the end of what's laid out: lay out more.

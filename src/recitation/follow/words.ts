@@ -7,7 +7,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { expectedFromQuranCom } from './session';
 import type { ExpectedWord } from './tracker';
 
-const KEY = 'athannow.follow.words.v1.';
+// v2 keeps each word as printed too; v1 (without it) is still used where there's no connection.
+const KEY = 'athannow.follow.words.v2.';
+const OLD_KEY = 'athannow.follow.words.v1.';
 const memory = new Map<number, ExpectedWord[]>();
 
 async function getJson(url: string, ms = 15000): Promise<any> {
@@ -32,12 +34,20 @@ export async function surahWords(surah: number): Promise<ExpectedWord[]> {
     return words;
   }
   const verses: any[] = [];
-  for (let page = 1, pages = 1; page <= pages; page++) {
-    const d = await getJson(
-      `https://api.quran.com/api/v4/verses/by_chapter/${surah}?words=true&word_fields=text_uthmani,text_imlaei&per_page=50&page=${page}`,
-    );
-    verses.push(...d.verses);
-    pages = d.pagination?.total_pages ?? 1;
+  try {
+    for (let page = 1, pages = 1; page <= pages; page++) {
+      const d = await getJson(
+        `https://api.quran.com/api/v4/verses/by_chapter/${surah}?words=true&word_fields=text_uthmani,text_imlaei&per_page=50&page=${page}`,
+      );
+      verses.push(...d.verses);
+      pages = d.pagination?.total_pages ?? 1;
+    }
+  } catch (e) {
+    const old = await AsyncStorage.getItem(OLD_KEY + surah).catch(() => null);
+    if (!old) throw e;
+    const words = JSON.parse(old) as ExpectedWord[];
+    memory.set(surah, words);
+    return words;
   }
   const words = expectedFromQuranCom(verses);
   if (!words.length) throw new Error('No words');

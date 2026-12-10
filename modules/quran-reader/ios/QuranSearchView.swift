@@ -1,0 +1,535 @@
+import ExpoModulesCore
+import SwiftUI
+
+final class QuranSearchProps: ExpoSwiftUI.ViewProps {
+  /// What to list, as JSON (`SearchContent`): the sections of results, whether more are coming, and
+  /// what to say when there's nothing. The app works out the results; this view only shows them.
+  @Field var content: String = "{}"
+  @Field var placeholder: String = "Search"
+  /// Text to put in the search bar (a recent search tapped), each time `queryNonce` changes.
+  @Field var query: String = ""
+  @Field var queryNonce: Int = 0
+  /// The app's colours, as #RRGGBB.
+  @Field var backgroundHex: String = "#FFFFFF"
+  @Field var inkHex: String = "#000000"
+  @Field var secondaryHex: String = "#666666"
+  @Field var accentHex: String = "#000000"
+  @Field var dark: Bool = false
+  /// Only the results, on the system's material in a rounded panel, as a menu is: the field is the
+  /// app's own, over the page. Otherwise the whole of search, with its large title and search bar.
+  @Field var panel: Bool = false
+  /// The reader's search over the page: the field grows out of the search button (its frame on screen,
+  /// `origin*`), across its row and up to the top, the results under it; all of it SwiftUI, animated
+  /// by the system. The host covers the screen and ignores the safe area, so these are its points.
+  @Field var overlay: Bool = false
+  @Field var originX: Double = 0
+  @Field var originY: Double = 0
+  @Field var originWidth: Double = 52
+  @Field var originHeight: Double = 52
+  @Field var topInset: Double = 0
+  @Field var bottomInset: Double = 0
+  @Field var sideInset: Double = 0
+  var onQuery = EventDispatcher()
+  var onSelect = EventDispatcher()
+  var onClear = EventDispatcher()
+  var onClose = EventDispatcher()
+}
+
+/// A run of text, marked if it holds what was searched for.
+struct SearchRun: Decodable, Hashable {
+  let t: String
+  let hit: Bool
+}
+
+/// One result. `kind`: "jump" (a symbol, a title and a line under it), "surah" (its number, name and
+/// line, and its Arabic name and page), "ayah" (where it is, the Arabic, its meaning), "recent".
+struct SearchRow: Decodable, Hashable {
+  let id: String
+  let kind: String
+  var title: String?
+  var subtitle: String?
+  var detail: String?
+  var symbol: String?
+  var number: Int?
+  var arabicName: String?
+  var current: Bool?
+  var arabic: [SearchRun]?
+  var english: [SearchRun]?
+}
+
+struct SearchSection: Decodable, Hashable {
+  let title: String
+  let rows: [SearchRow]
+  var clearable: Bool?
+}
+
+struct SearchEmpty: Decodable, Hashable {
+  let title: String
+  let message: String
+  let symbol: String
+}
+
+struct SearchContent: Decodable {
+  var sections: [SearchSection] = []
+  var busy: Bool?
+  var empty: SearchEmpty?
+}
+
+/// Search, as iOS does it: a large title, the system's search bar under it (active, the keyboard up,
+/// as soon as it opens), and the results as a plain native list. Close at the top right.
+struct QuranSearchView: ExpoSwiftUI.View {
+  @ObservedObject var props: QuranSearchProps
+  @State private var text = ""
+
+  init(props: QuranSearchProps) {
+    self.props = props
+  }
+
+  private var content: SearchContent {
+    (try? JSONDecoder().decode(SearchContent.self, from: Data(props.content.utf8))) ?? SearchContent()
+  }
+
+  var body: some View {
+    if props.overlay {
+      SearchOverlay(props: props, content: content, colors: colors)
+    } else if props.panel {
+      panelBody
+    } else {
+      screenBody
+    }
+  }
+
+  /// The results alone, on the material a menu is drawn on, rounded as the reader's cards are.
+  private var panelBody: some View {
+    let c = content
+    let shape = RoundedRectangle(cornerRadius: Theme.Radius.feature, style: .continuous)
+    return SearchList(content: c, colors: colors, rowBackground: .clear, onSelect: { props.onSelect(["id": $0]) }, onClear: { props.onClear() })
+      .overlay {
+        if let e = c.empty { SearchEmptyView(empty: e, colors: colors) }
+      }
+      .background(.regularMaterial, in: shape)
+      .clipShape(shape)
+      .tint(colors.accent)
+      .environment(\.colorScheme, props.dark ? .dark : .light)
+  }
+
+  private var screenBody: some View {
+    let bg = Color(hexString: props.backgroundHex)
+    let c = content
+    return NavigationStack {
+      SearchList(content: c, colors: colors, rowBackground: bg, onSelect: { props.onSelect(["id": $0]) }, onClear: { props.onClear() })
+        .background(bg.ignoresSafeArea())
+        .overlay {
+          if let e = c.empty { SearchEmptyView(empty: e, colors: colors) }
+        }
+        .navigationTitle("Search")
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+          ToolbarItem(placement: .navigationBarTrailing) {
+            Button {
+              props.onClose()
+            } label: {
+              Image(systemName: "xmark")
+            }
+            .accessibilityLabel("Close")
+          }
+        }
+        .modifier(SearchBar(text: $text, prompt: props.placeholder, nonce: props.queryNonce))
+    }
+    .tint(colors.accent)
+    .environment(\.colorScheme, props.dark ? .dark : .light)
+    .onChange(of: text) { props.onQuery(["text": $0]) }
+    .onChange(of: props.queryNonce) { _ in text = props.query }
+  }
+
+  private var colors: SearchColors {
+    SearchColors(
+      background: Color(hexString: props.backgroundHex),
+      ink: Color(hexString: props.inkHex),
+      secondary: Color(hexString: props.secondaryHex),
+      accent: Color(hexString: props.accentHex)
+    )
+  }
+}
+
+struct SearchColors {
+  let background: Color
+  let ink: Color
+  let secondary: Color
+  let accent: Color
+}
+
+/// The system's search bar, always shown; on iOS 17 and later active from the start (the keyboard up),
+/// and again when a recent search is put into it.
+private struct SearchBar: ViewModifier {
+  @Binding var text: String
+  let prompt: String
+  let nonce: Int
+  @State private var active = false
+
+  func body(content: Content) -> some View {
+    if #available(iOS 17.0, *) {
+      content
+        .searchable(text: $text, isPresented: $active, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
+        .autocorrectionDisabled()
+        .textInputAutocapitalization(.never)
+        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { active = true } }
+        .onChange(of: nonce) { _ in active = true }
+    } else {
+      content
+        .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
+        .autocorrectionDisabled()
+        .textInputAutocapitalization(.never)
+    }
+  }
+}
+
+private struct SearchList: View {
+  let content: SearchContent
+  let colors: SearchColors
+  let rowBackground: Color
+  let onSelect: (String) -> Void
+  let onClear: () -> Void
+
+  var body: some View {
+    List {
+      ForEach(content.sections, id: \.self) { section in
+        Section {
+          ForEach(section.rows, id: \.id) { row in
+            Button {
+              onSelect(row.id)
+            } label: {
+              SearchRowView(row: row, colors: colors)
+            }
+            .listRowBackground(row.current == true ? colors.accent.opacity(0.14) : rowBackground)
+          }
+        } header: {
+          // Untitled groups carry on under the one above, with no heading of their own.
+          if !section.title.isEmpty {
+            HStack {
+              Text(section.title)
+              Spacer()
+              if section.clearable == true {
+                Button("Clear", action: onClear)
+                  .font(.system(size: Theme.Size.footnote))
+                  .foregroundColor(colors.secondary)
+              }
+            }
+          }
+        }
+      }
+      if content.busy == true {
+        HStack {
+          Spacer()
+          ProgressView()
+          Spacer()
+        }
+        .listRowBackground(rowBackground)
+        .listRowSeparator(.hidden)
+      }
+    }
+    .listStyle(.plain)
+    .scrollContentBackground(.hidden)
+    .scrollDismissesKeyboard(.immediately)
+  }
+}
+
+private struct SearchRowView: View {
+  let row: SearchRow
+  let colors: SearchColors
+
+  var body: some View {
+    switch row.kind {
+    case "ayah": ayah
+    case "recent":
+      HStack(spacing: Theme.Space.md) {
+        Image(systemName: "clock.arrow.circlepath")
+          .foregroundColor(colors.secondary)
+        Text(row.title ?? "")
+          .font(isArabic(row.title) ? .custom(Theme.Arabic.family, size: Theme.Arabic.small.size) : .system(size: Theme.Size.body))
+          .foregroundColor(colors.ink)
+          .lineLimit(1)
+        Spacer(minLength: 0)
+      }
+    default: item
+    }
+  }
+
+  private func isArabic(_ s: String?) -> Bool {
+    (s ?? "").unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) }
+  }
+
+  /// A jump or a surah: a symbol or its number, its name and a line under it; a surah's Arabic name
+  /// and page at the right.
+  private var item: some View {
+    HStack(spacing: Theme.Space.md) {
+      Group {
+        if let n = row.number {
+          Text("\(n)")
+            .font(.system(size: Theme.Size.subhead, weight: .semibold).monospacedDigit())
+            .foregroundColor(row.current == true ? colors.accent : colors.secondary)
+        } else if let symbol = row.symbol {
+          Image(systemName: symbol)
+            .foregroundColor(colors.accent)
+        }
+      }
+      .frame(width: Theme.Space.xxxl)
+      VStack(alignment: .leading, spacing: Theme.Space.xxs) {
+        Text(row.title ?? "")
+          .font(.system(size: Theme.Size.body, weight: .semibold))
+          .foregroundColor(colors.ink)
+          .lineLimit(1)
+        if let s = row.subtitle {
+          Text(s)
+            .font(.system(size: Theme.Size.footnote))
+            .foregroundColor(colors.secondary)
+            .lineLimit(1)
+        }
+      }
+      Spacer(minLength: Theme.Space.sm)
+      if row.arabicName != nil || row.detail != nil {
+        VStack(alignment: .trailing, spacing: Theme.Space.xxs) {
+          if let a = row.arabicName {
+            Text(a)
+              .font(.custom(Theme.Arabic.family, size: Theme.Arabic.name.size))
+              .foregroundColor(colors.ink)
+          }
+          if let d = row.detail {
+            Text(d)
+              .font(.system(size: Theme.Size.caption).monospacedDigit())
+              .foregroundColor(colors.secondary)
+          }
+        }
+      }
+    }
+    .padding(.vertical, Theme.Space.xxs)
+    .accessibilityElement(children: .combine)
+  }
+
+  /// An ayah: where it is and its page, the Arabic in full (the words searched for in the accent), and
+  /// its meaning with them marked.
+  private var ayah: some View {
+    VStack(alignment: .leading, spacing: Theme.Space.sm) {
+      HStack {
+        Text(row.title ?? "")
+          .font(.system(size: Theme.Size.footnote, weight: .semibold))
+          .foregroundColor(colors.accent)
+          .lineLimit(1)
+        Spacer()
+        if let d = row.detail {
+          Text(d)
+            .font(.system(size: Theme.Size.caption).monospacedDigit())
+            .foregroundColor(colors.secondary)
+        }
+      }
+      if let runs = row.arabic, !runs.isEmpty {
+        joined(runs, font: .custom(Theme.Arabic.family, size: Theme.Arabic.small.size), ink: colors.ink, hit: colors.accent, bold: false)
+          .multilineTextAlignment(.trailing)
+          .frame(maxWidth: .infinity, alignment: .trailing)
+      }
+      if let runs = row.english, !runs.isEmpty {
+        joined(runs, font: .system(size: Theme.Size.subhead), ink: colors.secondary, hit: colors.ink, bold: true)
+      }
+    }
+    .padding(.vertical, Theme.Space.xs)
+    .accessibilityElement(children: .combine)
+  }
+
+  private func joined(_ runs: [SearchRun], font: Font, ink: Color, hit: Color, bold: Bool) -> Text {
+    runs.reduce(Text("")) { out, r in
+      var t = Text(r.t).font(font).foregroundColor(r.hit ? hit : ink)
+      if r.hit && bold { t = t.fontWeight(.semibold) }
+      return out + t
+    }
+  }
+}
+
+/// Nothing to list: a symbol, a line, and what to try.
+private struct SearchEmptyView: View {
+  let empty: SearchEmpty
+  let colors: SearchColors
+
+  var body: some View {
+    if #available(iOS 17.0, *) {
+      ContentUnavailableView(empty.title, systemImage: empty.symbol, description: Text(empty.message))
+    } else {
+      VStack(spacing: Theme.Space.sm) {
+        Image(systemName: empty.symbol)
+          .font(.system(size: Theme.Size.title1))
+          .foregroundColor(colors.secondary)
+        Text(empty.title)
+          .font(.system(size: Theme.Size.headline, weight: .semibold))
+          .foregroundColor(colors.ink)
+        Text(empty.message)
+          .font(.system(size: Theme.Size.subhead))
+          .foregroundColor(colors.secondary)
+          .multilineTextAlignment(.center)
+      }
+      .padding(.horizontal, Theme.Space.xxl)
+    }
+  }
+}
+
+/// Glass on iOS 26 (interactive, for something to tap), the system's material before it.
+private struct GlassCapsule: ViewModifier {
+  let interactive: Bool
+
+  func body(content: Content) -> some View {
+    if #available(iOS 26.0, *) {
+#if compiler(>=6.2)
+      content.glassEffect(interactive ? .regular.interactive() : .regular, in: Capsule())
+#else
+      content.background(.regularMaterial, in: Capsule())
+#endif
+    } else {
+      content.background(.regularMaterial, in: Capsule())
+    }
+  }
+}
+
+/// Search over the reader's page. The round search button stretches into a field across its row, then
+/// rises to the top where the title was, the keyboard coming up; a round close joins it there, and the
+/// results show under it on a rounded panel of the system's material. Close goes straight back into the
+/// button. Every step is a SwiftUI spring.
+private struct SearchOverlay: View {
+  @ObservedObject var props: QuranSearchProps
+  let content: SearchContent
+  let colors: SearchColors
+
+  /// 0 on the button, 1 across its row, 2 at the top.
+  @State private var stage = 0
+  @State private var text = ""
+  @State private var keyboard: CGFloat = 0
+  @State private var leaving = false
+  @FocusState private var focused: Bool
+
+  private let field: CGFloat = 52
+  private let close: CGFloat = 48
+  /// The least a control is to tap (the app's TOUCH_TARGET).
+  private let target: CGFloat = 44
+
+  private var hasResults: Bool {
+    !content.sections.isEmpty || content.empty != nil || content.busy == true
+  }
+
+  var body: some View {
+    GeometryReader { g in
+      let w = g.size.width
+      let pad = max(CGFloat(props.sideInset), Theme.Space.md)
+      let top = CGFloat(props.topInset) + Theme.Space.xxs
+      let originMid = CGFloat(props.originY + props.originHeight / 2)
+      let width: CGFloat = stage == 0 ? CGFloat(props.originWidth) : stage == 1 ? w - pad * 2 : w - pad * 2 - close - Theme.Space.sm
+      let minX: CGFloat = stage == 0 ? CGFloat(props.originX) : pad
+      let midY: CGFloat = stage == 2 ? top + field / 2 : originMid
+      let panelTop = top + field + Theme.Space.sm
+      let panelBottom = g.size.height - max(keyboard, CGFloat(props.bottomInset)) - Theme.Space.sm
+      let shape = RoundedRectangle(cornerRadius: Theme.Radius.feature, style: .continuous)
+
+      ZStack(alignment: .topLeading) {
+        // Anywhere else on the page closes search.
+        Color.clear
+          .contentShape(Rectangle())
+          .onTapGesture { dismiss() }
+
+        if stage == 2 && hasResults {
+          SearchList(content: content, colors: colors, rowBackground: .clear, onSelect: { props.onSelect(["id": $0]) }, onClear: { props.onClear() })
+            .overlay {
+              if let e = content.empty { SearchEmptyView(empty: e, colors: colors) }
+            }
+            .background(.regularMaterial, in: shape)
+            .clipShape(shape)
+            .frame(width: w - pad * 2, height: max(0, panelBottom - panelTop))
+            .position(x: w / 2, y: (panelTop + panelBottom) / 2)
+            .transition(.opacity.combined(with: .offset(y: Theme.Space.lg)))
+        }
+
+        fieldView
+          .frame(width: max(field, width), height: field)
+          .modifier(GlassCapsule(interactive: true))
+          .position(x: minX + max(field, width) / 2, y: midY)
+
+        if stage == 2 {
+          Button(action: dismiss) {
+            Image(systemName: "xmark")
+              .font(.system(size: Theme.Size.body, weight: .semibold))
+              .foregroundColor(colors.ink)
+              .frame(width: close, height: close)
+              .contentShape(Circle())
+          }
+          .buttonStyle(.plain)
+          .modifier(GlassCapsule(interactive: true))
+          .accessibilityLabel("Close search")
+          .position(x: w - pad - close / 2, y: top + field / 2)
+          .transition(.scale(scale: 0.6).combined(with: .opacity))
+        }
+      }
+    }
+    .ignoresSafeArea()
+    .tint(colors.accent)
+    .environment(\.colorScheme, props.dark ? .dark : .light)
+    .onAppear(perform: open)
+    .onChange(of: text) { props.onQuery(["text": $0]) }
+    .onChange(of: props.queryNonce) { _ in text = props.query }
+    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
+      guard let end = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+      withAnimation(.easeOut(duration: 0.25)) { keyboard = max(0, UIScreen.main.bounds.height - end.minY) }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+      withAnimation(.easeOut(duration: 0.25)) { keyboard = 0 }
+    }
+  }
+
+  private var fieldView: some View {
+    HStack(spacing: Theme.Space.sm) {
+      Image(systemName: "magnifyingglass")
+        .font(.system(size: Theme.Size.body, weight: .semibold))
+        .foregroundColor(colors.ink)
+      if stage > 0 {
+        TextField("", text: $text, prompt: Text(props.placeholder).foregroundColor(colors.secondary))
+          .font(.system(size: Theme.Size.body))
+          .foregroundColor(colors.ink)
+          .focused($focused)
+          .submitLabel(.search)
+          .autocorrectionDisabled()
+          .textInputAutocapitalization(.never)
+          .accessibilityLabel("Search the Quran")
+          .transition(.opacity)
+        if !text.isEmpty {
+          Button {
+            text = ""
+          } label: {
+            Image(systemName: "xmark.circle.fill")
+              .foregroundColor(colors.secondary)
+              .frame(width: target, height: target)
+              .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel("Clear")
+        }
+      }
+    }
+    .padding(.leading, stage == 0 ? 0 : Theme.Space.lg)
+    .padding(.trailing, stage == 0 || !text.isEmpty ? 0 : Theme.Space.lg)
+    .frame(maxWidth: .infinity, alignment: stage == 0 ? .center : .leading)
+  }
+
+  /// Across the row, then up to the top with the keyboard.
+  private func open() {
+    withAnimation(.spring(response: 0.22, dampingFraction: 0.9)) { stage = 1 }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+      guard !leaving else { return }
+      withAnimation(.spring(response: 0.36, dampingFraction: 0.86)) { stage = 2 }
+      focused = true
+    }
+  }
+
+  /// Straight back into the button, then gone.
+  private func dismiss() {
+    guard !leaving else { return }
+    leaving = true
+    focused = false
+    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { stage = 0 }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) { props.onClose() }
+  }
+}

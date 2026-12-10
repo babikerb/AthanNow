@@ -23,6 +23,12 @@ struct MushafWord: Hashable {
   }
 
   var ayahKey: Int { surah * 1000 + ayah }
+
+  /// Where the word falls in the recitation: its own order, except an ayah's end marker, which goes
+  /// with the ayah's last word (lit, shown and inked with it).
+  var place: Int {
+    word == 0 ? MushafWord.order(surah, ayah, MushafStore.shared.lastWord[ayahKey] ?? 999) : order
+  }
 }
 
 enum MushafLine {
@@ -124,6 +130,8 @@ final class MushafStore {
   private(set) var ayahText: [Int: String] = [:]
   /// The page each ayah is printed on, by `ayahKey`.
   private(set) var ayahPage: [Int: Int] = [:]
+  /// Each ayah's last word (before its end marker), by `ayahKey`.
+  private(set) var lastWord: [Int: Int] = [:]
   /// Saheeh International, every ayah in order (bundled translation.json), and where each surah's
   /// ayahs begin in it.
   private(set) var translations: [String] = []
@@ -174,6 +182,7 @@ final class MushafStore {
             lineWords.append(word)
             words[word.ayahKey, default: []].append(t)
             if ayahPage[word.ayahKey] == nil { ayahPage[word.ayahKey] = index + 1 }
+            if w > 0 { lastWord[word.ayahKey] = max(lastWord[word.ayahKey] ?? 0, w) }
           }
           parsed.append(.words(lineWords, (line["e"] as? NSNumber)?.doubleValue ?? 0))
         }

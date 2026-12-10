@@ -148,14 +148,30 @@ def download_tlog(shards, data_dir, token):
         name = f"data/clean-{shard:05d}-of-00411.parquet"
         return shard, hf_hub_download(TLOG_REPO, name, repo_type="dataset", token=token, local_dir=parquet_dir)
 
+    # Each shard's clips are listed as it's saved, so a run stopped part way (a cloud machine
+    # restarting) picks up with the shards it hadn't finished.
+    def done_list(shard):
+        return os.path.join(data_dir, "audio", f"{shard:05d}", "clips.jsonl")
+
     entries, started = [], time.time()
+    todo = []
+    for sh in shards:
+        if os.path.exists(done_list(sh)):
+            entries += [json.loads(l) for l in open(done_list(sh), encoding="utf-8")]
+        else:
+            todo.append(sh)
+    if len(todo) < len(shards):
+        log(f"tlog: {len(shards) - len(todo)} shards already downloaded, {len(todo)} to go")
     with ThreadPoolExecutor(4) as pool:
-        futures = [pool.submit(fetch, s) for s in shards]
+        futures = [pool.submit(fetch, s) for s in todo]
         for k, future in enumerate(as_completed(futures), 1):
             shard, parquet = future.result()
             got = save_shard(parquet, shard, data_dir)
+            with open(done_list(shard), "w", encoding="utf-8") as f:
+                for e in got:
+                    f.write(json.dumps(e, ensure_ascii=False) + "\n")
             entries += got
-            log(f"  shard {shard}: {len(got)} clips [{k}/{len(shards)}, {(time.time() - started) / 60:.0f} min]")
+            log(f"  shard {shard}: {len(got)} clips [{k}/{len(todo)}, {(time.time() - started) / 60:.0f} min]")
     with open(listing, "w", encoding="utf-8") as f:
         for e in entries:
             f.write(json.dumps(e, ensure_ascii=False) + "\n")
@@ -196,7 +212,7 @@ def ctc_align(lp, tokens):
     s = end
     for t in range(T - 1, -1, -1):
         path[t] = s
-        s -= back[t, s]
+        s -= int(back[t, s])  # int(): NumPy 2 would keep the result int8, which overflows past 127 states
     return path
 
 
@@ -493,12 +509,13 @@ def main():
     p.add_argument("--epochs", type=float, default=4)
     p.add_argument("--lr", type=float, default=1.0e-4)
     p.add_argument("--warmup", type=int, default=300)
-    p.add_argument("--batch-seconds", type=float, default=360)
+    p.add_argument("--batch-seconds", type=float, default=200, help="audio per batch (360 runs out of a T4's 15 GB)")
     p.add_argument("--workers", type=int, default=os.cpu_count() or 4)
     p.add_argument("--max-error", type=float, default=0.35)
     p.add_argument("--test-clips", type=int, default=200)
     p.add_argument("--hours", type=float, default=8.0, help="stop training after this long, then export")
     p.add_argument("--eval-every", type=int, default=1000)
+    p.add_argument("--save-every", type=int, default=250, help="steps between resume checkpoints (last.pt)")
     p.add_argument("--quick", action="store_true", help="2 shards, 300 steps")
     p.add_argument("--selftest", help="a jsonl of local clips {path, sura, aya, text}: no download, tiny run")
     args = p.parse_args()
@@ -541,7 +558,7 @@ def main():
             eval_tlog.build(test_dir, args.test_clips, 0)
         test = [dict(json.loads(l)) for l in open(os.path.join(test_dir, "manifest.jsonl"), encoding="utf-8")]
         for c in test:
-            c["path"] = os.path.join(test_dir, c["file"])
+            c["path"], c["riwaya"] = os.path.join(test_dir, c["file"]), "hafs"
         raw = download_tlog(pick_shards(args.shards), data_dir, token)
 
     labelled_path = os.path.join(data_dir, "labelled.jsonl")
@@ -562,11 +579,21 @@ def main():
         valid, train = entries[: max(2, len(entries) // 20)], entries[max(2, len(entries) // 20):]
     log(f"train {len(train)} clips ({data.hours(train):.1f} h), valid {len(valid)}, test {len(test)}")
 
+    # tlog's file names often give the wrong ayah, which swamps the test score for both models: also
+    # score a relabelled copy (each clip's ayah or a neighbour, as for training; no match, left out).
+    test_clean = test if args.selftest else check_labels(model, test, hafs, device, args.max_error, 0)
     cuts_valid = planted_cuts(valid, model, device)
     cuts_test = planted_cuts(test, model, device, seed=11)
     log(f"planted cuts: {len(cuts_valid)} valid, {len(cuts_test)} test")
 
-    before = evaluate(torch_runner(model.eval(), device), valid, cuts_valid)
+    # A run stopped part way (a cloud machine restarting) carries on from its last checkpoint.
+    last_path = os.path.join(args.out, "last.pt")
+    resume = torch.load(last_path, map_location="cpu", weights_only=True) if os.path.exists(last_path) else None
+    if resume:
+        before = resume["before"]
+        log(f"resuming from step {resume['step']} (epoch {resume['epoch']})")
+    else:
+        before = evaluate(torch_runner(model.eval(), device), valid, cuts_valid)
     log(f"base model on valid: {before}")
 
     # Training.
@@ -586,7 +613,7 @@ def main():
     if args.quick:
         total = 300
     if args.selftest:
-        total, args.eval_every = 6, 3
+        total, args.eval_every, args.save_every = 6, 3, 3
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-3)
     amp = device.type == "cuda"
     scaler = torch.amp.GradScaler("cuda", enabled=amp)
@@ -604,11 +631,28 @@ def main():
     best_path = os.path.join(args.out, "model.pt")
     best_score = before["words"] + 0.5 * before.get("filled_in", 0)
     best = dict(before, step=0)
-    save(best_path, 0, before)
-    log_file = open(os.path.join(args.out, "train_log.csv"), "w", newline="")
-    writer = csv.writer(log_file)
-    writer.writerow(["step", "loss", "lr", "valid_letters", "valid_words", "valid_filled_in"])
     started, step, epoch, losses = time.time(), 0, 0, []
+    if resume:
+        model.load_state_dict(resume["model"])
+        opt.load_state_dict(resume["opt"])
+        scaler.load_state_dict(resume["scaler"])
+        step, best_score, best = resume["step"], resume["best_score"], resume["best"]
+        # The stopped epoch is not finished part way: the next one begins (its clips shuffled anew).
+        epoch = resume["epoch"] + 1
+        started = time.time() - resume["elapsed"]
+    else:
+        save(best_path, 0, before)
+    log_file = open(os.path.join(args.out, "train_log.csv"), "a" if resume else "w", newline="")
+    writer = csv.writer(log_file)
+    if not resume:
+        writer.writerow(["step", "loss", "lr", "valid_letters", "valid_words", "valid_filled_in"])
+
+    def checkpoint():
+        tmp = last_path + ".tmp"
+        torch.save({"model": {k: v.detach().cpu() for k, v in model.state_dict().items()}, "opt": opt.state_dict(),
+                    "scaler": scaler.state_dict(), "step": step, "epoch": epoch, "best_score": best_score,
+                    "best": best, "before": before, "elapsed": time.time() - started}, tmp)
+        os.replace(tmp, last_path)
     log(f"training: {total} steps ({len(sampler)} per epoch), lr {args.lr}")
     stop = False
     while step < total and not stop:
@@ -628,6 +672,7 @@ def main():
                                                     zero_infinity=True) / target_lens.sum().clamp(min=1)
                 scaler.scale(loss).backward()
             except torch.OutOfMemoryError:
+                lp = out_lens = loss = None  # drop the half-built graph, or every later batch runs out too
                 opt.zero_grad(set_to_none=True)
                 torch.cuda.empty_cache()
                 log("  skipped a batch that ran out of GPU memory")
@@ -656,6 +701,8 @@ def main():
                     save(best_path, step, s)
                     mark = "  (best so far, saved)"
                 log(f"valid at step {step}: {s}{mark}")
+            if step % args.save_every == 0:
+                checkpoint()
             if step >= total or time.time() - started > args.hours * 3600:
                 stop = True
                 break
@@ -681,13 +728,19 @@ def main():
     log(f"parity: int8 sherpa-onnx matches PyTorch on {same}/{min(20, len(test))} test clips")
 
     # The real comparison: the shipped int8 model against the new one, on unseen phone recordings.
-    old = evaluate(sherpa_runner(os.path.join(base, "model.int8.onnx"), os.path.join(base, "tokens.txt")), test, cuts_test)
+    shipped = sherpa_runner(os.path.join(base, "model.int8.onnx"), os.path.join(base, "tokens.txt"))
+    old = evaluate(shipped, test, cuts_test)
     newer = evaluate(new, test, cuts_test)
+    old_clean, new_clean = evaluate(shipped, test_clean, []), evaluate(new, test_clean, [])
     log(f"test, shipped model: {old}")
     log(f"test, fine-tuned:    {newer}")
+    log(f"relabelled test ({len(test_clean)} clips), shipped: {old_clean}")
+    log(f"relabelled test ({len(test_clean)} clips), fine-tuned: {new_clean}")
     results = dict(base_revision=BASE_REVISION, shards=shards, train_clips=len(train),
                    train_hours=round(data.hours(train), 2), steps=step, best=best,
                    test_clips=len(test), test_cuts=len(cuts_test), test_shipped=old, test_finetuned=newer,
+                   test_relabelled_clips=len(test_clean), test_relabelled_shipped=old_clean,
+                   test_relabelled_finetuned=new_clean,
                    parity=f"{same}/{min(20, len(test))}", args=vars(args))
     json.dump(results, open(os.path.join(args.out, "results.json"), "w"), indent=2)
     with open(os.path.join(args.out, "NOTICE.txt"), "w", encoding="utf-8") as f:

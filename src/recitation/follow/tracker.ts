@@ -22,6 +22,10 @@ export type ExpectedWord = {
   key: string;
   /** The plain spelling, as the model writes it (arabic.asHeard), for prompts. */
   heard: string;
+  /** Its surah, where the words run on from one surah into the next (a page holding more than one). */
+  surah?: number;
+  /** As printed (Uthmani), to show it (a mistake in the history). Missing in words kept before. */
+  text?: string;
 };
 
 /** A word as a hearing heard it; end: how many of the hearing's words came up to and with it. */
@@ -30,8 +34,13 @@ type Seen = { kind: "ok" | "wrong"; text: string; sim: number; end: number };
 export class Tracker {
   static BEHIND = 15; // how far either side of the reciter the heard words are looked for
   static AHEAD = 30;
+  /** Before the reciter's first words have settled, how far past the top of the page they are looked
+   *  for: further than a page holds, since a reciter may begin anywhere on it. */
+  static START_REACH = 180;
   /** This many missed words in a row is a skipped stretch: sure without a second hearing. */
   static RUN = 3;
+  /** Words this short (letters of the skeleton) match almost anything alike: أو, ما, لا. */
+  static SHORT = 2;
   /** A word heard as something at least this alike (0 to 1) is taken as misheard, not as changed. */
   static CLOSE = 0.25;
 
@@ -74,6 +83,11 @@ export class Tracker {
    */
   saying: number;
   status: Status[];
+  /**
+   * Where the reciter really began: the first word settled, -1 until then. Following starts at the top
+   * of the page, but a reciter may begin further down; the words before are not theirs to have missed.
+   */
+  begun = -1;
   /** What a word flagged as wrong was heard as. */
   heardAs = new Map<number, string>();
   private prev = new Map<number, Seen>();
@@ -141,6 +155,13 @@ export class Tracker {
       }
     }
     const sure = [...cur].filter(([e, s]) => s.kind === "ok" && e >= this.cursor && okBefore(e)).map(([e]) => e);
+    if (sure.length && this.begun < 0) {
+      // The first words settled: whatever comes before them, the reciter began here (following starts
+      // at the top of the page, but a reciter may begin further down).
+      this.begun = Math.min(...sure);
+      this.cursor = this.begun;
+      this.judged = Math.max(this.judged, this.begun);
+    }
     let result: { flagged: number[]; from: number } | null = null;
     let next = this.cursor;
     if (sure.length) {
@@ -181,6 +202,53 @@ export class Tracker {
       // كنتم said next taken for the skipped وأنتم): missed with the rest.
       for (let e = this.cursor; e < next; e++) {
         if (this.status[e] === "ok" && this.status[e - 1] === "missed" && this.status[e + 1] === "missed" && e + 1 < next) {
+          this.status[e] = "missed";
+          flagged.push(e);
+        }
+      }
+      // A skipped ayah opening as the next one does (ومن شر غاسق... skipped for ومن شر النفاثات): the
+      // shared opening was heard as the skipped ayah's, and the next one's taken as missed. It was the
+      // next ayah's: the whole skipped ayah is missed, the one recited right.
+      for (let b = Math.max(1, this.cursor); b < next; b++) {
+        if (this.status[b] !== "ok" || this.status[b - 1] !== "missed") continue;
+        let a = b - 1;
+        while (a > 0 && this.status[a - 1] === "missed") a--;
+        let k = 0;
+        while (k < b - a && a - k - 1 >= 0 && this.status[a - k - 1] === "ok" && this.keys[a - k - 1] === this.keys[b - k - 1]) k++;
+        if (k && b - a >= Tracker.RUN && this.words[a - k].pos === 1 && this.words[b - k].pos === 1) {
+          for (let i = 0; i < k; i++) {
+            this.status[a - k + i] = "missed";
+            this.status[b - k + i] = "ok";
+            this.heardAs.delete(b - k + i);
+            flagged.push(a - k + i);
+          }
+          continue;
+        }
+        // Or heard for both: the opening said once, counted for the skipped ayah and the next.
+        let d = 0;
+        while (a - d - 1 >= 0 && this.status[a - d - 1] === "ok" && this.words[a - d - 1].pos > 1) d++;
+        const open = a - d - 1;
+        if (open < 0 || this.status[open] !== "ok" || this.words[open].pos !== 1 || this.words[b].pos !== 1) continue;
+        const n = a - open;
+        let same = true;
+        for (let i = 0; i < n; i++) if (this.keys[open + i] !== this.keys[b + i] || this.status[b + i] !== "ok") same = false;
+        if (!same || b - a < Tracker.RUN - n) continue;
+        for (let i = open; i < a; i++) {
+          this.status[i] = "missed";
+          flagged.push(i);
+        }
+      }
+      // A short word (أو, ما, لا) heard "properly" at the edge of a skipped stretch was a stray match
+      // too: skipping أو يذكر فتنفعه الذكرى, the أما that opens the next ayah is taken for أو. Missed with
+      // the rest (the word just before the stretch, settled a hearing earlier, included).
+      const missedFrom = (e: number, d: number) => {
+        let n = 0;
+        for (let k = e + d; k >= 0 && k < next && this.status[k] === "missed"; k += d) n++;
+        return n;
+      };
+      for (let e = Math.max(0, this.cursor - 1); e < next; e++) {
+        if (this.status[e] !== "ok" || this.keys[e].length > Tracker.SHORT) continue;
+        if (missedFrom(e, 1) >= Tracker.RUN || (e >= this.cursor && missedFrom(e, -1) >= Tracker.RUN)) {
           this.status[e] = "missed";
           flagged.push(e);
         }
@@ -306,6 +374,7 @@ export class Tracker {
    * reciter ahead of where they are.
    */
   private place(heard: string[], lo: number) {
+    if (this.begun < 0) return this.placeStart(heard, lo);
     const near = Math.min(this.keys.length, this.cursor + heard.length + Tracker.NEAR);
     const close = alignAll(heard, this.keys.slice(lo, near));
     const far = alignAll(heard, this.keys.slice(lo, Math.min(this.keys.length, this.cursor + Tracker.AHEAD)));
@@ -318,6 +387,18 @@ export class Tracker {
     // and would hold the reciter there while they go on reciting far ahead.
     if (closeOk && !(farOk && ok.length >= closeOk + Tracker.FAR_BETTER)) return this.withSkipAfter(heard, lo, close);
     return farOk ? far : [];
+  }
+
+  /**
+   * Where a hearing falls before anything has settled: anywhere on the page, not only near its top,
+   * since a reciter may begin in the middle. It must match as a far hearing must (FAR_MATCHES words,
+   * FAR_STRONG closely): one or two common words would otherwise pin a reciter starting lower down to
+   * the same words near the top.
+   */
+  private placeStart(heard: string[], lo: number) {
+    const all = alignAll(heard, this.keys.slice(lo, Math.min(this.keys.length, this.cursor + Tracker.START_REACH)));
+    const ok = all.filter((p) => p.sim >= MATCH_AT);
+    return ok.length >= Tracker.FAR_MATCHES && ok.filter((p) => p.sim >= Tracker.STRONG).length >= Tracker.FAR_STRONG ? all : [];
   }
 
   /**

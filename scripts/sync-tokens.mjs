@@ -366,6 +366,12 @@ ${swiftConst('mistakeLight', P.reader.mistakeLight).replace('  static', '    sta
 ${swiftConst('mistakeDark', P.reader.mistakeDark).replace('  static', '    static')}
 ${swiftConst('unsureLight', P.reader.unsureLight).replace('  static', '    static')}
 ${swiftConst('unsureDark', P.reader.unsureDark).replace('  static', '    static')}
+    /// Where a recitation followed began and, once it stops, where it ended: a tag over the page.
+${swiftConst('startLight', P.reader.startLight).replace('  static', '    static')}
+${swiftConst('startDark', P.reader.startDark).replace('  static', '    static')}
+${swiftConst('endLight', P.reader.endLight).replace('  static', '    static')}
+${swiftConst('endDark', P.reader.endDark).replace('  static', '    static')}
+${swiftConst('markerLabel', P.reader.markerLabel).replace('  static', '    static')}
   }
 
   struct PagePalette {

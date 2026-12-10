@@ -18,6 +18,7 @@ import {
 import type { WordMark, WordRef } from 'quran-reader';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { recordRecitation, type Slip } from './history';
 import { downloadModel, loadModel, modelDownloaded } from './model';
 import { FollowSession, QUIET, SAMPLE_RATE, STEP_SECONDS, WINDOW_SECONDS } from './session';
 import type { ExpectedWord, Status } from './tracker';
@@ -54,6 +55,10 @@ export type FollowView = {
   marks: WordMark[];
   /** Slips, not words: a skipped stretch counts once. */
   mistakes: number;
+  /** The slips themselves, in order: each a stretch of words in one ayah. */
+  slips: Slip[];
+  /** This recitation, as kept in the history (once it has ended). */
+  id: string;
 };
 
 // Development builds only: every hearing (what was heard, where the marker is, and the audio once a
@@ -94,6 +99,22 @@ const GLIDE_MS = 90;
 /** Further behind than this, it jumps to a few words short and walks the rest. */
 const GLIDE_MAX = 4;
 
+/** The words missed or said differently, as slips: words next to each other in one ayah together. */
+function slipsOf(words: ExpectedWord[], status: Status[], surah: number): Slip[] {
+  const out: Slip[] = [];
+  status.forEach((st, i) => {
+    if (st !== 'missed' && st !== 'wrong') return;
+    const w = words[i];
+    const s = w.surah ?? surah;
+    const last = out[out.length - 1];
+    const prev = status[i - 1];
+    const word = { word: w.pos, kind: st, text: w.text };
+    if (last && (prev === 'missed' || prev === 'wrong') && last.surah === s && last.ayah === w.ayah) last.words.push(word);
+    else out.push({ surah: s, ayah: w.ayah, words: [word] });
+  });
+  return out;
+}
+
 export function useFollowAlong() {
   const [phase, setPhase] = useState<FollowPhase>({ kind: 'off' });
   const [words, setWords] = useState<ExpectedWord[] | null>(null);
@@ -101,10 +122,13 @@ export function useFollowAlong() {
   const [start, setStart] = useState(0);
   // cursor: settled (two hearings agree); lead: where the latest hearing puts the reciter; at: the word
   // to show, the one being said while the voice goes on, the next one once it stops.
-  const [progress, setProgress] = useState<{ status: Status[]; cursor: number; lead: number; at: number } | null>(null);
+  const [progress, setProgress] = useState<{ status: Status[]; cursor: number; lead: number; at: number; begun?: number } | null>(null);
   /** The word the marker is on: walks to progress.lead a word at a time. */
   const [shown, setShown] = useState(0);
   const [debug, setDebug] = useState<FollowDebug | null>(null);
+  // This recitation, for the history: its id, and whether it's from memory.
+  const [sessionId, setSessionId] = useState('');
+  const [fromMemory, setFromMemory] = useState(false);
   const run = useRef(0); // bumped to end the running loop
   const abort = useRef<AbortController | null>(null);
 
@@ -117,9 +141,11 @@ export function useFollowAlong() {
   }, []);
 
   /** Starts following at an ayah (from its first word). memory: reciting from memory on a blank page,
-   *  so the marker never moves ahead of what was said (a pause doesn't show the next word). */
+   *  so the marker never moves ahead of what was said (a pause doesn't show the next word).
+   *  throughSurah: the words run on to the end of this surah, for a page holding the end of one surah
+   *  and the start of the next (or several, as the last page), where the reciter may begin in any. */
   const begin = useCallback(
-    async (atSurah: number, atAyah: number, memory = false) => {
+    async (atSurah: number, atAyah: number, memory = false, throughSurah = atSurah) => {
       const id = ++run.current;
       const live = () => run.current === id;
       try {
@@ -135,12 +161,16 @@ export function useFollowAlong() {
           if (!live()) return;
         }
         setPhase({ kind: 'preparing' });
-        const [, list] = await Promise.all([loadModel(), surahWords(atSurah)]);
+        const surahs = Array.from({ length: Math.max(1, throughSurah - atSurah + 1) }, (_, i) => atSurah + i);
+        const [, lists] = await Promise.all([loadModel(), Promise.all(surahs.map((n) => surahWords(n)))]);
         if (!live()) return;
-        const first = Math.max(0, list.findIndex((w) => w.ayah >= atAyah));
+        const list: ExpectedWord[] = lists.flatMap((l, i) => l.map((w) => ({ ...w, surah: surahs[i] })));
+        const first = Math.max(0, list.findIndex((w) => w.surah === atSurah && w.ayah >= atAyah));
         setWords(list);
         setSurah(atSurah);
         setStart(first);
+        setSessionId(`${Date.now()}`);
+        setFromMemory(memory);
 
         // Each step's hearing is made natively before the step (see the loop), so the session only reads
         // its text. The model takes no prompt, so a second hearing to check a flag is the same text: the
@@ -150,8 +180,9 @@ export function useFollowAlong() {
         let devSent = 0, devLast = 0;
         const devSession = `${new Date().toISOString().replace(/[:.]/g, '-')}-s${atSurah}a${atAyah}`;
         devSend(devSession, devSent++, '', '', { start: true, surah: atSurah, ayah: atAyah, first, words: list.map((w) => w.heard) });
-        setProgress({ status: [...session.tracker.status], cursor: first, lead: first, at: first });
-        setShown(first);
+        // From memory nothing shows until it's said: the marker starts just before the first word.
+        setProgress({ status: [...session.tracker.status], cursor: first, lead: first, at: memory ? first - 1 : first });
+        setShown(memory ? first - 1 : first);
         await startMic();
         if (!live()) return void stopMic();
         setPhase({ kind: 'listening' });
@@ -159,8 +190,9 @@ export function useFollowAlong() {
         let seen = 0;
         let quietSince = 0;
         // From memory, a word once shown stays shown: a hearing that takes the marker back a word would
-        // otherwise blank the words after it again, and the page would flicker.
-        let reached = first;
+        // otherwise blank the words after it again, and the page would flicker. And only words heard:
+        // never the next one while the reciter pauses before it (that would give it away).
+        let reached = first - 1;
         while (live()) {
           const t = Date.now();
           const got = await hear(WINDOW_SECONDS);
@@ -184,8 +216,11 @@ export function useFollowAlong() {
               } else devSend(devSession, i, '', got.text, info);
             }
             const tr = session.tracker;
-            const at = memory ? (reached = Math.max(reached, tr.saying)) : got.level < QUIET ? tr.lead : tr.saying;
-            setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.lead, at });
+            // Paused at the end of an ayah, the marker stays on its last word (its end marker lit with it),
+            // not on the first word of the next ayah before the reciter has begun it.
+            const paused = got.level < QUIET ? (tr.lead > 0 && list[tr.lead]?.pos === 1 ? tr.lead - 1 : tr.lead) : tr.saying;
+            const at = memory ? (reached = Math.max(reached, tr.lead - 1)) : paused;
+            setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.lead, at, begun: tr.begun });
             if (__DEV__) {
               const ms = session.hearings > before ? got.ms : 0;
               setDebug({ level: got.level, quiet: QUIET, seconds: got.total / SAMPLE_RATE, hearings: session.hearings, ms, heard: session.lastHeard, cursor: tr.cursor });
@@ -202,7 +237,7 @@ export function useFollowAlong() {
             if (nearEnd && quietSince && Date.now() - quietSince >= END_QUIET_MS) {
               const last = await hear(WINDOW_SECONDS);
               await session.step(last, last.level, true);
-              setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.cursor, at: tr.cursor });
+              setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.cursor, at: memory ? tr.cursor - 1 : tr.cursor, begun: tr.begun });
               await stop();
               break;
             }
@@ -240,23 +275,52 @@ export function useFollowAlong() {
     if (!words || !progress) return null;
     const ref = (i: number): WordRef => {
       const w = words[Math.min(i, words.length - 1)];
-      return { surah, ayah: w.ayah, word: w.pos };
+      return { surah: w.surah ?? surah, ayah: w.ayah, word: w.pos };
     };
     const marks: WordMark[] = [];
     progress.status.forEach((s, i) => {
       // Words it wasn't sure of stay unmarked: only what it is sure was missed or changed shows.
       if (s === 'missed' || s === 'wrong') marks.push({ ...ref(i), kind: s });
     });
+    // Where the reciter really began (they may start lower on the page than following did).
+    const began = progress.begun != null && progress.begun >= 0 ? progress.begun : start;
     return {
       surah,
-      current: ref(shown),
-      from: ref(start),
+      // Before the first word (from memory, nothing said yet): just before it, so it stays blank.
+      current: shown >= began ? ref(shown) : { ...ref(began), word: -1 },
+      from: ref(began),
       marks,
       // A mistake is one slip: a skipped stretch, however long, or a word said differently. Marks next
       // to each other are one.
       mistakes: progress.status.filter((st, i) => (st === 'missed' || st === 'wrong') && !(i > 0 && (progress.status[i - 1] === 'missed' || progress.status[i - 1] === 'wrong'))).length,
+      slips: slipsOf(words, progress.status, surah),
+      id: sessionId,
     };
-  }, [words, progress, surah, start, shown]);
+  }, [words, progress, surah, start, shown, sessionId]);
+
+  // A recitation ended (stopped, or the end reached): kept in the history, once, if anything was
+  // recited. Words before where the reciter began aren't theirs.
+  const recorded = useRef('');
+  useEffect(() => {
+    if (phase.kind === 'listening' || phase.kind === 'preparing' || phase.kind === 'downloading') return;
+    if (!words || !progress || !sessionId || recorded.current === sessionId) return;
+    const began = progress.begun != null && progress.begun >= 0 ? progress.begun : -1;
+    const end = Math.min(progress.cursor, words.length);
+    if (began < 0 || end - began < 3) return;
+    recorded.current = sessionId;
+    const key = (i: number) => (words[i].surah ?? surah) * 1000 + words[i].ayah;
+    const recited = progress.status.slice(began, end);
+    void recordRecitation({
+      id: sessionId,
+      at: Date.now(),
+      from: key(began),
+      to: key(end - 1),
+      words: recited.length,
+      right: recited.filter((st) => st === 'ok' || st === 'unsure').length,
+      memory: fromMemory,
+      slips: slipsOf(words, progress.status, surah),
+    });
+  }, [phase, words, progress, sessionId, surah, fromMemory]);
 
   const clear = useCallback(() => {
     setProgress(null);

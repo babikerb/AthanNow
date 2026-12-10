@@ -71,5 +71,9 @@ public class QuranReaderModule: Module {
     View(AyahShareView.self) {
       ViewName("AyahShareView")
     }
+
+    View(QuranSearchView.self) {
+      ViewName("QuranSearchView")
+    }
   }
 }

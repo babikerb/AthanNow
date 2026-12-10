@@ -343,6 +343,11 @@ export const paletteTokens = {
     "mistakeDark": "#E08A8A",
     "unsureLight": "#7E5410",
     "unsureDark": "#D9A25E",
+    "startLight": "#1F5A3A",
+    "startDark": "#7FB89A",
+    "endLight": "#A33F3F",
+    "endDark": "#E08A8A",
+    "markerLabel": "#F6EFDC",
     "orb": [
       "#B7A4FF",
       "#F3A6DF",

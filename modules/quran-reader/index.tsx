@@ -37,6 +37,10 @@ export interface QuranReaderProps {
   marks?: WordMark[];
   /** Reciting from memory: the words after `current` are blank until recited (marks still show). */
   hideAhead?: boolean;
+  /** Following the reader's own recitation: a "Start" tag over the word they began on. */
+  thread?: boolean;
+  /** Following has stopped: no lozenge on the last word recited, an "End" tag under it instead. */
+  ended?: boolean;
   topInset: number;
   /** The safe area at the sides (landscape's notch and corners). */
   sideInset?: number;
@@ -208,7 +212,8 @@ const NativeAirPlay: React.ComponentType<{ tintHex: string; style?: StyleProp<Vi
 export function AirPlayButton({ tint, style }: { tint: string; style?: StyleProp<ViewStyle> }) {
   if (!NativeAirPlay) return null;
   return (
-    <Host style={[{ width: 44, height: 44 }, style]}>
+    // Clear of the safe area: near the home indicator, SwiftUI would otherwise lift it out of line.
+    <Host style={[{ width: 44, height: 44 }, style]} ignoreSafeArea="all">
       <NativeAirPlay tintHex={tint} />
     </Host>
   );
@@ -246,5 +251,133 @@ export function AyahShareButtons({ surah, ayah, title, colors, dark, tint, butto
         <NativeAyahShare surah={surah} ayah={ayah} title={title} background={colors.bg} ink={colors.text} accent={colors.accent} dark={dark} tintHex={tint} buttonHex={button} />
       </Host>
     </View>
+  );
+}
+
+// Optional: a build from before the search view goes without it (the app shows nothing to search with).
+const NativeQuranSearch: React.ComponentType<{
+  content: string;
+  placeholder: string;
+  query: string;
+  queryNonce: number;
+  backgroundHex: string;
+  inkHex: string;
+  secondaryHex: string;
+  accentHex: string;
+  dark: boolean;
+  panel?: boolean;
+  overlay?: boolean;
+  originX?: number;
+  originY?: number;
+  originWidth?: number;
+  originHeight?: number;
+  topInset?: number;
+  bottomInset?: number;
+  sideInset?: number;
+  onQuery: (e: { nativeEvent: { text: string } }) => void;
+  onSelect: (e: { nativeEvent: { id: string } }) => void;
+  onClear: () => void;
+  onClose: () => void;
+  style?: StyleProp<ViewStyle>;
+}> | null = (() => {
+  if (Platform.OS !== 'ios') return null;
+  try {
+    const views = (globalThis as { expo?: { getViewConfig?: (m: string, v?: string) => unknown } }).expo?.getViewConfig?.('QuranReader', 'QuranSearchView');
+    if (views === null) return null;
+    return requireNativeView('QuranReader', 'QuranSearchView');
+  } catch {
+    return null;
+  }
+})();
+
+export const hasQuranSearch = NativeQuranSearch != null;
+
+/** A run of text, marked if it holds what was searched for. */
+export type SearchRun = { t: string; hit: boolean };
+/** One result: a jump, a surah, an ayah or a recent search. */
+export type SearchRow = {
+  id: string;
+  kind: 'jump' | 'surah' | 'ayah' | 'recent';
+  title?: string;
+  subtitle?: string;
+  detail?: string;
+  symbol?: string;
+  number?: number;
+  arabicName?: string;
+  current?: boolean;
+  arabic?: SearchRun[];
+  english?: SearchRun[];
+};
+export type SearchContent = {
+  sections: { title: string; rows: SearchRow[]; clearable?: boolean }[];
+  busy?: boolean;
+  empty?: { title: string; message: string; symbol: string } | null;
+};
+
+/**
+ * Search as iOS does it: a large title, the system's search bar (active as it opens), and the results
+ * as a plain native list. The app works out the results; this shows them and reports what's typed.
+ */
+export function QuranSearch({
+  content,
+  placeholder,
+  query,
+  queryNonce,
+  colors,
+  dark,
+  onQuery,
+  onSelect,
+  onClear,
+  onClose,
+  panel,
+  overlay,
+  style,
+}: {
+  content: SearchContent;
+  placeholder: string;
+  /** Put into the search bar each time queryNonce changes (a recent search tapped). */
+  query: string;
+  queryNonce: number;
+  colors: { bg: string; text: string; secondary: string; accent: string };
+  dark: boolean;
+  onQuery: (text: string) => void;
+  onSelect: (id: string) => void;
+  onClear: () => void;
+  onClose: () => void;
+  /** Only the results, on a rounded panel of the system's material: the field is the app's own. */
+  panel?: boolean;
+  /** Search over the reader's page, grown out of the search button at `origin` (its frame on screen).
+   *  The host covers the screen; the insets are the safe area's. */
+  overlay?: { origin: { x: number; y: number; width: number; height: number }; topInset: number; bottomInset: number; sideInset: number };
+  style?: StyleProp<ViewStyle>;
+}) {
+  if (!NativeQuranSearch) return null;
+  return (
+    <Host style={[{ flex: 1 }, style]} ignoreSafeArea={overlay ? 'all' : undefined}>
+      <NativeQuranSearch
+        content={JSON.stringify(content)}
+        placeholder={placeholder}
+        query={query}
+        queryNonce={queryNonce}
+        backgroundHex={colors.bg}
+        inkHex={colors.text}
+        secondaryHex={colors.secondary}
+        accentHex={colors.accent}
+        dark={dark}
+        panel={panel}
+        overlay={!!overlay}
+        originX={overlay?.origin.x}
+        originY={overlay?.origin.y}
+        originWidth={overlay?.origin.width}
+        originHeight={overlay?.origin.height}
+        topInset={overlay?.topInset}
+        bottomInset={overlay?.bottomInset}
+        sideInset={overlay?.sideInset}
+        onQuery={(e) => onQuery(e.nativeEvent.text)}
+        onSelect={(e) => onSelect(e.nativeEvent.id)}
+        onClear={onClear}
+        onClose={onClose}
+      />
+    </Host>
   );
 }

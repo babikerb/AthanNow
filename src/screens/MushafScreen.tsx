@@ -48,6 +48,7 @@ import { GoalsSheet } from "../components/quran/GoalsSheet";
 import { MeaningSheet } from "../components/quran/MeaningSheet";
 import { QuranHome } from "../components/quran/QuranHome";
 import { NativeMenu } from "../components/NativeMenu";
+import { ContentsItems } from "../components/quran/ContentsMenu";
 import { CondensedPlayer, PagePlayer } from "../components/quran/PagePlayer";
 import { PageScroller } from "../components/quran/PageScroller";
 import { TapTarget } from "../components/recitation/TapTarget";
@@ -55,7 +56,8 @@ import { IconButton } from "../design/IconButton";
 import { Glass, GlassButton } from "../design/Glass";
 import { SchemeOverride } from "../design/theme";
 import { EdgeFade } from "../components/quran/EdgeFade";
-import { SurahPickerSheet } from "../components/SurahPickerSheet";
+import { ReaderSearch, type SearchOrigin } from "../components/quran/ReaderSearch";
+import { MistakesSheet } from "../components/quran/MistakesSheet";
 import { getSurah, SURAHS } from "../data/surahs";
 import { pageForSurah, surahForPage, TOTAL_PAGES } from "../data/surahPages";
 import { haptic } from "../design/haptics";
@@ -121,6 +123,8 @@ function Reader({ display }: { display: Display }) {
   const [displayOpen, setDisplayOpen] = useState(false);
   // Pinched into flowing text (the page layout only; the others always flow).
   const [zoomed, setZoomed] = useState(false);
+  const zoomedRef = useRef(false);
+  zoomedRef.current = zoomed;
   const t = useTheme();
   // The mushaf follows the app's appearance and accent, like every other tab.
   const appDark = t.scheme === "dark";
@@ -146,8 +150,19 @@ function Reader({ display }: { display: Display }) {
   // until then the home offers to start reading rather than to continue.
   const [hasRead, setHasRead] = useState(false);
   const [lastColor, setLastColor] = useState<BookmarkColor>("red");
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
+  // Search: where its button was when tapped (the field grows out of it); null while it's closed.
+  const [searchFrom, setSearchFrom] = useState<SearchOrigin | null>(null);
+  const searchOpen = searchFrom != null;
+  const searchButton = useRef<View>(null);
+  // The page's own head and foot slide away while search is over the page (slid, never faded, as the
+  // bars are: glass below full opacity can come up without its glass).
+  const searchAway = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.spring(searchAway, { toValue: searchOpen ? 1 : 0, stiffness: 420, damping: 38, mass: 1, useNativeDriver: true }).start();
+  }, [searchOpen, searchAway]);
+  const openSearch = useCallback(() => {
+    searchButton.current?.measureInWindow((x, y, width, height) => setSearchFrom({ x, y, width, height }));
+  }, []);
   const [bookmarksOpen, setBookmarksOpen] = useState(false);
   const [goalsOpen, setGoalsOpen] = useState(false);
   const progress = useQuranProgress();
@@ -178,6 +193,19 @@ function Reader({ display }: { display: Display }) {
   // Tapping the page focuses it: the tab bar's already away, so the top bar widens and the player
   // becomes a small capsule (and back). The page stays put.
   const [hidden, setHidden] = useState(false);
+  // The bars slide away and back (0 shown, 1 away) rather than vanishing: never faded, as glass drawn
+  // below full opacity can come up without its glass. The foot's height, for how far it goes down.
+  const chrome = useRef(new Animated.Value(0)).current;
+  const [footHeight, setFootHeight] = useState(400);
+  useEffect(() => {
+    Animated.spring(chrome, {
+      toValue: hidden ? 1 : 0,
+      stiffness: 320,
+      damping: 34,
+      mass: 1,
+      useNativeDriver: true,
+    }).start();
+  }, [hidden, chrome]);
 
   useEffect(() => {
     let cancelled = false;
@@ -407,13 +435,20 @@ function Reader({ display }: { display: Display }) {
     const before = lastFollowPage.current;
     lastFollowPage.current = followPage;
     if (!reading || !followPage || !before || followPage === before) return;
+    // Zoomed in, and in Ayah by ayah and Word by word, the reader scrolls with the word itself: a
+    // turn from here too would pull it back to the top of the page.
+    if (display.view !== "mushaf" || zoomedRef.current) return;
     if (pageRef.current === before) jumpTo(followPage);
   }, [followPage]); // eslint-disable-line react-hooks/exhaustive-deps
   const offRecitation = !!playingPage && playingPage !== page;
-  // Turning to landscape during a recitation goes to the page being recited, as zooming in does.
+  // Turning to landscape, or back to the printed page from zoomed or flowing text, during a recitation
+  // (a reciter's, or the reader's own followed) goes to the page being recited, as zooming in does.
   useEffect(() => {
-    if (landscape && reading && r.isPlaying && playingPage && playingPage !== pageRef.current) jumpTo(playingPage);
-  }, [landscape]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!reading) return;
+    if (!landscape && (display.view !== "mushaf" || zoomed)) return;
+    const target = r.isPlaying ? playingPage : listening ? followPage : undefined;
+    if (target && target !== pageRef.current) jumpTo(target);
+  }, [landscape, display.view, zoomed]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!r.surahId) setFrom(null);
   }, [r.surahId]);
@@ -448,7 +483,10 @@ function Reader({ display }: { display: Display }) {
     if (!first) return;
     if (r.isPlaying) r.pause();
     setFromMemory(memory);
-    void follow.begin(first.surah, first.ayah, memory);
+    // A fresh start, as the first time: the last recitation's marks and place go first.
+    follow.clear();
+    // On a page with more than one surah, the reciter may begin in any of them.
+    void follow.begin(first.surah, first.ayah, memory, Math.max(first.surah, ...surahsOnPage(pageRef.current)));
   };
   const toggleFollow = () => {
     if (!listening) return startFollow(fromMemory);
@@ -456,11 +494,20 @@ function Reader({ display }: { display: Display }) {
     void follow.stop();
   };
   const followNote = followLabel(follow.phase, follow.view);
+  // The mistakes: this recitation's, and where the reader keeps slipping over time.
+  const [mistakesOpen, setMistakesOpen] = useState(false);
   const onFollowNote = () => {
     if (follow.phase.kind === "denied") Linking.openSettings().catch(() => {});
     else if (follow.phase.kind === "error") toggleFollow();
-    else if (!listening) follow.clear();
+    else if (!listening) setMistakesOpen(true);
   };
+  // The reciter starting to play (the player, or Play from here) ends reciting yourself: one voice at a time.
+  useEffect(() => {
+    if (r.isPlaying && listening) {
+      haptic.light();
+      void follow.stop();
+    }
+  }, [r.isPlaying]); // eslint-disable-line react-hooks/exhaustive-deps
   // Leaving the page for the Quran home stops listening.
   useEffect(() => {
     if (!reading) void follow.stop();
@@ -588,10 +635,9 @@ function Reader({ display }: { display: Display }) {
       : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
   const pageTitle = runningHead;
 
-  // The contents (from the top) and search (from the foot): the same sheet, two ways in. Its
-  // callbacks stay the same between renders, so it doesn't redraw while a recitation plays.
-  const closeContents = useCallback(() => setPickerOpen(false), []);
-  const closeSearch = useCallback(() => setSearchOpen(false), []);
+  // Search, over the page from the foot. Its callbacks stay the same between renders, so it doesn't
+  // redraw while a recitation plays.
+  const closeSearch = useCallback(() => setSearchFrom(null), []);
   const onSelectSurah = useCallback((id: number) => leapTo(pageForSurah(id)), [leapTo]);
   const onSelectVerse = useCallback(
     (key: string) => {
@@ -602,20 +648,27 @@ function Reader({ display }: { display: Display }) {
     [leapTo],
   );
   const onSelectBookmark = useCallback((b: Bookmark) => leapTo(b.page ?? pageForAyah(b.surahId, b.ayah)), [leapTo]);
-  const pickerProps = {
-    currentSurahId: surah.id,
-    onSelect: onSelectSurah,
-    onSelectVerse,
-    onSelectPage: leapTo,
-    currentPage: page,
-    bookmarks,
-    onSelectBookmark,
-  };
 
   const sheets = (
     <>
-      <SurahPickerSheet mode="contents" visible={pickerOpen} onClose={closeContents} {...pickerProps} />
-      <SurahPickerSheet mode="search" visible={searchOpen} onClose={closeSearch} {...pickerProps} />
+      <MistakesSheet
+        visible={mistakesOpen}
+        onClose={() => setMistakesOpen(false)}
+        view={listening ? null : follow.view}
+        onGoTo={(s, a) => onSelectVerse(`${s}:${a}`)}
+        surahs={surahsOnPage(page).length ? surahsOnPage(page) : [surah.id]}
+      />
+      <SchemeOverride scheme={pagePalette.dark ? "dark" : "light"}>
+        <ReaderSearch
+          origin={reading ? searchFrom : null}
+          sideInset={sideInset}
+          onClose={closeSearch}
+          currentSurahId={surah.id}
+          onSelect={onSelectSurah}
+          onSelectVerse={onSelectVerse}
+          onSelectPage={leapTo}
+        />
+      </SchemeOverride>
       <BookmarkSheet
         visible={bookmarksOpen}
         onClose={() => setBookmarksOpen(false)}
@@ -676,6 +729,7 @@ function Reader({ display }: { display: Display }) {
                     from={from}
                     followed={follow.view}
                     hideAhead={fromMemory && listening}
+                    ended={!!follow.view && !listening}
                     follow={follow.view ? listening : !!playingPage && r.isPlaying && playingPage === page}
                     topInset={topInset}
                     bottomInset={bottomInset}
@@ -709,12 +763,15 @@ function Reader({ display }: { display: Display }) {
                   </>
                 ) : null}
 
-                {hidden && (landscape || pageDrawsOwn) ? null : hidden ? (
-                  // Flowing text alone: its running head. (The printed page draws its own, so it turns
-                  // with the page.) The surahs on the page, and the juz.
-                  <View
+                {landscape || pageDrawsOwn ? null : (
+                  // Flowing text alone: its running head, come in as the bars go. (The printed page
+                  // draws its own, so it turns with the page.) The surahs on the page, and the juz.
+                  <Animated.View
                     pointerEvents="none"
+                    accessibilityElementsHidden={!hidden}
+                    importantForAccessibility={hidden ? "auto" : "no-hide-descendants"}
                     style={{
+                      opacity: chrome,
                       position: "absolute",
                       top: Math.max(insets.top - 6, 12),
                       left: gutter,
@@ -734,9 +791,14 @@ function Reader({ display }: { display: Display }) {
                     <Text variant="footnote" maxFontSizeMultiplier={1.2} style={{ fontWeight: "500", color: pagePalette.text, opacity: 0.55 }}>
                       Juz {juz}
                     </Text>
-                  </View>
-                ) : (
-                  <>
+                  </Animated.View>
+                )}
+                <Animated.View
+                  pointerEvents={hidden || searchOpen ? "none" : "box-none"}
+                  accessibilityElementsHidden={hidden || searchOpen}
+                  importantForAccessibility={hidden || searchOpen ? "no-hide-descendants" : "auto"}
+                  style={[StyleSheet.absoluteFill, { transform: [{ translateY: Animated.add(chrome, searchAway).interpolate({ inputRange: [0, 1, 2], outputRange: [0, -(insets.top + 72), -(insets.top + 72)], extrapolate: "clamp" }) }] }]}
+                >
                 <SchemeOverride scheme={pagePalette.dark ? "dark" : "light"}>
                 {/* The head, as the foot: glass floating over the page. A round button back, the surahs
                     on the page with their juz and page on a glass capsule (tap for the contents), and a
@@ -760,36 +822,50 @@ function Reader({ display }: { display: Display }) {
                       <SymbolView name="chevron.backward" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                   </GlassButton>
                   </View>
-                  <GlassButton
-                    onPress={() => setPickerOpen(true)}
-                    label={`${pageTitle}, Juz ${juz}, page ${page}`}
-                    hint="Opens the contents"
-                    style={{ flex: 1, height: 52, paddingHorizontal: t.spacing.lg, borderRadius: radius.pill }}
-                  >
-                      <Text variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3}>
-                        {pageTitle}
-                      </Text>
-                      <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"], color: pagePalette.text, opacity: 0.7 }}>
-                        Juz {juz}, page {page}
-                      </Text>
-                  </GlassButton>
+                  {/* The contents: the system's pull-down menu from the title, as the reciters are. */}
+                  <Glass interactive style={{ flex: 1, height: 52, borderRadius: radius.pill, overflow: "hidden" }}>
+                    <NativeMenu
+                      height={52}
+                      colorScheme={pagePalette.dark ? "dark" : "light"}
+                      items={
+                        <ContentsItems
+                          currentSurahId={surah.id}
+                          currentPage={page}
+                          bookmarks={bookmarks}
+                          onSelect={onSelectSurah}
+                          onSelectPage={leapTo}
+                          onSelectBookmark={onSelectBookmark}
+                        />
+                      }
+                    >
+                      <View style={{ flex: 1, height: 52, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }} accessibilityLabel={`${pageTitle}, Juz ${juz}, page ${page}`} accessibilityHint="Opens the contents">
+                        <Text variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3}>
+                          {pageTitle}
+                        </Text>
+                        <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"], color: pagePalette.text, opacity: 0.7 }}>
+                          Juz {juz}, page {page}
+                        </Text>
+                      </View>
+                    </NativeMenu>
+                  </Glass>
                   {/* Reading settings at the top right, as wide as back, so the title sits in the middle. */}
                   <GlassButton onPress={() => setDisplayOpen(true)} label="Reading settings" style={{ width: 48, height: 48, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
                     <SymbolView name="gearshape" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                   </GlassButton>
                 </View>
                 </SchemeOverride>
-
-                  </>
-                )}
+                </Animated.View>
 
                 <SchemeOverride scheme={pagePalette.dark ? "dark" : "light"}>
                 {/* The foot: the player as a card of glass floating over the page, and under it round
                     glass buttons, the page's options and, away from the recitation, the way back. */}
-                {!hidden ? (
-                  <View
-                    pointerEvents="box-none"
+                <Animated.View
+                    pointerEvents={hidden || searchOpen ? "none" : "box-none"}
+                    accessibilityElementsHidden={hidden || searchOpen}
+                    importantForAccessibility={hidden || searchOpen ? "no-hide-descendants" : "auto"}
+                    onLayout={(e) => setFootHeight(e.nativeEvent.layout.height)}
                     style={{
+                      transform: [{ translateY: Animated.add(chrome, searchAway).interpolate({ inputRange: [0, 1, 2], outputRange: [0, footHeight + t.spacing.lg, footHeight + t.spacing.lg], extrapolate: "clamp" }) }],
                       position: "absolute",
                       left: 0,
                       right: 0,
@@ -822,6 +898,7 @@ function Reader({ display }: { display: Display }) {
                               <>
                                 <MenuButton label="Follow my recitation" systemImage="text.book.closed" onPress={() => startFollow(false)} />
                                 <MenuButton label="Recite from memory" systemImage="eye.slash" onPress={() => startFollow(true)} />
+                                <MenuButton label="Your mistakes" systemImage="chart.line.downtrend.xyaxis" onPress={() => setMistakesOpen(true)} />
                               </>
                             }
                           >
@@ -836,11 +913,19 @@ function Reader({ display }: { display: Display }) {
                       {RECITATION_ENABLED && listening && hasListeningOrb ? null : (
                       <View pointerEvents="box-none" style={{ flex: 1, alignItems: "center" }}>
                         {followNote ? (
-                          <GlassButton onPress={onFollowNote} label={followNote} style={{ height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }}>
-                            <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontWeight: "600" }}>
-                              {followNote}
-                            </Text>
-                          </GlassButton>
+                          <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.sm }}>
+                            <GlassButton onPress={onFollowNote} label={followNote} style={{ height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }}>
+                              <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontWeight: "600" }}>
+                                {followNote}
+                              </Text>
+                            </GlassButton>
+                            {/* The last recitation's marks off the page (an eraser: it stays in the history). */}
+                            {follow.view && !listening ? (
+                              <GlassButton onPress={follow.clear} label="Clear the page" hint="Takes the marks off the page. Your mistakes history keeps them." style={{ width: 44, height: 44, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+                                <SymbolView name="eraser" size={17} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                              </GlassButton>
+                            ) : null}
+                          </View>
                         ) : null}
                         {!followNote && offRecitation && !playerAway ? (
                           <GlassButton onPress={() => playingPage && jumpTo(playingPage)} label={`Back to the recitation, page ${playingPage}`} style={{ height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }}>
@@ -851,9 +936,11 @@ function Reader({ display }: { display: Display }) {
                         ) : null}
                       </View>
                       )}
-                      <GlassButton onPress={() => setSearchOpen(true)} label={"Search"} style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
-                          <SymbolView name="magnifyingglass" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
-                      </GlassButton>
+                      <View ref={searchButton} collapsable={false}>
+                        <GlassButton onPress={openSearch} label={"Search"} style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+                            <SymbolView name="magnifyingglass" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                        </GlassButton>
+                      </View>
                     </View>
                     {__DEV__ && follow.debug && listening ? (
                       // Development builds only: what the follower hears, to tune it on a phone.
@@ -875,13 +962,16 @@ ${follow.debug.heard || "(nothing yet)"}`}
                         <PagePlayer flush onPlayPage={playPage} />
                       </Glass>
                     ) : null}
-                  </View>
-                ) : landscape || pageDrawsOwn ? null : (
+                  </Animated.View>
+                {landscape || pageDrawsOwn ? null : (
                   // Flowing text alone: its number at the foot: on the right of odd pages
                   // (Al-Fatihah) and the left of even ones (Al-Baqarah), as the pages of a book face.
-                  <View
+                  <Animated.View
                     pointerEvents="none"
+                    accessibilityElementsHidden={!hidden}
+                    importantForAccessibility={hidden ? "auto" : "no-hide-descendants"}
                     style={{
+                      opacity: chrome,
                       position: "absolute",
                       left: 0,
                       right: 0,
@@ -896,7 +986,7 @@ ${follow.debug.heard || "(nothing yet)"}`}
                     <Text variant="footnote" maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontWeight: "600", fontVariant: ["tabular-nums"], color: pagePalette.text, opacity: 0.7 }}>
                       {page}
                     </Text>
-                  </View>
+                  </Animated.View>
                 )}
 
                 </SchemeOverride>
@@ -971,6 +1061,8 @@ function ReaderSurface(props: {
   followed?: FollowView | null;
   /** Reciting from memory: the words not yet recited are blank. */
   hideAhead?: boolean;
+  /** Following has stopped, its marks kept to look over. */
+  ended?: boolean;
   chromeShown?: boolean;
   dark: boolean;
   page: number;
@@ -1031,6 +1123,8 @@ function ReaderSurface(props: {
       from={from}
       marks={followed?.marks}
       hideAhead={!!followed && !!props.hideAhead}
+      thread={!!followed}
+      ended={!!followed && !!props.ended}
       bismillahSurah={!followed && r.inBismillah && r.surahId ? r.surahId : 0}
       follow={props.follow}
       topInset={props.topInset}

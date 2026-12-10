@@ -76,7 +76,7 @@ export function expectedFromQuranCom(verses: { verse_number: number; words: { ch
       if (w.char_type_name !== "word") continue;
       const uthmani = w.text_uthmani || w.text || "";
       const plain = w.text_imlaei || uthmani;
-      out.push({ ayah: v.verse_number, pos: w.position, key: skeleton(uthmani) || skeleton(plain) || uthmani, heard: asHeard(plain) });
+      out.push({ ayah: v.verse_number, pos: w.position, key: skeleton(uthmani) || skeleton(plain) || uthmani, heard: asHeard(plain), text: uthmani || undefined });
     }
   }
   return out;
