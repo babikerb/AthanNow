@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LocationSheet } from '../components/LocationSheet';
 import { Sheet } from '../components/Sheet';
+import { GlassCapsule } from '../design/ScreenHeader';
 import { Button } from '../design/Button';
 import CalendarScreen, { type CalendarHandle } from './CalendarScreen';
 import SkyScene, { ScenePeriod } from '../components/SkyScene';
@@ -504,6 +505,7 @@ export default function AthanScreen() {
         onClose={() => setCalendarOpen(false)}
         title="Calendar"
         size="large"
+        headerRight={<GlassCapsule text="Today" hint="Shows this month and scrolls to today" onPress={() => calendarRef.current?.today()} />}
       >
         <CalendarScreen ref={calendarRef} inSheet />
       </Sheet>

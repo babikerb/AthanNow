@@ -10,12 +10,12 @@ import { useTheme } from './theme';
  * A surface of the system's glass (iOS 26 Liquid Glass) in the app's light or dark, for controls that
  * float over content (the reader's player). Before iOS 26, the raised surface colour instead.
  */
-export function Glass({ style, children, interactive }: { style?: StyleProp<ViewStyle>; children?: React.ReactNode; interactive?: boolean }) {
+export function Glass({ style, children, interactive, tint }: { style?: StyleProp<ViewStyle>; children?: React.ReactNode; interactive?: boolean; /** Glass tinted with this colour (a main action). */ tint?: string }) {
   // In the scheme of what it's over (a SchemeOverride round it says which).
   const t = useTheme();
-  if (!isLiquidGlassSupported) return <View style={[{ backgroundColor: t.c.surface1, overflow: 'hidden' }, style]}>{children}</View>;
+  if (!isLiquidGlassSupported) return <View style={[{ backgroundColor: tint ?? t.c.surface1, overflow: 'hidden' }, style]}>{children}</View>;
   return (
-    <LiquidGlassView effect="regular" colorScheme={t.scheme} interactive={interactive} style={style}>
+    <LiquidGlassView effect="regular" colorScheme={t.scheme} interactive={interactive} tintColor={tint} style={style}>
       {children}
     </LiquidGlassView>
   );
@@ -31,16 +31,22 @@ export function GlassButton({
   hint,
   style,
   children,
+  disabled,
+  tint,
 }: {
   onPress: () => void;
   label: string;
   hint?: string;
   style?: StyleProp<ViewStyle>;
   children: React.ReactNode;
+  disabled?: boolean;
+  tint?: string;
 }) {
   return (
-    <Glass interactive style={style}>
+    <Glass interactive={!disabled} tint={tint} style={style}>
       <Pressable
+        disabled={disabled}
+        accessibilityState={{ disabled }}
         onPress={() => {
           haptic.select();
           onPress();

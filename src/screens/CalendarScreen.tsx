@@ -5,9 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLocation } from '../context/LocationContext';
 import { useSettings } from '../context/SettingsContext';
-import { Button } from '../design/Button';
 import { haptic } from '../design/haptics';
 import { IconButton } from '../design/IconButton';
+import { GlassCapsule } from '../design/ScreenHeader';
 import { Text } from '../design/Text';
 import { useTheme } from '../design/theme';
 import { useStatusBarOverride } from '../hooks/useStatusBar';
@@ -173,12 +173,7 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
             Calendar
           </Text>
         </View>
-        <Button
-          label="Today"
-          variant="secondary"
-          accessibilityHint="Shows this month and scrolls to today"
-          onPress={goToday}
-        />
+        <GlassCapsule text="Today" hint="Shows this month and scrolls to today" onPress={goToday} />
       </View>}
 
       {/* Month switcher. */}

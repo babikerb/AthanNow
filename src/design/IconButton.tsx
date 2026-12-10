@@ -3,52 +3,65 @@ import React from 'react';
 import { View } from 'react-native';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
-import { PressableScale } from './PressableScale';
+import { Glass, GlassButton } from './Glass';
 import { useTheme } from './theme';
-import { radius } from '../theme/theme';
+import { radius, space } from '../theme/theme';
+
+/** Apple's minimum touch target: every icon control is at least this big to tap. */
+export const TOUCH_TARGET = 44;
+
+/** A 44 point square to tap, with its icon centred in it. */
+export function IconTarget({ children }: { children: React.ReactNode }) {
+  return <View style={{ width: TOUCH_TARGET, height: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' }}>{children}</View>;
+}
+
+/** The symbol inside a round glass button, the same size everywhere. */
+function Glyph({ name, accent, disabled }: { name: SFSymbol; accent?: boolean; disabled?: boolean }) {
+  const t = useTheme();
+  return <SymbolView name={name} size={17} weight="semibold" tintColor={accent ? t.c.onAccent : disabled ? t.c.glyphQuiet : t.c.text} style={{ width: space.xl, height: space.xl }} />;
+}
 
 /**
- * The round icon every small action uses (close, share, add), drawn without a press handler so it
- * can also be the label of a native menu.
+ * The round glass icon, without a press handler, to be the label of a native menu: it looks the same
+ * as an IconButton.
  */
 export function RoundIcon({ name, label, disabled, tint }: { name: SFSymbol; label?: string; disabled?: boolean; tint?: 'accent' }) {
   const t = useTheme();
   const accent = tint === 'accent' && !disabled;
   return (
-    <View accessibilityLabel={label} style={{ width: 36, height: 36, borderRadius: radius.pill, backgroundColor: accent ? t.c.accent : t.c.surface2, alignItems: 'center', justifyContent: 'center' }}>
-      <SymbolView name={name} size={14} weight="semibold" tintColor={accent ? t.c.onAccent : disabled ? t.c.glyphQuiet : t.c.text} style={{ width: 18, height: 18 }} />
+    <View accessibilityLabel={label}>
+      <Glass tint={accent ? t.c.accent : undefined} style={{ width: TOUCH_TARGET, height: TOUCH_TARGET, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}>
+        <Glyph name={name} accent={accent} disabled={disabled} />
+      </Glass>
     </View>
   );
 }
 
-/** Apple's minimum touch target: every icon control is at least this big to tap. */
-export const TOUCH_TARGET = 44;
-
-/** A 44 point square to tap, with its 36 point icon centred in it. */
-export function IconTarget({ children }: { children: React.ReactNode }) {
-  return <View style={{ width: TOUCH_TARGET, height: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' }}>{children}</View>;
-}
-
-/** The app's round icon button: close, share, add, previous and next. A 44 point target. */
+/**
+ * The app's round icon button, in the same Liquid Glass as the tab bar and the headers: close, share,
+ * add, search, previous and next. 44 points across, all of it to tap.
+ */
 export function IconButton({
   name,
   label,
   onPress,
   disabled,
   tint,
+  hint,
 }: {
   name: SFSymbol;
   label: string;
   onPress: () => void;
   disabled?: boolean;
-  /** Filled with the accent: the sheet's main action. */
+  /** Tinted with the accent: the sheet's main action. */
   tint?: 'accent';
+  hint?: string;
 }) {
+  const t = useTheme();
+  const accent = tint === 'accent' && !disabled;
   return (
-    <PressableScale haptic="select" onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }}>
-      <IconTarget>
-        <RoundIcon name={name} disabled={disabled} tint={tint} />
-      </IconTarget>
-    </PressableScale>
+    <GlassButton onPress={onPress} label={label} hint={hint} disabled={disabled} tint={accent ? t.c.accent : undefined} style={{ width: TOUCH_TARGET, height: TOUCH_TARGET, borderRadius: radius.pill }}>
+      <Glyph name={name} accent={accent} disabled={disabled} />
+    </GlassButton>
   );
 }

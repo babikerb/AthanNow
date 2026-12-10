@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { radius, space, TOUCH_TARGET } from '../theme/theme';
 import { GlassButton } from './Glass';
+import { IconButton } from './IconButton';
 import { Text } from './Text';
 import { useTheme } from './theme';
 
@@ -54,27 +55,26 @@ export function ScreenHeader({ title, actions = [], scrolled }: { title: string;
 }
 
 function HeaderButton({ action }: { action: HeaderAction }) {
-  const t = useTheme();
-  const capsule = !!action.text;
+  if (action.icon && !action.text) return <IconButton name={action.icon} label={action.label} hint={action.hint} onPress={action.onPress} />;
+  if (action.text) return <GlassCapsule text={action.text} icon={action.icon} label={action.label} hint={action.hint} onPress={action.onPress} />;
   return (
-    <GlassButton
-      onPress={action.onPress}
-      label={action.label}
-      hint={action.hint}
-      style={capsule ? { height: TOUCH_TARGET, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg } : { width: TOUCH_TARGET, height: TOUCH_TARGET, borderRadius: radius.pill }}
-    >
-      {action.content ? (
-        action.content
-      ) : capsule ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-          {action.icon ? <SymbolView name={action.icon} size={15} weight="semibold" tintColor={t.c.text} style={{ width: space.lg, height: space.lg }} /> : null}
-          <Text variant="subhead" numberOfLines={1} style={{ fontWeight: '600', maxWidth: space.giant * 2 }}>
-            {action.text}
-          </Text>
-        </View>
-      ) : (
-        <SymbolView name={action.icon!} size={17} weight="semibold" tintColor={t.c.text} style={{ width: space.xl, height: space.xl }} />
-      )}
+    <GlassButton onPress={action.onPress} label={action.label} hint={action.hint} style={{ width: TOUCH_TARGET, height: TOUCH_TARGET, borderRadius: radius.pill }}>
+      {action.content}
+    </GlassButton>
+  );
+}
+
+/** A word on a capsule of glass (and a symbol before it): the city, Today. Headers and sheets both use it. */
+export function GlassCapsule({ text, icon, label, hint, onPress }: { text: string; icon?: SFSymbol; label?: string; hint?: string; onPress: () => void }) {
+  const t = useTheme();
+  return (
+    <GlassButton onPress={onPress} label={label ?? text} hint={hint} style={{ height: TOUCH_TARGET, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+        {icon ? <SymbolView name={icon} size={15} weight="semibold" tintColor={t.c.text} style={{ width: space.lg, height: space.lg }} /> : null}
+        <Text variant="subhead" numberOfLines={1} style={{ fontWeight: '600', maxWidth: space.giant * 2 }}>
+          {text}
+        </Text>
+      </View>
     </GlassButton>
   );
 }
