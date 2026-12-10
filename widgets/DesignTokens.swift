@@ -61,6 +61,9 @@ enum DTNight {
   static let accentText = dtColor(0xE2B456FF)
   static let onAccent = dtColor(0x080F1DFF)
   static let danger = dtColor(0xE08A8AFF)
+  static let accentSoft = dtColor(0xE2B45624)
+  static let skyFill = dtColor(0xF2EDF61A)
+  static let info = dtColor(0x7FA7C7FF)
 }
 
 enum DTSky {
