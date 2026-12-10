@@ -10,10 +10,11 @@ const KEY = 'athannow.follow.history.v1';
 /** Recitations kept, newest first. */
 const KEEP = 300;
 
-/** A word slipped: missed, or said differently. `text` as printed, where known. */
+/** A word slipped: missed, said differently, or peeked at (shown while reciting from memory, when
+ *  stuck). `text` as printed, where known. */
 export type SlipWord = {
   word: number;
-  kind: 'missed' | 'wrong';
+  kind: 'missed' | 'wrong' | 'peeked';
   text?: string;
   /** Said with one letter for another: which letter, and what was said ("" for left out). */
   letter?: { expected: string; said: string };

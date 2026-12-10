@@ -1,6 +1,6 @@
 import { SymbolView } from "expo-symbols";
-import { pageImageFile } from "quran-reader";
-import React, { useEffect, useMemo, useState } from "react";
+import { hasSearchBar, pageImageFile, SearchBar } from "quran-reader";
+import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Animated, Image, Text as RNText, useWindowDimensions, View } from "react-native";
 
 import { getSurah, SURAHS, type Surah } from "../../data/surahs";
@@ -8,7 +8,7 @@ import { surahForPage } from "../../data/surahPages";
 import { Caption, Card } from "../../design/Card";
 import { ListGroup } from "../../design/List";
 import { PressableScale } from "../../design/PressableScale";
-import { ScreenHeader, useHeaderScroll } from "../../design/ScreenHeader";
+import { ScreenHeader, useHeaderScroll, type HeaderAction } from "../../design/ScreenHeader";
 import { SegmentedControl } from "../../design/SegmentedControl";
 import { Text } from "../../design/Text";
 import { useTheme } from "../../design/theme";
@@ -27,8 +27,9 @@ type Tab = "surah" | "juz" | "bookmarks";
 const JUZ = JUZ_START.map((page, i) => ({ juz: i + 1, page, first: firstAyahOnPage(page) }));
 
 /**
- * The Quran tab's home, as a Quran app's index: the title with search and goals, where you left off,
- * then every surah (or every juz, or your bookmarks) in a list. Tap one to read it.
+ * The Quran tab's home, as a Quran app's index: the title with the goal, where you left off, then
+ * every surah (or every juz, or your bookmarks) in a list, with the system's search bar over it to
+ * narrow it down, or to search the ayahs. Tap one to read it.
  */
 export function QuranHome({
   dark,
@@ -54,7 +55,8 @@ export function QuranHome({
   onContinue: () => void;
   onOpenPage: (page: number) => void;
   onOpenSurah: (surah: number) => void;
-  onSearch: () => void;
+  /** The whole Quran's search (ayahs, words, references), opened with what was typed. */
+  onSearch: (query: string) => void;
   onOpenGoals: () => void;
 }) {
   const t = useTheme();
@@ -64,28 +66,36 @@ export function QuranHome({
   const gutter = width <= 375 ? t.spacing.lg : t.spacing.xl;
   const [tab, setTab] = useState<Tab>("surah");
   const goal = progress.goal;
-  const friday = new Date().getDay() === 5;
-  // Al-Kahf read (its pages, 293 to 304) or heard to the end today: the Friday card goes.
-  const kahfDone = progress.heardToday.includes(18) || Array.from({ length: 12 }, (_, i) => 293 + i).every((p) => progress.pagesToday.includes(p));
+  // What's typed in the search bar narrows the list in place.
+  const [typed, setTyped] = useState("");
+  const query = useDeferredValue(typed.trim());
+  const [clearNonce, setClearNonce] = useState(0);
+  const surahs = useMemo(() => (query ? SURAHS.filter((s) => surahMatches(s, query)) : SURAHS), [query]);
+  const juzs = useMemo(() => (query ? JUZ.filter((j) => juzMatches(j, query)) : JUZ), [query]);
+  const marked = useMemo(() => (query ? bookmarks.filter((b) => fold(b.surahName).includes(fold(query)) || String(b.page) === query) : bookmarks), [bookmarks, query]);
+  const searchAyahs = () => {
+    onSearch(query);
+    setClearNonce((n) => n + 1);
+  };
   // The surah last read, marked in the list.
   const reading = started ? surahForPage(lastPage) : 0;
 
   return (
     <View style={{ flex: 1, backgroundColor: t.c.bg }}>
-      {/* The title, then search and goals as floating glass buttons (today's rings in the goals one). */}
+      {/* The title, then the goal as a floating glass button (today's ring in it). */}
       <ScreenHeader
         title="Quran"
         scrolled={scrolled}
         actions={[
-          { icon: "magnifyingglass", label: "Search the Quran", onPress: onSearch },
+          ...(hasSearchBar ? [] : [{ icon: "magnifyingglass", label: "Search the Quran", onPress: () => onSearch("") } as HeaderAction]),
           goal
             ? {
                 content: <GoalRings progress={[progress.fraction]} size={22} stroke={3} dark={dark} />,
-                label: "Daily goal",
-                hint: `${progress.done ? "Done today" : `${progress.readToday} of ${goal.pages} pages today`}. Opens your daily goal`,
+                label: "Goal",
+                hint: `${progress.done ? "Done today" : `${progress.readToday} of ${goal.pages} pages today`}. Opens your goal`,
                 onPress: onOpenGoals,
               }
-            : { icon: "target", label: "Daily goal", hint: "Sets a daily reading goal", onPress: onOpenGoals },
+            : { icon: "target", label: "Goal", hint: "Sets a reading goal", onPress: onOpenGoals },
         ]}
       />
 
@@ -98,21 +108,11 @@ export function QuranHome({
       >
         <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.xs, gap: t.spacing.md }}>
           <ContinueRow pageColors={pageColors} lastPage={lastPage} started={started} onContinue={onContinue} onOpenPage={onOpenPage} />
-          {friday && !kahfDone ? (
-            <PressableScale scaleTo={0.99} onPress={() => onOpenSurah(18)} accessibilityRole="button" accessibilityLabel="It's Friday. Read Al-Kahf">
-              <Card padded={false} style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.sm }}>
-                <View style={{ flex: 1 }}>
-                  <Caption>It’s Friday</Caption>
-                  <Text variant="headline">Al-Kahf</Text>
-                </View>
-                <RNText style={{ ...arabicStyle("ayah"), color: t.c.text }}>الكهف</RNText>
-              </Card>
-            </PressableScale>
-          ) : null}
         </View>
 
-        {/* Stays at the top as the list scrolls under it. */}
-        <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.lg, paddingBottom: t.spacing.sm, backgroundColor: t.c.bg }}>
+        {/* Stays at the top as the list scrolls under it: the tabs, then the system's search bar (its
+            minimal style has its own margins, so it's lined up with the gutter by taking them back). */}
+        <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.lg, paddingBottom: hasSearchBar ? 0 : t.spacing.sm, backgroundColor: t.c.bg }}>
           <SegmentedControl<Tab>
             options={[
               { value: "surah", label: "Surah" },
@@ -122,18 +122,47 @@ export function QuranHome({
             value={tab}
             onChange={setTab}
           />
+          {hasSearchBar ? (
+            <SearchBar
+              placeholder={tab === "surah" ? "Surah, or words in an ayah" : tab === "juz" ? "Juz, or words in an ayah" : "Bookmarks"}
+              tint={t.c.accentText}
+              clearNonce={clearNonce}
+              onChangeText={setTyped}
+              onSubmit={(text) => tab !== "bookmarks" && text.trim() && searchAyahs()}
+              style={{ height: TOUCH_TARGET + space.md, marginHorizontal: -space.sm, marginTop: t.spacing.xs }}
+            />
+          ) : null}
         </View>
 
-        <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.xs }}>
+        <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.xs, gap: t.spacing.md }}>
+          {query && tab !== "bookmarks" ? (
+            <ListGroup dividerInset={t.spacing.lg}>
+              <PressableScale scaleTo={1} haptic="select" onPress={searchAyahs} accessibilityRole="button" accessibilityLabel={`Search every ayah for ${query}`}>
+                {({ pressed }) => (
+                  <View style={{ minHeight: TOUCH_TARGET + space.xs, flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.sm, backgroundColor: pressed ? t.c.surface2 : "transparent" }}>
+                    <SymbolView name="text.magnifyingglass" size={18} tintColor={t.c.accentText} style={{ width: space.xxxl, height: space.xl }} />
+                    <Text variant="body" style={{ flex: 1 }}>
+                      Search every ayah for “{query}”
+                    </Text>
+                  </View>
+                )}
+              </PressableScale>
+            </ListGroup>
+          ) : null}
           {tab === "surah" ? (
+            surahs.length ? (
             <ListGroup dividerInset={t.spacing.lg + space.xxxl + t.spacing.md}>
-              {SURAHS.map((s) => (
+              {surahs.map((s) => (
                 <SurahRow key={s.id} surah={s} current={s.id === reading} onPress={() => onOpenSurah(s.id)} />
               ))}
             </ListGroup>
+            ) : (
+              <NoMatch what="surah" query={query} />
+            )
           ) : tab === "juz" ? (
+            juzs.length ? (
             <ListGroup dividerInset={t.spacing.lg + space.xxxl + t.spacing.md}>
-              {JUZ.map((j) => (
+              {juzs.map((j) => (
                 <IndexRow
                   key={j.juz}
                   number={j.juz}
@@ -145,9 +174,12 @@ export function QuranHome({
                 />
               ))}
             </ListGroup>
-          ) : bookmarks.length ? (
+            ) : (
+              <NoMatch what="juz" query={query} />
+            )
+          ) : marked.length ? (
             <ListGroup dividerInset={t.spacing.lg + space.sm + t.spacing.md}>
-              {bookmarks.map((b) => (
+              {marked.map((b) => (
                 <PressableScale
                   key={`${b.page}-${b.createdAt}`}
                   scaleTo={1}
@@ -159,7 +191,7 @@ export function QuranHome({
                   {({ pressed }) => (
                     <View style={{ minHeight: TOUCH_TARGET + space.xs, flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, backgroundColor: pressed ? t.c.surface2 : "transparent" }}>
                       <View style={{ width: space.sm, height: space.sm, borderRadius: radius.pill, backgroundColor: bookmarkColor(b) }} />
-                      <Text variant="body" numberOfLines={1} style={{ flex: 1 }}>
+                      <Text variant="body" style={{ flex: 1 }}>
                         {b.surahName}
                       </Text>
                       <Text variant="body" color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
@@ -170,6 +202,8 @@ export function QuranHome({
                 </PressableScale>
               ))}
             </ListGroup>
+          ) : query ? (
+            <NoMatch what="bookmark" query={query} />
           ) : (
             <View style={{ alignItems: "center", gap: t.spacing.sm, paddingVertical: t.spacing.xxxl, paddingHorizontal: t.spacing.xl }}>
               <SymbolView name="bookmark" size={28} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
@@ -181,6 +215,43 @@ export function QuranHome({
           )}
         </View>
       </Animated.ScrollView>
+    </View>
+  );
+}
+
+/** Letters alone, in lower case, so "Al-Baqarah", "al baqarah" and "albaqarah" are the same. */
+const fold = (s: string) => s.toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g, "");
+
+/** A surah by its number, its name in any spelling close to ours, its meaning, or its Arabic name. */
+function surahMatches(s: Surah, query: string): boolean {
+  if (/^\d+$/.test(query)) return String(s.id) === query;
+  const q = fold(query);
+  if (!q) return false;
+  const name = fold(s.transliteration);
+  return name.includes(q) || name.replace(/^a[ln]/, "").startsWith(q) || fold(s.translation).includes(q) || fold(s.arabicName).includes(q);
+}
+
+/** A juz by its number, or by the surah it begins in. */
+function juzMatches(j: (typeof JUZ)[number], query: string): boolean {
+  const q = fold(query.replace(/^juz\s*/i, ""));
+  if (/^\d+$/.test(q)) return String(j.juz) === q;
+  const s = j.first ? getSurah(j.first.surah) : undefined;
+  return !!s && !!q && fold(s.transliteration).includes(q);
+}
+
+/** Nothing in the list matches what's typed. */
+function NoMatch({ what, query }: { what: string; query: string }) {
+  const t = useTheme();
+  return (
+    <View style={{ alignItems: "center", gap: t.spacing.sm, paddingVertical: t.spacing.xxl, paddingHorizontal: t.spacing.xl }}>
+      <Text variant="headline" style={{ textAlign: "center" }}>
+        No {what} called “{query}”
+      </Text>
+      {what !== "bookmark" ? (
+        <Text variant="subhead" color="textSecondary" style={{ textAlign: "center" }}>
+          Search every ayah for it above.
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -202,10 +273,10 @@ const SurahRow = React.memo(function SurahRow({ surah, current, onPress }: { sur
             {surah.id}
           </Text>
           <View style={{ flex: 1 }}>
-            <Text variant={current ? "bodyEmph" : "body"} numberOfLines={1}>
+            <Text variant={current ? "bodyEmph" : "body"}>
               {surah.transliteration}
             </Text>
-            <Text variant="footnote" color="textSecondary" numberOfLines={1}>
+            <Text variant="footnote" color="textSecondary">
               {surah.translation}, {surah.totalVerses} ayahs
             </Text>
           </View>
@@ -229,11 +300,11 @@ function IndexRow({ number, title, subtitle, value, current, onPress }: { number
             {number}
           </Text>
           <View style={{ flex: 1 }}>
-            <Text variant={current ? "bodyEmph" : "body"} numberOfLines={1}>
+            <Text variant={current ? "bodyEmph" : "body"}>
               {title}
             </Text>
             {subtitle ? (
-              <Text variant="footnote" color="textSecondary" numberOfLines={1}>
+              <Text variant="footnote" color="textSecondary">
                 {subtitle}
               </Text>
             ) : null}
@@ -294,10 +365,10 @@ function ContinueRow({ pageColors, lastPage, started, onContinue, onOpenPage }: 
         </View>
         <View style={{ flex: 1, gap: space.xxs }}>
           <Caption>{caption}</Caption>
-          <Text variant="headline" numberOfLines={2}>
+          <Text variant="headline">
             {names}
           </Text>
-          <Text variant="subhead" color="textSecondary" numberOfLines={1}>
+          <Text variant="subhead" color="textSecondary">
             {detail}
           </Text>
         </View>

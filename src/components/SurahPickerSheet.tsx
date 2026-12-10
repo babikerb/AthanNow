@@ -11,6 +11,8 @@ interface SurahPickerSheetProps {
   /** Only search is shown here now: the contents are the reader title's menu (ContentsItems). */
   mode: 'contents' | 'search';
   visible: boolean;
+  /** Put in the search field as it opens (what was typed on the Quran tab). */
+  initialQuery?: string;
   onClose: () => void;
   currentSurahId: number;
   onSelect: (surahId: number) => void;
@@ -32,9 +34,9 @@ interface SurahPickerSheetProps {
  * ("juz 30"), or words, in English ("mercy", "patience") or Arabic. Results come as quick jumps, then
  * surahs, then ayahs.
  */
-export const SurahPickerSheet = React.memo(function SurahPickerSheet({ visible, onClose, currentSurahId, onSelect, onSelectVerse, onSelectPage }: SurahPickerSheetProps) {
+export const SurahPickerSheet = React.memo(function SurahPickerSheet({ visible, initialQuery, onClose, currentSurahId, onSelect, onSelectVerse, onSelectPage }: SurahPickerSheetProps) {
   const t = useTheme();
-  const { put, content, setQuery, select, clearRecent } = useQuranSearch({ active: visible, onClose, currentSurahId, onSelect, onSelectVerse, onSelectPage });
+  const { put, content, setQuery, select, clearRecent } = useQuranSearch({ active: visible, initialQuery, onClose, currentSurahId, onSelect, onSelectVerse, onSelectPage });
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>

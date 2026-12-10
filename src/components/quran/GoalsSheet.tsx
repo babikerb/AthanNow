@@ -1,4 +1,4 @@
-import { DatePicker, Host } from '@expo/ui/swift-ui';
+import { DatePicker, Host, Stepper } from '@expo/ui/swift-ui';
 import { SymbolView } from 'expo-symbols';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Linking, ScrollView, View } from 'react-native';
@@ -15,12 +15,13 @@ import { Sheet } from '../Sheet';
 import { GoalRings } from './GoalRings';
 
 /**
- * The daily goal, simply: how many pages a day, with today's ring and streak, and a reminder if
- * wanted. Pages count by themselves as they're read; there's nothing to tick.
+ * The goal, simply: how many pages a day, with today's ring and streak, and a reminder if wanted.
+ * Pages count only when marked: Mark as read on a page in the mushaf, or counted here by hand for
+ * pages read elsewhere.
  */
 export function GoalsSheet({ visible, onClose, progress, dark }: { visible: boolean; onClose: () => void; progress: QuranProgress; dark: boolean }) {
   const t = useTheme();
-  const { goal, setGoal, readToday, fraction, done, streak } = progress;
+  const { goal, setGoal, readToday, fraction, done, streak, countRead } = progress;
   const [blocked, setBlocked] = useState(false);
 
   useEffect(() => {
@@ -50,11 +51,11 @@ export function GoalsSheet({ visible, onClose, progress, dark }: { visible: bool
 
   const headline = !goal ? 'Read a little every day' : done ? 'Done for today' : `${Math.max(0, goal.pages - readToday)} ${goal.pages - readToday === 1 ? 'page' : 'pages'} to go`;
   const detail = !goal
-    ? 'Pick how much. Pages count by themselves as you read.'
+    ? 'Pick how much. Mark each page as read in the mushaf.'
     : `${Math.min(readToday, goal.pages)} of ${goal.pages} ${goal.pages === 1 ? 'page' : 'pages'} today${streak > 1 ? `. ${streak} days in a row` : ''}`;
 
   return (
-    <Sheet visible={visible} onClose={onClose} title="Daily goal" size="large">
+    <Sheet visible={visible} onClose={onClose} title="Goal" size="large">
       <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: space.huge }}>
         <View style={{ alignItems: 'center', gap: t.spacing.sm, paddingTop: t.spacing.md, paddingBottom: t.spacing.lg }}>
           {goal ? (
@@ -69,6 +70,28 @@ export function GoalsSheet({ visible, onClose, progress, dark }: { visible: bool
             {detail}
           </Text>
         </View>
+
+        {goal ? (
+          <>
+            <SectionHeader title="Today" />
+            <ListGroup footer="Mark pages as read in the mushaf, or count pages read elsewhere here.">
+              <View style={{ minHeight: 44, paddingHorizontal: t.spacing.lg, justifyContent: 'center' }}>
+                <Host matchContents={{ vertical: true }} colorScheme={t.scheme} style={{ minHeight: 44 }}>
+                  <Stepper
+                    label={`${readToday} ${readToday === 1 ? 'page' : 'pages'} read`}
+                    value={readToday}
+                    min={0}
+                    max={604}
+                    onValueChange={(v) => {
+                      if (v > readToday) countRead(1);
+                      else if (v < readToday) countRead(-1);
+                    }}
+                  />
+                </Host>
+              </View>
+            </ListGroup>
+          </>
+        ) : null}
 
         <SectionHeader title="Each day" />
         <ListGroup>

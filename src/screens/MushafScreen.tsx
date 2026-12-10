@@ -384,12 +384,13 @@ function Reader({ display }: { display: Display }) {
     );
     return () => sub.remove();
   }, []);
-  // A page counts towards the daily goal once it has been open a little while: turning past it doesn't.
-  useEffect(() => {
-    if (!reading || !focused || !active) return;
-    const id = setTimeout(() => progress.markRead(page), 15000);
-    return () => clearTimeout(id);
-  }, [page, reading, focused, active]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Pages count towards the goal only when marked read (the reader's Mark as read, or the goal's count).
+  const pageRead = progress.pagesToday.includes(page);
+  const togglePageRead = () => {
+    haptic.light();
+    if (pageRead) progress.unmarkRead(page);
+    else progress.markRead(page);
+  };
 
   // The tab bar is hidden while the mushaf is open, and back when leaving the tab.
   useFocusEffect(
@@ -665,6 +666,7 @@ function Reader({ display }: { display: Display }) {
   );
   // The Quran tab's own search, from its home.
   const [homeSearchOpen, setHomeSearchOpen] = useState(false);
+  const [homeQuery, setHomeQuery] = useState("");
   // An ayah asked for from elsewhere (the Ayah of the day on Home) opens here, pointed out on its page.
   useEffect(() => listenForOpenAyah(({ surah: s, ayah: a }) => openAyah(s, a)), [openAyah]);
   const onSelectBookmark = useCallback((b: Bookmark) => leapTo(b.page ?? pageForAyah(b.surahId, b.ayah)), [leapTo]);
@@ -702,6 +704,7 @@ function Reader({ display }: { display: Display }) {
       <SurahPickerSheet
         mode="search"
         visible={homeSearchOpen}
+        initialQuery={homeQuery}
         onClose={() => setHomeSearchOpen(false)}
         currentSurahId={surah.id}
         onSelect={onSelectSurah}
@@ -729,7 +732,10 @@ function Reader({ display }: { display: Display }) {
         onContinue={() => jumpTo(page)}
         onOpenPage={jumpTo}
         onOpenSurah={onSelectSurah}
-        onSearch={() => setHomeSearchOpen(true)}
+        onSearch={(q) => {
+          setHomeQuery(q);
+          setHomeSearchOpen(true);
+        }}
         onOpenGoals={() => setGoalsOpen(true)}
       />
       {reading ? (
@@ -959,6 +965,19 @@ function Reader({ display }: { display: Display }) {
                             ) : null}
                           </View>
                         ) : null}
+                        {!followNote && !(offRecitation && !playerAway) && progress.goal && !listening ? (
+                          <GlassButton
+                            onPress={togglePageRead}
+                            label={pageRead ? `Page ${page} read today` : `Mark page ${page} as read`}
+                            hint={pageRead ? "Takes it off today's pages" : "Counts it towards your goal"}
+                            style={{ height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: t.spacing.xs }}
+                          >
+                            <SymbolView name={pageRead ? "checkmark.circle.fill" : "checkmark.circle"} size={17} weight="semibold" tintColor={pageRead ? pagePalette.accent : pagePalette.text} style={{ width: 22, height: 22 }} />
+                            <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontWeight: "600" }}>
+                              {pageRead ? "Read" : "Mark as read"}
+                            </Text>
+                          </GlassButton>
+                        ) : null}
                         {!followNote && offRecitation && !playerAway ? (
                           <GlassButton onPress={() => playingPage && jumpTo(playingPage)} label={`Back to the recitation, page ${playingPage}`} style={{ height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }}>
                               <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontWeight: "600" }}>
@@ -968,11 +987,26 @@ function Reader({ display }: { display: Display }) {
                         ) : null}
                       </View>
                       )}
+                      {/* Reciting from memory, stuck: peek. A tap shows the next word, holding shows the
+                          rest of its ayah; both are kept as words to review. Otherwise, search. */}
+                      {listening && fromMemory ? (
+                        <GlassButton
+                          onPress={() => follow.peek("word")}
+                          onLongPress={() => follow.peek("ayah")}
+                          label="Peek at the next word"
+                          hint="Hold to see the rest of the ayah"
+                          longPressLabel="Peek at the rest of the ayah"
+                          style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}
+                        >
+                          <SymbolView name="eye" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                        </GlassButton>
+                      ) : (
                       <View ref={searchButton} collapsable={false}>
                         <GlassButton onPress={openSearch} label={"Search"} style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
                             <SymbolView name="magnifyingglass" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                         </GlassButton>
                       </View>
+                      )}
                     </View>
                     {__DEV__ && follow.debug && listening ? (
                       // Development builds only: what the follower hears, to tune it on a phone.

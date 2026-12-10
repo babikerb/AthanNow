@@ -107,17 +107,19 @@ const GLIDE_MS = 90;
 const GLIDE_MAX = 4;
 
 /** The words missed or said differently, as slips: words next to each other in one ayah together. */
-function slipsOf(words: ExpectedWord[], status: Status[], surah: number, letters?: Map<number, LetterSlip>): Slip[] {
+function slipsOf(words: ExpectedWord[], status: Status[], surah: number, letters?: Map<number, LetterSlip>, peeked?: Set<number>): Slip[] {
   const out: Slip[] = [];
-  status.forEach((st, i) => {
-    if (st !== 'missed' && st !== 'wrong') return;
+  // A mistake first; a word peeked at and then said right still wants reviewing.
+  const kindAt = (i: number) => (status[i] === 'missed' || status[i] === 'wrong' ? status[i] : peeked?.has(i) ? 'peeked' : null);
+  status.forEach((_, i) => {
+    const kind = kindAt(i);
+    if (!kind) return;
     const w = words[i];
     const s = w.surah ?? surah;
     const last = out[out.length - 1];
-    const prev = status[i - 1];
-    const letter = st === 'wrong' ? letters?.get(i) : undefined;
-    const word = { word: w.pos, kind: st, text: w.text, ...(letter ? { letter } : {}) };
-    if (last && (prev === 'missed' || prev === 'wrong') && last.surah === s && last.ayah === w.ayah) last.words.push(word);
+    const letter = kind === 'wrong' ? letters?.get(i) : undefined;
+    const word = { word: w.pos, kind, text: w.text, ...(letter ? { letter } : {}) } as Slip['words'][number];
+    if (last && i > 0 && kindAt(i - 1) && last.surah === s && last.ayah === w.ayah) last.words.push(word);
     else out.push({ surah: s, ayah: w.ayah, words: [word] });
   });
   return out;
@@ -129,6 +131,8 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
   vibrate.current = vibrateOnMistakes;
   const [phase, setPhase] = useState<FollowPhase>({ kind: 'off' });
   const [words, setWords] = useState<ExpectedWord[] | null>(null);
+  // Reciting from memory: the words shown because the reciter peeked, by index.
+  const [peeked, setPeeked] = useState<Set<number>>(() => new Set());
   const [surah, setSurah] = useState(0);
   const [start, setStart] = useState(0);
   // cursor: settled (two hearings agree); lead: where the latest hearing puts the reciter; at: the word
@@ -180,6 +184,7 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
         const list: ExpectedWord[] = lists.flatMap((l, i) => l.map((w) => ({ ...w, surah: surahs[i] })));
         const first = Math.max(0, list.findIndex((w) => w.surah === atSurah && w.ayah >= atAyah));
         setWords(list);
+        setPeeked(new Set());
         setSurah(atSurah);
         setStart(first);
         setSessionId(`${Date.now()}`);
@@ -303,8 +308,10 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
     };
     const marks: WordMark[] = [];
     progress.status.forEach((s, i) => {
-      // Words it wasn't sure of stay unmarked: only what it is sure was missed or changed shows.
+      // Words it wasn't sure of stay unmarked: only what it is sure was missed or changed shows, and
+      // from memory, the words peeked at.
       if (s === 'missed' || s === 'wrong') marks.push({ ...ref(i), kind: s });
+      else if (peeked.has(i)) marks.push({ ...ref(i), kind: 'peeked' });
     });
     // Where the reciter really began (they may start lower on the page than following did).
     const began = progress.begun != null && progress.begun >= 0 ? progress.begun : start;
@@ -317,10 +324,10 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
       // A mistake is one slip: a skipped stretch, however long, or a word said differently. Marks next
       // to each other are one.
       mistakes: progress.status.filter((st, i) => (st === 'missed' || st === 'wrong') && !(i > 0 && (progress.status[i - 1] === 'missed' || progress.status[i - 1] === 'wrong'))).length,
-      slips: slipsOf(words, progress.status, surah, progress.letters),
+      slips: slipsOf(words, progress.status, surah, progress.letters, peeked),
       id: sessionId,
     };
-  }, [words, progress, surah, start, shown, sessionId]);
+  }, [words, progress, surah, start, shown, sessionId, peeked]);
 
   // A recitation ended (stopped, or the end reached): kept in the history, once, if anything was
   // recited. Words before where the reciter began aren't theirs.
@@ -342,15 +349,38 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
       words: recited.length,
       right: recited.filter((st) => st === 'ok' || st === 'unsure').length,
       memory: fromMemory,
-      slips: slipsOf(words, progress.status, surah, progress.letters),
+      slips: slipsOf(words, progress.status, surah, progress.letters, peeked),
     });
-  }, [phase, words, progress, sessionId, surah, fromMemory]);
+  }, [phase, words, progress, sessionId, surah, fromMemory, peeked]);
 
   const clear = useCallback(() => {
     setProgress(null);
     setWords(null);
+    setPeeked(new Set());
     setPhase({ kind: 'off' });
   }, []);
 
-  return { phase, view, begin, stop, clear, debug };
+  /**
+   * Stuck reciting from memory: show the next word still hidden, or the rest of its ayah. The words
+   * shown are kept with the recitation's slips, as words to review.
+   */
+  const peek = useCallback(
+    (what: 'word' | 'ayah') => {
+      if (!words || !progress) return;
+      const began = progress.begun != null && progress.begun >= 0 ? progress.begun : start;
+      let i = Math.max(shown, began);
+      while (i < words.length && (peeked.has(i) || progress.status[i] === 'missed' || progress.status[i] === 'wrong')) i++;
+      if (i >= words.length) return;
+      const next = new Set(peeked);
+      if (what === 'word') next.add(i);
+      else {
+        const at = words[i];
+        for (let j = i; j < words.length && words[j].ayah === at.ayah && words[j].surah === at.surah; j++) next.add(j);
+      }
+      setPeeked(next);
+    },
+    [words, progress, start, shown, peeked],
+  );
+
+  return { phase, view, begin, stop, clear, peek, debug };
 }

@@ -70,7 +70,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange }:
             }}
             style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
           >
-            <Text variant="subhead" color={selected ? 'text' : 'textSecondary'} numberOfLines={1} style={{ fontWeight: selected ? '600' : '500' }}>
+            <Text variant="subhead" color={selected ? 'text' : 'textSecondary'} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ fontWeight: selected ? '600' : '500' }}>
               {o.label}
             </Text>
           </Pressable>

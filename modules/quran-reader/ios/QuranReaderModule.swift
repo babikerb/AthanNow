@@ -1,4 +1,5 @@
 import ExpoModulesCore
+import UIKit
 
 /// The Quran reader: the Madani mushaf set word by word in KFGQPC Hafs, as a native SwiftUI view.
 public class QuranReaderModule: Module {
@@ -74,6 +75,20 @@ public class QuranReaderModule: Module {
 
     View(QuranSearchView.self) {
       ViewName("QuranSearchView")
+    }
+
+    View(SearchBarView.self) {
+      ViewName("SearchBarView")
+      Events("onChangeText", "onSubmit", "onFocusChange")
+      Prop("placeholder") { (view: SearchBarView, value: String) in
+        view.bar.placeholder = value
+      }
+      Prop("tint") { (view: SearchBarView, value: UIColor) in
+        view.bar.tintColor = value
+      }
+      Prop("clearNonce") { (view: SearchBarView, value: Int) in
+        view.clearNonce = value
+      }
     }
   }
 }

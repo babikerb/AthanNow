@@ -65,6 +65,8 @@ function runs(tokens: string[], hit: (w: string) => boolean): SearchRun[] {
 export interface QuranSearchOptions {
   /** Search is showing: the recent searches load, and the query empties when it closes. */
   active: boolean;
+  /** Put in the field as search opens. */
+  initialQuery?: string;
   onClose: () => void;
   currentSurahId: number;
   onSelect: (surahId: number) => void;
@@ -81,7 +83,7 @@ export interface QuranSearchOptions {
  * then surahs, then ayahs. `put` is text to put in the field (a recent search tapped), each time its
  * nonce changes.
  */
-export function useQuranSearch({ active, onClose, currentSurahId, onSelect, onSelectVerse, onSelectPage }: QuranSearchOptions) {
+export function useQuranSearch({ active, initialQuery, onClose, currentSurahId, onSelect, onSelectVerse, onSelectPage }: QuranSearchOptions) {
   const [query, setQuery] = useState('');
   const [put, setPut] = useState({ text: '', nonce: 0 });
   const q = query.trim();
@@ -91,8 +93,11 @@ export function useQuranSearch({ active, onClose, currentSurahId, onSelect, onSe
     if (!active) {
       setQuery('');
       setPut({ text: '', nonce: 0 });
+    } else if (initialQuery) {
+      setQuery(initialQuery);
+      setPut((p) => ({ text: initialQuery, nonce: p.nonce + 1 }));
     }
-  }, [active]);
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Searches that led somewhere, newest first; and the Quran loaded as search opens, so the first
   // words typed find ayahs at once.

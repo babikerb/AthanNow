@@ -12,7 +12,7 @@ const LOG_KEY = 'athannow.quran.reading.v1';
 const KEEP_DAYS = 400;
 
 export interface QuranProgress {
-  /** The daily goal; null when none is set. */
+  /** The goal (pages a day); null when none is set. */
   goal: DailyGoal | null;
   setGoal: (goal: DailyGoal | null) => void;
   /** Pages read today. */
@@ -26,13 +26,16 @@ export interface QuranProgress {
   heardToday: number[];
   /** Pages read today. */
   pagesToday: number[];
-  /** A page has been read for a while today. */
+  /** The reader marked a page read today, or took the mark off. */
   markRead: (page: number) => void;
+  unmarkRead: (page: number) => void;
+  /** Pages read away from the app, counted by hand: one more or one fewer today. */
+  countRead: (delta: 1 | -1) => void;
   /** A surah's recitation reached its end today. */
   markHeard: (surah: number) => void;
 }
 
-/** The daily goal and the reading towards it, saved on the device. */
+/** The goal and the reading towards it, saved on the device. */
 export function useQuranProgress(): QuranProgress {
   const [goal, setGoalState] = useState<DailyGoal | null>(null);
   const [log, setLog] = useState<ReadingLog>(EMPTY_LOG);
@@ -73,12 +76,42 @@ export function useQuranProgress(): QuranProgress {
     return out;
   };
 
+  const trimCount = (days: Record<string, number>) => {
+    const keys = Object.keys(days).sort();
+    if (keys.length <= KEEP_DAYS) return days;
+    const out: Record<string, number> = {};
+    for (const k of keys.slice(-KEEP_DAYS)) out[k] = days[k];
+    return out;
+  };
+
   const markRead = useCallback((page: number) => {
     const key = dayKey();
     setLog((l) => {
       const list = l.days[key] ?? [];
       if (list.includes(page)) return l;
       return { ...l, days: trim({ ...l.days, [key]: [...list, page] }) };
+    });
+  }, []);
+
+  const unmarkRead = useCallback((page: number) => {
+    const key = dayKey();
+    setLog((l) => {
+      const list = l.days[key] ?? [];
+      if (!list.includes(page)) return l;
+      return { ...l, days: { ...l.days, [key]: list.filter((p) => p !== page) } };
+    });
+  }, []);
+
+  const countRead = useCallback((delta: 1 | -1) => {
+    const key = dayKey();
+    setLog((l) => {
+      const extra = l.extra?.[key] ?? 0;
+      if (delta > 0) return { ...l, extra: trimCount({ ...l.extra, [key]: extra + 1 }) };
+      // One fewer: a page counted by hand first, else the page marked last.
+      if (extra > 0) return { ...l, extra: { ...l.extra, [key]: extra - 1 } };
+      const list = l.days[key] ?? [];
+      if (!list.length) return l;
+      return { ...l, days: { ...l.days, [key]: list.slice(0, -1) } };
     });
   }, []);
 
@@ -106,7 +139,7 @@ export function useQuranProgress(): QuranProgress {
         ? [
             {
               id: 'daily',
-              title: 'Daily reading',
+              title: 'Your reading',
               body: `${pagesLabel(goal.pages)} today keeps your streak going.`,
               hour: goal.reminder.hour,
               minute: goal.reminder.minute,
@@ -134,6 +167,8 @@ export function useQuranProgress(): QuranProgress {
     heardToday: log.heard[today] ?? [],
     pagesToday: log.days[today] ?? [],
     markRead,
+    unmarkRead,
+    countRead,
     markHeard,
   };
 }

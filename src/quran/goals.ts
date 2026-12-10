@@ -19,10 +19,12 @@ export interface DailyGoal {
 /** The goals to choose from: a page, a few, half a juz, a juz. */
 export const GOAL_CHOICES = [1, 2, 5, 10, 20] as const;
 
-/** Pages read each day, and surahs heard to the end. */
+/** Pages marked read each day, pages counted by hand (read away from the app), and surahs heard to
+ *  the end. */
 export interface ReadingLog {
   days: Record<string, number[]>;
   heard: Record<string, number[]>;
+  extra?: Record<string, number>;
 }
 
 export const EMPTY_LOG: ReadingLog = { days: {}, heard: {} };
@@ -58,7 +60,7 @@ export function khatmLabel(pages: number): string {
 
 /** Pages read on a day. */
 export function readOn(log: ReadingLog, key: string): number {
-  return log.days[key]?.length ?? 0;
+  return (log.days[key]?.length ?? 0) + (log.extra?.[key] ?? 0);
 }
 
 /**

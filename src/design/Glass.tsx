@@ -33,8 +33,13 @@ export function GlassButton({
   children,
   disabled,
   tint,
+  onLongPress,
+  longPressLabel,
 }: {
   onPress: () => void;
+  /** Holding it does something more; VoiceOver offers it as an action named `longPressLabel`. */
+  onLongPress?: () => void;
+  longPressLabel?: string;
   label: string;
   hint?: string;
   style?: StyleProp<ViewStyle>;
@@ -51,9 +56,19 @@ export function GlassButton({
           haptic.select();
           onPress();
         }}
+        onLongPress={
+          onLongPress
+            ? () => {
+                haptic.medium();
+                onLongPress();
+              }
+            : undefined
+        }
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityHint={hint}
+        accessibilityActions={onLongPress ? [{ name: 'longpress', label: longPressLabel ?? label }] : undefined}
+        onAccessibilityAction={onLongPress ? (e) => e.nativeEvent.actionName === 'longpress' && onLongPress() : undefined}
         style={{ flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' }}
       >
         {children}

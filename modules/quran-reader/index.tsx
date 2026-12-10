@@ -15,10 +15,11 @@ export interface WordRef {
 
 /** A word marked while following a recitation from the microphone. */
 export interface WordMark extends WordRef {
-  kind: 'missed' | 'wrong' | 'unsure';
+  /** `peeked`: shown while reciting from memory because the reciter asked to see it (drawn as unsure). */
+  kind: 'missed' | 'wrong' | 'unsure' | 'peeked';
 }
 
-const MARK_KIND = { missed: 1, wrong: 2, unsure: 3 } as const;
+const MARK_KIND = { missed: 1, wrong: 2, unsure: 3, peeked: 3 } as const;
 
 export interface QuranReaderProps {
   style?: StyleProp<ViewStyle>;
@@ -218,6 +219,61 @@ export function AirPlayButton({ tint, style }: { tint: string; style?: StyleProp
     <Host style={[{ width: 44, height: 44 }, style]} ignoreSafeArea="all">
       <NativeAirPlay tintHex={tint} />
     </Host>
+  );
+}
+
+// Optional: a build from before the search bar goes without it (the app shows its own field).
+const NativeSearchBar: React.ComponentType<{
+  placeholder: string;
+  tint: string;
+  clearNonce: number;
+  onChangeText: (e: { nativeEvent: { text: string } }) => void;
+  onSubmit: (e: { nativeEvent: { text: string } }) => void;
+  onFocusChange: (e: { nativeEvent: { focused: boolean } }) => void;
+  style?: StyleProp<ViewStyle>;
+}> | null = (() => {
+  if (Platform.OS !== 'ios') return null;
+  try {
+    const views = (globalThis as { expo?: { getViewConfig?: (m: string, v?: string) => unknown } }).expo?.getViewConfig?.('QuranReader', 'SearchBarView');
+    if (views === null) return null;
+    return requireNativeView('QuranReader', 'SearchBarView');
+  } catch {
+    return null;
+  }
+})();
+
+export const hasSearchBar = NativeSearchBar != null;
+
+/** UIKit's own search bar: the rounded field, its clear button, and Cancel while it's in use. */
+export function SearchBar({
+  placeholder,
+  tint,
+  clearNonce = 0,
+  onChangeText,
+  onSubmit,
+  onFocusChange,
+  style,
+}: {
+  placeholder: string;
+  tint: string;
+  /** Empties the field each time it changes. */
+  clearNonce?: number;
+  onChangeText: (text: string) => void;
+  onSubmit?: (text: string) => void;
+  onFocusChange?: (focused: boolean) => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  if (!NativeSearchBar) return null;
+  return (
+    <NativeSearchBar
+      placeholder={placeholder}
+      tint={tint}
+      clearNonce={clearNonce}
+      onChangeText={(e) => onChangeText(e.nativeEvent.text)}
+      onSubmit={(e) => onSubmit?.(e.nativeEvent.text)}
+      onFocusChange={(e) => onFocusChange?.(e.nativeEvent.focused)}
+      style={style}
+    />
   );
 }
 

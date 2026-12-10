@@ -70,11 +70,11 @@ function slipKind(s: Slip): string {
   // A letter said for another: which, as the reciter will want to know.
   const letter = s.words.length === 1 ? s.words[0].letter : undefined;
   if (letter) return letter.said ? `Said ${letter.said} for ${letter.expected}` : `${letter.expected} not said`;
+  const peeked = s.words.filter((w) => w.kind === 'peeked').length;
   const missed = s.words.filter((w) => w.kind === 'missed').length;
-  const wrong = s.words.length - missed;
-  if (!wrong) return 'Missed';
-  if (!missed) return 'Said differently';
-  return 'Missed, said differently';
+  const wrong = s.words.length - missed - peeked;
+  const parts = [missed ? 'Missed' : '', wrong ? 'Said differently' : '', peeked ? 'Peeked' : ''].filter(Boolean);
+  return parts.length > 1 ? `${parts[0]}, ${parts.slice(1).join(', ').toLowerCase()}` : parts[0] ?? 'Missed';
 }
 
 /**
