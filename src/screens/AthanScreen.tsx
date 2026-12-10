@@ -342,12 +342,12 @@ export default function AthanScreen() {
             <Pressable
               onPress={() => setCalendarOpen(true)}
               accessibilityRole="button"
-              accessibilityLabel="This month's prayer times"
+              accessibilityLabel="Monthly prayer times"
               accessibilityHint="Shows the prayer times for every day of the month"
               style={({ pressed }) => [styles.skyButton, { backgroundColor: veil, opacity: pressed ? 0.7 : 1 }]}
             >
               <Text variant="subhead" numberOfLines={1} style={[ink, { fontWeight: '600' }]}>
-                This month
+                Monthly times
               </Text>
             </Pressable>
           </View>
