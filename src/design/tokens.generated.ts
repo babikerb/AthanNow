@@ -352,7 +352,13 @@ export const paletteTokens = {
       "#B7A4FF",
       "#F3A6DF",
       "#9FC9FF"
-    ]
+    ],
+    "ayahFillLight": "#D8E9D8",
+    "ayahCrownLight": "#FF0080",
+    "ayahJewelLight": "#2CA4AB",
+    "ayahFillDark": "#2E544F",
+    "ayahCrownDark": "#AA8A1C",
+    "ayahJewelDark": "#009B68"
   },
   "sky": {
     "cardOnDark": "#FFFFFF6B",

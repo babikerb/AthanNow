@@ -391,30 +391,27 @@ struct SurahHeader: View {
   }
 
   @ViewBuilder private var header: some View {
-    // As the coloured tajweed mushaf heads a surah: a deep green band with the classic ornament in
-    // gold, a cream cartouche in the middle with the surah's name, and a medallion at each
-    // end, its place in the mushaf on the right and its place in the order of revelation on the left.
+    // In the colours of the page's ayah end markers, read from its font: the band in the marker's
+    // fill, the classic ornament in its crowns' colour, the cartouche in the page's own colour with the
+    // surah's name in its ink, and a medallion at each end, its place in the mushaf on the right and in
+    // the order of revelation on the left.
     let w = width
     let h = w / SurahHeader.aspect
-    // Light pages: the printed colours. Dark pages: the same set in the dark, a near-black cartouche
-    // with the name in the page's light ink, the green and gold deepened.
-    let dark = theme.dark
-    let green = Color(hexString: dark ? "#163D28" : "#1F5A3A")
-    let deep = Color(hexString: dark ? "#0F2E1E" : "#164A2F")
-    let gold = Color(hexString: dark ? "#B08F45" : "#C9A54E")
-    let cream = Color(hexString: dark ? "#121A15" : "#F6EFDC")
-    let ink = dark ? theme.ink : Color(hexString: "#1E1A14")
-    let label = Color(hexString: dark ? "#E6DCC4" : "#F6EFDC")
+    let marker = PageFonts.shared.markerColours(dark: theme.dark)
+    let cartouche = theme.background
+    let ink = theme.ink
+    let label = theme.ink
     let band = RoundedRectangle(cornerRadius: h * 0.03, style: .continuous)
     ZStack {
-      // The green ground, the cream cartouche, then the classic header's own ornament over both in
-      // gold (the Quranic Universal Library frame, drawn from its outline), as the printed header.
-      band.fill(green)
+      // The ground in the marker's fill, the cartouche in the page's colour, then the classic header's
+      // own ornament over both in the marker's crown colour (the Quranic Universal Library frame, drawn
+      // from its outline), as the printed header.
+      band.fill(marker.fill)
       Capsule(style: .continuous)
-        .fill(cream)
+        .fill(cartouche)
         .frame(width: w * 0.46, height: h * 0.6)
       GlyphShape(font: MushafFont.common, character: 0xE000)
-        .fill(gold)
+        .fill(marker.crown)
       GlyphShape(font: MushafFont.surahName, character: UInt32(0xE000 + surah), stretch: 1.3)
         .fill(ink)
         .frame(width: w * 0.36, height: h * 0.5)
