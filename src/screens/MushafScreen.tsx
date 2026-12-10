@@ -722,6 +722,8 @@ function Reader({ display }: { display: Display }) {
 
   return (
     <View style={{ flex: 1 }}>
+      {/* Its own layer: what stands above the list inside it stays under the reader. */}
+      <View style={{ flex: 1, zIndex: 0 }} collapsable={false}>
       <QuranHome
         pageColors={{ bg: pagePalette.bg, text: pagePalette.text, dark: pagePalette.dark }}
         dark={appDark}
@@ -738,6 +740,7 @@ function Reader({ display }: { display: Display }) {
         }}
         onOpenGoals={() => setGoalsOpen(true)}
       />
+      </View>
       {reading ? (
         <>
           {(
@@ -745,6 +748,8 @@ function Reader({ display }: { display: Display }) {
                 style={[
                   StyleSheet.absoluteFill,
                   {
+                    // Over the whole of the tab, its header too (which stands above its own list).
+                    zIndex: 10,
                     backgroundColor: pageBg,
                     transform: [
                       {
