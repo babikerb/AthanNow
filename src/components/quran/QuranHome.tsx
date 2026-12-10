@@ -63,10 +63,10 @@ export function QuranHome({
   const { width } = useWindowDimensions();
   const gutter = width <= 375 ? t.spacing.lg : t.spacing.xl;
   const [tab, setTab] = useState<Tab>("surah");
-  const today = progress.statuses.filter((s) => s.today);
-  const open = today.filter((s) => !s.done).length;
+  const goal = progress.goal;
   const friday = new Date().getDay() === 5;
-  const kahfGoal = progress.statuses.find((s) => s.goal.target.kind === "surah" && s.goal.target.surah === 18);
+  // Al-Kahf read (its pages, 293 to 304) or heard to the end today: the Friday card goes.
+  const kahfDone = progress.heardToday.includes(18) || Array.from({ length: 12 }, (_, i) => 293 + i).every((p) => progress.pagesToday.includes(p));
   // The surah last read, marked in the list.
   const reading = started ? surahForPage(lastPage) : 0;
 
@@ -78,14 +78,14 @@ export function QuranHome({
         scrolled={scrolled}
         actions={[
           { icon: "magnifyingglass", label: "Search the Quran", onPress: onSearch },
-          today.length
+          goal
             ? {
-                content: <GoalRings progress={today.map((s) => s.progress)} size={22} stroke={3} dark={dark} />,
-                label: "Goals",
-                hint: `${open ? `${open} to go today` : "All done today"}. Opens your reading goals`,
+                content: <GoalRings progress={[progress.fraction]} size={22} stroke={3} dark={dark} />,
+                label: "Daily goal",
+                hint: `${progress.done ? "Done today" : `${progress.readToday} of ${goal.pages} pages today`}. Opens your daily goal`,
                 onPress: onOpenGoals,
               }
-            : { icon: "target", label: "Goals", hint: "Opens your reading goals", onPress: onOpenGoals },
+            : { icon: "target", label: "Daily goal", hint: "Sets a daily reading goal", onPress: onOpenGoals },
         ]}
       />
 
@@ -98,7 +98,7 @@ export function QuranHome({
       >
         <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.xs, gap: t.spacing.md }}>
           <ContinueRow pageColors={pageColors} lastPage={lastPage} started={started} onContinue={onContinue} onOpenPage={onOpenPage} />
-          {friday && !(kahfGoal && kahfGoal.done) ? (
+          {friday && !kahfDone ? (
             <PressableScale scaleTo={0.99} onPress={() => onOpenSurah(18)} accessibilityRole="button" accessibilityLabel="It's Friday. Read Al-Kahf">
               <Card padded={false} style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.sm }}>
                 <View style={{ flex: 1 }}>

@@ -2,41 +2,49 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { setGoalReminders, type GoalReminderPlan } from '../utils/notifications';
-import { dayKey, EMPTY_LOG, goalStatus, goalTitle, reminderBody, upgradeGoal, type Goal, type GoalStatus, type NewGoal, type ReadingLog } from './goals';
+import { dayKey, EMPTY_LOG, goalFromOld, pagesLabel, readOn, streakOf, type DailyGoal, type ReadingLog } from './goals';
 
-const GOALS_KEY = 'athannow.quran.goals.v1';
+const GOAL_KEY = 'athannow.quran.dailyGoal.v1';
+/** Goals as they were kept before they were made simple: read once, to carry the goal over. */
+const OLD_GOALS_KEY = 'athannow.quran.goals.v1';
 const LOG_KEY = 'athannow.quran.reading.v1';
-// Days of reading kept: enough for a long khatm goal, small enough to stay quick.
+// Days of reading kept: enough for any streak, small enough to stay quick.
 const KEEP_DAYS = 400;
 
 export interface QuranProgress {
-  goals: Goal[];
-  statuses: GoalStatus[];
-  addGoal: (goal: NewGoal) => void;
-  updateGoal: (id: string, goal: NewGoal) => void;
-  /** Ticks (or unticks) a goal as done today. */
-  toggleToday: (id: string) => void;
-  /** Ticks (or unticks) a goal as finished. */
-  setFinished: (id: string, finished: boolean) => void;
-  removeGoal: (id: string) => void;
+  /** The daily goal; null when none is set. */
+  goal: DailyGoal | null;
+  setGoal: (goal: DailyGoal | null) => void;
+  /** Pages read today. */
+  readToday: number;
+  /** 0 to 1 towards today's goal (0 with none). */
+  fraction: number;
+  done: boolean;
+  /** Days in a row the goal was met. */
+  streak: number;
+  /** Surahs heard to the end today. */
+  heardToday: number[];
+  /** Pages read today. */
+  pagesToday: number[];
   /** A page has been read for a while today. */
   markRead: (page: number) => void;
   /** A surah's recitation reached its end today. */
   markHeard: (surah: number) => void;
 }
 
-/** Goals and the reading towards them, saved on the device. */
+/** The daily goal and the reading towards it, saved on the device. */
 export function useQuranProgress(): QuranProgress {
-  const [goals, setGoals] = useState<Goal[]>([]);
+  const [goal, setGoalState] = useState<DailyGoal | null>(null);
   const [log, setLog] = useState<ReadingLog>(EMPTY_LOG);
   const [ready, setReady] = useState(false);
-  // The date rolls over while the app is open, so statuses are worked out against a clock that ticks.
+  // The date rolls over while the app is open, so today is worked out against a clock that ticks.
   const [today, setToday] = useState(dayKey());
 
   useEffect(() => {
-    Promise.all([AsyncStorage.getItem(GOALS_KEY), AsyncStorage.getItem(LOG_KEY)])
-      .then(([g, l]) => {
-        if (g) setGoals((JSON.parse(g) as unknown[]).map(upgradeGoal).filter((x): x is Goal => !!x));
+    Promise.all([AsyncStorage.getItem(GOAL_KEY), AsyncStorage.getItem(OLD_GOALS_KEY), AsyncStorage.getItem(LOG_KEY)])
+      .then(([g, old, l]) => {
+        if (g) setGoalState(JSON.parse(g) as DailyGoal | null);
+        else if (old) setGoalState(goalFromOld(JSON.parse(old)));
         if (l) setLog({ ...EMPTY_LOG, ...JSON.parse(l) });
       })
       .catch(() => {})
@@ -46,8 +54,8 @@ export function useQuranProgress(): QuranProgress {
   }, []);
 
   useEffect(() => {
-    if (ready) AsyncStorage.setItem(GOALS_KEY, JSON.stringify(goals)).catch(() => {});
-  }, [goals, ready]);
+    if (ready) AsyncStorage.setItem(GOAL_KEY, JSON.stringify(goal)).catch(() => {});
+  }, [goal, ready]);
 
   // Written a moment after the last change, so turning pages doesn't write on every one.
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -83,44 +91,30 @@ export function useQuranProgress(): QuranProgress {
     });
   }, []);
 
-  const addGoal = useCallback((goal: NewGoal) => {
-    setGoals((gs) => [...gs, { ...goal, id: `${Date.now()}-${Math.round(Math.random() * 1e6)}`, startedOn: dayKey(), createdAt: Date.now() }]);
-  }, []);
-  const updateGoal = useCallback((id: string, goal: NewGoal) => setGoals((gs) => gs.map((g) => (g.id === id ? { ...g, ...goal } : g))), []);
-  const removeGoal = useCallback((id: string) => setGoals((gs) => gs.filter((g) => g.id !== id)), []);
-  const toggleToday = useCallback(
-    (id: string) =>
-      setGoals((gs) =>
-        gs.map((g) => {
-          if (g.id !== id) return g;
-          const key = dayKey();
-          const checked = g.checked ?? [];
-          // Kept to the last year of ticks.
-          const next = checked.includes(key) ? checked.filter((d) => d !== key) : [...checked, key].slice(-366);
-          return { ...g, checked: next };
-        }),
-      ),
-    [],
-  );
-  const setFinished = useCallback((id: string, finished: boolean) => setGoals((gs) => gs.map((g) => (g.id === id ? { ...g, finished } : g))), []);
+  const setGoal = useCallback((g: DailyGoal | null) => setGoalState(g), []);
 
-  const statuses = useMemo(() => goals.map((g) => goalStatus(g, log)), [goals, log, today]); // eslint-disable-line react-hooks/exhaustive-deps
+  const readToday = readOn(log, today);
+  const fraction = goal ? Math.min(1, readToday / goal.pages) : 0;
+  const done = !!goal && readToday >= goal.pages;
+  const streak = useMemo(() => (goal ? streakOf(goal, log) : 0), [goal, log, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The reminders, booked again only when what they say or when they come changes. A goal read
-  // in full (the Quran by a date, a surah in your own time) reminds no more.
+  // The reminder, booked again only when it changes: each day at its time, but not today once the
+  // day's pages are read.
   const plans = useMemo<GoalReminderPlan[]>(
     () =>
-      statuses
-        .filter((s) => s.goal.reminder && s.detail !== 'Finished')
-        .map(({ goal: g }) => ({
-          id: g.id,
-          title: goalTitle(g),
-          body: reminderBody(g),
-          hour: g.reminder!.hour,
-          minute: g.reminder!.minute,
-          weekdays: g.schedule.kind === 'days' ? [...g.schedule.days].sort() : undefined,
-        })),
-    [statuses],
+      goal?.reminder
+        ? [
+            {
+              id: 'daily',
+              title: 'Daily reading',
+              body: `${pagesLabel(goal.pages)} today keeps your streak going.`,
+              hour: goal.reminder.hour,
+              minute: goal.reminder.minute,
+              skipDay: done ? today : undefined,
+            },
+          ]
+        : [],
+    [goal, done, today],
   );
   const planKey = JSON.stringify(plans);
   const lastPlan = useRef<string | null>(null);
@@ -130,5 +124,16 @@ export function useQuranProgress(): QuranProgress {
     setGoalReminders(plans).catch(() => {});
   }, [planKey, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { goals, statuses, addGoal, updateGoal, removeGoal, toggleToday, setFinished, markRead, markHeard };
+  return {
+    goal,
+    setGoal,
+    readToday,
+    fraction,
+    done,
+    streak,
+    heardToday: log.heard[today] ?? [],
+    pagesToday: log.days[today] ?? [],
+    markRead,
+    markHeard,
+  };
 }

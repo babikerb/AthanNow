@@ -379,9 +379,11 @@ function Reader({ display }: { display: Display }) {
     );
     return () => sub.remove();
   }, []);
+  // A page counts towards the daily goal once it has been open a little while: turning past it doesn't.
   useEffect(() => {
     if (!reading || !focused || !active) return;
-    progress.markRead(page);
+    const id = setTimeout(() => progress.markRead(page), 15000);
+    return () => clearTimeout(id);
   }, [page, reading, focused, active]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The tab bar is hidden while the mushaf is open, and back when leaving the tab.

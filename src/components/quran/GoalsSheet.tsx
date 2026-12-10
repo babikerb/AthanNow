@@ -1,180 +1,117 @@
-import { Button as MenuButton } from '@expo/ui/swift-ui';
+import { DatePicker, Host } from '@expo/ui/swift-ui';
 import { SymbolView } from 'expo-symbols';
-import React, { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Linking, ScrollView, View } from 'react-native';
 
-import { useSettings } from '../../context/SettingsContext';
-import { Button } from '../../design/Button';
-import { Caption } from '../../design/Card';
-import { ListGroup } from '../../design/List';
-import { PressableScale } from '../../design/PressableScale';
+import { ListGroup, ListRow, SectionHeader } from '../../design/List';
 import { Text } from '../../design/Text';
+import { Toggle } from '../../design/Toggle';
 import { useTheme } from '../../design/theme';
-import { reminderClock, todayHeadline, todaySummary, type Goal, type GoalStatus } from '../../quran/goals';
+import { dayKey, GOAL_CHOICES, khatmLabel, pagesLabel } from '../../quran/goals';
 import type { QuranProgress } from '../../quran/useQuranProgress';
-import { radius, space } from '../../theme/theme';
-import { NativeMenu } from '../NativeMenu';
-import { Sheet, SheetIconButton } from '../Sheet';
-import { GoalEditor } from './GoalEditor';
-import { GoalRings, ringColors } from './GoalRings';
-
-/** One goal in a list: its mark (a ring's colour, or a check once done), what it is, how it stands. */
-function GoalRow({
-  status,
-  color,
-  onEdit,
-  onRemove,
-  onTick,
-  onFinish,
-}: {
-  status: GoalStatus;
-  color?: string;
-  onEdit: () => void;
-  onRemove: () => void;
-  /** Ticks it done today (or, for one in your own time, finished). */
-  onTick: () => void;
-  /** Ticks it finished (goals in all), or unticks. */
-  onFinish?: () => void;
-}) {
-  const t = useTheme();
-  const { use24Hour } = useSettings();
-  const reminder = status.goal.reminder;
-  const streak = status.streak > 1 ? `. ${status.streak} ${status.goal.schedule.kind === 'days' ? 'in a row' : 'day streak'}` : '';
-  const detail = `${status.detail}${streak}${reminder ? `. Reminder at ${reminderClock(reminder, use24Hour)}` : ''}`;
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      {/* The whole row is the tick: only the reader marks a goal done. */}
-      <PressableScale
-        scaleTo={1}
-        haptic="success"
-        onPress={onTick}
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: status.done }}
-        accessibilityLabel={`${status.title}, ${detail}`}
-        accessibilityHint={status.done ? 'Unticks it' : 'Ticks it as done'}
-        style={{ flex: 1 }}
-      >
-        {({ pressed }) => (
-          <View style={{ minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md, paddingVertical: t.spacing.md, paddingLeft: t.spacing.lg, backgroundColor: pressed ? t.c.surface2 : 'transparent' }}>
-            {status.done ? (
-              <SymbolView name="checkmark.circle.fill" size={26} tintColor={color ?? t.c.accent} style={{ width: 28, height: 28 }} />
-            ) : (
-              <View style={{ width: 24, height: 24, margin: space.xxs, borderRadius: radius.pill, borderWidth: 2, borderColor: color ?? t.c.glyphQuiet }} />
-            )}
-            <View style={{ flex: 1 }}>
-              <Text variant="body" numberOfLines={1} style={{ fontWeight: '600' }}>
-                {status.title}
-              </Text>
-              <Text variant="footnote" color="textSecondary" numberOfLines={2}>
-                {detail}
-              </Text>
-            </View>
-          </View>
-        )}
-      </PressableScale>
-      <NativeMenu
-        width={44}
-        height={44}
-        colorScheme={t.scheme}
-        items={
-          <>
-            {onFinish ? (
-              <MenuButton label={status.goal.finished ? 'Not finished yet' : 'Mark as finished'} onPress={onFinish} />
-            ) : null}
-            <MenuButton label="Edit" onPress={onEdit} />
-            <MenuButton label="Remove" role="destructive" onPress={onRemove} />
-          </>
-        }
-      >
-        <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={`Options for ${status.title}`}>
-          <SymbolView name="ellipsis" size={15} tintColor={t.c.textSecondary} style={{ width: 20, height: 20 }} />
-        </View>
-      </NativeMenu>
-    </View>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  const t = useTheme();
-  return (
-    <View style={{ marginTop: t.spacing.xxl, gap: t.spacing.sm }}>
-      <Caption header style={{ paddingHorizontal: t.spacing.lg }}>
-        {title}
-      </Caption>
-      <ListGroup dividerInset={t.spacing.lg + 26 + t.spacing.md}>{children}</ListGroup>
-    </View>
-  );
-}
+import { space } from '../../theme/theme';
+import { getNotificationPermissionState, requestNotificationPermissionState } from '../../utils/notifications';
+import { Sheet } from '../Sheet';
+import { GoalRings } from './GoalRings';
 
 /**
- * Reading goals: today's rings, then each goal with how it stands and its reminder. With none yet,
- * a few words and a button to set one; nothing opens by itself.
+ * The daily goal, simply: how many pages a day, with today's ring and streak, and a reminder if
+ * wanted. Pages count by themselves as they're read; there's nothing to tick.
  */
 export function GoalsSheet({ visible, onClose, progress, dark }: { visible: boolean; onClose: () => void; progress: QuranProgress; dark: boolean }) {
   const t = useTheme();
-  const today = progress.statuses.filter((s) => s.today);
-  const later = progress.statuses.filter((s) => !s.today);
-  const colors = ringColors(dark);
-  // The editor: closed, a new goal, or one being changed.
-  const [editing, setEditing] = useState<Goal | 'new' | null>(null);
-  const empty = !progress.goals.length;
+  const { goal, setGoal, readToday, fraction, done, streak } = progress;
+  const [blocked, setBlocked] = useState(false);
 
-  const row = (s: GoalStatus, color?: string) => (
-    <GoalRow
-      key={s.goal.id}
-      status={s}
-      color={color}
-      onEdit={() => setEditing(s.goal)}
-      onRemove={() => progress.removeGoal(s.goal.id)}
-      onTick={() =>
-        s.goal.schedule.kind === 'open' || s.goal.finished ? progress.setFinished(s.goal.id, !s.goal.finished) : progress.toggleToday(s.goal.id)
-      }
-      onFinish={s.goal.schedule.kind === 'by' ? () => progress.setFinished(s.goal.id, !s.goal.finished) : undefined}
-    />
-  );
+  useEffect(() => {
+    if (visible && goal?.reminder) getNotificationPermissionState().then((p) => setBlocked(p.status !== 'granted')).catch(() => {});
+  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const choose = (pages: number) => setGoal(goal ? { ...goal, pages } : { pages, startedOn: dayKey() });
+
+  const turnReminder = async (on: boolean) => {
+    if (!goal) return;
+    setGoal({ ...goal, reminder: on ? (goal.reminder ?? { hour: 20, minute: 0 }) : undefined });
+    if (!on) return setBlocked(false);
+    try {
+      const now = await getNotificationPermissionState();
+      const p = now.status === 'granted' || !now.canAskAgain ? now : await requestNotificationPermissionState();
+      setBlocked(p.status !== 'granted');
+    } catch {
+      setBlocked(true);
+    }
+  };
+
+  const reminderAt = useMemo(() => {
+    const d = new Date();
+    d.setHours(goal?.reminder?.hour ?? 20, goal?.reminder?.minute ?? 0, 0, 0);
+    return d;
+  }, [goal?.reminder?.hour, goal?.reminder?.minute]);
+
+  const headline = !goal ? 'Read a little every day' : done ? 'Done for today' : `${Math.max(0, goal.pages - readToday)} ${goal.pages - readToday === 1 ? 'page' : 'pages'} to go`;
+  const detail = !goal
+    ? 'Pick how much. Pages count by themselves as you read.'
+    : `${Math.min(readToday, goal.pages)} of ${goal.pages} ${goal.pages === 1 ? 'page' : 'pages'} today${streak > 1 ? `. ${streak} days in a row` : ''}`;
 
   return (
-    <Sheet
-      visible={visible}
-      onClose={onClose}
-      title="Goals"
-      headerRight={empty ? undefined : <SheetIconButton name="plus" label="New goal" tint="accent" onPress={() => setEditing('new')} />}
-    >
-      <View style={{ flex: 1 }}>
-        {empty ? (
-          <ScrollView contentContainerStyle={{ alignItems: 'center', paddingHorizontal: t.spacing.xxxl, paddingTop: t.spacing.md, paddingBottom: t.spacing.huge, gap: t.spacing.md }}>
-            <Text variant="title3" header style={{ textAlign: 'center' }}>
-              No goals yet
-            </Text>
-            <Button label="Set a goal" onPress={() => setEditing('new')} style={{ marginTop: t.spacing.md, alignSelf: 'stretch' }} />
-          </ScrollView>
-        ) : (
-          <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: t.spacing.xxxl * 2 }}>
-            <Text variant="title2" header style={{ marginTop: t.spacing.xs }}>
-              {todayHeadline(progress.statuses)}
-            </Text>
-            <Text variant="subhead" color="textSecondary" style={{ marginTop: t.spacing.xs }}>
-              {todaySummary(progress.statuses)}
-            </Text>
+    <Sheet visible={visible} onClose={onClose} title="Daily goal" size="large">
+      <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: space.huge }}>
+        <View style={{ alignItems: 'center', gap: t.spacing.sm, paddingTop: t.spacing.md, paddingBottom: t.spacing.lg }}>
+          {goal ? (
+            <GoalRings progress={[fraction]} size={space.giant * 2} dark={dark} />
+          ) : (
+            <SymbolView name="book.pages" size={40} tintColor={t.c.textSecondary} style={{ width: space.giant, height: space.giant }} />
+          )}
+          <Text variant="title2" header style={{ textAlign: 'center', marginTop: t.spacing.sm }}>
+            {headline}
+          </Text>
+          <Text variant="subhead" color="textSecondary" style={{ textAlign: 'center' }}>
+            {detail}
+          </Text>
+        </View>
 
-            {today.length ? (
-              <View style={{ alignItems: 'center', marginTop: t.spacing.xxl }}>
-                <GoalRings progress={today.map((s) => s.progress)} size={184} dark={dark} />
-              </View>
-            ) : null}
+        <SectionHeader title="Each day" />
+        <ListGroup>
+          {GOAL_CHOICES.map((p) => (
+            <ListRow
+              key={p}
+              title={pagesLabel(p)}
+              subtitle={khatmLabel(p)}
+              selected={goal?.pages === p}
+              onPress={() => choose(p)}
+              accessory={goal?.pages === p ? <SymbolView name="checkmark" size={16} weight="semibold" tintColor={t.c.accent} style={{ width: space.xl, height: space.xl }} /> : <View />}
+            />
+          ))}
+        </ListGroup>
 
-            {today.length ? <Section title="Today">{today.map((s, i) => row(s, i < 4 ? colors[i] : undefined))}</Section> : null}
-            {later.length ? <Section title="Other goals">{later.map((s) => row(s))}</Section> : null}
-          </ScrollView>
-        )}
-        <GoalEditor
-          visible={editing !== null}
-          goal={editing === 'new' ? undefined : (editing ?? undefined)}
-          onClose={() => setEditing(null)}
-          onSave={(g) => (editing && editing !== 'new' ? progress.updateGoal(editing.id, g) : progress.addGoal(g))}
-          onRemove={editing && editing !== 'new' ? () => progress.removeGoal(editing.id) : undefined}
-        />
-      </View>
+        {goal ? (
+          <>
+            <SectionHeader title="Reminder" />
+            <ListGroup footer={blocked ? 'Notifications are off for MyDeen. Turn them on in Settings to get this reminder.' : 'Not sent on a day you’ve already read.'}>
+              <ListRow title="Remind me" accessory={<Toggle label="Remind me" value={!!goal.reminder} onValueChange={turnReminder} />} />
+              {goal.reminder ? (
+                <View style={{ minHeight: 44, paddingHorizontal: t.spacing.lg, justifyContent: 'center' }}>
+                  <Host matchContents={{ vertical: true }} colorScheme={t.scheme} style={{ minHeight: 44 }}>
+                    <DatePicker
+                      title="Time"
+                      selection={reminderAt}
+                      displayedComponents={['hourAndMinute']}
+                      onDateChange={(d) => setGoal({ ...goal, reminder: { hour: d.getHours(), minute: d.getMinutes() } })}
+                    />
+                  </Host>
+                </View>
+              ) : null}
+              {goal.reminder && blocked ? <ListRow title="Open Settings" onPress={() => Linking.openSettings().catch(() => {})} /> : null}
+            </ListGroup>
+
+            <View style={{ marginTop: t.spacing.xxl }}>
+              <ListGroup>
+                <ListRow title="Turn off the goal" destructive onPress={() => setGoal(null)} />
+              </ListGroup>
+            </View>
+          </>
+        ) : null}
+      </ScrollView>
     </Sheet>
   );
 }

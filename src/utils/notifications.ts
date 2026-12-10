@@ -103,6 +103,9 @@ export interface GoalReminderPlan {
   minute: number;
   /** Weekdays, 0 for Sunday; every day when left out. */
   weekdays?: number[];
+  /** yyyy-mm-dd: not on this day (today's reading is already done). Then the coming week is booked
+   *  day by day instead of repeating, and booked again as the app opens. */
+  skipDay?: string;
 }
 
 async function storedGoalReminders(): Promise<GoalReminderPlan[]> {
@@ -120,7 +123,16 @@ async function bookGoalReminders(plans: GoalReminderPlan[]): Promise<number> {
   for (const p of plans) {
     const content: Notifications.NotificationContentInput = { title: p.title, body: p.body, sound: 'default' };
     try {
-      if (p.weekdays?.length) {
+      if (p.skipDay) {
+        const now = new Date();
+        for (let i = 0; i < 7; i++) {
+          const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, p.hour, p.minute);
+          const key = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
+          if (key === p.skipDay || at <= now) continue;
+          await Notifications.scheduleNotificationAsync({ identifier: `${GOAL_PREFIX}${p.id}-d${i}`, content, trigger: dateTrigger(at) });
+          n++;
+        }
+      } else if (p.weekdays?.length) {
         for (const d of p.weekdays) {
           await Notifications.scheduleNotificationAsync({
             identifier: `${GOAL_PREFIX}${p.id}-${d}`,
