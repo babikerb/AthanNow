@@ -391,27 +391,26 @@ struct SurahHeader: View {
   }
 
   @ViewBuilder private var header: some View {
-    // In the colours of the page's ayah end markers, read from its font: the band in the marker's
-    // fill, the classic ornament in its crowns' colour, the cartouche in the page's own colour with the
-    // surah's name in its ink, and a medallion at each end, its place in the mushaf on the right and in
-    // the order of revelation on the left.
+    // Drawn as the page's ayah end markers are, in their colours read from its font: the classic
+    // ornament in the page's ink (the marker's frame) straight on the page, and inside it, the
+    // cartouche with the surah's name and a medallion at each end in the marker's pale fill (its place
+    // in the mushaf on the right, in the order of revelation on the left).
     let w = width
     let h = w / SurahHeader.aspect
     let marker = PageFonts.shared.markerColours(dark: theme.dark)
-    let cartouche = theme.background
     let ink = theme.ink
-    let label = theme.ink
-    let band = RoundedRectangle(cornerRadius: h * 0.03, style: .continuous)
     ZStack {
-      // The ground in the marker's fill, the cartouche in the page's colour, then the classic header's
-      // own ornament over both in the marker's crown colour (the Quranic Universal Library frame, drawn
-      // from its outline), as the printed header.
-      band.fill(marker.fill)
       Capsule(style: .continuous)
-        .fill(cartouche)
+        .fill(marker.fill)
         .frame(width: w * 0.46, height: h * 0.6)
+      ForEach([0.206, 0.794], id: \.self) { x in
+        Circle()
+          .fill(marker.fill)
+          .frame(width: h * 0.5, height: h * 0.5)
+          .position(x: w * x, y: h * 0.5)
+      }
       GlyphShape(font: MushafFont.common, character: 0xE000)
-        .fill(marker.crown)
+        .fill(ink)
       GlyphShape(font: MushafFont.surahName, character: UInt32(0xE000 + surah), stretch: 1.3)
         .fill(ink)
         .frame(width: w * 0.36, height: h * 0.5)
@@ -421,7 +420,7 @@ struct SurahHeader: View {
           Text(m.1).font(.system(size: h * 0.09, weight: .medium))
           Text(SurahHeader.arabic(m.2)).font(.system(size: h * 0.2, weight: .semibold))
         }
-        .foregroundColor(label)
+        .foregroundColor(ink)
         .lineLimit(1)
         .minimumScaleFactor(0.5)
         .frame(width: h * 0.42, height: h * 0.46)
