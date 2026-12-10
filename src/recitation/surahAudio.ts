@@ -103,7 +103,20 @@ async function loadQul(recitation: number, surahId: number): Promise<SurahAudio>
  * are kept on the device after the first load; the audio streams, and iOS keeps what it has played.
  */
 export async function loadSurahAudio(reciter: Reciter, surahId: number): Promise<SurahAudio> {
-  const id = reciter.qul ? `qul${reciter.qul}:${surahId}` : `${reciter.qdc}:${surahId}`;
+  // The Quranic Universal Library's recording where the reciter has one, unless its timing for this
+  // surah doesn't hold up: then quran.com's, where the reciter has that too.
+  if (reciter.qul) {
+    const audio = await loadFrom(`qul${reciter.qul}:${surahId}`, () => loadQul(reciter.qul!, surahId)).catch((e) => {
+      if (reciter.qdc == null) throw e;
+      return null;
+    });
+    if (audio && (timedWell(audio, surahId) || reciter.qdc == null)) return audio;
+  }
+  return loadFrom(`${reciter.qdc ?? 7}:${surahId}`, () => loadQdc(reciter.qdc ?? 7, surahId));
+}
+
+/** A recording's timing, from memory, the device, or fetched and kept. */
+async function loadFrom(id: string, fetchIt: () => Promise<SurahAudio>): Promise<SurahAudio> {
   const hit = memory.get(id);
   if (hit) return hit;
   try {
@@ -116,10 +129,17 @@ export async function loadSurahAudio(reciter: Reciter, surahId: number): Promise
   } catch {
     // fetch it instead
   }
-  const audio = reciter.qul ? await loadQul(reciter.qul, surahId) : await loadQdc(reciter.qdc ?? 7, surahId);
+  const audio = await fetchIt();
   memory.set(id, audio);
   AsyncStorage.setItem(KEY + id, JSON.stringify(audio)).catch(() => {});
   return audio;
+}
+
+/** Every ayah there and each a real stretch of the recording. Mishary's continuous recording times
+ *  Al-Fatihah's first ayah (the Bismillah) as no time at all, and the rest one ayah late. */
+function timedWell(audio: SurahAudio, surahId: number): boolean {
+  const total = getSurah(surahId)?.totalVerses ?? audio.ayahs.length;
+  return audio.ayahs.length === total && audio.ayahs.every(([from, to]) => to - from >= 300);
 }
 
 /** Surahs recited with a Bismillah of their own before ayah 1 (Al-Fatihah's is its first ayah; At-Tawbah has none). */
