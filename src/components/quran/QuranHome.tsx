@@ -167,8 +167,9 @@ export function QuranHome({
                   key={j.juz}
                   number={j.juz}
                   title={`Juz ${j.juz}`}
-                  subtitle={j.first ? `${getSurah(j.first.surah)?.transliteration ?? ""} ${j.first.surah}:${j.first.ayah}` : undefined}
+                  subtitle={j.first ? getSurah(j.first.surah)?.transliteration : undefined}
                   value={`Page ${j.page}`}
+                  detail={j.first ? `Ayah ${j.first.ayah}` : undefined}
                   current={started && lastPage >= j.page && (j.juz === 30 || lastPage < JUZ_START[j.juz])}
                   onPress={() => onOpenPage(j.page)}
                 />
@@ -295,11 +296,11 @@ const SurahRow = React.memo(function SurahRow({ surah, current, onPress }: { sur
   );
 });
 
-/** A juz: its number, where it begins, and its page. */
-function IndexRow({ number, title, subtitle, value, current, onPress }: { number: number; title: string; subtitle?: string; value: string; current: boolean; onPress: () => void }) {
+/** A juz: its number and the surah it begins in, and its page over the ayah it begins at. */
+function IndexRow({ number, title, subtitle, value, detail, current, onPress }: { number: number; title: string; subtitle?: string; value: string; detail?: string; current: boolean; onPress: () => void }) {
   const t = useTheme();
   return (
-    <PressableScale scaleTo={1} haptic="select" onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}${subtitle ? `, from ${subtitle}` : ""}, ${value}${current ? ", reading now" : ""}`}>
+    <PressableScale scaleTo={1} haptic="select" onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}${subtitle ? `, from ${subtitle}` : ""}${detail ? ` ${detail.toLowerCase()}` : ""}, ${value}${current ? ", reading now" : ""}`}>
       {({ pressed }) => (
         <View style={{ minHeight: TOUCH_TARGET + space.md, flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.sm, backgroundColor: pressed ? t.c.surface2 : "transparent" }}>
           <Text variant="subhead" color={current ? "text" : "textTertiary"} style={{ width: space.xxxl, fontVariant: ["tabular-nums"], fontWeight: current ? "600" : undefined }}>
@@ -315,9 +316,16 @@ function IndexRow({ number, title, subtitle, value, current, onPress }: { number
               </Text>
             ) : null}
           </View>
-          <Text variant="subhead" color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
-            {value}
-          </Text>
+          <View style={{ alignItems: "flex-end" }}>
+            <Text variant="subhead" color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
+              {value}
+            </Text>
+            {detail ? (
+              <Text variant="footnote" color="textTertiary" style={{ fontVariant: ["tabular-nums"] }}>
+                {detail}
+              </Text>
+            ) : null}
+          </View>
         </View>
       )}
     </PressableScale>

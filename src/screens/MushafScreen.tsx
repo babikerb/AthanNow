@@ -72,6 +72,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import {
   Bookmark,
   BOOKMARK_COLORS,
+  bookmarkColor,
   BookmarkColor,
   useBookmarks,
 } from "../hooks/useBookmarks";
@@ -901,7 +902,28 @@ function Reader({ display }: { display: Display }) {
                       {RECITATION_ENABLED && listening && hasListeningOrb ? (
                         <ListeningOrb style={{ flex: 1 }} label={followNote ?? "Listening"} ink={pagePalette.text} colours={palette.reader.orb} dark={pagePalette.dark} onStop={toggleFollow} />
                       ) : null}
-                      {RECITATION_ENABLED && listening && hasListeningOrb ? null : <View style={{ width: 52, height: 52 }} />}
+                      {/* At the left: this page's bookmark. A tap marks it or takes the mark off; holding
+                          opens the bookmarks. */}
+                      {RECITATION_ENABLED && listening && hasListeningOrb ? null : (
+                        <GlassButton
+                          onPress={() => {
+                            if (pageMark) {
+                              haptic.light();
+                              removeBookmark(pageMark);
+                            } else {
+                              const first = firstAyahOnPage(page);
+                              markPage({ page, surahId: first?.surah ?? surah.id, ayah: first?.ayah ?? 1 });
+                            }
+                          }}
+                          onLongPress={() => setBookmarksOpen(true)}
+                          label={pageMark ? `Page ${page} bookmarked` : `Bookmark page ${page}`}
+                          hint={pageMark ? "Takes the bookmark off. Hold for your bookmarks" : "Hold for your bookmarks"}
+                          longPressLabel="Your bookmarks"
+                          style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}
+                        >
+                          <SymbolView name={pageMark ? "bookmark.fill" : "bookmark"} size={18} weight="semibold" tintColor={pageMark ? bookmarkColor(pageMark) : pagePalette.text} style={{ width: 22, height: 22 }} />
+                        </GlassButton>
+                      )}
                       {RECITATION_ENABLED && listening && hasListeningOrb ? null : (
                       <View pointerEvents="box-none" style={{ flex: 1, alignItems: "center" }}>
                         {followNote ? (
