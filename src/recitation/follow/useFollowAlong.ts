@@ -116,6 +116,11 @@ const HARAKAT_EVERY = 8;
 /** A vowel heard wrong is heard again (just its words, a short clip) before it's marked: only what
  *  both hearings agree on is the reciter's, the model slips differently each time. */
 const CONFIRM_AROUND = 3;
+/** Where the second clip starts: this far after the word's recorded position (WORD_LEAD_S before the
+ *  follower reached it), about a second before the word itself, so the context before it is gone. */
+const CONFIRM_SKIP_S = 1.5;
+/** The second clip's length when the words after aren't reached yet. */
+const CONFIRM_MAX_S = 5;
 /** At the end, how long the last ayahs' harakat are waited for before following stops anyway. */
 const HARAKAT_WAIT_MS = 8000;
 
@@ -238,13 +243,17 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
                 const suspects = harakatSlips(at.map((i) => list[i].text!), heard.text, (k) => endsAyah(at[k]));
                 if (__DEV__) console.log(`[harakat] words ${start} to ${end - 1} in ${Math.round(heard.ms)}ms (${heard.seconds.toFixed(1)}s): ${heard.text}`);
                 for (const s of suspects) {
-                  // Heard again: from a little before the word to a little after the next few.
+                  // Heard again on other audio: a short clip that starts just before the word and ends
+                  // a word or two after it. The same audio would only give the same hearing back.
                   const i = at[s.index];
-                  const lo = Math.max(tr.begun, i - CONFIRM_AROUND), hi = Math.min(list.length - 1, i + CONFIRM_AROUND);
+                  const reached = wordFrom.get(i);
+                  if (reached == null) continue;
+                  const lo = Math.max(tr.begun, i - 1), hi = Math.min(list.length - 1, i + CONFIRM_AROUND);
                   const near = Array.from({ length: hi - lo + 1 }, (_, k) => lo + k).filter((j) => list[j].text);
-                  const startAt = wordFrom.get(lo) ?? from;
-                  const after = wordFrom.get(Math.min(hi + 1, list.length - 1));
-                  const endAt = after != null ? Math.min(to, after + WORD_LEAD_S * SAMPLE_RATE) : to;
+                  const startAt = Math.max(from, reached + CONFIRM_SKIP_S * SAMPLE_RATE);
+                  const after = wordFrom.get(Math.min(i + 2, list.length - 1));
+                  const endAt = Math.min(to, after != null ? after + WORD_LEAD_S * SAMPLE_RATE : startAt + CONFIRM_MAX_S * SAMPLE_RATE);
+                  if (endAt - startAt < SAMPLE_RATE) continue;
                   const again = await hearVowels(startAt, endAt);
                   if (!live()) return;
                   const k = near.indexOf(i);

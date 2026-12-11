@@ -48,7 +48,7 @@ export type LetterSlip = { expected: string; said: string };
  * همد), or with its ع left out (said as an alef). Not for anything else: two letters off, or letters
  * not alike in the mouth, are another word, or the model.
  */
-export function letterSlip(expected: string, heard: string): LetterSlip | null {
+export function letterSlip(expected: string, heard: string, hamza = false): LetterSlip | null {
   if (!expected || !heard || expected === heard || expected.length < 2) return null;
   if (expected.length === heard.length) {
     let at = -1;
@@ -58,6 +58,14 @@ export function letterSlip(expected: string, heard: string): LetterSlip | null {
       at = i;
     }
     return at >= 0 && SWAPS.has(expected[at] + heard[at]) ? { expected: expected[at], said: heard[at] } : null;
+  }
+  // A long vowel said where the word has none (معاشا said معوشا, ثجاجا said ثجوجا): a و or ي more,
+  // the rest letter for letter. The skeleton leaves alef out, so the alef said as و shows as a و added.
+  // Not in a word with a hamza: its seat (ئ, ؤ) is left out of the skeleton and written ي or و.
+  if (!hamza && heard.length === expected.length + 1) {
+    for (let i = 0; i < heard.length; i++) {
+      if ((heard[i] === "و" || heard[i] === "ي") && heard.slice(0, i) + heard.slice(i + 1) === expected) return { expected: "", said: heard[i] };
+    }
   }
   if (heard.length === expected.length - 1) {
     for (let i = 0; i < expected.length; i++) {
@@ -398,7 +406,7 @@ export class Tracker {
       if (st === "ok" || st === "unsure") {
         // One letter said for another it's often said for, the same way in most hearings and never
         // heard right: a harf said wrong, however alike the rest of the word.
-        const slip = !as.includes(" ") && best < 1 && hits >= Tracker.JUDGE_HEARINGS && count >= hits * Tracker.LETTER_SHARE ? letterSlip(this.keys[e], as) : null;
+        const slip = !as.includes(" ") && best < 1 && hits >= Tracker.JUDGE_HEARINGS && count >= hits * Tracker.LETTER_SHARE ? letterSlip(this.keys[e], as, /[ءأإؤئٔ]/.test((this.words[e].text ?? this.words[e].heard) || "")) : null;
         if (slip) {
           this.status[e] = "wrong";
           this.heardAs.set(e, as);

@@ -69,7 +69,7 @@ function PlaceRow({ title, words, detail, onPress }: { title: string; words: str
 function slipKind(s: Slip): string {
   // A letter said for another: which, as the reciter will want to know.
   const letter = s.words.length === 1 ? s.words[0].letter : undefined;
-  if (letter) return letter.said ? `Said ${letter.said} for ${letter.expected}` : `${letter.expected} not said`;
+  if (letter) return !letter.expected ? `A long ${letter.said} that isn't there` : letter.said ? `Said ${letter.said} for ${letter.expected}` : `${letter.expected} not said`;
   // A haraka said wrong: the word as it was said, vowelled.
   const vowels = s.words.length === 1 ? s.words[0].vowels : undefined;
   if (vowels) return `A haraka off: ${vowels}`;
