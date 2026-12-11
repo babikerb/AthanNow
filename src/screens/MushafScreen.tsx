@@ -35,7 +35,6 @@ import {
   Easing,
   LayoutAnimation,
   Linking,
-  PanResponder,
   StyleSheet,
   useColorScheme,
   useWindowDimensions,
@@ -312,36 +311,6 @@ function Reader({ display }: { display: Display }) {
   useEffect(() => () => {
     if (heldPage.current) clearTimeout(heldPage.current);
   }, []);
-
-  // Swiping in from the left edge goes back, as on any pushed page.
-  const edge = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: (_e, g) => g.dx > 4,
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderMove: (_e, g) =>
-          push.setValue(Math.max(0, Math.min(1, g.dx / width))),
-        onPanResponderRelease: (_e, g) => {
-          if (g.dx > width * 0.33 || g.vx > 0.6) closeReader();
-          else
-            Animated.spring(push, {
-              toValue: 0,
-              useNativeDriver: true,
-              speed: 20,
-              bounciness: 0,
-            }).start();
-        },
-        onPanResponderTerminate: () =>
-          Animated.spring(push, {
-            toValue: 0,
-            useNativeDriver: true,
-            speed: 20,
-            bounciness: 0,
-          }).start(),
-      }),
-    [push, width, closeReader],
-  );
 
   // Tapping the Quran tab while reading goes back to its home.
   const navigation = useNavigation();
@@ -1055,17 +1024,6 @@ ${follow.debug.heard || "(nothing yet)"}`}
 
                 </SchemeOverride>
 
-                {/* The left edge: swipe in to go back. */}
-                <View
-                  style={{
-                    position: "absolute",
-                    left: 0,
-                    top: insets.top + 56,
-                    bottom: 0,
-                    width: 22,
-                  }}
-                  {...edge.panHandlers}
-                />
               </Animated.View>
           )}
         </>
