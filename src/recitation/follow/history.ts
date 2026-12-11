@@ -18,6 +18,8 @@ export type SlipWord = {
   text?: string;
   /** Said with one letter for another: which letter, and what was said ("" for left out). */
   letter?: { expected: string; said: string };
+  /** Said with a haraka other than the mushaf's: the word as it was said, vowelled. */
+  vowels?: string;
 };
 /** One slip: a stretch of words next to each other in one ayah. */
 export type Slip = { surah: number; ayah: number; words: SlipWord[] };

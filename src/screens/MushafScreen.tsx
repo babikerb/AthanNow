@@ -91,7 +91,7 @@ import {
 import { RECITATION_ENABLED } from "../config/features";
 import { hasListeningOrb, ListeningOrb } from "recitation-mic";
 import { canFollow, useFollowAlong, type FollowPhase, type FollowView } from "../recitation/follow/useFollowAlong";
-import { loadModel, modelDownloaded } from "../recitation/follow/model";
+import { loadModel, loadVowelModel, modelDownloaded, vowelModelDownloaded } from "../recitation/follow/model";
 import { darkPalette, lightPalette } from "../theme/colors";
 import { juzForPage } from "../utils/mushaf";
 import { palette, radius, space } from '../theme/theme';
@@ -160,7 +160,10 @@ function Reader({ display }: { display: Display }) {
   const [reading, setReading] = useState(false);
   // The speech model loaded as soon as the mushaf opens (once downloaded), so following starts at once.
   useEffect(() => {
-    if (RECITATION_ENABLED && canFollow && reading && modelDownloaded()) loadModel().catch(() => {});
+    if (RECITATION_ENABLED && canFollow && reading && modelDownloaded()) {
+      loadModel().catch(() => {});
+      if (vowelModelDownloaded()) loadVowelModel().catch(() => {});
+    }
   }, [reading]);
   // Opened to point out an ayah: the page and its bars, without the player, until it's used.
   const [playerAway, setPlayerAway] = useState(false);

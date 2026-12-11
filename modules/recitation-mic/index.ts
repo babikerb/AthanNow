@@ -40,7 +40,17 @@ declare class RecitationMicModuleType extends NativeModule<RecitationMicEvents> 
   canHear(): boolean;
   loadHearing(model: string, tokens: string): Promise<void>;
   hear(seconds: number): Promise<Heard>;
+  loadVowelHearing?(encoder: string, decoder: string, tokens: string): Promise<void>;
+  hearVowels?(from: number, to: number): Promise<VowelsHeard>;
 }
+
+export type VowelsHeard = {
+  /** What was recited, with its harakat. */
+  text: string;
+  /** How long the hearing took, in ms, and how much audio it heard, in seconds. */
+  ms: number;
+  seconds: number;
+};
 
 // iOS only. Optional so a build made before this module was added (or Expo Go) runs without
 // following along instead of crashing at import.
@@ -80,6 +90,21 @@ export async function loadHearing(model: string, tokens: string): Promise<void> 
 export async function hear(seconds: number): Promise<Heard> {
   if (!nativeModule) return { text: '', level: 0, total: 0, ms: 0 };
   return nativeModule.hear(seconds);
+}
+
+/** Whether this build can hear harakat (a build from before the harakat model can't). */
+export const vowelHearingAvailable = hearingAvailable && typeof nativeModule?.hearVowels === 'function';
+
+/** Loads the harakat model from its downloaded files (file URIs or paths). Once per launch is enough. */
+export async function loadVowelHearing(encoder: string, decoder: string, tokens: string): Promise<void> {
+  if (!nativeModule?.loadVowelHearing) throw new Error('This build cannot hear harakat');
+  await nativeModule.loadVowelHearing(encoder, decoder, tokens);
+}
+
+/** What the audio between two points (samples since start, as Heard.total) says, with its harakat. */
+export async function hearVowels(from: number, to: number): Promise<VowelsHeard> {
+  if (!nativeModule?.hearVowels) return { text: '', ms: 0, seconds: 0 };
+  return nativeModule.hearVowels(from, to);
 }
 
 /** The last `seconds` of audio (at most thirty), for development checks. */

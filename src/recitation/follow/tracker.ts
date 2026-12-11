@@ -140,6 +140,8 @@ export class Tracker {
   heardAs = new Map<number, string>();
   /** Words said with one letter for another (see letterSlip): which letter, and what was said. */
   letters = new Map<number, LetterSlip>();
+  /** Words said with a haraka other than the mushaf's: as heard, vowelled (see harakatSlips). */
+  harakat = new Map<number, string>();
   /** Whether the latest hearing's words were found among the expected ones (null: nothing heard). A
    *  reciter heard but found nowhere, hearing after hearing, has gone off the page. */
   placed: boolean | null = null;
@@ -217,7 +219,7 @@ export class Tracker {
     const okBefore = (e: number) => final || this.prev.get(e)?.kind === "ok" || quick.has(e);
     // A word already passed over but heard properly now (twice) was not missed after all.
     for (const [e, s] of cur) {
-      if (s.kind === "ok" && e < this.cursor && this.status[e] !== "ok" && this.status[e] !== "todo" && okBefore(e)) {
+      if (s.kind === "ok" && e < this.cursor && this.status[e] !== "ok" && this.status[e] !== "todo" && !this.harakat.has(e) && okBefore(e)) {
         this.status[e] = "ok";
         this.heardAs.delete(e);
         this.letters.delete(e);
@@ -547,6 +549,16 @@ export class Tracker {
         this.heardAs.delete(e);
       }
     }
+  }
+
+  /** A word heard, with its harakat, said with a vowel other than the mushaf's (harakatSlips): wrong,
+   *  unless it's already marked otherwise. The follower's bare letters can't hear a vowel, so no later
+   *  hearing takes it back. */
+  harakatSlip(e: number, heardAs: string) {
+    if (e < 0 || e >= this.status.length || (this.status[e] !== "ok" && this.status[e] !== "unsure")) return;
+    this.status[e] = "wrong";
+    this.heardAs.set(e, heardAs);
+    this.harakat.set(e, heardAs);
   }
 
   /** The prompt for a second hearing: the expected words before `from`, as the model writes them. */

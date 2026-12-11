@@ -17,6 +17,9 @@ public class RecitationMicModule: Module {
   private var observers: [NSObjectProtocol] = []
   private var hearing: RecitationHearing?
   private let hearingQueue = DispatchQueue(label: "recitation.hearing", qos: .userInitiated)
+  // The harakat model on a queue of its own: an ayah's second or more never holds up the follower.
+  private var vowels: VowelHearing?
+  private let vowelQueue = DispatchQueue(label: "recitation.vowels", qos: .utility)
 
   public func definition() -> ModuleDefinition {
     Name("RecitationMic")
@@ -86,6 +89,35 @@ public class RecitationMicModule: Module {
         let text = hearing.hear(clip)
         let heard: [String: Any] = ["text": text, "level": level, "total": total, "ms": Date().timeIntervalSince(t) * 1000]
         promise.resolve(heard)
+      }
+    }
+
+    /// Loads the harakat model from its downloaded files, once.
+    AsyncFunction("loadVowelHearing") { [weak self] (encoder: String, decoder: String, tokens: String, promise: Promise) in
+      guard let self else { return }
+      self.vowelQueue.async {
+        if self.vowels != nil { return promise.resolve() }
+        do {
+          self.vowels = try VowelHearing(encoder: RecitationMicModule.path(encoder), decoder: RecitationMicModule.path(decoder), tokens: RecitationMicModule.path(tokens))
+          promise.resolve()
+        } catch {
+          promise.reject("HearingLoad", String(describing: error))
+        }
+      }
+    }
+
+    /// What the audio between two points says, with its harakat: `from` and `to` counted in samples
+    /// since start (as `total` is). Only what the ring still holds, and at most its last 28 s, is heard.
+    AsyncFunction("hearVowels") { [weak self] (from: Int, to: Int, promise: Promise) in
+      guard let self else { return }
+      self.vowelQueue.async {
+        guard let vowels = self.vowels else {
+          return promise.reject("HearingLoad", "The harakat model isn't loaded")
+        }
+        let clip = self.span(from: from, to: to)
+        let t = Date()
+        let text = vowels.hear(clip)
+        promise.resolve(["text": text, "ms": Date().timeIntervalSince(t) * 1000, "seconds": Double(clip.count) / Self.rate])
       }
     }
 
@@ -187,6 +219,17 @@ public class RecitationMicModule: Module {
       clip[k] = ring[(written - n + k) % Self.keep]
     }
     return (clip, written)
+  }
+
+  /// The samples between two points counted since start: what the ring still holds of them, at most
+  /// the last 28 s (Whisper hears 30 s at a time).
+  private func span(from: Int, to: Int) -> [Float] {
+    lock.lock()
+    defer { lock.unlock() }
+    let end = min(to, written)
+    let start = max(from, end - Int(Self.rate) * 28, written - Self.keep, 0)
+    guard end > start else { return [] }
+    return (start..<end).map { ring[$0 % Self.keep] }
   }
 
   /// The loudness (RMS) of a clip's last second.

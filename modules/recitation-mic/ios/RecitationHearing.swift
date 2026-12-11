@@ -57,6 +57,64 @@ final class RecitationHearing {
   #endif
 }
 
+/// The model that hears the harakat: Tarteel's whisper-base-ar-quran (Apache-2.0), converted to
+/// sherpa-onnx's Whisper encoder and decoder (poc/recitation/to_sherpa.py), int8. It writes every vowel,
+/// which the follower's model doesn't, but takes a second or more for an ayah: it hears each ayah once,
+/// after the reciter has finished it, never while following.
+final class VowelHearing {
+  #if canImport(SherpaOnnxC)
+  private let recognizer: OpaquePointer
+
+  init(encoder: String, decoder: String, tokens: String) throws {
+    for file in [encoder, decoder, tokens] where !FileManager.default.fileExists(atPath: file) {
+      throw HearingError.missing
+    }
+    let values: [String] = [encoder, decoder, tokens, "ar", "transcribe", "cpu", "greedy_search"]
+    let strings: [UnsafeMutablePointer<CChar>?] = values.map { strdup($0) }
+    defer { strings.forEach { free($0) } }
+    var config = SherpaOnnxOfflineRecognizerConfig()
+    config.feat_config.sample_rate = 16_000
+    config.feat_config.feature_dim = 80
+    config.model_config.whisper.encoder = UnsafePointer(strings[0])
+    config.model_config.whisper.decoder = UnsafePointer(strings[1])
+    config.model_config.tokens = UnsafePointer(strings[2])
+    config.model_config.whisper.language = UnsafePointer(strings[3])
+    config.model_config.whisper.task = UnsafePointer(strings[4])
+    config.model_config.whisper.tail_paddings = -1
+    config.model_config.provider = UnsafePointer(strings[5])
+    config.model_config.num_threads = 2
+    config.decoding_method = UnsafePointer(strings[6])
+    guard let made = SherpaOnnxCreateOfflineRecognizer(&config) else { throw HearingError.load }
+    recognizer = made
+  }
+
+  deinit {
+    SherpaOnnxDestroyOfflineRecognizer(recognizer)
+  }
+
+  /// What was recited in these 16 kHz mono samples (at most 30 s), with its harakat.
+  func hear(_ samples: [Float]) -> String {
+    guard !samples.isEmpty, let stream = SherpaOnnxCreateOfflineStream(recognizer) else { return "" }
+    defer { SherpaOnnxDestroyOfflineStream(stream) }
+    // Vowelled Arabic takes more tokens a second than sherpa's default allows (6): it would cut the
+    // ayah short.
+    SherpaOnnxOfflineStreamSetOption(stream, "max_tokens_per_second", "25")
+    samples.withUnsafeBufferPointer { SherpaOnnxAcceptWaveformOffline(stream, 16_000, $0.baseAddress, Int32($0.count)) }
+    SherpaOnnxDecodeOfflineStream(recognizer, stream)
+    guard let result = SherpaOnnxGetOfflineStreamResult(stream) else { return "" }
+    defer { SherpaOnnxDestroyOfflineRecognizerResult(result) }
+    let text = result.pointee.text.map { String(cString: $0) } ?? ""
+    return text.split(whereSeparator: { $0 == " " }).joined(separator: " ")
+  }
+  #else
+  init(encoder: String, decoder: String, tokens: String) throws {
+    throw HearingError.notBuilt
+  }
+
+  func hear(_ samples: [Float]) -> String { "" }
+  #endif
+}
+
 enum HearingError: Error, CustomStringConvertible {
   case missing, load, notBuilt
 
