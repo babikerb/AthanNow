@@ -4,7 +4,7 @@ import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Animated, Image, Text as RNText, useWindowDimensions, View } from "react-native";
 
 import { getSurah, SURAHS, type Surah } from "../../data/surahs";
-import { surahForPage } from "../../data/surahPages";
+import { surahForPage, TOTAL_PAGES as PAGES } from "../../data/surahPages";
 import { Caption, Card } from "../../design/Card";
 import { ListGroup } from "../../design/List";
 import { PressableScale } from "../../design/PressableScale";
@@ -274,21 +274,25 @@ const SurahRow = React.memo(function SurahRow({ surah, current, onPress }: { sur
           <Text variant="subhead" color={current ? "text" : "textTertiary"} style={{ width: space.xxxl, fontVariant: ["tabular-nums"], fontWeight: current ? "600" : undefined }}>
             {surah.id}
           </Text>
+          {/* Two lines that line up across: the name with the name in Arabic, the meaning with how
+              many ayahs. */}
           <View style={{ flex: 1 }}>
-            <Text variant={current ? "bodyEmph" : "body"}>
-              {surah.transliteration}
-            </Text>
-            <Text variant="footnote" color="textSecondary">
-              {surah.translation}
-            </Text>
-          </View>
-          <View style={{ alignItems: "flex-end" }}>
-            <RNText style={{ ...arabicStyle("name"), color: t.c.text }} accessible={false}>
-              {surah.arabicName}
-            </RNText>
-            <Text variant="footnote" color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
-              {surah.totalVerses} ayahs
-            </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: t.spacing.md }}>
+              <Text variant={current ? "bodyEmph" : "body"} style={{ flexShrink: 1 }}>
+                {surah.transliteration}
+              </Text>
+              <RNText style={{ ...arabicStyle("name"), color: t.c.text }} accessible={false}>
+                {surah.arabicName}
+              </RNText>
+            </View>
+            <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: t.spacing.md }}>
+              <Text variant="footnote" color="textSecondary" style={{ flexShrink: 1 }}>
+                {surah.translation}
+              </Text>
+              <Text variant="footnote" color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
+                {surah.totalVerses} ayahs
+              </Text>
+            </View>
           </View>
         </View>
       )}
@@ -366,10 +370,11 @@ function ContinueRow({ pageColors, lastPage, started, onContinue, onOpenPage }: 
   }, [page, pageW, pageH, pageColors.bg, pageColors.text, pageColors.dark, t.c.accent]);
 
   const caption = listening ? "Listening now" : fresh ? "Start reading" : "Continue reading";
-  const detail = useMemo(
-    () => (listening ? `Ayah ${ayah}, ${r.reciter.name}` : fresh ? "The Opening, page 1" : `Ayah ${ayah}, page ${page}, juz ${juz}`),
-    [listening, fresh, ayah, page, juz, r.reciter.name],
-  );
+  // Under the name, the place in the surah; at the foot, the place in the whole Quran.
+  const line = fresh ? "The Opening" : `Ayah ${ayah}`;
+  const footLeft = listening ? r.reciter.name : `Page ${page} of ${PAGES}`;
+  const footRight = `Juz ${juz}`;
+  const detail = `${line}, ${footLeft}, ${footRight}`;
 
   return (
     <PressableScale scaleTo={0.99} haptic="select" onPress={go} accessibilityRole="button" accessibilityLabel={`${caption}. ${names}. ${detail}`}>
@@ -377,14 +382,26 @@ function ContinueRow({ pageColors, lastPage, started, onContinue, onOpenPage }: 
         <View style={{ width: pageW, height: pageH, borderRadius: radius.xs, borderCurve: "continuous", overflow: "hidden", backgroundColor: pageColors.bg, alignItems: "center", justifyContent: "center" }}>
           {picture ? <Image source={{ uri: picture }} style={{ width: pageW, height: pageH }} /> : <ActivityIndicator size="small" color={pageColors.text} />}
         </View>
-        <View style={{ flex: 1, gap: space.xxs }}>
+        <View style={{ flex: 1 }}>
           <Caption>{caption}</Caption>
-          <Text variant="headline">
+          <Text variant="title2" style={{ marginTop: t.spacing.xxs }}>
             {names}
           </Text>
           <Text variant="subhead" color="textSecondary">
-            {detail}
+            {line}
           </Text>
+          {/* How far through the Quran the page is. */}
+          <View style={{ height: space.xs, borderRadius: radius.pill, backgroundColor: t.c.surface2, overflow: "hidden", marginTop: t.spacing.md }}>
+            <View style={{ width: `${Math.max(2, (100 * page) / PAGES)}%`, height: "100%", borderRadius: radius.pill, backgroundColor: t.c.accent }} />
+          </View>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", gap: t.spacing.sm, marginTop: t.spacing.xs }}>
+            <Text variant="footnote" color="textTertiary" style={{ fontVariant: ["tabular-nums"], flexShrink: 1 }}>
+              {footLeft}
+            </Text>
+            <Text variant="footnote" color="textTertiary" style={{ fontVariant: ["tabular-nums"] }}>
+              {footRight}
+            </Text>
+          </View>
         </View>
         <SymbolView name="chevron.right" size={14} weight="semibold" tintColor={t.c.glyphQuiet} style={{ width: space.lg, height: space.lg }} />
       </Card>

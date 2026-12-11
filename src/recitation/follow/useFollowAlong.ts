@@ -110,8 +110,12 @@ const GLIDE_MAX = 4;
 /** How far back a word's audio is taken from, from the hearing that first reached it: the hearing
  *  comes a little after the word was begun. */
 const WORD_LEAD_S = 3;
-/** How many settled words are checked for their harakat at a time (fewer at the end of an ayah). */
-const HARAKAT_EVERY = 4;
+/** The harakat are checked when the reciter pauses (between ayahs, for breath), when the follower has
+ *  least to do; with no pause, once this many settled words are waiting. */
+const HARAKAT_EVERY = 8;
+/** A vowel heard wrong is heard again (just its words, a short clip) before it's marked: only what
+ *  both hearings agree on is the reciter's, the model slips differently each time. */
+const CONFIRM_AROUND = 3;
 /** At the end, how long the last ayahs' harakat are waited for before following stops anyway. */
 const HARAKAT_WAIT_MS = 8000;
 
@@ -214,11 +218,11 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
         let checkedTo = first;
         let busy = false;
         const checking: Promise<void>[] = [];
-        const checkTo = (end: number, to: number, final = false) => {
+        const checkTo = (end: number, to: number, paused: boolean, final = false) => {
           const tr = session.tracker;
           const start = Math.max(checkedTo, tr.begun);
           if (tr.begun < 0 || end <= start || (busy && !final)) return;
-          if (!final && end - start < HARAKAT_EVERY && !endsAyah(end - 1)) return;
+          if (!final && !paused && end - start < HARAKAT_EVERY) return;
           const from = wordFrom.get(start);
           checkedTo = end;
           if (from == null) return;
@@ -231,8 +235,23 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
                 if (!ready || !live()) return;
                 const heard = await hearVowels(from, to);
                 if (!live() || !heard.text) return;
-                for (const s of harakatSlips(at.map((i) => list[i].text!), heard.text, (k) => endsAyah(at[k]))) tr.harakatSlip(at[s.index], s.heardAs);
+                const suspects = harakatSlips(at.map((i) => list[i].text!), heard.text, (k) => endsAyah(at[k]));
                 if (__DEV__) console.log(`[harakat] words ${start} to ${end - 1} in ${Math.round(heard.ms)}ms (${heard.seconds.toFixed(1)}s): ${heard.text}`);
+                for (const s of suspects) {
+                  // Heard again: from a little before the word to a little after the next few.
+                  const i = at[s.index];
+                  const lo = Math.max(tr.begun, i - CONFIRM_AROUND), hi = Math.min(list.length - 1, i + CONFIRM_AROUND);
+                  const near = Array.from({ length: hi - lo + 1 }, (_, k) => lo + k).filter((j) => list[j].text);
+                  const startAt = wordFrom.get(lo) ?? from;
+                  const after = wordFrom.get(Math.min(hi + 1, list.length - 1));
+                  const endAt = after != null ? Math.min(to, after + WORD_LEAD_S * SAMPLE_RATE) : to;
+                  const again = await hearVowels(startAt, endAt);
+                  if (!live()) return;
+                  const k = near.indexOf(i);
+                  const agreed = harakatSlips(near.map((j) => list[j].text!), again.text, (n) => endsAyah(near[n])).some((x) => x.index === k);
+                  if (__DEV__) console.log(`[harakat] ${list[i].text} heard ${s.heardAs}; again ${again.text}: ${agreed ? 'marked' : 'let be'}`);
+                  if (agreed) tr.harakatSlip(i, s.heardAs);
+                }
               })
               .catch(() => {})
               .finally(() => {
@@ -288,7 +307,7 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
             for (let i = Math.max(0, tr.begun); i <= Math.min(tr.saying, list.length - 1); i++) {
               if (!wordFrom.has(i)) wordFrom.set(i, Math.max(0, got.total - WORD_LEAD_S * SAMPLE_RATE));
             }
-            checkTo(tr.cursor, got.total);
+            checkTo(tr.cursor, got.total, got.level < QUIET);
             if (vibrate.current && session.hearings > before) {
               // A word missed or changed: the warning. A haraka said wrong: a lighter tap of its own.
               const slips = slipCount(tr.status.map((x, i) => (tr.harakat.has(i) ? 'ok' : x)));
@@ -322,7 +341,7 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
               const last = await hear(WINDOW_SECONDS);
               await session.step(last, last.level, true);
               // The last words' harakat too, before the microphone (and the audio it keeps) goes.
-              checkTo(tr.cursor, last.total, true);
+              checkTo(tr.cursor, last.total, true, true);
               await Promise.race([Promise.all(checking), new Promise((r) => setTimeout(r, HARAKAT_WAIT_MS))]);
               if (!live()) break;
               setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.cursor, at: memory ? tr.cursor - 1 : tr.cursor, begun: tr.begun, letters: new Map(tr.letters), vowels: new Map(tr.harakat) });
