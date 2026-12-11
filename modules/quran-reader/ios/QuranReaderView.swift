@@ -199,9 +199,10 @@ struct ReaderContext {
     return kinds
   }
 
-  /// A word not yet recited, while reciting from memory: kept in its place, but not drawn.
+  /// A word not yet recited, while reciting from memory: kept in its place, but not drawn. A word
+  /// marked (missed, changed, peeked at) shows, and an ayah's end marker with its last word.
   func isHidden(_ word: MushafWord) -> Bool {
-    hideAhead && playing && word.place > current && word.order >= from && marks[word.order] == nil
+    hideAhead && playing && word.place > current && word.order >= from && marks[word.word == 0 ? word.place : word.order] == nil
   }
 
   /// The colour of a word's mark, if it has one.

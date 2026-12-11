@@ -207,7 +207,7 @@ export function Onboarding() {
     case 'location':
       title = 'Where are you?';
       if (located) {
-        body = 'Prayer times are worked out for this place.';
+        body = '';
         content = card(
           <View style={styles.cardText}>
             <Text variant="headline" maxFontSizeMultiplier={MAX_SCALE} style={{ color: tone.text }}>
@@ -223,11 +223,11 @@ export function Onboarding() {
         primary = { label: 'Continue', onPress: next };
         secondary = { label: 'Choose a different city', onPress: () => setCitySheet(true) };
       } else if (permission === 'denied') {
-        body = 'Location is off for MyDeen, so choose your city.';
+        body = 'Location is off. Choose your city.';
         primary = { label: 'Choose a city', onPress: () => setCitySheet(true) };
         secondary = { label: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) };
       } else {
-        body = 'Prayer times depend on exactly where you are. Your location stays on this phone.';
+        body = 'Your location stays on this phone.';
         primary = { label: 'Use my location', onPress: () => refreshLocation(), loading: status === 'loading' };
         secondary = { label: 'Choose a city instead', onPress: () => setCitySheet(true) };
       }
@@ -238,10 +238,10 @@ export function Onboarding() {
       const n = settings.notifications;
       const prayersOn = PRAYERS.some((p) => n.athanEnabled[p.key]);
       if (notif === 'denied') {
-        body = 'Notifications are off for MyDeen. Turn them on in Settings to hear the athan.';
+        body = 'Turn on notifications in Settings to hear the athan.';
         secondary = { label: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) };
       } else {
-        body = 'Choose what to be told of. The ayah of the day comes at 8 AM; change it in Settings.';
+        body = '';
         const choice = (label: string, value: boolean, onPress: () => void, disabled = false) => (
           <PressableScale
             key={label}

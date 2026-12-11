@@ -34,7 +34,7 @@ export function BookmarkSheet({ visible, onClose, bookmarks, onSelect, onRemove,
         <View style={styles.empty}>
           <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>No bookmarks</Text>
           <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-            Tap the ribbon below a page to mark it. Use a different colour for each thing you're reading.
+            Tap the bookmark on a page to save it.
           </Text>
         </View>
       ) : (

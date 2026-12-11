@@ -51,7 +51,7 @@ export function GoalsSheet({ visible, onClose, progress, dark }: { visible: bool
 
   const headline = !goal ? 'Read a little every day' : done ? 'Done for today' : `${Math.max(0, goal.pages - readToday)} ${goal.pages - readToday === 1 ? 'page' : 'pages'} to go`;
   const detail = !goal
-    ? 'Pick how much. Mark each page as read in the mushaf.'
+    ? 'Pick how much.'
     : `${Math.min(readToday, goal.pages)} of ${goal.pages} ${goal.pages === 1 ? 'page' : 'pages'} today${streak > 1 ? `. ${streak} days in a row` : ''}`;
 
   return (
@@ -74,7 +74,7 @@ export function GoalsSheet({ visible, onClose, progress, dark }: { visible: bool
         {goal ? (
           <>
             <SectionHeader title="Today" />
-            <ListGroup footer="Mark pages as read in the mushaf, or count pages read elsewhere here.">
+            <ListGroup>
               <View style={{ minHeight: 44, paddingHorizontal: t.spacing.lg, justifyContent: 'center' }}>
                 <Host matchContents={{ vertical: true }} colorScheme={t.scheme} style={{ minHeight: 44 }}>
                   <Stepper
@@ -110,7 +110,7 @@ export function GoalsSheet({ visible, onClose, progress, dark }: { visible: bool
         {goal ? (
           <>
             <SectionHeader title="Reminder" />
-            <ListGroup footer={blocked ? 'Notifications are off for MyDeen. Turn them on in Settings to get this reminder.' : 'Not sent on a day you’ve already read.'}>
+            <ListGroup footer={blocked ? 'Turn on notifications in Settings to get this.' : undefined}>
               <ListRow title="Remind me" accessory={<Toggle label="Remind me" value={!!goal.reminder} onValueChange={turnReminder} />} />
               {goal.reminder ? (
                 <View style={{ minHeight: 44, paddingHorizontal: t.spacing.lg, justifyContent: 'center' }}>

@@ -19,7 +19,7 @@ import { useTheme as useDesignTheme } from '../design/theme';
 import { Toggle } from '../design/Toggle';
 import { useLocation } from '../context/LocationContext';
 import { useFocusedStatusBar } from '../hooks/useStatusBar';
-import { CALC_METHOD_WHY, CALC_METHODS, calcMethodForCountry, localeCountryCode } from '../utils/calcMethodDefaults';
+import { CALC_METHODS, calcMethodForCountry, localeCountryCode } from '../utils/calcMethodDefaults';
 import { resetApp } from '../utils/resetApp';
 import {
   anyNotificationEnabled,
@@ -111,7 +111,7 @@ function NotificationStatus() {
     return (
       <ListRow
         title="Notifications are off"
-        subtitle="Allow them in iOS Settings to hear the athan."
+        subtitle="Needed for the athan."
         value="Settings"
         onPress={() => Linking.openSettings().catch(() => {})}
         accessibilityHint="Opens the iOS Settings app"
@@ -121,7 +121,7 @@ function NotificationStatus() {
   return (
     <ListRow
       title="Notifications are off"
-      subtitle="Allow them to hear the athan at each prayer."
+      subtitle="Needed for the athan."
       value="Turn On"
       accessibilityHint="Shows the iOS permission prompt"
       onPress={async () => {
@@ -151,7 +151,7 @@ function OfflineQuranRow() {
       setState(ok ? 'done' : 'failed');
     }
   };
-  const footer = 'About 60 MB. Pages you open are kept for offline reading either way.';
+  const footer = 'About 60 MB.';
   if (typeof state === 'object') {
     return (
       <ListGroup footer={footer}>
@@ -232,8 +232,7 @@ export default function SettingsScreen() {
     <ListRow
       key={m.key}
       title={m.label}
-      subtitle={CALC_METHOD_WHY[m.key]}
-      accessory={m.key === settings.calcMethod ? check : undefined}
+            accessory={m.key === settings.calcMethod ? check : undefined}
       selected={m.key === settings.calcMethod}
       onPress={() => {
         settings.update({ calcMethod: m.key });
@@ -319,13 +318,11 @@ export default function SettingsScreen() {
               />
               <ListRow
                 title="Tahajjud reminder"
-                subtitle="When the last third of the night begins"
-                accessory={<Toggle label="Tahajjud reminder, when the last third of the night begins" value={settings.notifications.tahajjudEnabled} onValueChange={(v) => settings.updateNotifications({ tahajjudEnabled: v })} />}
+                                accessory={<Toggle label="Tahajjud reminder, when the last third of the night begins" value={settings.notifications.tahajjudEnabled} onValueChange={(v) => settings.updateNotifications({ tahajjudEnabled: v })} />}
               />
               <ListRow
                 title="Ayah of the day"
-                subtitle="An ayah and its meaning, once a day"
-                accessory={<Toggle label="Ayah of the day notification" value={settings.notifications.ayahEnabled} onValueChange={(v) => settings.updateNotifications({ ayahEnabled: v })} />}
+                                accessory={<Toggle label="Ayah of the day notification" value={settings.notifications.ayahEnabled} onValueChange={(v) => settings.updateNotifications({ ayahEnabled: v })} />}
               />
               {settings.notifications.ayahEnabled ? (
                 <View style={{ minHeight: 44, paddingHorizontal: dt.spacing.lg, justifyContent: 'center' }}>
@@ -366,8 +363,7 @@ export default function SettingsScreen() {
             <ListGroup>
               <ListRow
                 title="Still sky"
-                subtitle="No moving clouds, stars, birds or planes"
-                accessory={<Toggle label="Still sky" value={settings.accessibility.calmSky} onValueChange={(v) => settings.updateAccessibility({ calmSky: v })} />}
+                                accessory={<Toggle label="Still sky" value={settings.accessibility.calmSky} onValueChange={(v) => settings.updateAccessibility({ calmSky: v })} />}
               />
               <ListRow
                 title="Stronger contrast"
@@ -404,7 +400,7 @@ export default function SettingsScreen() {
         visible={asrSheetOpen}
         onClose={() => setAsrSheetOpen(false)}
         title="Asr"
-        options={ASR_OPTIONS.map((o) => ({ ...o, subtitle: o.value === 'Hanafi' ? 'Later Asr, when shadows are twice an object’s length.' : 'Shafi’i, Maliki and Hanbali.' }))}
+        options={ASR_OPTIONS.map((o) => ({ ...o, subtitle: o.value === 'Hanafi' ? undefined : 'Shafi’i, Maliki and Hanbali' }))}
         value={settings.asrMadhab}
         onChange={(v) => settings.update({ asrMadhab: v })}
       />
@@ -616,7 +612,7 @@ function AthanSoundSheet({ visible, onClose }: { visible: boolean; onClose: () =
         </ListGroup>
         {previewsUnavailable && (
           <Text variant="footnote" color="textSecondary" style={{ paddingHorizontal: dt.spacing.lg, paddingTop: dt.spacing.sm }}>
-            Previews need the latest version of the app. Your choice is still saved.
+            Previews need the latest version.
           </Text>
         )}
       </ScrollView>

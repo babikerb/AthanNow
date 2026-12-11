@@ -108,7 +108,7 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
           ) : search.state === 'offline' ? (
             <View style={styles.state}>
               <Text variant="subhead" color="textSecondary" style={styles.center}>
-                Can't search offline. Your recent cities still work.
+                You're offline. Recent cities still work.
               </Text>
               <Pressable onPress={() => setAttempt((a) => a + 1)} hitSlop={8} accessibilityRole="button" style={styles.textButton}>
                 <Text variant="subhead" color="accentText">

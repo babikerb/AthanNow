@@ -69,6 +69,10 @@ struct ListeningOrbView: ExpoSwiftUI.View {
     .frame(height: Self.height)
     .modifier(GlassCapsule())
     .environment(\.colorScheme, props.dark ? .dark : .light)
+    // Centred in its view, the safe area ignored: hosted near the home indicator, the view's bottom
+    // inset pushed the capsule up off the line of the round buttons beside it.
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .ignoresSafeArea()
     .onReceive(Timer.publish(every: 1 / 20, on: .main, in: .common).autoconnect()) { _ in
       // Speech sits around 0.01 to 0.1 RMS: brought to 0...1, eased so it rises quickly and settles softly.
       let target = min(1, CGFloat(RecitationMicLevel.current).squareRoot() * 3.2)

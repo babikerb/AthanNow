@@ -3,8 +3,9 @@ import { hasSearchBar, pageImageFile, SearchBar } from "quran-reader";
 import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Animated, Image, Text as RNText, useWindowDimensions, View } from "react-native";
 
+import { juzLabel } from "../../data/surahJuz";
 import { getSurah, SURAHS, type Surah } from "../../data/surahs";
-import { surahForPage, TOTAL_PAGES as PAGES } from "../../data/surahPages";
+import { surahForPage } from "../../data/surahPages";
 import { Caption, Card } from "../../design/Card";
 import { ListGroup } from "../../design/List";
 import { PressableScale } from "../../design/PressableScale";
@@ -257,8 +258,8 @@ function NoMatch({ what, query }: { what: string; query: string }) {
   );
 }
 
-/** One surah: its number, its name and meaning, and its name in Arabic over how many ayahs. The one
- *  being read is set in bold. */
+/** One surah: its number, its name and meaning, and its name in Arabic over its juz and how many
+ *  ayahs. The one being read is set in bold. */
 const SurahRow = React.memo(function SurahRow({ surah, current, onPress }: { surah: Surah; current: boolean; onPress: () => void }) {
   const t = useTheme();
   return (
@@ -267,15 +268,15 @@ const SurahRow = React.memo(function SurahRow({ surah, current, onPress }: { sur
       haptic="select"
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${surah.id}. ${surah.transliteration}, ${surah.translation}, ${surah.totalVerses} ayahs${current ? ", reading now" : ""}`}
+      accessibilityLabel={`${surah.id}. ${surah.transliteration}, ${surah.translation}, ${juzLabel(surah.id)}, ${surah.totalVerses} ayahs${current ? ", reading now" : ""}`}
     >
       {({ pressed }) => (
         <View style={{ minHeight: TOUCH_TARGET + space.md, flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.sm, backgroundColor: pressed ? t.c.surface2 : "transparent" }}>
           <Text variant="subhead" color={current ? "text" : "textTertiary"} style={{ width: space.xxxl, fontVariant: ["tabular-nums"], fontWeight: current ? "600" : undefined }}>
             {surah.id}
           </Text>
-          {/* Two lines that line up across: the name with the name in Arabic, the meaning with how
-              many ayahs. */}
+          {/* Two lines that line up across: the name with the name in Arabic, the meaning with its juz
+              and how many ayahs. */}
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: t.spacing.md }}>
               <Text variant={current ? "bodyEmph" : "body"} style={{ flexShrink: 1 }}>
@@ -290,6 +291,8 @@ const SurahRow = React.memo(function SurahRow({ surah, current, onPress }: { sur
                 {surah.translation}
               </Text>
               <Text variant="footnote" color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
+                <Text variant="footnote" color="textTertiary">{juzLabel(surah.id)}</Text>
+                {"   "}
                 {surah.totalVerses} ayahs
               </Text>
             </View>
@@ -370,11 +373,9 @@ function ContinueRow({ pageColors, lastPage, started, onContinue, onOpenPage }: 
   }, [page, pageW, pageH, pageColors.bg, pageColors.text, pageColors.dark, t.c.accent]);
 
   const caption = listening ? "Listening now" : fresh ? "Start reading" : "Continue reading";
-  // Under the name, the place in the surah; at the foot, the place in the whole Quran.
+  // Under the name, the place in the surah; under that, the page and its juz.
   const line = fresh ? "The Opening" : `Ayah ${ayah}`;
-  const footLeft = listening ? r.reciter.name : `Page ${page} of ${PAGES}`;
-  const footRight = `Juz ${juz}`;
-  const detail = `${line}, ${footLeft}, ${footRight}`;
+  const detail = `${line}, page ${page}, juz ${juz}`;
 
   return (
     <PressableScale scaleTo={0.99} haptic="select" onPress={go} accessibilityRole="button" accessibilityLabel={`${caption}. ${names}. ${detail}`}>
@@ -390,16 +391,12 @@ function ContinueRow({ pageColors, lastPage, started, onContinue, onOpenPage }: 
           <Text variant="subhead" color="textSecondary">
             {line}
           </Text>
-          {/* How far through the Quran the page is. */}
-          <View style={{ height: space.xs, borderRadius: radius.pill, backgroundColor: t.c.surface2, overflow: "hidden", marginTop: t.spacing.md }}>
-            <View style={{ width: `${Math.max(2, (100 * page) / PAGES)}%`, height: "100%", borderRadius: radius.pill, backgroundColor: t.c.accent }} />
-          </View>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", gap: t.spacing.sm, marginTop: t.spacing.xs }}>
-            <Text variant="footnote" color="textTertiary" style={{ fontVariant: ["tabular-nums"], flexShrink: 1 }}>
-              {footLeft}
+          <View style={{ flexDirection: "row", gap: t.spacing.md, marginTop: t.spacing.sm }}>
+            <Text variant="footnote" color="textTertiary" style={{ fontVariant: ["tabular-nums"] }}>
+              Page {page}
             </Text>
             <Text variant="footnote" color="textTertiary" style={{ fontVariant: ["tabular-nums"] }}>
-              {footRight}
+              Juz {juz}
             </Text>
           </View>
         </View>

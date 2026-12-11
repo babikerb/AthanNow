@@ -22,26 +22,6 @@ export const CALC_METHODS: { key: CalcMethod; label: string }[] = [
 ];
 
 /**
- * One-line "why" copy shown under the smart-default selection on onboarding's
- * calc-method screen (and reusable anywhere else a method needs a plain-
- * language explanation, e.g. a future Settings annotation per plan §3.7).
- */
-export const CALC_METHOD_WHY: Record<CalcMethod, string> = {
-  NorthAmerica: 'Common in North America.',
-  MuslimWorldLeague: 'A widely used global standard.',
-  Egyptian: 'Common in Egypt and parts of Africa.',
-  Karachi: 'Common in South Asia.',
-  UmmAlQura: 'Used in Saudi Arabia.',
-  Dubai: 'Used in the United Arab Emirates.',
-  Qatar: 'Used in Qatar.',
-  Kuwait: 'Used in Kuwait.',
-  Singapore: 'Used in Singapore.',
-  Turkey: 'Used in Turkey.',
-  Tehran: 'Used in Iran.',
-  MoonsightingCommittee: 'Based on local moonsighting committee criteria.',
-};
-
-/**
  * Country (ISO 3166-1 alpha-2) -> calculation-method smart default (plan §4.2
  * Screen 3). `DEFAULT_SETTINGS.calcMethod` used to apply 'NorthAmerica'
  * unconditionally regardless of where the user actually is, reasonable only

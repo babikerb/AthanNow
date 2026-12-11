@@ -116,8 +116,9 @@ export const SURAH_JUZ: number[][] = [
   [30], // 114
 ];
 
-/** "Juz 1" or "Juz 1 to 3". */
+/** "Juz 30", "Juz 29 and 30" or "Juz 1 to 3". */
 export function juzLabel(id: number): string {
   const j = SURAH_JUZ[id - 1] ?? [];
-  return j.length > 1 ? `Juz ${j[0]} to ${j[j.length - 1]}` : `Juz ${j[0]}`;
+  if (j.length > 2) return `Juz ${j[0]} to ${j[j.length - 1]}`;
+  return j.length === 2 ? `Juz ${j[0]} and ${j[1]}` : `Juz ${j[0]}`;
 }

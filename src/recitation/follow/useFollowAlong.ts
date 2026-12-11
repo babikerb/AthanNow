@@ -393,6 +393,7 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
       const w = words[Math.min(i, words.length - 1)];
       return { surah: w.surah ?? surah, ayah: w.ayah, word: w.pos };
     };
+    const slipAt = (i: number) => progress.status[i] === 'missed' || progress.status[i] === 'wrong' || peeked.has(i);
     const marks: WordMark[] = [];
     progress.status.forEach((s, i) => {
       // Words it wasn't sure of stay unmarked: only what it is sure was missed or changed shows, and
@@ -408,9 +409,9 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
       current: shown >= began ? ref(shown) : { ...ref(began), word: -1 },
       from: ref(began),
       marks,
-      // A mistake is one slip: a skipped stretch, however long, or a word said differently. Marks next
-      // to each other are one.
-      mistakes: progress.status.filter((st, i) => (st === 'missed' || st === 'wrong') && !(i > 0 && (progress.status[i - 1] === 'missed' || progress.status[i - 1] === 'wrong'))).length,
+      // A mistake is one slip: a skipped stretch, however long, a word said differently, or words
+      // peeked at. Marks next to each other are one.
+      mistakes: progress.status.filter((_, i) => slipAt(i) && !(i > 0 && slipAt(i - 1))).length,
       slips: slipsOf(words, progress.status, surah, progress.letters, peeked, progress.vowels),
       id: sessionId,
     };
