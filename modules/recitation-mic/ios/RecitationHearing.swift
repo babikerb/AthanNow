@@ -82,7 +82,7 @@ final class VowelHearing {
     config.model_config.whisper.task = UnsafePointer(strings[4])
     config.model_config.whisper.tail_paddings = -1
     config.model_config.provider = UnsafePointer(strings[5])
-    config.model_config.num_threads = 2
+    config.model_config.num_threads = 1 // one core: the follower, on the other, keeps up while the harakat are heard
     config.decoding_method = UnsafePointer(strings[6])
     guard let made = SherpaOnnxCreateOfflineRecognizer(&config) else { throw HearingError.load }
     recognizer = made

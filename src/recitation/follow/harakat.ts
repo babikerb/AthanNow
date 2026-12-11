@@ -85,7 +85,9 @@ export function harakatSlips(expected: string[], heard: string, endsAyah: (index
     const mayStop = endsAyah(index) || PAUSE.test(word);
     for (let k = 0; k <= last; k++) {
       const w = want[k].vowels, h = have[k].vowels;
-      if (w === h || !h || want[k].madd) continue;
+      // A long vowel on either side: the mushaf's (the long vowel decides the short one), or the
+      // model's, which hears a soft ay or aw as a long ee or oo (وَبَنَيْنَا as وَبَنِينَا).
+      if (w === h || !h || want[k].madd || have[k].madd) continue;
       if (k === last && (mayStop || !said(h))) continue;
       const vowelDiffers = said(w) !== said(h) && said(w) !== '' && said(h) !== '';
       const shaddaLeftOff = w.includes(SHADDA) && !h.includes(SHADDA) && k > 0;
