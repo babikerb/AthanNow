@@ -124,7 +124,7 @@ export function addMicStopListener(listener: (reason: 'interrupted' | 'route') =
 type OrbNativeProps = {
   label: string;
   inkHex: string;
-  orbHex: string[];
+  accentHex: string;
   dark: boolean;
   onStop: () => void;
 };
@@ -142,11 +142,12 @@ const NativeOrb: React.ComponentType<OrbNativeProps> | null = (() => {
 export const hasListeningOrb = NativeOrb !== null;
 
 /**
- * While following a recitation: a glass capsule, the stop button at its start and the label over soft
- * colour that swells with the reciter's voice (read straight from the microphone, natively).
+ * While following a recitation: a glass capsule as tall as the round buttons beside it (52), stop at
+ * its start, the label in the middle, and a small waveform in the accent that moves with the reciter's
+ * voice (read straight from the microphone, natively).
  */
-export function ListeningOrb(props: { label: string; ink: string; colours: readonly string[]; dark: boolean; onStop: () => void; style?: StyleProp<ViewStyle> }) {
+export function ListeningOrb(props: { label: string; ink: string; accent: string; dark: boolean; onStop: () => void; style?: StyleProp<ViewStyle> }) {
   if (!NativeOrb) return null;
-  const orb = React.createElement(NativeOrb, { label: props.label, inkHex: props.ink, orbHex: [...props.colours], dark: props.dark, onStop: props.onStop });
-  return React.createElement(Host, { style: [{ height: 56 }, props.style], children: orb });
+  const orb = React.createElement(NativeOrb, { label: props.label, inkHex: props.ink, accentHex: props.accent, dark: props.dark, onStop: props.onStop });
+  return React.createElement(Host, { style: [{ height: 52 }, props.style], children: orb });
 }

@@ -110,9 +110,9 @@ const TOP_BAR = 4 + 52;
 const HEAD = 26;
 const FOOT = 34;
 const PAGE_GAP = 4;
-/** The listening capsule's height (ListeningOrbView frames itself 56 points tall): set on its view too,
- *  so it centres in the row with the round buttons beside it instead of hanging from the top. */
-const ORB_HEIGHT = 56;
+/** The listening capsule's height (ListeningOrbView frames itself 52 points tall, as the round buttons
+ *  beside it): set on its view too, so it centres in the row instead of hanging from the top. */
+const ORB_HEIGHT = 52;
 
 /**
  * The Quran tab: the mushaf set word by word (modules/quran-reader), pinch to zoom from the printed
@@ -872,7 +872,7 @@ function Reader({ display }: { display: Display }) {
                       {/* While listening: the glass capsule, stop at its start, the note over colour that
                           moves with the voice. Otherwise the mic, balancing the search button. */}
                       {RECITATION_ENABLED && listening && hasListeningOrb ? (
-                        <ListeningOrb style={{ flex: 1, height: ORB_HEIGHT }} label={followNote ?? "Listening"} ink={pagePalette.text} colours={palette.reader.orb} dark={pagePalette.dark} onStop={toggleFollow} />
+                        <ListeningOrb style={{ flex: 1, height: ORB_HEIGHT }} label={followNote ?? "Listening"} ink={pagePalette.text} accent={pagePalette.accent} dark={pagePalette.dark} onStop={toggleFollow} />
                       ) : null}
                       {/* At the left: this page's bookmark. A tap marks it or takes the mark off; holding
                           opens the bookmarks. */}

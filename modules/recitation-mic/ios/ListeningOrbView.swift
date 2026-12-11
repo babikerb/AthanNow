@@ -3,23 +3,29 @@ import Combine
 import SwiftUI
 
 final class ListeningOrbProps: ExpoSwiftUI.ViewProps {
-  /// What the capsule says over the orb ("Listening", "2 words to check").
+  /// What the capsule says ("Listening", "2 words to check").
   @Field var label: String = ""
-  /// The page's ink and the orb's three colours, as #RRGGBB (from design/tokens.json).
+  /// The page's ink and accent, as #RRGGBB (from design/tokens.json).
   @Field var inkHex: String = "#000000"
-  @Field var orbHex: [String] = []
+  @Field var accentHex: String = ""
   @Field var dark: Bool = false
   var onStop = EventDispatcher()
 }
 
-/// While following a recitation: a glass capsule with the stop button at its leading end and, behind
-/// the words, soft colour that drifts and swells with the reciter's voice, so it shows at a glance that
-/// the phone is hearing them. The level comes straight from the microphone tap, about twelve times a
-/// second.
+/// While following a recitation: a capsule of the same glass as the round buttons beside it, stop at
+/// its leading end, the note in the middle, and at the trailing end a small waveform in the page's
+/// accent that rises and falls with the reciter's voice, so it shows at a glance that the phone is
+/// hearing them. The level comes straight from the microphone tap.
 struct ListeningOrbView: ExpoSwiftUI.View {
   @ObservedObject var props: ListeningOrbProps
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var level: CGFloat = 0
+
+  /// As tall as the round glass buttons beside it (52), the stop and the waveform each in a 44 point
+  /// square inset 4 from the ends, so the note sits in the true middle.
+  private static let height: CGFloat = 52
+  private static let target: CGFloat = 44
+  private static let inset: CGFloat = 4
 
   init(props: ListeningOrbProps) {
     self.props = props
@@ -27,80 +33,87 @@ struct ListeningOrbView: ExpoSwiftUI.View {
 
   var body: some View {
     let ink = Color(hex: props.inkHex)
-    let colours = props.orbHex.map { Color(hex: $0) }
+    let accent = props.accentHex.isEmpty ? ink : Color(hex: props.accentHex)
     HStack(spacing: 0) {
       Button {
         props.onStop()
       } label: {
         Image(systemName: "stop.fill")
-          .font(.system(size: 17, weight: .semibold))
+          .font(.system(size: 15, weight: .semibold))
           .foregroundStyle(ink)
-          .frame(width: 44, height: 44)
-          .background(Circle().fill(.ultraThinMaterial))
+          .frame(width: Self.target, height: Self.target)
+          .background(Circle().fill(ink.opacity(0.08)))
           .contentShape(Circle())
       }
       .buttonStyle(.plain)
       .accessibilityLabel("Stop listening")
-      .padding(.leading, 6) // centres the 44 point button in the 56 point capsule
 
       Text(props.label)
-        .font(.system(size: 15, weight: .semibold))
+        .font(.subheadline.weight(.semibold))
         .foregroundStyle(ink)
         .lineLimit(1)
         .minimumScaleFactor(0.8)
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 8)
+        .contentTransition(.opacity)
+        .animation(.easeInOut(duration: 0.2), value: props.label)
         .accessibilityAddTraits(.updatesFrequently)
-    }
-    .frame(height: 56)
-    .background {
-      ZStack {
-        Capsule().fill(.ultraThinMaterial)
-        if colours.count >= 3 {
-          TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { timeline in
-            Orb(colours: colours, time: timeline.date.timeIntervalSinceReferenceDate, level: level, still: reduceMotion, dark: props.dark)
-          }
-          .clipShape(Capsule())
-        }
+
+      TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { timeline in
+        Waveform(colour: accent, time: reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate, level: level)
       }
+      .frame(width: Self.target, height: Self.target)
+      .accessibilityHidden(true)
     }
-    .clipShape(Capsule())
-    .onReceive(Timer.publish(every: 1 / 15, on: .main, in: .common).autoconnect()) { _ in
-      // Speech sits around 0.01 to 0.1 RMS: brought to 0...1, eased so it swells and settles softly.
+    .padding(.horizontal, Self.inset)
+    .frame(height: Self.height)
+    .modifier(GlassCapsule())
+    .environment(\.colorScheme, props.dark ? .dark : .light)
+    .onReceive(Timer.publish(every: 1 / 20, on: .main, in: .common).autoconnect()) { _ in
+      // Speech sits around 0.01 to 0.1 RMS: brought to 0...1, eased so it rises quickly and settles softly.
       let target = min(1, CGFloat(RecitationMicLevel.current).squareRoot() * 3.2)
-      level += (target - level) * (target > level ? 0.5 : 0.15)
+      level += (target - level) * (target > level ? 0.55 : 0.18)
     }
   }
 }
 
-/// Three blurred lights wandering inside the capsule, larger and brighter as the voice rises.
-private struct Orb: View {
-  let colours: [Color]
+/// Five rounded bars, the middle ones tallest, each moving at its own pace; quiet, they rest as dots.
+private struct Waveform: View {
+  let colour: Color
   let time: Double
   let level: CGFloat
-  let still: Bool
-  let dark: Bool
+
+  private static let shape: [CGFloat] = [0.45, 0.8, 1, 0.8, 0.45]
+  private static let bar: CGFloat = 3
+  private static let gap: CGFloat = 3
+  private static let tallest: CGFloat = 20
 
   var body: some View {
-    GeometryReader { geo in
-      let w = geo.size.width, h = geo.size.height
-      let t = still ? 0 : time
-      ZStack {
-        ForEach(0..<3, id: \.self) { i in
-          let phase = Double(i) * 2.1
-          let x = w * (0.35 + 0.3 * sin(t * (0.35 + Double(i) * 0.12) + phase))
-          let y = h * (0.5 + 0.35 * cos(t * (0.5 + Double(i) * 0.1) + phase))
-          let size = h * (1.1 + 0.5 * level + 0.15 * sin(t * 0.8 + phase))
-          Circle()
-            .fill(colours[i % colours.count])
-            .frame(width: size * 1.6, height: size)
-            .position(x: x, y: y)
-        }
+    HStack(spacing: Self.gap) {
+      ForEach(0..<Self.shape.count, id: \.self) { i in
+        let wobble = 0.6 + 0.4 * sin(time * (5.2 + Double(i) * 1.3) + Double(i) * 1.7)
+        let h = Self.bar + (Self.tallest - Self.bar) * level * Self.shape[i] * CGFloat(wobble)
+        Capsule()
+          .fill(colour)
+          .frame(width: Self.bar, height: max(Self.bar, h))
       }
-      .blur(radius: h * 0.42)
-      .opacity((dark ? 0.55 : 0.75) * (0.55 + 0.45 * level))
     }
-    .allowsHitTesting(false)
+    .opacity(0.5 + 0.5 * Double(level))
+  }
+}
+
+/// Glass on iOS 26, as the round buttons beside it; the system's material before it.
+private struct GlassCapsule: ViewModifier {
+  func body(content: Content) -> some View {
+    if #available(iOS 26.0, *) {
+#if compiler(>=6.2)
+      content.glassEffect(.regular, in: Capsule())
+#else
+      content.background(.regularMaterial, in: Capsule())
+#endif
+    } else {
+      content.background(.regularMaterial, in: Capsule())
+    }
   }
 }
 
