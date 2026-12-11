@@ -100,6 +100,8 @@ public class RecitationMicModule: Module {
     if running { return }
     let session = AVAudioSession.sharedInstance()
     try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
+    // iOS mutes haptics while recording unless asked not to: the tap on a mistake needs them.
+    try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
     try session.setActive(true)
 
     let input = engine.inputNode

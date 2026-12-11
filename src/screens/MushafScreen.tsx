@@ -58,7 +58,6 @@ import { IconButton } from "../design/IconButton";
 import { Glass, GlassButton } from "../design/Glass";
 import { SchemeOverride } from "../design/theme";
 import { EdgeFade } from "../components/quran/EdgeFade";
-import { ReaderSearch, type SearchOrigin } from "../components/quran/ReaderSearch";
 import { MistakesSheet } from "../components/quran/MistakesSheet";
 import { getSurah, SURAHS } from "../data/surahs";
 import { pageForSurah, surahForPage, TOTAL_PAGES } from "../data/surahPages";
@@ -153,19 +152,6 @@ function Reader({ display }: { display: Display }) {
   // until then the home offers to start reading rather than to continue.
   const [hasRead, setHasRead] = useState(false);
   const [lastColor, setLastColor] = useState<BookmarkColor>("red");
-  // Search: where its button was when tapped (the field grows out of it); null while it's closed.
-  const [searchFrom, setSearchFrom] = useState<SearchOrigin | null>(null);
-  const searchOpen = searchFrom != null;
-  const searchButton = useRef<View>(null);
-  // The page's own head and foot slide away while search is over the page (slid, never faded, as the
-  // bars are: glass below full opacity can come up without its glass).
-  const searchAway = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.spring(searchAway, { toValue: searchOpen ? 1 : 0, stiffness: 420, damping: 38, mass: 1, useNativeDriver: true }).start();
-  }, [searchOpen, searchAway]);
-  const openSearch = useCallback(() => {
-    searchButton.current?.measureInWindow((x, y, width, height) => setSearchFrom({ x, y, width, height }));
-  }, []);
   const [bookmarksOpen, setBookmarksOpen] = useState(false);
   const [goalsOpen, setGoalsOpen] = useState(false);
   const progress = useQuranProgress();
@@ -652,9 +638,8 @@ function Reader({ display }: { display: Display }) {
       : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
   const pageTitle = runningHead;
 
-  // Search, over the page from the foot. Its callbacks stay the same between renders, so it doesn't
-  // redraw while a recitation plays.
-  const closeSearch = useCallback(() => setSearchFrom(null), []);
+  // Where a search or a bookmark leads. The callbacks stay the same between renders, so the sheets
+  // don't redraw while a recitation plays.
   const onSelectSurah = useCallback((id: number) => leapTo(pageForSurah(id)), [leapTo]);
   const onSelectVerse = useCallback(
     (key: string) => {
@@ -680,17 +665,6 @@ function Reader({ display }: { display: Display }) {
         onGoTo={(s, a) => onSelectVerse(`${s}:${a}`)}
         surahs={surahsOnPage(page).length ? surahsOnPage(page) : [surah.id]}
       />
-      <SchemeOverride scheme={pagePalette.dark ? "dark" : "light"}>
-        <ReaderSearch
-          origin={reading ? searchFrom : null}
-          sideInset={sideInset}
-          onClose={closeSearch}
-          currentSurahId={surah.id}
-          onSelect={onSelectSurah}
-          onSelectVerse={onSelectVerse}
-          onSelectPage={leapTo}
-        />
-      </SchemeOverride>
       <BookmarkSheet
         visible={bookmarksOpen}
         onClose={() => setBookmarksOpen(false)}
@@ -835,10 +809,10 @@ function Reader({ display }: { display: Display }) {
                   </Animated.View>
                 )}
                 <Animated.View
-                  pointerEvents={hidden || searchOpen ? "none" : "box-none"}
-                  accessibilityElementsHidden={hidden || searchOpen}
-                  importantForAccessibility={hidden || searchOpen ? "no-hide-descendants" : "auto"}
-                  style={[StyleSheet.absoluteFill, { transform: [{ translateY: Animated.add(chrome, searchAway).interpolate({ inputRange: [0, 1, 2], outputRange: [0, -(insets.top + 72), -(insets.top + 72)], extrapolate: "clamp" }) }] }]}
+                  pointerEvents={hidden ? "none" : "box-none"}
+                  accessibilityElementsHidden={hidden}
+                  importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
+                  style={[StyleSheet.absoluteFill, { transform: [{ translateY: chrome.interpolate({ inputRange: [0, 1, 2], outputRange: [0, -(insets.top + 72), -(insets.top + 72)], extrapolate: "clamp" }) }] }]}
                 >
                 <SchemeOverride scheme={pagePalette.dark ? "dark" : "light"}>
                 {/* The head, as the foot: glass floating over the page. A round button back, the surahs
@@ -901,12 +875,12 @@ function Reader({ display }: { display: Display }) {
                 {/* The foot: the player as a card of glass floating over the page, and under it round
                     glass buttons, the page's options and, away from the recitation, the way back. */}
                 <Animated.View
-                    pointerEvents={hidden || searchOpen ? "none" : "box-none"}
-                    accessibilityElementsHidden={hidden || searchOpen}
-                    importantForAccessibility={hidden || searchOpen ? "no-hide-descendants" : "auto"}
+                    pointerEvents={hidden ? "none" : "box-none"}
+                    accessibilityElementsHidden={hidden}
+                    importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
                     onLayout={(e) => setFootHeight(e.nativeEvent.layout.height)}
                     style={{
-                      transform: [{ translateY: Animated.add(chrome, searchAway).interpolate({ inputRange: [0, 1, 2], outputRange: [0, footHeight + t.spacing.lg, footHeight + t.spacing.lg], extrapolate: "clamp" }) }],
+                      transform: [{ translateY: chrome.interpolate({ inputRange: [0, 1, 2], outputRange: [0, footHeight + t.spacing.lg, footHeight + t.spacing.lg], extrapolate: "clamp" }) }],
                       position: "absolute",
                       left: 0,
                       right: 0,
@@ -924,35 +898,7 @@ function Reader({ display }: { display: Display }) {
                       {RECITATION_ENABLED && listening && hasListeningOrb ? (
                         <ListeningOrb style={{ flex: 1 }} label={followNote ?? "Listening"} ink={pagePalette.text} colours={palette.reader.orb} dark={pagePalette.dark} onStop={toggleFollow} />
                       ) : null}
-                      {RECITATION_ENABLED && listening && hasListeningOrb ? null : RECITATION_ENABLED && canFollow && listening ? (
-                        <GlassButton onPress={toggleFollow} label="Stop listening" style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
-                          <SymbolView name="stop.fill" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
-                        </GlassButton>
-                      ) : RECITATION_ENABLED && canFollow ? (
-                        // Two ways to recite: with the page, or from memory on a blank page.
-                        <Glass interactive style={{ width: 52, height: 52, borderRadius: radius.pill, overflow: "hidden" }}>
-                          <NativeMenu
-                            width={52}
-                            height={52}
-                            colorScheme={pagePalette.dark ? "dark" : "light"}
-                            items={
-                              <>
-                                <MenuButton label="Follow my recitation" systemImage="text.book.closed" onPress={() => startFollow(false)} />
-                                <MenuButton label="Recite from memory" systemImage="eye.slash" onPress={() => startFollow(true)} />
-                                <MenuButton label="Your mistakes" systemImage="chart.line.downtrend.xyaxis" onPress={() => setMistakesOpen(true)} />
-                                <MenuDivider />
-                                <MenuToggle label="Vibrate on mistakes" systemImage="iphone.radiowaves.left.and.right" isOn={display.mistakeHaptics} onIsOnChange={(on) => display.set({ mistakeHaptics: on })} />
-                              </>
-                            }
-                          >
-                            <View style={{ width: 52, height: 52, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Recite" accessibilityHint="Follow your recitation on the page, or recite from memory">
-                              <SymbolView name="mic" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
-                            </View>
-                          </NativeMenu>
-                        </Glass>
-                      ) : (
-                        <View style={{ width: 52, height: 52 }} />
-                      )}
+                      {RECITATION_ENABLED && listening && hasListeningOrb ? null : <View style={{ width: 52, height: 52 }} />}
                       {RECITATION_ENABLED && listening && hasListeningOrb ? null : (
                       <View pointerEvents="box-none" style={{ flex: 1, alignItems: "center" }}>
                         {followNote ? (
@@ -992,8 +938,8 @@ function Reader({ display }: { display: Display }) {
                         ) : null}
                       </View>
                       )}
-                      {/* Reciting from memory, stuck: peek. A tap shows the next word, holding shows the
-                          rest of its ayah; both are kept as words to review. Otherwise, search. */}
+                      {/* At the right: the mic (its menu: follow, from memory, mistakes); while reciting
+                          from memory, peek instead: a tap shows the next word, holding the rest of its ayah. */}
                       {listening && fromMemory ? (
                         <GlassButton
                           onPress={() => follow.peek("word")}
@@ -1005,12 +951,34 @@ function Reader({ display }: { display: Display }) {
                         >
                           <SymbolView name="eye" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                         </GlassButton>
-                      ) : (
-                      <View ref={searchButton} collapsable={false}>
-                        <GlassButton onPress={openSearch} label={"Search"} style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
-                            <SymbolView name="magnifyingglass" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                      ) : RECITATION_ENABLED && listening && hasListeningOrb ? null : RECITATION_ENABLED && canFollow && listening ? (
+                        <GlassButton onPress={toggleFollow} label="Stop listening" style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+                          <SymbolView name="stop.fill" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                         </GlassButton>
-                      </View>
+                      ) : RECITATION_ENABLED && canFollow ? (
+                        // Two ways to recite: with the page, or from memory on a blank page.
+                        <Glass interactive style={{ width: 52, height: 52, borderRadius: radius.pill, overflow: "hidden" }}>
+                          <NativeMenu
+                            width={52}
+                            height={52}
+                            colorScheme={pagePalette.dark ? "dark" : "light"}
+                            items={
+                              <>
+                                <MenuButton label="Follow my recitation" systemImage="text.book.closed" onPress={() => startFollow(false)} />
+                                <MenuButton label="Recite from memory" systemImage="eye.slash" onPress={() => startFollow(true)} />
+                                <MenuButton label="Your mistakes" systemImage="chart.line.downtrend.xyaxis" onPress={() => setMistakesOpen(true)} />
+                                <MenuDivider />
+                                <MenuToggle label="Vibrate on mistakes" systemImage="iphone.radiowaves.left.and.right" isOn={display.mistakeHaptics} onIsOnChange={(on) => display.set({ mistakeHaptics: on })} />
+                              </>
+                            }
+                          >
+                            <View style={{ width: 52, height: 52, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Recite" accessibilityHint="Follow your recitation on the page, or recite from memory">
+                              <SymbolView name="mic" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                            </View>
+                          </NativeMenu>
+                        </Glass>
+                      ) : (
+                        <View style={{ width: 52, height: 52 }} />
                       )}
                     </View>
                     {__DEV__ && follow.debug && listening ? (

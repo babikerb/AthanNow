@@ -256,7 +256,8 @@ function NoMatch({ what, query }: { what: string; query: string }) {
   );
 }
 
-/** One surah: its number, its name and meaning with how many ayahs, and its name in Arabic. */
+/** One surah: its number, its name and meaning, and its name in Arabic over how many ayahs. The one
+ *  being read is set in bold. */
 const SurahRow = React.memo(function SurahRow({ surah, current, onPress }: { surah: Surah; current: boolean; onPress: () => void }) {
   const t = useTheme();
   return (
@@ -269,7 +270,7 @@ const SurahRow = React.memo(function SurahRow({ surah, current, onPress }: { sur
     >
       {({ pressed }) => (
         <View style={{ minHeight: TOUCH_TARGET + space.md, flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.sm, backgroundColor: pressed ? t.c.surface2 : "transparent" }}>
-          <Text variant="subhead" color={current ? "accentText" : "textTertiary"} style={{ width: space.xxxl, fontVariant: ["tabular-nums"], fontWeight: current ? "600" : undefined }}>
+          <Text variant="subhead" color={current ? "text" : "textTertiary"} style={{ width: space.xxxl, fontVariant: ["tabular-nums"], fontWeight: current ? "600" : undefined }}>
             {surah.id}
           </Text>
           <View style={{ flex: 1 }}>
@@ -277,12 +278,17 @@ const SurahRow = React.memo(function SurahRow({ surah, current, onPress }: { sur
               {surah.transliteration}
             </Text>
             <Text variant="footnote" color="textSecondary">
-              {surah.translation}, {surah.totalVerses} ayahs
+              {surah.translation}
             </Text>
           </View>
-          <RNText style={{ ...arabicStyle("name"), color: t.c.text }} accessible={false}>
-            {surah.arabicName}
-          </RNText>
+          <View style={{ alignItems: "flex-end" }}>
+            <RNText style={{ ...arabicStyle("name"), color: t.c.text }} accessible={false}>
+              {surah.arabicName}
+            </RNText>
+            <Text variant="footnote" color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
+              {surah.totalVerses} ayahs
+            </Text>
+          </View>
         </View>
       )}
     </PressableScale>
@@ -296,7 +302,7 @@ function IndexRow({ number, title, subtitle, value, current, onPress }: { number
     <PressableScale scaleTo={1} haptic="select" onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}${subtitle ? `, from ${subtitle}` : ""}, ${value}${current ? ", reading now" : ""}`}>
       {({ pressed }) => (
         <View style={{ minHeight: TOUCH_TARGET + space.md, flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.sm, backgroundColor: pressed ? t.c.surface2 : "transparent" }}>
-          <Text variant="subhead" color={current ? "accentText" : "textTertiary"} style={{ width: space.xxxl, fontVariant: ["tabular-nums"], fontWeight: current ? "600" : undefined }}>
+          <Text variant="subhead" color={current ? "text" : "textTertiary"} style={{ width: space.xxxl, fontVariant: ["tabular-nums"], fontWeight: current ? "600" : undefined }}>
             {number}
           </Text>
           <View style={{ flex: 1 }}>

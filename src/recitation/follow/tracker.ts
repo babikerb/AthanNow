@@ -108,6 +108,12 @@ export class Tracker {
   /** A letter said for another counts only when most hearings heard it so: the model slips on a
    *  letter now and then, a reciter who says it wrong says it wrong each time. */
   static LETTER_SHARE = 0.7;
+  /** Hearings this alike to each other are the same thing heard (كفور and لفور): the model spells a
+   *  word it hears clearly a little differently from one hearing to the next. */
+  static SAME_AS = 0.7;
+  /** A word never heard even this alike, in JUDGE_HEARINGS or more, was not said: however differently
+   *  each hearing wrote what was said instead, the model does better than this with the right word. */
+  static NEVER_CLOSE = 0.5;
 
   readonly words: ExpectedWord[];
   readonly keys: string[];
@@ -352,6 +358,19 @@ export class Tracker {
     return result;
   }
 
+  /** What a word was most often heard as, and in how many hearings: those heard as something alike
+   *  to it (SAME_AS) counted with it. */
+  private mostHeardAs(e: number): [string, number] {
+    const all = [...(this.heardAsCount.get(e) ?? new Map<string, number>())];
+    let best: [string, number] = ["", 0];
+    for (const [text] of all) {
+      const flat = text.replace(/ /g, "");
+      const n = all.reduce((sum, [o, c]) => sum + (o === text || similarity(flat, o.replace(/ /g, "")) >= Tracker.SAME_AS ? c : 0), 0);
+      if (n > best[1] || (n === best[1] && (this.heardAsCount.get(e)!.get(text) ?? 0) > (this.heardAsCount.get(e)!.get(best[0]) ?? 0))) best = [text, n];
+    }
+    return best;
+  }
+
   private tally(e: number, s: Seen) {
     this.best.set(e, Math.max(this.best.get(e) ?? 0, s.sim));
     this.hits.set(e, (this.hits.get(e) ?? 0) + 1);
@@ -372,7 +391,7 @@ export class Tracker {
       if (st === "todo") continue;
       const hits = this.hits.get(e) ?? 0;
       const best = this.best.get(e) ?? 0;
-      const [as, count] = [...(this.heardAsCount.get(e) ?? new Map<string, number>())].sort((a, b) => b[1] - a[1])[0] ?? ["", 0];
+      const [as, count] = this.mostHeardAs(e);
       const same = count >= Tracker.JUDGE_HEARINGS && count >= hits * Tracker.SAME_SHARE;
       if (st === "ok" || st === "unsure") {
         // One letter said for another it's often said for, the same way in most hearings and never
@@ -391,7 +410,7 @@ export class Tracker {
       // Flagged from two hearings (a single word, not a skipped stretch): heard closely at some point,
       // or heard as something different from hearing to hearing, the model struggled with a word said.
       if (st === "missed" && this.runAt(e) >= Tracker.RUN) continue;
-      if (best >= Tracker.SAID_RIGHT || (hits >= Tracker.JUDGE_HEARINGS && !same)) {
+      if (best >= Tracker.SAID_RIGHT || (hits >= Tracker.JUDGE_HEARINGS && !same && best >= Tracker.NEVER_CLOSE)) {
         this.status[e] = "unsure";
         this.heardAs.delete(e);
       }
