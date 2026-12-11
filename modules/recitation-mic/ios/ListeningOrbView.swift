@@ -90,15 +90,20 @@ private struct Waveform: View {
 
   var body: some View {
     HStack(spacing: Self.gap) {
-      ForEach(0..<Self.shape.count, id: \.self) { i in
-        let wobble = 0.6 + 0.4 * sin(time * (5.2 + Double(i) * 1.3) + Double(i) * 1.7)
-        let h = Self.bar + (Self.tallest - Self.bar) * level * Self.shape[i] * CGFloat(wobble)
+      ForEach(0..<Self.shape.count, id: \.self) { (i: Int) in
         Capsule()
           .fill(colour)
-          .frame(width: Self.bar, height: max(Self.bar, h))
+          .frame(width: Self.bar, height: height(of: i))
       }
     }
     .opacity(0.5 + 0.5 * Double(level))
+  }
+
+  private func height(of i: Int) -> CGFloat {
+    let n = Double(i)
+    let wobble: Double = 0.6 + 0.4 * sin(time * (5.2 + n * 1.3) + n * 1.7)
+    let rise: CGFloat = (Self.tallest - Self.bar) * level * Self.shape[i] * CGFloat(wobble)
+    return max(Self.bar, Self.bar + rise)
   }
 }
 
