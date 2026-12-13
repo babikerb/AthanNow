@@ -33,7 +33,7 @@ interface Props {
   /** The sky's parts (stars, clouds, birds: they shift with the tilt), the ground's (mist, and the
    *  weather in front of it all), or both. */
   layer?: 'all' | 'sky' | 'ground';
-  /** Changes when a prayer comes in: the windows light up one after another. */
+  /** Changes when a prayer comes in by day: a flock lifts off the hills and crosses the sky. */
   arrival?: number;
 }
 
@@ -43,7 +43,8 @@ interface Props {
  * - clouds drifting slowly at sunrise and by day;
  * - morning mist lying in the valley at sunrise;
  * - the weather outside: as many clouds as there are, drifting on the wind, rain, snow and fog;
- * - a flock of birds crossing low over the hills at Maghrib, and a few now and then by day.
+ * - a flock of birds crossing low over the hills at Maghrib, and a few now and then by day;
+ * - a flock lifting off the hills as Dhuhr, Asr or Maghrib comes in.
  * As one sky turns into the next, each part is weighted rather than restarted, and the windows come
  * on (and go off) one by one. Every animation runs on the native driver. With Reduce Motion they hold still (lights and mist
  * still show), and nothing moves while Home is off screen.
@@ -122,6 +123,7 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, window
           <Birds width={width} y={(shift + 170) * s} still={still} />
         </View>
       )}
+      {showGround && arrival > 0 && zone && <TakeOff key={arrival} width={width} from={(shift + 262) * s} to={zone.top} still={still} />}
       {showGround && weather && weather.fog > 0 && <View style={[StyleSheet.absoluteFill, { backgroundColor: FOG[lead === 'isha' || lead === 'night' || lead === 'fajr' ? 'night' : 'day'], opacity: 0.28 * weather.fog }]} />}
       {showGround && weather && weather.fall !== 'none' && (
         <Falling kind={weather.fall} level={weather.fallLevel} windEast={weather.windEast * Math.min(1, weather.wind / 8)} width={width} height={height - groundLift} still={still} />
@@ -432,5 +434,59 @@ function Drop({ kind, p, windEast, width, height }: { kind: 'rain' | 'snow'; p: 
         ],
       }}
     />
+  );
+}
+
+// The flock that lifts off: where each starts along the hills (share of the width), how far behind
+// the first it goes, its size and wingbeat.
+const LIFT = [
+  { x: 0.22, lag: 0, w: 14, beat: 170 },
+  { x: 0.3, lag: 160, w: 12, beat: 190 },
+  { x: 0.16, lag: 260, w: 13, beat: 180 },
+  { x: 0.36, lag: 380, w: 11, beat: 200 },
+  { x: 0.26, lag: 470, w: 12, beat: 185 },
+  { x: 0.42, lag: 600, w: 10, beat: 210 },
+  { x: 0.12, lag: 700, w: 11, beat: 195 },
+];
+
+/** As a prayer comes in by day: a flock rises off the hills, climbing and growing as it nears, and
+ *  is gone off the right of the sky in about seven seconds. Once, on the native driver. */
+function TakeOff({ width, from, to, still }: { width: number; from: number; to: number; still: boolean }) {
+  const vs = useRef(LIFT.map(() => new Animated.Value(0))).current;
+  useEffect(() => {
+    if (still) return;
+    const run = Animated.parallel(
+      vs.map((v, i) => Animated.sequence([Animated.delay(LIFT[i].lag), Animated.timing(v, { toValue: 1, duration: 6800, easing: Easing.in(Easing.quad), useNativeDriver: true })])),
+    );
+    run.start();
+    return () => run.stop();
+  }, [still, vs]);
+  if (still) return null;
+  const rise = Math.max(80, from - to);
+  return (
+    <>
+      {LIFT.map((b, i) => {
+        const v = vs[i];
+        return (
+          <Animated.View
+            key={i}
+            style={{
+              position: 'absolute',
+              left: b.x * width,
+              top: from,
+              opacity: v.interpolate({ inputRange: [0, 0.06, 0.85, 1], outputRange: [0, 1, 1, 0] }),
+              transform: [
+                { translateX: v.interpolate({ inputRange: [0, 1], outputRange: [0, width * (1 - b.x) + 40] }) },
+                // Up steeply off the hills, then levelling out across the sky.
+                { translateY: v.interpolate({ inputRange: [0, 0.35, 1], outputRange: [0, -rise * 0.7, -rise] }) },
+                { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1.15] }) },
+              ],
+            }}
+          >
+            <Bird w={b.w} beat={b.beat} still={false} />
+          </Animated.View>
+        );
+      })}
+    </>
   );
 }

@@ -87,6 +87,8 @@ export default function AthanScreen() {
   const [zone, setZone] = useState<{ top: number; bottom: number } | null>(null);
   const [topH, setTopH] = useState(0);
   const [ayahH, setAyahH] = useState(0);
+  // Where each prayer's row is in the list, for the box behind the current one.
+  const [rowSpots, setRowSpots] = useState<Record<string, BoxSpot>>({});
   // Development only: cycle through every sky scene to review them.
   const [debugPeriod, setDebugPeriod] = useState<ScenePeriod | null>(null);
   // True for the one render where the switcher changed the scene, so it swaps instantly.
@@ -182,8 +184,8 @@ export default function AthanScreen() {
   }, [toneName, t.highContrast, blend, period]);
   useFocusedStatusBar(toneName === 'dark' ? 'dark' : 'light');
 
-  // A prayer coming in while Home is open: the windows light one after another, a light tap, and
-  // VoiceOver hears it.
+  // A prayer coming in while Home is open: a light tap, birds off the hills by day, the box gliding on
+  // to it (below), and VoiceOver hears it.
   const [arrival, setArrival] = useState(0);
   const spokenPeriod = useRef(livePeriod);
   useEffect(() => {
@@ -194,10 +196,9 @@ export default function AthanScreen() {
     if (row && Math.abs(now.getTime() - row.time.getTime()) < 60000) {
       const name = prayerLabel(row.id, row.time, tz);
       AccessibilityInfo.announceForAccessibility(row.id === 'sunrise' ? 'Sunrise. Fajr time has ended.' : `It is time for ${name}.`);
-      if (row.id !== 'sunrise') {
-        setArrival((n) => n + 1);
-        haptic.success();
-      }
+      if (row.id !== 'sunrise') haptic.success();
+      // By day a flock lifts off the hills; Fajr's and Isha's skies are too dark to see one.
+      if (row.id === 'dhuhr' || row.id === 'asr' || row.id === 'maghrib') setArrival((n) => n + 1);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [livePeriod]);
@@ -359,6 +360,10 @@ export default function AthanScreen() {
     : stateNotice;
 
   const monthName = now.toLocaleDateString('en-US', { month: 'long', timeZone: tz });
+  // After Isha the list is tomorrow's, and before Fajr the prayer in its time is last night's Isha:
+  // neither is on the list, so no box.
+  const boxedId = !showTomorrow && !overnight ? currentPrayer : null;
+  const boxSpot = boxedId ? rowSpots[boxedId] ?? null : null;
   const ink = { color: tone.text };
   const ink2 = { color: tone.secondary };
   // The buttons' ground: a veil of the sky, light on a bright sky, dark on a night one.
@@ -472,6 +477,8 @@ export default function AthanScreen() {
         <View>
           {/* Today's prayers (tomorrow's after Isha). The one whose time it is sits in a soft box, the next is bold, passed ones fade back. */}
           <View style={[{ paddingHorizontal: gutter, paddingTop: t.spacing.md }, panel]}>
+            {/* The box behind the prayer whose time it is, gliding on to the next as it comes in. */}
+            <PrayerBox spot={boxSpot} color={veil} inset={gutter - space.sm} still={t.reduceMotion} />
             {showTomorrow && (
               <View style={[styles.listHead, { paddingBottom: t.spacing.xs }]}>
                 <Text variant="footnote" maxFontSizeMultiplier={maxScale} style={ink2} accessibilityRole="header">
@@ -491,13 +498,16 @@ export default function AthanScreen() {
               return (
                 <View
                   key={row.id}
+                  onLayout={(e) => {
+                    const { y, height: h } = e.nativeEvent.layout;
+                    setRowSpots((m) => (m[row.id] && Math.abs(m[row.id].y - y) < 0.5 && Math.abs(m[row.id].h - h) < 0.5 ? m : { ...m, [row.id]: { id: row.id, y, h } }));
+                  }}
                   accessible
                   accessibilityLabel={`${name}, ${time}${isNext ? ', next prayer' : ''}${isCurrent ? ', current prayer' : ''}${isPast ? ', passed' : ''}`}
                   style={[
                     styles.row,
                     { minHeight: rowMin },
-                    // The prayer whose time it is sits in a soft box of the sky's own veil; the hairlines stop at it.
-                    boxed && [styles.nextRow, { backgroundColor: veil }],
+                    // The hairlines stop at the box.
                     i < rows.length - 1 && !boxed && !boxedNext && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: tone.hairline },
                   ]}
                 >
@@ -594,6 +604,40 @@ function HomePage({ scroll, minHeight, children }: { scroll: boolean; minHeight:
   );
 }
 
+type BoxSpot = { id: string; y: number; h: number };
+
+/**
+ * The soft box behind the current prayer, in the sky's own veil. When the prayer changes it glides
+ * from the row that ended to the one that came in, on a spring (at once under Reduce Motion).
+ */
+function PrayerBox({ spot, color, inset, still }: { spot: BoxSpot | null; color: string; inset: number; still: boolean }) {
+  const y = useRef(new Animated.Value(spot?.y ?? 0)).current;
+  const shown = useRef(new Animated.Value(spot ? 1 : 0)).current;
+  const was = useRef<BoxSpot | null>(null);
+  useEffect(() => {
+    const from = was.current;
+    was.current = spot;
+    if (!spot) {
+      Animated.timing(shown, { toValue: 0, duration: 300, useNativeDriver: true }).start();
+      return;
+    }
+    if (!from || still) {
+      y.setValue(spot.y);
+      Animated.timing(shown, { toValue: 1, duration: from || still ? 0 : 300, useNativeDriver: true }).start();
+      return;
+    }
+    if (from.y === spot.y) return;
+    Animated.spring(y, { toValue: spot.y, damping: 20, stiffness: 90, mass: 1, useNativeDriver: true }).start();
+  }, [spot, still, y, shown]);
+  if (!spot && !was.current) return null;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[styles.prayerBox, { left: inset, right: inset, height: (spot ?? was.current)!.h, backgroundColor: color, opacity: shown, transform: [{ translateY: y }] }]}
+    />
+  );
+}
+
 /** Development only: drag across a day and watch the sky. Tap the label to come back to now. */
 function DevClock({ shift, onShift, gutter }: { shift: number; onShift: (minutes: number) => void; gutter: number }) {
   const width = useRef(1);
@@ -642,7 +686,7 @@ const styles = StyleSheet.create({
   rule: { height: 2, borderRadius: 1, overflow: 'hidden' },
   ruleFill: { height: '100%' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  nextRow: { marginHorizontal: -space.sm, paddingHorizontal: space.sm, borderRadius: radius.control, borderCurve: 'continuous' },
+  prayerBox: { position: 'absolute', top: 0, borderRadius: radius.control, borderCurve: 'continuous' },
   rowLabel: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm, flexShrink: 1 },
   noticeActions: { flexDirection: 'row', gap: space.xl, marginTop: space.xs },
   noticeAction: { minHeight: 44, justifyContent: 'center' },
