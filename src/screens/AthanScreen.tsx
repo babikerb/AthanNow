@@ -86,6 +86,7 @@ export default function AthanScreen() {
   // The open sky between the chrome and the hero, where the sun or moon travels (pt, screen coords).
   const [zone, setZone] = useState<{ top: number; bottom: number } | null>(null);
   const [topH, setTopH] = useState(0);
+  const [ayahH, setAyahH] = useState(0);
   // Development only: cycle through every sky scene to review them.
   const [debugPeriod, setDebugPeriod] = useState<ScenePeriod | null>(null);
   // True for the one render where the switcher changed the scene, so it swaps instantly.
@@ -267,7 +268,8 @@ export default function AthanScreen() {
   const chromeH = insets.top + 52;
   // Everything above the open sky (the buttons, the dates, the ayah line) as it was last laid out;
   // until then, worked out from the type sizes.
-  const topEstimate = insets.top + t.spacing.sm + 44 + t.spacing.sm + 18 * fs + t.spacing.sm + 52 * fs;
+  const topEstimate = insets.top + t.spacing.sm + 44 + t.spacing.sm + 18 * fs;
+  const ayahBlock = ayahH || t.spacing.md + 52 * fs;
   const topBlock = topH || topEstimate;
   // The whole illustration sits above the tab bar; under the bar is solid ground in the skyline's ink.
   const groundLift = tabBarHeight;
@@ -280,7 +282,7 @@ export default function AthanScreen() {
   const rowFull = Math.max(44, 24 * fs + 16);
   const rowTight = Math.max(36, 24 * fs + 8);
   const fits = (row: number, rule: boolean, zoneMin: number) =>
-    topBlock + zoneMin + heroText + (rule ? t.spacing.sm + 2 : 0) + t.spacing.md + 6 * row + noticeH + hillsH <= winH;
+    topBlock + zoneMin + heroText + (rule ? t.spacing.sm + 2 : 0) + t.spacing.md + 6 * row + ayahBlock + noticeH + hillsH <= winH;
   const rowSnug = Math.max(32, 22 * fs + 6);
   const level = fits(rowFull, true, 72) ? 0 : fits(rowTight, true, 72) ? 1 : fits(rowTight, false, 72) ? 2 : fits(rowTight, false, 36) ? 3 : 4;
   const rowMin = level >= 4 ? rowSnug : level >= 1 ? rowTight : rowFull;
@@ -356,6 +358,7 @@ export default function AthanScreen() {
     ? { text: `Times are now for ${movedTo}.`, actions: [{ label: 'Got it', onPress: () => setMovedTo(null) }] }
     : stateNotice;
 
+  const monthName = now.toLocaleDateString('en-US', { month: 'long', timeZone: tz });
   const ink = { color: tone.text };
   const ink2 = { color: tone.secondary };
   // The buttons' ground: a veil of the sky, light on a bright sky, dark on a night one.
@@ -397,12 +400,12 @@ export default function AthanScreen() {
             <Pressable
               onPress={() => setCalendarOpen(true)}
               accessibilityRole="button"
-              accessibilityLabel="Monthly prayer times"
+              accessibilityLabel={`${monthName} prayer times`}
               accessibilityHint="Shows the prayer times for every day of the month"
               style={({ pressed }) => [styles.skyButton, { backgroundColor: veil, opacity: pressed ? 0.7 : 1 }]}
             >
               <Text variant="subhead" numberOfLines={1} style={[ink, { fontWeight: '600' }]}>
-                Monthly times
+                {monthName} times
               </Text>
             </Pressable>
           </View>
@@ -414,24 +417,6 @@ export default function AthanScreen() {
               {getHijriDate(now)}
             </Text>
           </View>
-          {/* A taste of the ayah of the day; the Quran tab has it in full. */}
-          <Pressable
-            onPress={() => navigateToTab('Quran')}
-            accessibilityRole="button"
-            accessibilityLabel={`Ayah of the day, ${ayahToday.title} ${ayahToday.surahId}:${ayahToday.ayah}. ${ayahToday.translation}`}
-            accessibilityHint="Opens it in full in the Quran tab"
-            style={({ pressed }) => [styles.ayahCard, styles.ayahTeaser, { backgroundColor: veil, opacity: pressed ? 0.7 : 1 }, quiet && styles.quiet]}
-          >
-            <View style={styles.flex}>
-              <Text variant="caption" numberOfLines={1} style={[ink2, { fontWeight: '600' }]}>
-                Ayah of the day
-              </Text>
-              <Text variant="footnote" numberOfLines={1} style={ink}>
-                {ayahToday.translation}
-              </Text>
-            </View>
-            <SymbolView name="chevron.right" size={12} weight="semibold" tintColor={tone.secondary} style={{ width: space.md, height: space.md }} />
-          </Pressable>
         </View>
 
         {/* Open sky for the sun or moon. */}
@@ -485,7 +470,7 @@ export default function AthanScreen() {
         </View>
 
         <View>
-          {/* Today's prayers (tomorrow's after Isha). The next one sits in a soft box, set bold in the sky's own ink; passed ones fade back. */}
+          {/* Today's prayers (tomorrow's after Isha). The one whose time it is sits in a soft box, the next is bold, passed ones fade back. */}
           <View style={[{ paddingHorizontal: gutter, paddingTop: t.spacing.md }, panel]}>
             {showTomorrow && (
               <View style={[styles.listHead, { paddingBottom: t.spacing.xs }]}>
@@ -499,8 +484,10 @@ export default function AthanScreen() {
               const isPast = !showTomorrow && row.time <= now;
               const time = formatClock(row.time, use24Hour, tz);
               const isCurrent = !showTomorrow && row.id === currentPrayer && !overnight;
+              const boxed = isCurrent;
+              const boxedNext = i + 1 < rows.length && !showTomorrow && rows[i + 1].id === currentPrayer && !overnight;
               const name = prayerLabel(row.id, row.time, tz);
-              const strength = isPast ? ink3 : quiet && !isNext ? ink2 : ink;
+              const strength = isCurrent ? ink : isPast ? ink3 : quiet && !isNext ? ink2 : ink;
               return (
                 <View
                   key={row.id}
@@ -509,9 +496,9 @@ export default function AthanScreen() {
                   style={[
                     styles.row,
                     { minHeight: rowMin },
-                    // The next prayer sits in a soft box of the sky's own veil; the hairlines stop at it.
-                    isNext && [styles.nextRow, { backgroundColor: veil }],
-                    i < rows.length - 1 && !isNext && i + 1 !== nextRowIdx && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: tone.hairline },
+                    // The prayer whose time it is sits in a soft box of the sky's own veil; the hairlines stop at it.
+                    boxed && [styles.nextRow, { backgroundColor: veil }],
+                    i < rows.length - 1 && !boxed && !boxedNext && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: tone.hairline },
                   ]}
                 >
                   <View style={styles.rowLabel}>
@@ -528,6 +515,33 @@ export default function AthanScreen() {
                 </View>
               );
             })}
+          </View>
+
+          {/* Under the times, a taste of the ayah of the day; the Quran tab has it in full. */}
+          <View
+            style={{ paddingHorizontal: gutter, paddingTop: t.spacing.md }}
+            onLayout={(e) => {
+              const h = Math.round(e.nativeEvent.layout.height);
+              setAyahH((v) => (Math.abs(v - h) < 1 ? v : h));
+            }}
+          >
+              <Pressable
+                onPress={() => navigateToTab('Quran')}
+                accessibilityRole="button"
+                accessibilityLabel={`Ayah of the day, ${ayahToday.title} ${ayahToday.surahId}:${ayahToday.ayah}. ${ayahToday.translation}`}
+                accessibilityHint="Opens it in full in the Quran tab"
+                style={({ pressed }) => [styles.ayahCard, styles.ayahTeaser, { backgroundColor: veil, opacity: pressed ? 0.7 : 1 }, quiet && styles.quiet]}
+              >
+                <View style={styles.flex}>
+                  <Text variant="caption" numberOfLines={1} style={[ink2, { fontWeight: '600' }]}>
+                    Ayah of the day
+                  </Text>
+                  <Text variant="footnote" numberOfLines={1} style={ink}>
+                    {ayahToday.translation}
+                  </Text>
+                </View>
+                <SymbolView name="chevron.right" size={12} weight="semibold" tintColor={tone.secondary} style={{ width: space.md, height: space.md }} />
+              </Pressable>
           </View>
 
           {notice && (
