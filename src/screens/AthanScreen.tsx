@@ -84,6 +84,7 @@ export default function AthanScreen() {
   const calendarRef = useRef<CalendarHandle>(null);
   // The open sky between the chrome and the hero, where the sun or moon travels (pt, screen coords).
   const [zone, setZone] = useState<{ top: number; bottom: number } | null>(null);
+  const [topH, setTopH] = useState(0);
   // Development only: cycle through every sky scene to review them.
   const [debugPeriod, setDebugPeriod] = useState<ScenePeriod | null>(null);
   // True for the one render where the switcher changed the scene, so it swaps instantly.
@@ -241,6 +242,10 @@ export default function AthanScreen() {
   const fs = Math.min(fontScale, maxScale);
   const gutter = winW <= 375 ? t.spacing.lg : t.spacing.xl;
   const chromeH = insets.top + 52;
+  // Everything above the open sky (the buttons, the dates, the ayah line) as it was last laid out;
+  // until then, worked out from the type sizes.
+  const topEstimate = insets.top + t.spacing.sm + 44 + t.spacing.sm + 18 * fs + t.spacing.sm + 52 * fs;
+  const topBlock = topH || topEstimate;
   // The whole illustration sits above the tab bar; under the bar is solid ground in the skyline's ink.
   const groundLift = tabBarHeight;
   const hillsH = Math.round((HILLS_UNITS * winW) / 390) + groundLift;
@@ -252,11 +257,14 @@ export default function AthanScreen() {
   const rowFull = Math.max(44, 24 * fs + 16);
   const rowTight = Math.max(36, 24 * fs + 8);
   const fits = (row: number, rule: boolean, zoneMin: number) =>
-    chromeH + zoneMin + heroText + (rule ? t.spacing.sm + 2 : 0) + t.spacing.md + 6 * row + noticeH + hillsH <= winH;
+    topBlock + zoneMin + heroText + (rule ? t.spacing.sm + 2 : 0) + t.spacing.md + 6 * row + noticeH + hillsH <= winH;
   const level = fits(rowFull, true, 72) ? 0 : fits(rowTight, true, 72) ? 1 : fits(rowTight, false, 72) ? 2 : 3;
   const rowMin = level >= 1 ? rowTight : rowFull;
   const dropProgress = level >= 2;
   const minZone = level >= 3 ? 36 : 72;
+  // Even at its tightest it doesn't fit (a small phone, a long notice): the page scrolls instead of
+  // running the list into the hills.
+  const scroll = large || !fits(rowTight, false, 36);
 
   // The launch overlay draws this same sky, so handing over to Home only reveals the text.
   useEffect(() => {
@@ -340,10 +348,16 @@ export default function AthanScreen() {
         <SkyScene key={skyKey} period={period} width={winW} height={winH} layout="full" clearTop={chromeH} zone={zone ?? undefined} arc={arc} lights={lights} groundLift={groundLift} instant={debugSwitch} blend={blend} moon={moon} />
       </View>
 
-      <HomePage scroll={large} minHeight={winH}>
+      <HomePage scroll={scroll} minHeight={winH}>
         {/* Two quiet buttons over the sky, the city and the month, on a veil of the sky's own tone
             (no accent, no arrows); today's dates under them. */}
-        <View style={{ paddingTop: insets.top + t.spacing.sm, paddingHorizontal: gutter, gap: t.spacing.sm }}>
+        <View
+          style={{ paddingTop: insets.top + t.spacing.sm, paddingHorizontal: gutter, gap: t.spacing.sm }}
+          onLayout={(e) => {
+            const h = Math.round(e.nativeEvent.layout.height);
+            setTopH((v) => (Math.abs(v - h) < 1 ? v : h));
+          }}
+        >
           <View style={styles.chrome}>
             <Pressable
               onPress={openLocation}
@@ -368,11 +382,11 @@ export default function AthanScreen() {
               </Text>
             </Pressable>
           </View>
-          <View style={[quiet && styles.quiet]} accessible accessibilityLabel={`${formatLongDate(now)}, ${getHijriDate(now)}`}>
-            <Text variant="footnote" style={ink}>
+          <View style={[styles.dateLine, quiet && styles.quiet]} accessible accessibilityLabel={`${formatLongDate(now)}, ${getHijriDate(now)}`}>
+            <Text variant="footnote" numberOfLines={1} style={[ink, styles.flexShrink]}>
               {formatLongDate(now)}
             </Text>
-            <Text variant="caption" numberOfLines={1} style={ink2}>
+            <Text variant="footnote" numberOfLines={1} style={[ink2, styles.flexShrink]}>
               {getHijriDate(now)}
             </Text>
           </View>
@@ -558,6 +572,8 @@ function DevClock({ shift, onShift, gutter }: { shift: number; onShift: (minutes
 const styles = StyleSheet.create({
   container: { flex: 1 },
   flex: { flex: 1 },
+  flexShrink: { flexShrink: 1 },
+  dateLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: space.md },
   chrome: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: space.md },
   pill: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 32, flexShrink: 1 },
   skyButton: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 44, paddingHorizontal: space.md, borderRadius: radius.control, borderCurve: 'continuous' },
