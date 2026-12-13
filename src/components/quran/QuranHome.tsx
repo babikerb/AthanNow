@@ -56,7 +56,7 @@ export function QuranHome({
   started: boolean;
   progress: QuranProgress;
   bookmarks: Bookmark[];
-  /** Opens a bookmark on its ayah. */
+  /** Opens a bookmark's page. */
   onOpenBookmark: (b: Bookmark) => void;
   onRemoveBookmark: (b: Bookmark) => void;
   onContinue: () => void;
@@ -79,7 +79,7 @@ export function QuranHome({
   const [clearNonce, setClearNonce] = useState(0);
   const surahs = useMemo(() => (query ? SURAHS.filter((s) => surahMatches(s, query)) : SURAHS), [query]);
   const juzs = useMemo(() => (query ? JUZ.filter((j) => juzMatches(j, query)) : JUZ), [query]);
-  const marked = useMemo(() => (query ? bookmarks.filter((b) => fold(bookmarkTitle(b)).includes(fold(query)) || String(b.page) === query) : bookmarks), [bookmarks, query]);
+  const marked = useMemo(() => (query ? bookmarks.filter((b) => fold(`${b.surahName} ${bookmarkTitle(b)}`).includes(fold(query)) || String(b.page) === query) : bookmarks), [bookmarks, query]);
   const searchAyahs = () => {
     onSearch(query);
     setClearNonce((n) => n + 1);
@@ -188,7 +188,7 @@ export function QuranHome({
           ) : marked.length ? (
             <ListGroup dividerInset={t.spacing.lg + space.xxl + t.spacing.md}>
               {marked.map((b) => (
-                <BookmarkRow key={`${b.surahId}:${b.ayah}`} bookmark={b} onOpen={() => onOpenBookmark(b)} onRemove={() => onRemoveBookmark(b)} />
+                <BookmarkRow key={`${b.page ?? 0}:${b.surahId}:${b.ayah}`} bookmark={b} onOpen={() => onOpenBookmark(b)} onRemove={() => onRemoveBookmark(b)} />
               ))}
             </ListGroup>
           ) : query ? (
@@ -198,7 +198,7 @@ export function QuranHome({
               <SymbolView name="bookmark" size={28} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
               <Text variant="headline">No bookmarks yet</Text>
               <Text variant="subhead" color="textSecondary" style={{ textAlign: "center" }}>
-                Tap the bookmark on a page, or hold an ayah, to save your place.
+                Tap the bookmark on a page to save your place.
               </Text>
             </View>
           )}

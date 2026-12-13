@@ -11,6 +11,7 @@ import { useTheme } from '../design/theme';
 import { Bookmark, bookmarkColor, savedWhen } from '../hooks/useBookmarks';
 import { Palette } from '../theme/colors';
 import { space, TOUCH_TARGET } from '../theme/theme';
+import { juzForPage } from '../utils/mushaf';
 import { NativeMenu } from './NativeMenu';
 import { Sheet } from './Sheet';
 
@@ -24,14 +25,20 @@ interface BookmarkSheetProps {
   palette?: Palette;
 }
 
-/** Where a bookmark is, as the app writes an ayah: "Al-Baqarah 2:38". */
+/** Where a bookmark is: "Page 7", or the surah for an older save without a page. */
 export function bookmarkTitle(b: Bookmark): string {
-  return `${getSurah(b.surahId)?.transliteration ?? b.surahName} ${b.surahId}:${b.ayah}`;
+  return b.page ? `Page ${b.page}` : `${getSurah(b.surahId)?.transliteration ?? b.surahName} ${b.surahId}:${b.ayah}`;
+}
+
+/** What's on a bookmarked page: its surah (where the page begins), and its juz. */
+function bookmarkWhere(b: Bookmark): string {
+  const name = getSurah(b.surahId)?.transliteration ?? b.surahName;
+  return b.page ? `${name}, Juz ${juzForPage(b.page)}` : name;
 }
 
 /**
- * One bookmark, as a list row: the ribbon, the ayah, its page and when it was saved; tapped, it opens
- * on the ayah. At the right, a menu to take it off.
+ * One bookmark, as a list row: the ribbon, the page, its surah and juz and when it was saved; tapped,
+ * it opens the page. At the right, a menu to take it off.
  */
 export function BookmarkRow({ bookmark: b, onOpen, onRemove }: { bookmark: Bookmark; onOpen: () => void; onRemove: () => void }) {
   const t = useTheme();
@@ -40,7 +47,7 @@ export function BookmarkRow({ bookmark: b, onOpen, onRemove }: { bookmark: Bookm
   const title = bookmarkTitle(b);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <PressableScale scaleTo={1} haptic="select" onPress={onOpen} accessibilityRole="button" accessibilityLabel={`${title}, page ${b.page ?? ''}, saved ${saved}`} accessibilityHint="Opens it on its page" style={{ flex: 1 }}>
+      <PressableScale scaleTo={1} haptic="select" onPress={onOpen} accessibilityRole="button" accessibilityLabel={`${title}, ${bookmarkWhere(b)}, saved ${saved}`} accessibilityHint="Opens the page" style={{ flex: 1 }}>
         {({ pressed }) => (
           <View style={{ minHeight: TOUCH_TARGET + space.sm, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md, paddingLeft: t.spacing.lg, paddingVertical: space.sm, backgroundColor: pressed ? t.c.surface2 : 'transparent' }}>
             <SymbolView name="bookmark.fill" size={17} tintColor={bookmarkColor(b)} style={{ width: space.xxl, height: space.xxl }} />
@@ -49,7 +56,7 @@ export function BookmarkRow({ bookmark: b, onOpen, onRemove }: { bookmark: Bookm
                 {title}
               </Text>
               <Text variant="footnote" color="textSecondary" numberOfLines={1}>
-                {b.page ? `Page ${b.page}, saved ${saved}` : `Saved ${saved}`}
+                {`${bookmarkWhere(b)}, saved ${saved}`}
               </Text>
             </View>
           </View>
@@ -64,7 +71,7 @@ export function BookmarkRow({ bookmark: b, onOpen, onRemove }: { bookmark: Bookm
   );
 }
 
-/** Your bookmarks, most recent first, each opening on its ayah. */
+/** Your bookmarks, most recent first, each opening its page. */
 export function BookmarkSheet({ visible, onClose, bookmarks, onSelect, onRemove }: BookmarkSheetProps) {
   const t = useTheme();
   return (
@@ -74,7 +81,7 @@ export function BookmarkSheet({ visible, onClose, bookmarks, onSelect, onRemove 
           <SymbolView name="bookmark" size={28} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
           <Text variant="headline">No bookmarks yet</Text>
           <Text variant="subhead" color="textSecondary" style={{ textAlign: 'center' }}>
-            Tap the bookmark on a page, or hold an ayah, to save your place.
+            Tap the bookmark on a page to save your place.
           </Text>
         </View>
       ) : (
@@ -82,7 +89,7 @@ export function BookmarkSheet({ visible, onClose, bookmarks, onSelect, onRemove 
           <ListGroup dividerInset={t.spacing.lg + space.xxl + t.spacing.md}>
             {bookmarks.map((b) => (
               <BookmarkRow
-                key={`${b.surahId}:${b.ayah}`}
+                key={`${b.page ?? 0}:${b.surahId}:${b.ayah}`}
                 bookmark={b}
                 onOpen={() => {
                   onClose();

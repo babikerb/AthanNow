@@ -31,7 +31,7 @@ export function bookmarkColor(b: Bookmark): string {
   return BOOKMARK_COLORS[b.color ?? 'red'];
 }
 
-/** What a bookmark points at: an ayah (older saves marked a page; their ayah is the page's first). */
+/** The same ayah: older saves without a page are told apart by it. */
 const sameAyah = (a: { surahId: number; ayah: number }, b: { surahId: number; ayah: number }) => a.surahId === b.surahId && a.ayah === b.ayah;
 
 /** Today, Yesterday, or the date: when a bookmark was made, to tell them apart. */
@@ -63,15 +63,7 @@ export function useBookmarks() {
     });
   }, []);
 
-  /** Bookmark an ayah (most recent first); bookmarking it again moves it to the top. */
-  const addBookmark = useCallback(
-    (spot: { page: number; surahId: number; ayah: number; surahName: string }, color: BookmarkColor = 'red') => {
-      update((prev) => [{ ...spot, color, createdAt: Date.now() }, ...prev.filter((b) => !sameAyah(b, spot))]);
-    },
-    [update],
-  );
-
-  /** The older page bookmark: one to a page, the page's ayah in place of any other on it. */
+  /** Bookmarks a page: one to a page, most recent first; marking it again moves it to the top. */
   const setPageBookmark = useCallback(
     (spot: { page: number; surahId: number; ayah: number; surahName: string }, color: BookmarkColor) => {
       update((prev) => [{ ...spot, color, createdAt: Date.now() }, ...prev.filter((b) => b.page !== spot.page && !sameAyah(b, spot))]);
@@ -88,5 +80,5 @@ export function useBookmarks() {
   const bookmarksOnPage = useCallback((page: number) => bookmarks.filter((b) => b.page === page), [bookmarks]);
   const bookmarkForAyah = useCallback((surahId: number, ayah: number) => bookmarks.find((b) => sameAyah(b, { surahId, ayah })), [bookmarks]);
 
-  return { bookmarks, ready, bookmarkForPage, bookmarksOnPage, bookmarkForAyah, addBookmark, setPageBookmark, removeBookmark, clearPage };
+  return { bookmarks, ready, bookmarkForPage, bookmarksOnPage, bookmarkForAyah, setPageBookmark, removeBookmark, clearPage };
 }

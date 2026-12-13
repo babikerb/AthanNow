@@ -145,7 +145,7 @@ function Reader({ display }: { display: Display }) {
   const follow = useFollowAlong({ vibrateOnMistakes: display.mistakeHaptics });
   const listening = follow.phase.kind === "listening" || follow.phase.kind === "preparing" || follow.phase.kind === "downloading";
   const insets = useSafeAreaInsets();
-  const { bookmarks, bookmarkForPage, bookmarksOnPage, addBookmark, removeBookmark, clearPage } =
+  const { bookmarks, bookmarkForPage, bookmarksOnPage, setPageBookmark, clearPage } =
     useBookmarks();
 
   const [page, setPage] = useState(1);
@@ -486,23 +486,17 @@ function Reader({ display }: { display: Display }) {
   }, [reading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- Bookmarks ----
-  /** Bookmarks an ayah (the page button: the page's first ayah). */
-  const markAyah = useCallback(
-    (spot: { page: number; surahId: number; ayah: number }) => {
-      haptic.success();
-      AsyncStorage.setItem(LAST_COLOR_KEY, lastColor).catch(() => {});
-      addBookmark({ ...spot, surahName: getSurah(spot.surahId)?.transliteration ?? "" }, lastColor);
-    },
-    [lastColor, addBookmark],
-  );
+  /** Bookmarks a page, as a ribbon laid in it: the page's first ayah is kept to name where it is. */
   const markPage = useCallback(
     (onPage: number) => {
+      haptic.success();
+      AsyncStorage.setItem(LAST_COLOR_KEY, lastColor).catch(() => {});
       const first = firstAyahOnPage(onPage);
-      markAyah({ page: onPage, surahId: first?.surah ?? surahForPage(onPage), ayah: first?.ayah ?? 1 });
+      const surahId = first?.surah ?? surahForPage(onPage);
+      setPageBookmark({ page: onPage, surahId, ayah: first?.ayah ?? 1, surahName: getSurah(surahId)?.transliteration ?? "" }, lastColor);
     },
-    [markAyah],
+    [lastColor, setPageBookmark],
   );
-  /** The page button and menu: a page with any bookmark on it shows marked; taking it off takes them all. */
   const togglePage = useCallback(
     (onPage: number) => {
       if (bookmarksOnPage(onPage).length) {
@@ -516,7 +510,6 @@ function Reader({ display }: { display: Display }) {
     () => bookmarks.map((b) => b.page).filter((p): p is number => p != null),
     [bookmarks],
   );
-  const bookmarkedAyahs = useMemo(() => bookmarks.map((b) => b.surahId * 1000 + b.ayah), [bookmarks]);
   const pageMark = bookmarkForPage(page);
 
   // ---- Meaning: the held ayah's explanation, its passage tinted on the page ----
@@ -558,13 +551,13 @@ function Reader({ display }: { display: Display }) {
         follow.clear();
         void follow.begin(surah, ayah, false, Math.max(surah, ...surahsOnPage(onPage)));
       } else if (action === "bookmark") {
-        markAyah({ page: onPage, surahId: surah, ayah });
+        markPage(onPage);
       } else if (action === "unbookmark") {
         haptic.light();
-        removeBookmark({ surahId: surah, ayah });
+        clearPage(onPage);
       }
     },
-    [r, playFrom, markAyah, removeBookmark, follow],
+    [r, playFrom, markPage, clearPage, follow],
   );
 
   // A page that ends one surah and begins another is named for the one that begins.
@@ -636,8 +629,9 @@ function Reader({ display }: { display: Display }) {
   const [homeQuery, setHomeQuery] = useState("");
   // An ayah asked for from elsewhere (the Ayah of the day on Home) opens here, pointed out on its page.
   useEffect(() => listenForOpenAyah(({ surah: s, ayah: a }) => openAyah(s, a)), [openAyah]);
-  // A bookmark opens on its ayah, pointed out on its page.
-  const onSelectBookmark = useCallback((b: Bookmark) => onSelectVerse(`${b.surahId}:${b.ayah}`), [onSelectVerse]);
+  // A bookmark opens its page.
+  const onSelectBookmark = useCallback((b: Bookmark) => leapTo(b.page ?? pageForAyah(b.surahId, b.ayah)), [leapTo]);
+  const removeMark = useCallback((b: Bookmark) => (b.page ? clearPage(b.page) : undefined), [clearPage]);
 
   const sheets = (
     <>
@@ -653,7 +647,7 @@ function Reader({ display }: { display: Display }) {
         onClose={() => setBookmarksOpen(false)}
         bookmarks={bookmarks}
         onSelect={onSelectBookmark}
-        onRemove={removeBookmark}
+        onRemove={removeMark}
         palette={dark ? darkPalette : lightPalette}
       />
       <SurahPickerSheet
@@ -687,7 +681,7 @@ function Reader({ display }: { display: Display }) {
         progress={progress}
         bookmarks={bookmarks}
         onOpenBookmark={onSelectBookmark}
-        onRemoveBookmark={removeBookmark}
+        onRemoveBookmark={removeMark}
         onContinue={() => jumpTo(page)}
         onOpenPage={jumpTo}
         onOpenSurah={onSelectSurah}
@@ -734,7 +728,6 @@ function Reader({ display }: { display: Display }) {
                     sideInset={sideInset}
                     chromeShown={!hidden}
                     bookmarkedPages={bookmarkedPages}
-                    bookmarkedAyahs={bookmarkedAyahs}
                     focus={focus}
                     flash={flash}
                     display={display}
@@ -889,7 +882,7 @@ function Reader({ display }: { display: Display }) {
                           onPress={() => togglePage(page)}
                           onLongPress={() => setBookmarksOpen(true)}
                           label={pageMark ? `Page ${page} bookmarked` : `Bookmark page ${page}`}
-                          hint={pageMark ? "Takes this page's bookmarks off. Hold for all your bookmarks" : "Hold for all your bookmarks"}
+                          hint={pageMark ? "Takes the bookmark off. Hold for all your bookmarks" : "Hold for all your bookmarks"}
                           longPressLabel="Your bookmarks"
                           style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}
                         >
@@ -1094,7 +1087,6 @@ function ReaderSurface(props: {
   sideInset: number;
   bottomInset: number;
   bookmarkedPages: number[];
-  bookmarkedAyahs: number[];
   flash?: { key: number; nonce: number } | null;
   focus: { from: number; to: number } | null;
   display: Display;
@@ -1156,7 +1148,6 @@ function ReaderSurface(props: {
       bottomInset={props.bottomInset}
       surahTitles={TITLES}
       bookmarkedPages={props.bookmarkedPages}
-      bookmarkedAyahs={props.bookmarkedAyahs}
       canRecite={RECITATION_ENABLED && canFollow}
       focusFrom={props.focus?.from ?? 0}
       focusTo={props.focus?.to ?? 0}
