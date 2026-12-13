@@ -3,11 +3,13 @@ import { useSyncExternalStore } from 'react';
 import type { SkyBlend } from './blend';
 import type { MoonPhase } from './moon';
 import type { ScenePeriod } from './palettes';
+import type { SkyLights } from './skyStage';
 
 /** Everything needed to draw the sky exactly as Home is drawing it right now. */
 export interface HomeSky {
   period: ScenePeriod;
   arc: number;
+  lights?: SkyLights;
   zone?: { top: number; bottom: number };
   clearTop: number;
   groundLift: number;
@@ -25,6 +27,10 @@ export function publishHomeSky(next: HomeSky) {
     current &&
     current.period === next.period &&
     current.arc === next.arc &&
+    current.lights?.sun.x === next.lights?.sun.x &&
+    current.lights?.sun.h === next.lights?.sun.h &&
+    current.lights?.moon.x === next.lights?.moon.x &&
+    current.lights?.moon.h === next.lights?.moon.h &&
     current.clearTop === next.clearTop &&
     current.groundLift === next.groundLift &&
     current.blend?.to === next.blend?.to &&

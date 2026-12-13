@@ -1,13 +1,9 @@
 import { ayahImageFile, ayahText } from 'quran-reader';
 import React, { useMemo } from 'react';
-import { ActionSheetIOS, ScrollView, Share, Text as RNText, View } from 'react-native';
+import { ActionSheetIOS, Share } from 'react-native';
 
 import { getSurah } from '../../data/surahs';
-import { Button } from '../../design/Button';
-import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
-import { arabicStyle } from '../../theme/theme';
-import { Sheet } from '../Sheet';
 
 // Every ayah chosen by hand to stand on its own and speak to a day: comfort, hope, patience,
 // gratitude, mercy, character, duas, Allah's nearness and the purpose of life. Where it is a prophet's
@@ -135,34 +131,4 @@ Get it for free on the App Store`;
     );
   };
   return { surahId, ayah, title, arabic, translation, share };
-}
-
-/**
- * The ayah of the day in full, in a sheet: the Arabic (set right, as on the page), its meaning, where
- * it's from, then Read it in its place in the mushaf, and Share.
- */
-export function AyahOfTheDaySheet({ visible, onClose, dark, onOpenAyah }: { visible: boolean; onClose: () => void; dark: boolean; onOpenAyah: (surah: number, ayah: number) => void }) {
-  const t = useTheme();
-  const a = useAyahOfTheDay(dark);
-  return (
-    <Sheet visible={visible} onClose={onClose} title="Ayah of the day" subtitle={`${a.title} ${a.surahId}:${a.ayah}`}>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: t.spacing.huge, gap: t.spacing.md }}>
-        <RNText style={{ ...arabicStyle('ayahLarge'), color: t.c.text, textAlign: 'right', writingDirection: 'rtl' }}>{a.arabic}</RNText>
-        <Text variant="body" color="textSecondary">
-          {a.translation}
-        </Text>
-        <View style={{ gap: t.spacing.sm, marginTop: t.spacing.md }}>
-          <Button
-            label="Read in the mushaf"
-            fullWidth
-            onPress={() => {
-              onClose();
-              setTimeout(() => onOpenAyah(a.surahId, a.ayah), 250);
-            }}
-          />
-          <Button label="Share" variant="secondary" fullWidth onPress={a.share} />
-        </View>
-      </ScrollView>
-    </Sheet>
-  );
 }

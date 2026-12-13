@@ -20,6 +20,7 @@ import type { QuranProgress } from "../../quran/useQuranProgress";
 import { useRecitation } from "../../recitation/RecitationProvider";
 import { arabicStyle, radius, space, TOUCH_TARGET } from "../../theme/theme";
 import { JUZ_START } from "../../utils/mushaf";
+import { useAyahOfTheDay } from "./AyahOfTheDay";
 import { GoalRings } from "./GoalRings";
 
 type Tab = "surah" | "juz" | "bookmarks";
@@ -43,6 +44,7 @@ export function QuranHome({
   onOpenSurah,
   onSearch,
   onOpenGoals,
+  onOpenAyah,
   pageColors,
 }: {
   /** The mushaf's page colour and ink, for the Continue row's little page. */
@@ -59,6 +61,8 @@ export function QuranHome({
   /** The whole Quran's search (ayahs, words, references), opened with what was typed. */
   onSearch: (query: string) => void;
   onOpenGoals: () => void;
+  /** Opens an ayah in its place in the mushaf. */
+  onOpenAyah: (surah: number, ayah: number) => void;
 }) {
   const t = useTheme();
   const tabBar = useTabBarHeight();
@@ -108,6 +112,7 @@ export function QuranHome({
         contentInsetAdjustmentBehavior="never"
       >
         <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.xs, gap: t.spacing.md }}>
+          <AyahOfTheDayCard dark={dark} onRead={onOpenAyah} />
           <ContinueRow pageColors={pageColors} lastPage={lastPage} started={started} onContinue={onContinue} onOpenPage={onOpenPage} />
         </View>
 
@@ -421,5 +426,47 @@ function ContinueRow({ pageColors, lastPage, started, onContinue, onOpenPage }: 
         <SymbolView name="chevron.right" size={14} weight="semibold" tintColor={t.c.glyphQuiet} style={{ width: space.lg, height: space.lg }} />
       </Card>
     </PressableScale>
+  );
+}
+
+/**
+ * Today's ayah in full, above where you left off: where it's from, the Arabic (set right, as on the
+ * page), its meaning, then Read (in its place in the mushaf) and Share.
+ */
+function AyahOfTheDayCard({ dark, onRead }: { dark: boolean; onRead: (surah: number, ayah: number) => void }) {
+  const t = useTheme();
+  const a = useAyahOfTheDay(dark);
+  const action = (label: string, icon: "book" | "square.and.arrow.up", onPress: () => void, hint: string) => (
+    <PressableScale
+      onPress={onPress}
+      haptic="select"
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.sm, minHeight: TOUCH_TARGET }}
+    >
+      <SymbolView name={icon} size={17} weight="semibold" tintColor={t.c.accentText} style={{ width: space.xl, height: space.xl }} />
+      <Text variant="subhead" style={{ color: t.c.accentText, fontWeight: "600" }}>
+        {label}
+      </Text>
+    </PressableScale>
+  );
+  return (
+    <Card style={{ gap: t.spacing.md }}>
+      <View accessible accessibilityRole="header" accessibilityLabel={`Ayah of the day, ${a.title} ${a.surahId}:${a.ayah}`} style={{ flexDirection: "row", justifyContent: "space-between", gap: t.spacing.md }}>
+        <Caption>Ayah of the day</Caption>
+        <Text variant="footnote" color="textTertiary" style={{ fontVariant: ["tabular-nums"] }}>
+          {a.title} {a.surahId}:{a.ayah}
+        </Text>
+      </View>
+      <RNText style={{ ...arabicStyle("ayah"), color: t.c.text, textAlign: "right", writingDirection: "rtl" }}>{a.arabic}</RNText>
+      <Text variant="body" color="textSecondary">
+        {a.translation}
+      </Text>
+      <View style={{ flexDirection: "row", gap: t.spacing.xxl, marginBottom: -t.spacing.sm }}>
+        {action("Read", "book", () => onRead(a.surahId, a.ayah), "Opens it in the mushaf")}
+        {action("Share", "square.and.arrow.up", a.share, "As an image or as text")}
+      </View>
+    </Card>
   );
 }

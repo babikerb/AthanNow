@@ -8,6 +8,7 @@ import { moonPhase, type MoonPhase } from './sky/moon';
 import { SkyIllustration } from './sky/SkyIllustration';
 import { SkyLife } from './sky/SkyLife';
 import { ScenePeriod } from './sky/palettes';
+import type { SkyLights } from './sky/skyStage';
 
 export type { ScenePeriod } from './sky/palettes';
 
@@ -22,6 +23,8 @@ interface Props {
   zone?: { top: number; bottom: number };
   /** Full layout: 0..1 position of the sun or moon along its arc. */
   arc?: number;
+  /** Full layout: the real sun and moon. */
+  lights?: SkyLights;
   groundLift?: number;
   /** Swap scenes immediately instead of crossfading (the development scene switcher). */
   instant?: boolean;
@@ -53,7 +56,7 @@ interface Layer {
  * next sky in place, so the prayer itself passes without a change. A period change with no blend behind it crossfades
  * the whole illustration once (shortened under Reduce Motion) and snaps if the app has just resumed.
  */
-export default function SkyScene({ period, width, height, clearTop, layout, zone, arc, groundLift, instant, fadeMs, windowsLit, blend, moon }: Props) {
+export default function SkyScene({ period, width, height, clearTop, layout, zone, arc, lights, groundLift, instant, fadeMs, windowsLit, blend, moon }: Props) {
   const { motion, reduceMotion } = useTheme();
   const recentlyResumed = useResumeSnap();
   const nextId = useRef(1);
@@ -110,7 +113,7 @@ export default function SkyScene({ period, width, height, clearTop, layout, zone
         const at = l.period === period ? blend : l.left ?? reached;
         return (
           <Animated.View key={l.id} style={[StyleSheet.absoluteFill, { opacity: l.v }]}>
-            <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout={layout} zone={zone} arc={arc} groundLift={groundLift} blend={at} moon={today} />
+            <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout={layout} zone={zone} arc={arc} lights={lights} groundLift={groundLift} blend={at} moon={today} />
             {layout === 'full' && (
               <SkyLife
                 period={l.period}

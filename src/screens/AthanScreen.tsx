@@ -12,6 +12,7 @@ import SkyScene, { ScenePeriod } from '../components/SkyScene';
 import { accentFor, blendAt, mixStops } from '../components/sky/blend';
 import { HILLS_UNITS } from '../components/sky/SkyIllustration';
 import { publishHomeSky } from '../components/sky/homeSky';
+import { skyLights, skyStage } from '../components/sky/skyStage';
 import { moonPhase } from '../components/sky/moon';
 import { SCENES, SKY_TONES, SKY_TONES_STRONG } from '../components/sky/palettes';
 import { useLocation } from '../context/LocationContext';
@@ -25,9 +26,8 @@ import { useTabBarHeight } from '../hooks/useTabBarHeight';
 import { getCelestialConfig, getHijriDate, getPrayerTimes, prayerLabel } from '../utils/prayerEngine';
 import { formatClock, formatLongDate, localDayAnchor, msToMidnight } from '../utils/time';
 import { refreshWidgetData } from '../utils/widgetData';
-import { AyahOfTheDaySheet, useAyahOfTheDay } from '../components/quran/AyahOfTheDay';
+import { useAyahOfTheDay } from '../components/quran/AyahOfTheDay';
 import { navigateToTab } from '../navigation/navigationRef';
-import { requestOpenAyah } from '../navigation/openAyah';
 import { arabicStyle, colors, palette, radius, space } from '../theme/theme';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -71,7 +71,6 @@ export default function AthanScreen() {
   const [locationSheetOpen, setLocationSheetOpen] = useState(false);
   // The month's times, a page pushed over this one.
   const [calendarOpen, setCalendarOpen] = useState(false);
-  const [ayahOpen, setAyahOpen] = useState(false);
   const ayahToday = useAyahOfTheDay(t.scheme === 'dark');
   // The sky is drawn afresh whenever the app comes back to the front: after a long while away iOS
   // can hand it back blank.
@@ -137,15 +136,27 @@ export default function AthanScreen() {
   // Between midnight and Fajr the stage is still Isha but today's Isha row is ahead: that's night.
   const overnight = !!currentStart && currentStart > now;
   const livePeriod: ScenePeriod = !prayerData ? 'night' : overnight ? 'night' : (prayerData.currentPrayer as ScenePeriod);
-  const period = debugPeriod ?? livePeriod;
-
-  // The minutes before a prayer: how far the sky has turned into the next one. Isha turns to night at
-  // midnight, the one change that isn't a prayer.
-  const turning = useMemo(() => {
-    if (!prayerData || debugPeriod) return null;
-    if (livePeriod === 'isha') return blendAt('isha', 'night', msToMidnight(now, tz));
-    return blendAt(livePeriod, prayerData.nextPrayer.toLowerCase() as ScenePeriod, prayerData.nextPrayerTime.getTime() - now.getTime());
-  }, [prayerData, debugPeriod, livePeriod, now, tz]);
+  // The sky follows the sun where it really is, not the prayer: the sunset colours while the sun is
+  // near the horizon, dark once it's well down even if Isha is still a while off.
+  const at = (id: string) => prayerData?.listRows.find((r) => r.id === id)?.time.getTime();
+  const stage = useMemo(() => {
+    if (!prayerData || !location) return { period: livePeriod, blend: null };
+    const asr = at('asr');
+    const maghrib = at('maghrib');
+    const t0 = now.getTime();
+    return skyStage(now, location.latitude, location.longitude, {
+      afterAsr: !!asr && t0 >= asr,
+      toAsr: asr ? blendAt('dhuhr', 'asr', asr - t0) : null,
+      nightBlend: blendAt('isha', 'night', msToMidnight(now, tz)),
+      beforeMidnight: !!maghrib && t0 >= maghrib - 3 * 3600000,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prayerData, location, now, tz, livePeriod]);
+  const rawLights = location && !debugPeriod ? skyLights(now, location.latitude, location.longitude) : undefined;
+  // Same object until one of them moves a step, so the sky isn't redrawn every second.
+  const lights = useMemo(() => rawLights, [rawLights?.sun.x, rawLights?.sun.h, rawLights?.moon.x, rawLights?.moon.h]); // eslint-disable-line react-hooks/exhaustive-deps
+  const period = debugPeriod ?? stage.period;
+  const turning = debugPeriod ? null : stage.blend;
   // Same object until it moves a step, so the sky only redraws when it does.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const blend = useMemo(() => turning, [turning?.to, turning?.k]);
@@ -249,7 +260,7 @@ export default function AthanScreen() {
 
   // The launch overlay draws this same sky, so handing over to Home only reveals the text.
   useEffect(() => {
-    if (hasRestored && prayerData && zone) publishHomeSky({ period, arc, zone, clearTop: chromeH, groundLift, blend, moon });
+    if (hasRestored && prayerData && zone) publishHomeSky({ period, arc, lights, zone, clearTop: chromeH, groundLift, blend, moon });
   });
 
   if (!prayerData) {
@@ -326,7 +337,7 @@ export default function AthanScreen() {
   return (
     <View style={[styles.container, { backgroundColor: SCENES[period].full.sky[0][0] }]}>
       <View style={StyleSheet.absoluteFill}>
-        <SkyScene key={skyKey} period={period} width={winW} height={winH} layout="full" clearTop={chromeH} zone={zone ?? undefined} arc={arc} groundLift={groundLift} instant={debugSwitch} blend={blend} moon={moon} />
+        <SkyScene key={skyKey} period={period} width={winW} height={winH} layout="full" clearTop={chromeH} zone={zone ?? undefined} arc={arc} lights={lights} groundLift={groundLift} instant={debugSwitch} blend={blend} moon={moon} />
       </View>
 
       <HomePage scroll={large} minHeight={winH}>
@@ -365,20 +376,23 @@ export default function AthanScreen() {
               {getHijriDate(now)}
             </Text>
           </View>
-          {/* The ayah of the day, its meaning in two lines on the same veil as the buttons; the sheet has the rest. */}
+          {/* A taste of the ayah of the day; the Quran tab has it in full. */}
           <Pressable
-            onPress={() => setAyahOpen(true)}
+            onPress={() => navigateToTab('Quran')}
             accessibilityRole="button"
             accessibilityLabel={`Ayah of the day, ${ayahToday.title} ${ayahToday.surahId}:${ayahToday.ayah}. ${ayahToday.translation}`}
-            accessibilityHint="Shows the ayah in Arabic, to read or share"
-            style={({ pressed }) => [styles.ayahCard, { backgroundColor: veil, opacity: pressed ? 0.7 : 1 }, quiet && styles.quiet]}
+            accessibilityHint="Opens it in full in the Quran tab"
+            style={({ pressed }) => [styles.ayahCard, styles.ayahTeaser, { backgroundColor: veil, opacity: pressed ? 0.7 : 1 }, quiet && styles.quiet]}
           >
-            <Text variant="caption" numberOfLines={1} style={[ink2, { fontWeight: '600' }]}>
-              Ayah of the day, {ayahToday.title} {ayahToday.surahId}:{ayahToday.ayah}
-            </Text>
-            <Text variant="footnote" numberOfLines={2} style={ink}>
-              {ayahToday.translation}
-            </Text>
+            <View style={styles.flex}>
+              <Text variant="caption" numberOfLines={1} style={[ink2, { fontWeight: '600' }]}>
+                Ayah of the day
+              </Text>
+              <Text variant="footnote" numberOfLines={1} style={ink}>
+                {ayahToday.translation}
+              </Text>
+            </View>
+            <SymbolView name="chevron.right" size={12} weight="semibold" tintColor={tone.secondary} style={{ width: space.md, height: space.md }} />
           </Pressable>
         </View>
 
@@ -490,15 +504,6 @@ export default function AthanScreen() {
       </HomePage>
 
       {locationSheet}
-      <AyahOfTheDaySheet
-        visible={ayahOpen}
-        onClose={() => setAyahOpen(false)}
-        dark={t.scheme === 'dark'}
-        onOpenAyah={(s, a) => {
-          requestOpenAyah(s, a);
-          navigateToTab('Quran');
-        }}
-      />
       {/* The month's times in a sheet, full height; it opens on today each time. */}
       <Sheet
         visible={calendarOpen}
@@ -559,6 +564,7 @@ const styles = StyleSheet.create({
   pillText: { flexShrink: 1 },
   dates: { alignItems: 'flex-end', flexShrink: 0, maxWidth: '50%' },
   quiet: { opacity: 0.72 },
+  ayahTeaser: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 },
   ayahCard: { gap: space.xxs, paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.control, borderCurve: 'continuous' },
   listHead: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: space.md },
   devClock: { position: 'absolute', bottom: 4, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.sm, borderRadius: radius.sm, backgroundColor: colors.dark.scrim },

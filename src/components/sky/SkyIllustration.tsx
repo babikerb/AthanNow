@@ -4,6 +4,7 @@ import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from 
 import { lerp, mix, mixStops, smooth, type SkyBlend } from './blend';
 import { moonPath, type MoonPhase } from './moon';
 import { INK, SCENES, ScenePeriod, STAR_FIELD } from './palettes';
+import type { SkyLight, SkyLights } from './skyStage';
 
 // Authored once on a 390 x 340 viewBox; `xMidYMax slice` keeps the skyline anchored to the bottom
 // edge and crops sky (never ground) on other aspect ratios.
@@ -66,6 +67,8 @@ interface Props {
    * 0 = rising on the left, 1 = setting on the right. Maghrib keeps its sun low behind the skyline.
    */
   arc?: number;
+  /** Full layout: the real sun and moon, in place of `arc` and the scene's own sun or moon. */
+  lights?: SkyLights;
   /** Full layout: raise the hills by this much (pt) so the skyline sits on top of the tab bar. */
   groundLift?: number;
   /** Full layout: part-way to the next prayer's sky. */
@@ -151,7 +154,7 @@ interface DrawnBody {
   opacity: number;
 }
 
-function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'band', zone, arc, groundLift = 0, blend, moon }: Props) {
+function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'band', zone, arc, groundLift = 0, blend, moon, lights }: Props) {
   const scene = SCENES[period];
   const next = layout === 'full' && blend ? SCENES[blend.to] : null;
   const k = next ? blend!.k : 0;
@@ -202,6 +205,25 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
     } else {
       bodies = [{ ...here, opacity: 1 - smooth(0, 0.5, k) }, { ...there, opacity: smooth(0.5, 1, k) }];
     }
+  }
+
+  // The real sun and moon: across the open sky by where they are in it, up it by how high they are
+  // against the highest they get today, sized so neither is ever cut off by the text or the edges.
+  if (full && zone && lights) {
+    const fit = (r: number) => Math.max(6, Math.min(r, zH / 2 - 4));
+    const at = (l: SkyLight, r: number) => ({
+      x: 16 + r + l.x * (390 - 32 - 2 * r),
+      y: zBottom - r - 4 - Math.min(1, Math.max(0, l.h)) * Math.max(0, zH - 2 * r - 8),
+    });
+    const sunR = fit(SCENES.dhuhr.body.r);
+    const moonR = fit(SCENES.night.body.r);
+    const low = 1 - smooth(0, 0.25, lights.sun.h);
+    const sunUp = smooth(-0.03, 0.01, lights.sun.h);
+    const moonUp = smooth(-0.02, 0.02, lights.moon.h);
+    bodies = [];
+    // By day the moon is a pale ghost of itself, as it really is.
+    if (moonUp > 0) bodies.push({ kind: 'moon', ...at(lights.moon, moonR), r: moonR, color: SCENES.night.body.color, opacity: moonUp * (1 - 0.55 * smooth(-0.05, 0.05, lights.sun.h)) });
+    if (sunUp > 0) bodies.push({ kind: 'sun', ...at(lights.sun, sunR), r: sunR, color: mix(SCENES.dhuhr.body.color, SCENES.maghrib.body.color, low), opacity: sunUp });
   }
 
   const stops: [string, number][] = full ? (next ? mixStops(scene.full.sky, next.full.sky, colorK, k) : scene.full.sky) : scene.sky.map((c, i) => [c, i / (scene.sky.length - 1)]);

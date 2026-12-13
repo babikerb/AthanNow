@@ -81,7 +81,7 @@ export const SCENES: Record<ScenePeriod, ScenePalette> = {
     full: { sky: [['#7BA3C6', 0], ['#8AAFCD', 0.3], ['#9DBBD5', 0.55], ['#B6CCDD', 0.78], ['#C9D8E2', 0.92], ['#D6E0E5', 1]], tone: 'dark' },
   },
   asr: {
-    sky: ['#5F7E7C', '#93A89E', '#C2B9A0'],
+    sky: ['#6F93B3', '#A3BDD3', '#E2D6C0'],
     ridges: ['#8E9A8C', '#5F6E68', '#36404A'],
     body: { kind: 'sun', x: 304, y: 128, r: 20, color: '#F3D9A6' },
     stars: 0,
@@ -89,7 +89,7 @@ export const SCENES: Record<ScenePeriod, ScenePalette> = {
     clouds: true,
     plane: true,
     statusBar: 'light',
-    full: { sky: [['#89A9A6', 0], ['#98B4AA', 0.3], ['#AABEAC', 0.55], ['#BFC6AA', 0.76], ['#D3CBA4', 0.9], ['#E0CC9C', 1]], tone: 'dark' },
+    full: { sky: [['#80A5C6', 0], ['#90B1CE', 0.3], ['#A4BED5', 0.55], ['#BDCCD8', 0.76], ['#D4D6D2', 0.9], ['#E4D7C2', 1]], tone: 'dark' },
   },
   maghrib: {
     sky: ['#3B2E4F', '#8A5A6A', '#D98C6A', '#E9A27A'],

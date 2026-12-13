@@ -73,6 +73,7 @@ export function LaunchSplash() {
             clearTop={sky.clearTop}
             zone={sky.zone}
             arc={sky.arc}
+            lights={sky.lights}
             groundLift={sky.groundLift}
             blend={sky.blend}
             moon={sky.moon}

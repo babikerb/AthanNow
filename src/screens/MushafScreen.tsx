@@ -689,6 +689,7 @@ function Reader({ display }: { display: Display }) {
           setHomeSearchOpen(true);
         }}
         onOpenGoals={() => setGoalsOpen(true)}
+        onOpenAyah={openAyah}
       />
       </View>
       {reading ? (
