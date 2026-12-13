@@ -463,7 +463,7 @@ export default function AthanScreen() {
 
         {/* Hero: which prayer is next and how long until it. */}
         <View style={{ paddingHorizontal: gutter }}>
-          {/* Two lines: the prayer, then how long until it. Its clock time is already in the list below, in gold. */}
+          {/* Two lines: the prayer, then how long until it. Its clock time is in the list below, in its box. */}
           <Animated.View
             accessible
             accessibilityRole="timer"
@@ -473,7 +473,7 @@ export default function AthanScreen() {
             <Text variant="hero" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={ink}>
               {heroName}
             </Text>
-            <Text maxFontSizeMultiplier={maxScale} variant="title2" style={isNow ? { color: tone.accent } : ink}>
+            <Text maxFontSizeMultiplier={maxScale} variant="title2" style={ink}>
               {isNow ? 'Now' : `in ${countdownText(now, nextPrayerTime)}`}
             </Text>
           </Animated.View>
@@ -485,7 +485,7 @@ export default function AthanScreen() {
         </View>
 
         <View>
-          {/* Today's prayers (tomorrow's after Isha). The next one's time is the only warm text; passed ones fade back. */}
+          {/* Today's prayers (tomorrow's after Isha). The next one sits in a soft box, set bold in the sky's own ink; passed ones fade back. */}
           <View style={[{ paddingHorizontal: gutter, paddingTop: t.spacing.md }, panel]}>
             {showTomorrow && (
               <View style={[styles.listHead, { paddingBottom: t.spacing.xs }]}>
@@ -522,7 +522,7 @@ export default function AthanScreen() {
                       {getCelestialConfig(row.id).arabicName}
                     </Text>
                   </View>
-                  <Text maxFontSizeMultiplier={maxScale} variant={isNext ? 'bodyEmph' : 'body'} style={isNext ? { color: tone.accent } : strength}>
+                  <Text maxFontSizeMultiplier={maxScale} variant={isNext ? 'bodyEmph' : 'body'} style={strength}>
                     {time}
                   </Text>
                 </View>
