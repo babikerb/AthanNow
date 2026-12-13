@@ -72,6 +72,8 @@ final class QuranReaderProps: ExpoSwiftUI.ViewProps {
   @Field var accentHex: String = ""
   /// Recited words; the accent is the highlight on the word being recited.
   @Field var recitedHex: String = ""
+  /// The app's sheet colours, for the held ayah's sheet: "bg,surface1,surface2,text,textSecondary,glyphQuiet,hairline".
+  @Field var sheetColors: String = ""
   var onTextScale = EventDispatcher()
   var onPageChange = EventDispatcher()
   var onTap = EventDispatcher()
@@ -842,13 +844,12 @@ struct QuranReaderView: ExpoSwiftUI.View {
         word: h.word,
         page: h.page,
         theme: sheetTheme,
+        look: SheetLook.make(props.sheetColors, page: sheetTheme),
         title: context(sheetTheme).title(h.word.surah),
         bookmarked: props.bookmarkedPages.contains(h.page),
-        canRecite: props.canRecite,
         act: { action in
           held = nil
-          // After the sheet has gone: the meaning opens a sheet of its own.
-          DispatchQueue.main.asyncAfter(deadline: .now() + (action == "meaning" ? 0.35 : 0.05)) {
+          DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
             props.onAction(["action": action, "surah": h.word.surah, "ayah": h.word.ayah, "page": h.page])
           }
         },

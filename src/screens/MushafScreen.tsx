@@ -1112,6 +1112,7 @@ function ReaderSurface(props: {
     page: number,
   ) => void;
 }) {
+  const t = useTheme();
   const r = useRecitation();
   const { word } = useRecitationWord();
   // The word being recited. While it isn't known (the recording still loading, or a recitation
@@ -1168,6 +1169,7 @@ function ReaderSurface(props: {
       inkHex={props.colors.text}
       accentHex={props.colors.accent}
       recitedHex={props.colors.recited}
+      sheetColors={[t.c.bg, t.c.surface1, t.c.surface2, t.c.text, t.c.textSecondary, t.c.glyphQuiet, t.c.hairline].join(",")}
       textScale={props.display.textScale}
       showTranslit={props.display.translit}
       tajweed={props.display.tajweed}

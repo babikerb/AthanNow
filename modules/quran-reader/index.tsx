@@ -81,6 +81,8 @@ export interface QuranReaderProps {
   accentHex?: string;
   /** The colour recited words turn (the accent is the highlight on the word being recited). */
   recitedHex?: string;
+  /** The app's sheet colours for the held ayah's sheet: "bg,surface1,surface2,text,textSecondary,glyphQuiet,hairline". */
+  sheetColors?: string;
   /** Pinching in the flowing views asks for a new text size. */
   onTextScale?: (scale: number) => void;
 }

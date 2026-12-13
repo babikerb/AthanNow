@@ -8,123 +8,175 @@ struct HeldAyah: Identifiable {
   var id: Int { word.ayahKey }
 }
 
-/// What a held ayah offers, as the big Quran apps do it (Tarteel, Quran.com): a sheet from the bottom
-/// with the ayah in full and its meaning, and a row of actions under them, the ayah staying boxed on
-/// the page behind it. Half height, dragged up for a long ayah.
+/// The app's own sheet colours, as its other sheets have them (src/components/Sheet.tsx): the sheet,
+/// its grouped rows and their pressed state, text, quieter text, glyphs and the hairline between rows.
+/// Sent from the app; drawn from the page's colours by a build of the app that doesn't send them.
+struct SheetLook {
+  let dark: Bool
+  let background: Color
+  let surface: Color
+  let pressed: Color
+  let text: Color
+  let secondary: Color
+  let glyph: Color
+  let hairline: Color
+
+  /// "bg,surface1,surface2,text,textSecondary,glyphQuiet,hairline", each #RRGGBB or #RRGGBBAA.
+  static func make(_ list: String, page: ReaderTheme) -> SheetLook {
+    let parts = list.split(separator: ",").map(String.init)
+    let hex = parts.map { Color(hexString: $0) }
+    if hex.count == 7 {
+      // Dark or light by the app's own sheet colour (the page may have a colour of its own).
+      var white: CGFloat = 0
+      UIColor(hex[0]).getWhite(&white, alpha: nil)
+      return SheetLook(dark: white < 0.5, background: hex[0], surface: hex[1], pressed: hex[2], text: hex[3], secondary: hex[4], glyph: hex[5], hairline: hex[6])
+    }
+    return SheetLook(dark: page.dark, background: page.background, surface: page.ink.opacity(0.05), pressed: page.ink.opacity(0.1),
+                     text: page.ink, secondary: page.ink.opacity(0.62), glyph: page.ink.opacity(0.4), hairline: page.ink.opacity(0.12))
+  }
+}
+
+/// What a held ayah offers, in a sheet made as every other sheet in the app: the title at the left and a
+/// round close, then grouped rows (Recitation, the ayah's meaning, Save and share). Half height, dragged
+/// up for a long meaning; the ayah stays boxed on the page behind it.
 struct AyahSheet: View {
   let word: MushafWord
   let page: Int
+  /// The page's colours, for the shared image.
   let theme: ReaderTheme
+  let look: SheetLook
   let title: String
   let bookmarked: Bool
-  let canRecite: Bool
-  /// An action for the app: "play", "repeat", "meaning", "recite", "bookmark", "unbookmark".
+  /// An action for the app: "play", "repeat", "bookmark", "unbookmark".
   let act: (String) -> Void
   let close: () -> Void
 
   @State private var copied = false
 
-  private var arabic: String { MushafStore.shared.ayahText[word.ayahKey] ?? word.text }
   private var meaning: String { MushafStore.shared.translation(word.surah, word.ayah) }
 
   var body: some View {
     VStack(spacing: 0) {
       header
       ScrollView {
-        VStack(alignment: .leading, spacing: Theme.Space.lg) {
-          actions
-          Text(arabic)
-            .font(.custom(MushafFont.name, size: Theme.Arabic.ayahLarge.size))
-            .foregroundColor(theme.ink)
-            .lineSpacing(Theme.Arabic.ayahLarge.line - Theme.Arabic.ayahLarge.size)
-            .multilineTextAlignment(.trailing)
-            .frame(maxWidth: .infinity, alignment: .trailing)
-            .environment(\.layoutDirection, .rightToLeft)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, Theme.Space.sm)
-            .accessibilityLabel("The ayah in Arabic")
+        VStack(alignment: .leading, spacing: 0) {
+          SheetSection(title: "Recitation", look: look) {
+            SheetRow(title: "Play", symbol: "play", look: look) { act("play") }
+            RowDivider(look: look)
+            SheetRow(title: "Repeat", symbol: "repeat", look: look) { act("repeat") }
+          }
           if !meaning.isEmpty {
-            Text(meaning)
-              .font(.system(size: Theme.Size.body))
-              .foregroundColor(theme.ink.opacity(0.78))
-              .fixedSize(horizontal: false, vertical: true)
+            SheetSection(title: "Meaning", look: look) {
+              Text(meaning)
+                .font(.system(size: Theme.Size.body))
+                .foregroundColor(look.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Theme.Space.lg)
+                .padding(.vertical, Theme.Space.md)
+                .textSelection(.enabled)
+            }
+          }
+          SheetSection(title: "Save and share", look: look) {
+            SheetRow(title: bookmarked ? "Remove bookmark" : "Bookmark page", symbol: bookmarked ? "bookmark.fill" : "bookmark", look: look) {
+              act(bookmarked ? "unbookmark" : "bookmark")
+            }
+            RowDivider(look: look)
+            SheetRow(title: copied ? "Copied" : "Copy", symbol: copied ? "checkmark" : "doc.on.doc", look: look, chevron: false) {
+              UIPasteboard.general.string = AyahShare.text(word, title: title)
+              UINotificationFeedbackGenerator().notificationOccurred(.success)
+              withAnimation(.easeOut(duration: 0.2)) { copied = true }
+            }
+            RowDivider(look: look)
+            SheetRow(title: "Share as image", symbol: "photo", look: look) {
+              if let image = AyahShare.image(word, title: title, theme: theme) { AyahShare.present([image]) }
+            }
+            RowDivider(look: look)
+            SheetRow(title: "Share as text", symbol: "square.and.arrow.up", look: look) {
+              AyahShare.present([AyahShare.text(word, title: title)])
+            }
           }
         }
-        .padding(.horizontal, Theme.Space.xl)
+        .padding(.horizontal, Theme.Space.lg)
         .padding(.bottom, Theme.Space.huge)
       }
     }
-    .background(theme.background.ignoresSafeArea())
-    .environment(\.colorScheme, theme.dark ? .dark : .light)
+    .background(look.background.ignoresSafeArea())
+    .environment(\.colorScheme, look.dark ? .dark : .light)
     .presentationDetents([.medium, .large])
     .presentationDragIndicator(.visible)
-    .modifier(SheetBackground(color: theme.background))
+    .modifier(SheetBackground(color: look.background))
   }
 
-  /// The surah and ayah at the left, as every sheet in the app has its title, and a round close.
+  /// As every sheet's header: the title in the app's bold system face, a line under it, a round close.
   private var header: some View {
     HStack(alignment: .center, spacing: Theme.Space.sm) {
-      VStack(alignment: .leading, spacing: Theme.Space.xxs) {
-        Text(title)
-          .font(.system(size: Theme.Size.title2, weight: .semibold, design: .serif))
-          .foregroundColor(theme.ink)
+      VStack(alignment: .leading, spacing: 0) {
+        Text("\(title) \(word.surah):\(word.ayah)")
+          .font(.system(size: Theme.Size.title2, weight: .bold))
+          .tracking(-0.2)
+          .foregroundColor(look.text)
           .lineLimit(1)
-        Text("Ayah \(word.ayah), page \(page)")
+          .minimumScaleFactor(0.8)
+        Text("Page \(page)")
           .font(.system(size: Theme.Size.footnote))
-          .foregroundColor(theme.quiet)
+          .foregroundColor(look.secondary)
       }
       .accessibilityElement(children: .combine)
       .accessibilityAddTraits(.isHeader)
       Spacer(minLength: 0)
-      RoundGlassButton(symbol: "xmark", label: "Close", ink: theme.ink, action: close)
+      RoundGlassButton(symbol: "xmark", label: "Close", ink: look.text, action: close)
     }
     .padding(.horizontal, Theme.Space.xl)
     .padding(.top, Theme.Space.xl)
     .padding(.bottom, Theme.Space.md)
+    .frame(minHeight: 52)
   }
+}
 
-  /// Play first, in the accent; then the rest, each a round tile and its word.
-  private var actions: some View {
-    ScrollView(.horizontal, showsIndicators: false) {
-      HStack(alignment: .top, spacing: Theme.Space.sm) {
-        AyahAction(symbol: "play.fill", label: "Play", tint: theme.highlight, ink: theme.ink, primary: true) { act("play") }
-        AyahAction(symbol: "repeat", label: "Repeat", tint: theme.highlight, ink: theme.ink) { act("repeat") }
-        AyahAction(symbol: "text.book.closed", label: "Meaning", tint: theme.highlight, ink: theme.ink) { act("meaning") }
-        if canRecite {
-          AyahAction(symbol: "mic", label: "Recite", tint: theme.highlight, ink: theme.ink) { act("recite") }
-        }
-        AyahAction(symbol: bookmarked ? "bookmark.fill" : "bookmark", label: bookmarked ? "Saved" : "Bookmark", tint: theme.highlight, ink: theme.ink) {
-          act(bookmarked ? "unbookmark" : "bookmark")
-        }
-        AyahAction(symbol: copied ? "checkmark" : "doc.on.doc", label: copied ? "Copied" : "Copy", tint: theme.highlight, ink: theme.ink) {
-          UIPasteboard.general.string = AyahShare.text(word, title: title)
-          UINotificationFeedbackGenerator().notificationOccurred(.success)
-          withAnimation(.easeOut(duration: 0.2)) { copied = true }
-        }
-        Menu {
-          Button {
-            if let image = AyahShare.image(word, title: title, theme: theme) { AyahShare.present([image]) }
-          } label: { Label("As image", systemImage: "photo") }
-          Button {
-            AyahShare.present([AyahShare.text(word, title: title)])
-          } label: { Label("As text", systemImage: "text.alignleft") }
-        } label: {
-          AyahActionLabel(symbol: "square.and.arrow.up", label: "Share", tint: theme.highlight, ink: theme.ink, primary: false)
-        }
-        .accessibilityLabel("Share")
-      }
-      .padding(.vertical, Theme.Space.xs)
+/// A section as the app's lists have it: a quiet footnote label, then its rows grouped on the surface
+/// with 12 point corners (a RowDivider between rows).
+private struct SheetSection<Content: View>: View {
+  let title: String
+  let look: SheetLook
+  @ViewBuilder let content: () -> Content
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text(title)
+        .font(.system(size: Theme.Size.footnote))
+        .foregroundColor(look.secondary)
+        .accessibilityAddTraits(.isHeader)
+        .padding(.horizontal, Theme.Space.lg)
+        .padding(.top, Theme.Space.lg)
+        .padding(.bottom, Theme.Space.sm)
+      VStack(spacing: 0) { content() }
+        .background(look.surface)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
     }
   }
 }
 
-/// One action: a round tile with its symbol, the word under it. 64 points wide, all of it to tap.
-private struct AyahAction: View {
+/// The hairline between two rows of a section, inset as the app's.
+private struct RowDivider: View {
+  let look: SheetLook
+
+  var body: some View {
+    Rectangle()
+      .fill(look.hairline)
+      .frame(height: 1 / UIScreen.main.scale)
+      .padding(.leading, Theme.Space.lg)
+      .accessibilityHidden(true)
+  }
+}
+
+/// A row as the app's ListRow: its symbol in the quieter colour, the title, a chevron; 44 points and
+/// up, the whole row to tap, a step darker while pressed.
+private struct SheetRow: View {
+  let title: String
   let symbol: String
-  let label: String
-  let tint: Color
-  let ink: Color
-  var primary = false
+  let look: SheetLook
+  var chevron = true
   let action: () -> Void
 
   var body: some View {
@@ -132,34 +184,38 @@ private struct AyahAction: View {
       UISelectionFeedbackGenerator().selectionChanged()
       action()
     } label: {
-      AyahActionLabel(symbol: symbol, label: label, tint: tint, ink: ink, primary: primary)
+      HStack(spacing: Theme.Space.md) {
+        Image(systemName: symbol)
+          .symbolRenderingMode(.hierarchical)
+          .font(.system(size: Theme.Size.body))
+          .foregroundColor(look.secondary)
+          .frame(width: Theme.Space.xxl, height: Theme.Space.xxl)
+        Text(title)
+          .font(.system(size: Theme.Size.body))
+          .foregroundColor(look.text)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        if chevron {
+          Image(systemName: "chevron.right")
+            .font(.system(size: Theme.Size.footnote, weight: .semibold))
+            .foregroundColor(look.glyph)
+        }
+      }
+      .padding(.horizontal, Theme.Space.lg)
+      .padding(.vertical, Theme.Space.md)
+      .frame(minHeight: 44)
+      .contentShape(Rectangle())
     }
-    .buttonStyle(PressFade())
-    .accessibilityLabel(label)
+    .buttonStyle(RowPress(color: look.pressed))
+    .accessibilityLabel(title)
   }
 }
 
-private struct AyahActionLabel: View {
-  let symbol: String
-  let label: String
-  let tint: Color
-  let ink: Color
-  let primary: Bool
+/// Pressed: the row a step darker, as the app's list rows.
+private struct RowPress: ButtonStyle {
+  let color: Color
 
-  var body: some View {
-    VStack(spacing: Theme.Space.xs) {
-      Image(systemName: symbol)
-        .font(.system(size: Theme.Size.headline, weight: .semibold))
-        .foregroundColor(primary ? .white : ink)
-        .frame(width: Theme.Space.huge + Theme.Space.xs, height: Theme.Space.huge + Theme.Space.xs)
-        .background(Circle().fill(primary ? tint : ink.opacity(0.08)))
-      Text(label)
-        .font(.system(size: Theme.Size.caption, weight: .medium))
-        .foregroundColor(ink.opacity(0.8))
-        .lineLimit(1)
-    }
-    .frame(width: Theme.Space.giant)
-    .contentShape(Rectangle())
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label.background(configuration.isPressed ? color : Color.clear)
   }
 }
 
