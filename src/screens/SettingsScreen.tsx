@@ -1,4 +1,3 @@
-import { DatePicker, Host } from '@expo/ui/swift-ui';
 import Constants from 'expo-constants';
 import { SymbolView } from 'expo-symbols';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -12,7 +11,7 @@ import { Appearance, AsrMadhab, PrayerKey, useSettings } from '../context/Settin
 import { LocationSheet } from '../components/LocationSheet';
 import { Sheet } from '../components/Sheet';
 import { haptic } from '../design/haptics';
-import { ListGroup, ListRow, SectionHeader } from '../design/List';
+import { ListGroup, ListRow, SectionHeader, TimeRow } from '../design/List';
 import { ScreenContainer } from '../design/ScreenContainer';
 import { Text } from '../design/Text';
 import { useTheme as useDesignTheme } from '../design/theme';
@@ -325,16 +324,7 @@ export default function SettingsScreen() {
                                 accessory={<Toggle label="Ayah of the day notification" value={settings.notifications.ayahEnabled} onValueChange={(v) => settings.updateNotifications({ ayahEnabled: v })} />}
               />
               {settings.notifications.ayahEnabled ? (
-                <View style={{ minHeight: 44, paddingHorizontal: dt.spacing.lg, justifyContent: 'center' }}>
-                  <Host matchContents={{ vertical: true }} colorScheme={dt.scheme} style={{ minHeight: 44 }}>
-                    <DatePicker
-                      title="Time"
-                      selection={ayahAt}
-                      displayedComponents={['hourAndMinute']}
-                      onDateChange={(d) => settings.updateNotifications({ ayahTime: { hour: d.getHours(), minute: d.getMinutes() } })}
-                    />
-                  </Host>
-                </View>
+                <TimeRow title="Time" value={ayahAt} onChange={(d) => settings.updateNotifications({ ayahTime: { hour: d.getHours(), minute: d.getMinutes() } })} />
               ) : null}
               {QURAN_ENABLED && (
                 <ListRow

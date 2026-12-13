@@ -1,3 +1,5 @@
+import { DatePicker, Host } from '@expo/ui/swift-ui';
+import { labelsHidden } from '@expo/ui/swift-ui/modifiers';
 import { SymbolView } from 'expo-symbols';
 import React from 'react';
 import { View } from 'react-native';
@@ -126,5 +128,23 @@ export function ListRow({ title, subtitle, icon, value, accessory, onPress, dest
     >
       {({ pressed }) => body(pressed)}
     </PressableScale>
+  );
+}
+
+/**
+ * A row with a time to pick: its title as every other row's, the system's compact time picker at the
+ * right, sized to itself so the row keeps its height and its dividers.
+ */
+export function TimeRow({ title, value, onChange }: { title: string; value: Date; onChange: (date: Date) => void }) {
+  const t = useTheme();
+  return (
+    <View style={{ minHeight: 44, paddingHorizontal: t.spacing.lg, paddingVertical: space.sm, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md }}>
+      <Text variant="body" style={{ flex: 1 }}>
+        {title}
+      </Text>
+      <Host matchContents colorScheme={t.scheme}>
+        <DatePicker title={title} selection={value} displayedComponents={['hourAndMinute']} onDateChange={onChange} modifiers={[labelsHidden()]} />
+      </Host>
+    </View>
   );
 }

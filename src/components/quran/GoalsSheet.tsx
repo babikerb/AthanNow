@@ -1,9 +1,9 @@
-import { DatePicker, Host, Stepper } from '@expo/ui/swift-ui';
+import { Host, Stepper } from '@expo/ui/swift-ui';
 import { SymbolView } from 'expo-symbols';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Linking, ScrollView, View } from 'react-native';
 
-import { ListGroup, ListRow, SectionHeader } from '../../design/List';
+import { ListGroup, ListRow, SectionHeader, TimeRow } from '../../design/List';
 import { Text } from '../../design/Text';
 import { Toggle } from '../../design/Toggle';
 import { useTheme } from '../../design/theme';
@@ -113,16 +113,7 @@ export function GoalsSheet({ visible, onClose, progress, dark }: { visible: bool
             <ListGroup footer={blocked ? 'Turn on notifications in Settings to get this.' : undefined}>
               <ListRow title="Remind me" accessory={<Toggle label="Remind me" value={!!goal.reminder} onValueChange={turnReminder} />} />
               {goal.reminder ? (
-                <View style={{ minHeight: 44, paddingHorizontal: t.spacing.lg, justifyContent: 'center' }}>
-                  <Host matchContents={{ vertical: true }} colorScheme={t.scheme} style={{ minHeight: 44 }}>
-                    <DatePicker
-                      title="Time"
-                      selection={reminderAt}
-                      displayedComponents={['hourAndMinute']}
-                      onDateChange={(d) => setGoal({ ...goal, reminder: { hour: d.getHours(), minute: d.getMinutes() } })}
-                    />
-                  </Host>
-                </View>
+                <TimeRow title="Time" value={reminderAt} onChange={(d) => setGoal({ ...goal, reminder: { hour: d.getHours(), minute: d.getMinutes() } })} />
               ) : null}
               {goal.reminder && blocked ? <ListRow title="Open Settings" onPress={() => Linking.openSettings().catch(() => {})} /> : null}
             </ListGroup>
