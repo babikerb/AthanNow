@@ -548,7 +548,7 @@ export default function AthanScreen() {
         {/* Room left over is shared out: most to the open sky above, some here, so the page spreads
             down the screen rather than bunching under the sky. */}
         {!scroll && <View style={styles.spread} />}
-        {/* Under the times, a taste of the ayah of the day; the Quran tab has it in full. */}
+        {/* Under the times, where the ayah of the day is from; the Quran tab has it in full. */}
         <View
           style={{ paddingHorizontal: gutter, paddingTop: t.spacing.md }}
           onLayout={(e) => {
@@ -559,7 +559,7 @@ export default function AthanScreen() {
           <Pressable
             onPress={() => navigateToTab('Quran')}
             accessibilityRole="button"
-            accessibilityLabel={`Ayah of the day, ${ayahToday.title} ${ayahToday.surahId}:${ayahToday.ayah}. ${ayahToday.translation}`}
+            accessibilityLabel={`Ayah of the day, ${ayahToday.title} ${ayahToday.surahId}:${ayahToday.ayah}`}
             accessibilityHint="Opens it in full in the Quran tab"
             style={({ pressed }) => [styles.ayahCard, styles.ayahTeaser, { backgroundColor: veil, opacity: pressed ? 0.7 : 1 }, quiet && styles.quiet]}
           >
@@ -567,8 +567,8 @@ export default function AthanScreen() {
               <Text variant="caption" numberOfLines={1} style={[ink2, { fontWeight: '600' }]}>
                 Ayah of the day
               </Text>
-              <Text variant="footnote" numberOfLines={1} style={ink}>
-                {ayahToday.translation}
+              <Text variant="footnote" numberOfLines={1} style={[ink, { fontVariant: ['tabular-nums'] }]}>
+                {ayahToday.title} {ayahToday.surahId}:{ayahToday.ayah}
               </Text>
             </View>
             <SymbolView name="chevron.right" size={12} weight="semibold" tintColor={tone.secondary} style={{ width: space.md, height: space.md }} />
