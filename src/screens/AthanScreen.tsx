@@ -281,13 +281,14 @@ export default function AthanScreen() {
   const rowTight = Math.max(36, 24 * fs + 8);
   const fits = (row: number, rule: boolean, zoneMin: number) =>
     topBlock + zoneMin + heroText + (rule ? t.spacing.sm + 2 : 0) + t.spacing.md + 6 * row + noticeH + hillsH <= winH;
-  const level = fits(rowFull, true, 72) ? 0 : fits(rowTight, true, 72) ? 1 : fits(rowTight, false, 72) ? 2 : 3;
-  const rowMin = level >= 1 ? rowTight : rowFull;
+  const rowSnug = Math.max(32, 22 * fs + 6);
+  const level = fits(rowFull, true, 72) ? 0 : fits(rowTight, true, 72) ? 1 : fits(rowTight, false, 72) ? 2 : fits(rowTight, false, 36) ? 3 : 4;
+  const rowMin = level >= 4 ? rowSnug : level >= 1 ? rowTight : rowFull;
   const dropProgress = level >= 2;
-  const minZone = level >= 3 ? 36 : 72;
+  const minZone = level >= 4 ? 24 : level >= 3 ? 36 : 72;
   // Even at its tightest it doesn't fit (a small phone, a long notice): the page scrolls instead of
   // running the list into the hills.
-  const scroll = large || !fits(rowTight, false, 36);
+  const scroll = large || !fits(rowSnug, false, 24);
 
   // The launch overlay draws this same sky, so handing over to Home only reveals the text.
   useEffect(() => {
@@ -505,13 +506,19 @@ export default function AthanScreen() {
                   key={row.id}
                   accessible
                   accessibilityLabel={`${name}, ${time}${isNext ? ', next prayer' : ''}${isCurrent ? ', current prayer' : ''}${isPast ? ', passed' : ''}`}
-                  style={[styles.row, { minHeight: rowMin }, i < rows.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: tone.hairline }]}
+                  style={[
+                    styles.row,
+                    { minHeight: rowMin },
+                    // The next prayer sits in a soft box of the sky's own veil; the hairlines stop at it.
+                    isNext && [styles.nextRow, { backgroundColor: veil }],
+                    i < rows.length - 1 && !isNext && i + 1 !== nextRowIdx && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: tone.hairline },
+                  ]}
                 >
                   <View style={styles.rowLabel}>
                     <Text maxFontSizeMultiplier={maxScale} variant={isNext ? 'bodyEmph' : 'body'} style={strength}>
                       {name}
                     </Text>
-                    <Text variant="footnote" maxFontSizeMultiplier={maxScale} numberOfLines={1} style={[ink3, arabicStyle('caption')]}>
+                    <Text variant="footnote" maxFontSizeMultiplier={maxScale} numberOfLines={1} style={[ink3, arabicStyle('caption'), { lineHeight: Math.round(20 * fs) }]}>
                       {getCelestialConfig(row.id).arabicName}
                     </Text>
                   </View>
@@ -617,6 +624,7 @@ const styles = StyleSheet.create({
   rule: { height: 2, borderRadius: 1, overflow: 'hidden' },
   ruleFill: { height: '100%' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  nextRow: { marginHorizontal: -space.sm, paddingHorizontal: space.sm, borderRadius: radius.control, borderCurve: 'continuous' },
   rowLabel: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm, flexShrink: 1 },
   noticeActions: { flexDirection: 'row', gap: space.xl, marginTop: space.xs },
   noticeAction: { minHeight: 44, justifyContent: 'center' },
