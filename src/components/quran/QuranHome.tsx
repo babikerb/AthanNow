@@ -6,7 +6,7 @@ import { ActivityIndicator, Animated, Image, Text as RNText, useWindowDimensions
 import { juzLabel } from "../../data/surahJuz";
 import { getSurah, SURAHS, type Surah } from "../../data/surahs";
 import { surahForPage } from "../../data/surahPages";
-import { Button } from "../../design/Button";
+import { IconButton } from "../../design/IconButton";
 import { Caption, Card } from "../../design/Card";
 import { ListGroup } from "../../design/List";
 import { PressableScale } from "../../design/PressableScale";
@@ -413,32 +413,42 @@ function ContinueRow({ pageColors, lastPage, started, onContinue, onOpenPage }: 
 }
 
 /**
- * Today's ayah in full, above where you left off: where it's from, the Arabic (set right, as on the
- * page), its meaning, then Read (in its place in the mushaf) and Share.
+ * Today's ayah in full, above where you left off, made as the Continue card is: the whole card opens it
+ * in its place in the mushaf (the chevron says so), and Share is the round glass icon at its top.
  */
 function AyahOfTheDayCard({ dark, onRead }: { dark: boolean; onRead: (surah: number, ayah: number) => void }) {
   const t = useTheme();
   const a = useAyahOfTheDay(dark);
   return (
-    <Card style={{ gap: t.spacing.md }}>
-      <View accessible accessibilityRole="header" accessibilityLabel={`Ayah of the day, ${a.title} ${a.surahId}:${a.ayah}`} style={{ flexDirection: "row", justifyContent: "space-between", gap: t.spacing.md }}>
-        <Caption>Ayah of the day</Caption>
-        <Text variant="footnote" color="textTertiary" style={{ fontVariant: ["tabular-nums"] }}>
-          {a.title} {a.surahId}:{a.ayah}
-        </Text>
+    <View>
+      <PressableScale
+        scaleTo={0.99}
+        haptic="select"
+        onPress={() => onRead(a.surahId, a.ayah)}
+        accessibilityRole="button"
+        accessibilityLabel={`Ayah of the day, ${a.title} ${a.surahId}:${a.ayah}. ${a.translation}`}
+        accessibilityHint="Opens it in the mushaf"
+      >
+        <Card feature padded={false} style={{ gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: t.spacing.md }}>
+          {/* Room on the right for the Share button over the card. */}
+          <View style={{ minHeight: TOUCH_TARGET, justifyContent: "center", paddingRight: TOUCH_TARGET }}>
+            <Caption>Ayah of the day</Caption>
+          </View>
+          <RNText style={{ ...arabicStyle("ayah"), color: t.c.text, textAlign: "right", writingDirection: "rtl" }}>{a.arabic}</RNText>
+          <Text variant="body" color="textSecondary">
+            {a.translation}
+          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.md }}>
+            <Text variant="footnote" color="textTertiary" style={{ flex: 1, fontVariant: ["tabular-nums"] }}>
+              {a.title} {a.surahId}:{a.ayah}
+            </Text>
+            <SymbolView name="chevron.right" size={14} weight="semibold" tintColor={t.c.glyphQuiet} style={{ width: space.lg, height: space.lg }} />
+          </View>
+        </Card>
+      </PressableScale>
+      <View style={{ position: "absolute", top: t.spacing.md, right: t.spacing.md }}>
+        <IconButton name="square.and.arrow.up" label="Share" hint="As an image or as text" onPress={a.share} />
       </View>
-      <RNText style={{ ...arabicStyle("ayah"), color: t.c.text, textAlign: "right", writingDirection: "rtl" }}>{a.arabic}</RNText>
-      <Text variant="body" color="textSecondary">
-        {a.translation}
-      </Text>
-      <View style={{ flexDirection: "row", gap: t.spacing.sm, marginTop: t.spacing.xs }}>
-        <View style={{ flex: 1 }}>
-          <Button label="Read" icon="book" fullWidth onPress={() => onRead(a.surahId, a.ayah)} accessibilityHint="Opens it in the mushaf" />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Button label="Share" icon="square.and.arrow.up" variant="secondary" fullWidth onPress={a.share} accessibilityHint="As an image or as text" />
-        </View>
-      </View>
-    </Card>
+    </View>
   );
 }
