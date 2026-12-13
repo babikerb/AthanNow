@@ -235,8 +235,6 @@ async function rescheduleNotificationsImpl(coords: Coords, settings: Settings): 
       const key = row.id as PrayerKey;
       const time = row.time;
       if (time <= now) continue;
-      const sunriseRow = listRows.find((x) => x.id === 'sunrise');
-      const sunriseClock = sunriseRow ? formatClock(sunriseRow.time, settings.use24Hour, coords.timezone) : '';
       const reminderAt = new Date(time.getTime() - mins * 60_000);
       // Copy only: clock times are shown in the user's 12/24-hour preference, in the location's timezone.
       const clock = formatClock(time, settings.use24Hour, coords.timezone);
@@ -253,10 +251,7 @@ async function rescheduleNotificationsImpl(coords: Coords, settings: Settings): 
           await schedule(
             {
               title: `${label} at ${clock}`,
-              body:
-                key === 'fajr'
-                  ? `Fajr time has begun. It ends at sunrise${sunriseClock ? `, ${sunriseClock}` : ''}.`
-                  : `${label} time has begun.`,
+              body: `Time to offer ${label} prayer.`,
               sound: notifications.athanSound ? athanVoice(notifications.athanVoice).file : undefined,
               interruptionLevel: 'timeSensitive',
             },
