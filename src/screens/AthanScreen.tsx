@@ -539,14 +539,14 @@ export default function AthanScreen() {
                 </View>
               );
             })}
-            {/* Under Isha, tonight's thirds: when the middle and the last third begin. No divider. */}
+            {/* Under Isha, when tonight's last third begins. No divider. */}
             {thirds && (
-              <View style={styles.thirds} accessible accessibilityLabel={`Middle third of the night at ${formatClock(thirds.middle, use24Hour, tz)}, last third at ${formatClock(thirds.last, use24Hour, tz)}`}>
+              <View style={styles.thirds} accessible accessibilityLabel={`Last third of the night at ${formatClock(thirds.last, use24Hour, tz)}`}>
                 <Text variant="footnote" maxFontSizeMultiplier={maxScale} style={ink2}>
-                  Middle third {formatClock(thirds.middle, use24Hour, tz)}
+                  Last third of the night
                 </Text>
                 <Text variant="footnote" maxFontSizeMultiplier={maxScale} style={ink2}>
-                  Last third {formatClock(thirds.last, use24Hour, tz)}
+                  {formatClock(thirds.last, use24Hour, tz)}
                 </Text>
               </View>
             )}
