@@ -4,12 +4,14 @@ import type { SkyBlend } from './blend';
 import type { MoonPhase } from './moon';
 import type { ScenePeriod } from './palettes';
 import type { SkyLights } from './skyStage';
+import type { SkyWeather } from './weather';
 
 /** Everything needed to draw the sky exactly as Home is drawing it right now. */
 export interface HomeSky {
   period: ScenePeriod;
   arc: number;
   lights?: SkyLights;
+  weather?: SkyWeather | null;
   zone?: { top: number; bottom: number };
   clearTop: number;
   groundLift: number;
@@ -27,6 +29,7 @@ export function publishHomeSky(next: HomeSky) {
     current &&
     current.period === next.period &&
     current.arc === next.arc &&
+    current.weather === next.weather &&
     current.lights?.sun.x === next.lights?.sun.x &&
     current.lights?.sun.h === next.lights?.sun.h &&
     current.lights?.moon.x === next.lights?.moon.x &&

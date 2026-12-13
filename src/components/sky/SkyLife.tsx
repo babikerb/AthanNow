@@ -8,6 +8,14 @@ import { useTheme } from '../../design/theme';
 import { lerp, smooth, type SkyBlend } from './blend';
 import { INK, SCENES, ScenePeriod } from './palettes';
 import { Cloud, cloudLook, cloudSet, starPoints } from './SkyIllustration';
+import type { SkyWeather } from './weather';
+
+const DAY_BIRDS: ScenePeriod[] = ['sunrise', 'dhuhr', 'asr'];
+// A haze over everything in fog: pale by day, dim at night.
+const FOG = { day: '#E4E7EC', night: '#4A4D63' };
+// Rain and snow, a little brighter than the sky they fall through.
+const FALL = { rain: 'rgba(235,240,248,0.45)', snow: '#FFFFFF' };
+const WINDOW_LIGHT = '#F4C46A';
 
 interface Props {
   period: ScenePeriod;
@@ -21,6 +29,13 @@ interface Props {
   windowsLit?: boolean;
   /** Part-way to the next prayer's sky: what leaves fades out, what arrives fades in. */
   blend?: SkyBlend | null;
+  /** The weather outside: clouds as many as there are, rain, snow, fog, the wind they drift on. */
+  weather?: SkyWeather | null;
+  /** The sky's parts (stars, clouds, birds: they shift with the tilt), the ground's (mist, windows,
+   *  and the weather in front of it all), or both. */
+  layer?: 'all' | 'sky' | 'ground';
+  /** Changes when a prayer comes in: the windows light up one after another. */
+  arrival?: number;
 }
 
 /**
@@ -29,13 +44,14 @@ interface Props {
  * - clouds drifting slowly at sunrise and by day;
  * - morning mist lying in the valley at sunrise;
  * - the mosque's windows lighting up at Maghrib and staying lit through Isha, the night and Fajr;
- * - a red and white plane that flies by at Dhuhr and Asr;
- * - a flock of birds crossing low over the skyline at Maghrib.
+ * - the weather outside: as many clouds as there are, drifting on the wind, rain, snow and fog;
+ * - a flock of birds crossing low over the skyline at Maghrib, and a few now and then by day;
+ * - the windows lighting up one after another as a prayer comes in.
  * As one sky turns into the next, each part is weighted rather than restarted, and the windows come
  * on (and go off) one by one. Every animation runs on the native driver. With Reduce Motion they hold still (lights and mist
  * still show), and nothing moves while Home is off screen.
  */
-function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, windowsLit, blend }: Props) {
+function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, windowsLit, blend, weather, layer = 'all', arrival = 0 }: Props) {
   const scene = SCENES[period];
   const next = blend ? SCENES[blend.to] : scene;
   const k = blend ? blend.k : 0;
@@ -46,13 +62,24 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, window
   const still = reduceMotion || !focused;
   const starCount = Math.max(scene.stars, next.stars);
   const stars = useMemo(() => starPoints(starCount, width, height, clearTop, groundLift), [starCount, width, height, clearTop, groundLift]);
-  const starLevel = (i: number) => lerp(i < scene.stars ? scene.starOpacity : 0, i < next.stars ? next.starOpacity : 0, k);
+  // Cloud and fog hide the stars as they would.
+  const clearSky = weather ? Math.max(0, 1 - weather.cloud * 1.1 - weather.fog) : 1;
+  const starLevel = (i: number) => lerp(i < scene.stars ? scene.starOpacity : 0, i < next.stars ? next.starOpacity : 0, k) * clearSky;
   // The half of the fade that owns the things that can't be part-present.
   const lead = k < 0.5 ? period : blend!.to;
-  const clouds = weight(scene.clouds, next.clouds, colorK);
-  const plane = weight(scene.plane, next.plane);
-  const mist = weight(period === 'sunrise', blend?.to === 'sunrise' || (!blend && period === 'sunrise'));
-  const birds = weight(period === 'maghrib', blend ? blend.to === 'maghrib' : period === 'maghrib');
+  // With the weather known, the clouds are the real ones, by day or night; without it, the scenes' own.
+  const clouds = weather ? 1 : weight(scene.clouds, next.clouds, colorK);
+  const cloudCount = weather ? (weather.cloud < 0.12 ? 0 : weather.cloud < 0.45 ? 2 : weather.cloud < 0.75 ? 3 : 5) : 3;
+  const overcast = weather ? smooth(0.5, 1, weather.cloud) : 0;
+  // Downwind, and quicker in a stronger wind (sways further each way).
+  const windDrift = weather ? (0.6 + Math.min(weather.wind, 12) / 8) * (weather.windEast < -0.2 ? -1 : 1) : 1;
+  const mist = Math.max(weight(period === 'sunrise', blend?.to === 'sunrise' || (!blend && period === 'sunrise')), weather?.fog ?? 0);
+  const wet = !!weather && weather.fall !== 'none';
+  const birds = wet ? 0 : weight(period === 'maghrib', blend ? blend.to === 'maghrib' : period === 'maghrib');
+  // A few birds now and then by day, more often as the day starts.
+  const dayBirds = wet || birds > 0 ? 0 : weight(DAY_BIRDS.includes(period), blend ? DAY_BIRDS.includes(blend.to) : DAY_BIRDS.includes(period));
+  const showSky = layer !== 'ground';
+  const showGround = layer !== 'sky';
   // Scene-unit mapping (same as the full-layout illustration).
   const s = width / 390;
   const shift = height / s - 340 - groundLift / s;
@@ -61,34 +88,48 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, window
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      {stars.map((st, i) => (
-        <View key={i} style={[StyleSheet.absoluteFill, { opacity: starLevel(i) }]}>
-          <Star index={i} x={st.x} y={st.y} r={st.r} opacity={st.o} still={still} />
-        </View>
-      ))}
-      {zone && (lead === 'isha' || lead === 'night') && <ShootingStar width={width} top={clearTop} bottom={zone.bottom} still={still} />}
-      {zone && clouds > 0 && (
+      {showSky &&
+        stars.map((st, i) => (
+          <View key={i} style={[StyleSheet.absoluteFill, { opacity: starLevel(i) }]}>
+            <Star index={i} x={st.x} y={st.y} r={st.r} opacity={st.o} still={still} />
+          </View>
+        ))}
+      {showSky && zone && clearSky > 0.4 && (lead === 'isha' || lead === 'night') && <ShootingStar width={width} top={clearTop} bottom={zone.bottom} still={still} />}
+      {showSky && zone && clouds > 0 && cloudCount > 0 && (
         <View style={[StyleSheet.absoluteFill, { opacity: clouds }]}>
-          {cloudSet(zTop, zH).map((c, i) => (
-            <DriftingCloud key={i} cloud={c} s={s} look={cloudLook(scene.clouds ? period : lead, scene.clouds ? blend : null)} still={still} />
-          ))}
+          {cloudSet(zTop, zH)
+            .slice(0, cloudCount)
+            .map((c, i) => (
+              <DriftingCloud
+                key={i}
+                cloud={{ ...c, drift: Math.abs(c.drift) * windDrift * (weather ? 1 : Math.sign(c.drift)) }}
+                s={s}
+                look={weather ? cloudLook(period, blend, overcast) : cloudLook(scene.clouds ? period : lead, scene.clouds ? blend : null)}
+                still={still}
+              />
+            ))}
         </View>
       )}
-      {mist > 0 && (
+      {showSky && zone && dayBirds > 0 && (
+        <View style={[StyleSheet.absoluteFill, { opacity: dayBirds }]}>
+          <Birds width={width} y={zone.top + (zone.bottom - zone.top) * 0.45} still={still} count={3} pause={lead === 'sunrise' ? 25000 : 50000} />
+        </View>
+      )}
+      {showGround && mist > 0 && (
         <View style={[StyleSheet.absoluteFill, { opacity: mist }]}>
           <Mist s={s} shift={shift} still={still} />
         </View>
       )}
-      {birds > 0 && (
+      {showGround && birds > 0 && (
         <View style={[StyleSheet.absoluteFill, { opacity: birds }]}>
           <Birds width={width} y={(shift + 208) * s} still={still} />
         </View>
       )}
-      <Windows period={period} blend={blend} s={s} shift={shift} width={width} height={height} still={still || !!windowsLit} />
-      {zone && plane > 0 && (
-        <View style={[StyleSheet.absoluteFill, { opacity: plane }]}>
-          <Plane width={width} y={zone.top + (zone.bottom - zone.top) * 0.34} still={still} />
-        </View>
+      {showGround && <Windows period={period} blend={blend} s={s} shift={shift} width={width} height={height} still={still || !!windowsLit} />}
+      {showGround && arrival > 0 && <WindowRipple key={arrival} s={s} shift={shift} still={still} />}
+      {showGround && weather && weather.fog > 0 && <View style={[StyleSheet.absoluteFill, { backgroundColor: FOG[lead === 'isha' || lead === 'night' || lead === 'fajr' ? 'night' : 'day'], opacity: 0.28 * weather.fog }]} />}
+      {showGround && weather && weather.fall !== 'none' && (
+        <Falling kind={weather.fall} level={weather.fallLevel} windEast={weather.windEast * Math.min(1, weather.wind / 8)} width={width} height={height - groundLift} still={still} />
       )}
     </View>
   );
@@ -135,66 +176,6 @@ function Star({ index, x, y, r, opacity, still }: { index: number; x: number; y:
   }, [still, opacity, index, v]);
   const d = Math.max(1.6, r * 2.2);
   return <Animated.View style={{ position: 'absolute', left: x - d / 2, top: y - d / 2, width: d, height: d, borderRadius: d / 2, backgroundColor: '#FFFFFF', opacity: v }} />;
-}
-
-const PLANE_W = 56;
-const PLANE_H = 18;
-const TRAIL_W = 190;
-
-/** A red and white airliner with a fading contrail, crossing every so often. */
-function Plane({ width, y, still }: { width: number; y: number; still: boolean }) {
-  const x = useRef(new Animated.Value(-(PLANE_W + TRAIL_W))).current;
-  useEffect(() => {
-    if (still) {
-      x.setValue(-(PLANE_W + TRAIL_W));
-      return;
-    }
-    const fly = Animated.loop(
-      Animated.sequence([
-        Animated.delay(4000),
-        Animated.timing(x, { toValue: width + 20, duration: 24000, easing: Easing.linear, useNativeDriver: true }),
-        Animated.timing(x, { toValue: -(PLANE_W + TRAIL_W), duration: 0, useNativeDriver: true }),
-        Animated.delay(18000),
-      ]),
-    );
-    fly.start();
-    return () => fly.stop();
-  }, [still, width, x]);
-
-  if (still) return null;
-  return (
-    <Animated.View
-      style={{
-        position: 'absolute',
-        top: y - PLANE_H / 2,
-        left: 0,
-        width: TRAIL_W + PLANE_W,
-        height: PLANE_H,
-        flexDirection: 'row',
-        alignItems: 'center',
-        transform: [{ translateX: x }, { rotate: '-4deg' }],
-      }}
-    >
-      {/* Two engine trails, fading out behind the plane. */}
-      <View style={{ width: TRAIL_W, height: 6, justifyContent: 'space-between', marginRight: -4 }}>
-        <LinearGradient colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.75)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 1.5, borderRadius: 1 }} />
-        <LinearGradient colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.75)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ height: 1.5, borderRadius: 1 }} />
-      </View>
-      <Svg width={PLANE_W} height={PLANE_H} viewBox="0 0 56 18">
-        {/* Fin and tailplane */}
-        <Path d="M6 6.2 L2.5 0.6 L8 0.6 L14 6 Z" fill="#D7263D" />
-        <Path d="M5.5 10 L1 12.2 L9 11.6 Z" fill="#D7263D" />
-        {/* Fuselage */}
-        <Path d="M4 9.2 C4 6.8 7 5.8 12 5.8 L45 5.8 C50.5 5.8 55 7.4 55 9.2 C55 11 50.5 12.4 45 12.4 L10 12.4 C6 12.4 4 11.4 4 9.2 Z" fill="#F7F7F9" />
-        {/* Cheatline and nose */}
-        <Rect x={10} y={8.6} width={38} height={1.3} fill="#D7263D" />
-        <Path d="M48.5 7.2 L52 7.9 L51 8.6 L48 8.4 Z" fill="#2A3240" />
-        {/* Wing and engine */}
-        <Path d="M24 9.6 L33 16.6 L37.5 16.6 L31.5 9.6 Z" fill="#D9DAE0" />
-        <Rect x={28} y={12} width={6} height={2.4} rx={1.2} fill="#BFC1C9" />
-      </Svg>
-    </Animated.View>
-  );
 }
 
 /** One full-layout cloud, swaying slowly sideways so the sun passes behind it. */
@@ -269,7 +250,7 @@ function Bird({ w, beat, still }: { w: number; beat: number; still: boolean }) {
 }
 
 /** A small flock heading home across the sunset, low enough to pass the sun and the minarets. */
-function Birds({ width, y, still }: { width: number; y: number; still: boolean }) {
+function Birds({ width, y, still, count = FLOCK.length, pause = 14000 }: { width: number; y: number; still: boolean; count?: number; pause?: number }) {
   const x = useRef(new Animated.Value(width)).current;
   useEffect(() => {
     if (still) return;
@@ -279,16 +260,16 @@ function Birds({ width, y, still }: { width: number; y: number; still: boolean }
         Animated.delay(3000),
         Animated.timing(x, { toValue: -FLOCK_W, duration: 21000, easing: Easing.linear, useNativeDriver: true }),
         Animated.timing(x, { toValue: width, duration: 0, useNativeDriver: true }),
-        Animated.delay(14000),
+        Animated.delay(pause),
       ]),
     );
     fly.start();
     return () => fly.stop();
-  }, [still, width, x]);
+  }, [still, width, x, pause]);
   if (still) return null;
   return (
     <Animated.View style={{ position: 'absolute', left: 0, top: y, width: FLOCK_W, height: 40, transform: [{ translateX: x }] }}>
-      {FLOCK.map((b, i) => (
+      {FLOCK.slice(0, count).map((b, i) => (
         <View key={i} style={{ position: 'absolute', left: b.x, top: 14 + b.y }}>
           <Bird w={b.w} beat={b.beat} still={still} />
         </View>
@@ -478,5 +459,107 @@ function Windows({ period, blend, s, shift, width, height, still }: { period: Sc
         </G>
       </Svg>
     </Animated.View>
+  );
+}
+
+/**
+ * As a prayer comes in, the windows light one after another across the buildings and settle back,
+ * once. Each is its own view on the native driver.
+ */
+function WindowRipple({ s, shift, still }: { s: number; shift: number; still: boolean }) {
+  const vs = useRef(WINDOWS.map(() => new Animated.Value(0))).current;
+  useEffect(() => {
+    if (still) return;
+    const run = Animated.parallel(
+      vs.map((v, i) =>
+        Animated.sequence([
+          Animated.delay(LIGHTING_ORDER[i] * 1600),
+          Animated.timing(v, { toValue: 1, duration: 260, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+          Animated.delay(900),
+          Animated.timing(v, { toValue: 0, duration: 1600, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        ]),
+      ),
+    );
+    run.start();
+    return () => run.stop();
+  }, [still, vs]);
+  if (still) return null;
+  return (
+    <>
+      {WINDOWS.map((w, i) => {
+        const arched = w.h > w.w * 1.4;
+        const r = (w.w * s) / 2;
+        return (
+          <Animated.View
+            key={i}
+            style={{
+              position: 'absolute',
+              left: w.x * s,
+              top: (w.y + shift) * s,
+              width: w.w * s,
+              height: w.h * s,
+              backgroundColor: WINDOW_LIGHT,
+              borderTopLeftRadius: r,
+              borderTopRightRadius: r,
+              borderBottomLeftRadius: arched ? 0 : r,
+              borderBottomRightRadius: arched ? 0 : r,
+              opacity: vs[i],
+            }}
+          />
+        );
+      })}
+    </>
+  );
+}
+
+// Each drop or flake: where across it falls, how long it takes, when it starts.
+const DROPS = Array.from({ length: 90 }, (_, i) => ({ x: ((i * 67) % 101) / 100, t: 0.75 + ((i * 37) % 11) / 22, d: ((i * 53) % 97) / 97, z: ((i * 29) % 13) / 13 }));
+
+/** Rain (thin streaks, slanted by the wind) or snow (flakes drifting down), as hard as it's coming down. */
+function Falling({ kind, level, windEast, width, height, still }: { kind: 'rain' | 'snow'; level: number; windEast: number; width: number; height: number; still: boolean }) {
+  const count = Math.round((kind === 'rain' ? 30 + 60 * level : 20 + 40 * level) * (still ? 0 : 1));
+  return (
+    <>
+      {DROPS.slice(0, count).map((p, i) => (
+        <Drop key={i} kind={kind} p={p} windEast={windEast} width={width} height={height} />
+      ))}
+    </>
+  );
+}
+
+function Drop({ kind, p, windEast, width, height }: { kind: 'rain' | 'snow'; p: (typeof DROPS)[number]; windEast: number; width: number; height: number }) {
+  const v = useRef(new Animated.Value(0)).current;
+  const rain = kind === 'rain';
+  useEffect(() => {
+    const ms = (rain ? 900 : 9000) * p.t;
+    const fall = Animated.loop(Animated.timing(v, { toValue: 1, duration: ms, easing: Easing.linear, useNativeDriver: true }));
+    const t = setTimeout(() => fall.start(), p.d * ms);
+    return () => {
+      clearTimeout(t);
+      fall.stop();
+    };
+  }, [rain, p, v]);
+  // Further drops are smaller and fainter.
+  const near = 0.55 + 0.45 * p.z;
+  const len = rain ? 16 * near : 3 + 2.5 * p.z;
+  const drift = windEast * (rain ? 60 : 50) + (rain ? 0 : 14);
+  return (
+    <Animated.View
+      style={{
+        position: 'absolute',
+        left: p.x * (width + 40) - 20,
+        top: -len,
+        width: rain ? 1.2 : len,
+        height: len,
+        borderRadius: rain ? 1 : len / 2,
+        backgroundColor: rain ? FALL.rain : FALL.snow,
+        opacity: rain ? near : 0.55 + 0.4 * p.z,
+        transform: [
+          { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, height + len] }) },
+          { translateX: v.interpolate({ inputRange: rain ? [0, 1] : [0, 0.25, 0.5, 0.75, 1], outputRange: rain ? [0, drift] : [0, drift * 0.25 + 6, drift * 0.5, drift * 0.75 - 6, drift] }) },
+          { rotate: rain ? `${-windEast * 14}deg` : '0deg' },
+        ],
+      }}
+    />
   );
 }

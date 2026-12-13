@@ -50,6 +50,7 @@
     "react-native-svg": "15.15.4",
     "react-native-widget-extension": "^0.3.0",
     "recitation-mic": "file:modules/recitation-mic",
+    "sky-motion": "file:modules/sky-motion",
     "tz-lookup": "^6.1.25"
   },
   "devDependencies": {

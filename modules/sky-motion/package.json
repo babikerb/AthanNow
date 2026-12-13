@@ -1,0 +1,12 @@
+{
+  "name": "sky-motion",
+  "version": "1.0.0",
+  "description": "A view that shifts with the phone's tilt (UIKit's motion effect, as the wallpaper does). iOS only.",
+  "main": "index.tsx",
+  "types": "index.tsx",
+  "license": "UNLICENSED",
+  "private": true,
+  "peerDependencies": {
+    "expo": "*"
+  }
+}

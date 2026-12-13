@@ -52,6 +52,8 @@ export interface NotificationSettings {
 export interface AccessibilitySettings {
   /** Holds the sky still, as Reduce Motion does, for this app only. */
   calmSky: boolean;
+  /** Home's sky shows the weather outside (clouds, rain, snow, fog), from MET Norway. */
+  skyWeather: boolean;
   /** Stronger contrast throughout, as Increase Contrast does, for this app only. */
   strongContrast: boolean;
   /** Heavier text, as Bold Text does, for this app only. */
@@ -93,7 +95,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quranScrollDirection: 'horizontal',
   onboardingComplete: false,
   appearance: 'system',
-  accessibility: { calmSky: false, strongContrast: false, boldText: false, qiblaVibration: false, qiblaSpoken: true },
+  accessibility: { calmSky: false, skyWeather: true, strongContrast: false, boldText: false, qiblaVibration: false, qiblaSpoken: true },
 };
 
 export interface SettingsContextValue extends Settings {

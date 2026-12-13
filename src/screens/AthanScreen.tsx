@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, Linking, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, Linking, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LocationSheet } from '../components/LocationSheet';
@@ -13,6 +13,7 @@ import { accentFor, blendAt, mixStops } from '../components/sky/blend';
 import { HILLS_UNITS } from '../components/sky/SkyIllustration';
 import { publishHomeSky } from '../components/sky/homeSky';
 import { skyLights, skyStage } from '../components/sky/skyStage';
+import { useSkyWeather } from '../components/sky/weather';
 import { moonPhase } from '../components/sky/moon';
 import { SCENES, SKY_TONES, SKY_TONES_STRONG } from '../components/sky/palettes';
 import { useLocation } from '../context/LocationContext';
@@ -155,6 +156,7 @@ export default function AthanScreen() {
   }, [prayerData, location, now, tz, livePeriod]);
   const rawLights = location && !debugPeriod ? skyLights(now, location.latitude, location.longitude) : undefined;
   // Same object until one of them moves a step, so the sky isn't redrawn every second.
+  const weather = useSkyWeather(location?.latitude, location?.longitude, hasRestored && settings.accessibility.skyWeather && !debugPeriod);
   const lights = useMemo(() => rawLights, [rawLights?.sun.x, rawLights?.sun.h, rawLights?.moon.x, rawLights?.moon.h]); // eslint-disable-line react-hooks/exhaustive-deps
   const period = debugPeriod ?? stage.period;
   const turning = debugPeriod ? null : stage.blend;
@@ -179,7 +181,9 @@ export default function AthanScreen() {
   }, [toneName, t.highContrast, blend, period]);
   useFocusedStatusBar(toneName === 'dark' ? 'dark' : 'light');
 
-  // VoiceOver hears a prayer arrive.
+  // A prayer coming in while Home is open: the windows light one after another, a light tap, and
+  // VoiceOver hears it.
+  const [arrival, setArrival] = useState(0);
   const spokenPeriod = useRef(livePeriod);
   useEffect(() => {
     if (spokenPeriod.current === livePeriod || !prayerData) return;
@@ -189,9 +193,28 @@ export default function AthanScreen() {
     if (row && Math.abs(now.getTime() - row.time.getTime()) < 60000) {
       const name = prayerLabel(row.id, row.time, tz);
       AccessibilityInfo.announceForAccessibility(row.id === 'sunrise' ? 'Sunrise. Fajr time has ended.' : `It is time for ${name}.`);
+      if (row.id !== 'sunrise') {
+        setArrival((n) => n + 1);
+        haptic.success();
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [livePeriod]);
+
+  // The next prayer's name eases up into place whenever it changes.
+  const heroIn = useRef(new Animated.Value(1)).current;
+  const heroKey = prayerData?.nextPrayer;
+  const firstHero = useRef(true);
+  useEffect(() => {
+    if (firstHero.current || !heroKey) {
+      firstHero.current = !heroKey;
+      return;
+    }
+    if (t.reduceMotion) return;
+    heroIn.setValue(0);
+    Animated.spring(heroIn, { toValue: 1, damping: 18, stiffness: 120, mass: 1, useNativeDriver: true }).start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heroKey]);
 
   // Where the sun (sunrise to sunset) or the moon (sunset to sunrise) is along its arc right now.
   // Rounded so the sky redraws about once a minute rather than every second.
@@ -268,7 +291,7 @@ export default function AthanScreen() {
 
   // The launch overlay draws this same sky, so handing over to Home only reveals the text.
   useEffect(() => {
-    if (hasRestored && prayerData && zone) publishHomeSky({ period, arc, lights, zone, clearTop: chromeH, groundLift, blend, moon });
+    if (hasRestored && prayerData && zone) publishHomeSky({ period, arc, lights, weather, zone, clearTop: chromeH, groundLift, blend, moon });
   });
 
   if (!prayerData) {
@@ -345,7 +368,7 @@ export default function AthanScreen() {
   return (
     <View style={[styles.container, { backgroundColor: SCENES[period].full.sky[0][0] }]}>
       <View style={StyleSheet.absoluteFill}>
-        <SkyScene key={skyKey} period={period} width={winW} height={winH} layout="full" clearTop={chromeH} zone={zone ?? undefined} arc={arc} lights={lights} groundLift={groundLift} instant={debugSwitch} blend={blend} moon={moon} />
+        <SkyScene key={skyKey} period={period} width={winW} height={winH} layout="full" clearTop={chromeH} zone={zone ?? undefined} arc={arc} lights={lights} weather={weather} arrival={arrival} groundLift={groundLift} instant={debugSwitch} blend={blend} moon={moon} />
       </View>
 
       <HomePage scroll={scroll} minHeight={winH}>
@@ -440,14 +463,19 @@ export default function AthanScreen() {
         {/* Hero: which prayer is next and how long until it. */}
         <View style={{ paddingHorizontal: gutter }}>
           {/* Two lines: the prayer, then how long until it. Its clock time is already in the list below, in gold. */}
-          <View accessible accessibilityRole="timer" accessibilityLabel={countdownLabel}>
+          <Animated.View
+            accessible
+            accessibilityRole="timer"
+            accessibilityLabel={countdownLabel}
+            style={{ opacity: heroIn, transform: [{ translateY: heroIn.interpolate({ inputRange: [0, 1], outputRange: [space.lg, 0] }) }] }}
+          >
             <Text variant="hero" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={ink}>
               {heroName}
             </Text>
             <Text maxFontSizeMultiplier={maxScale} variant="title2" style={isNow ? { color: tone.accent } : ink}>
               {isNow ? 'Now' : `in ${countdownText(now, nextPrayerTime)}`}
             </Text>
-          </View>
+          </Animated.View>
           {progress != null && !dropProgress && (
             <View accessibilityElementsHidden importantForAccessibility="no" style={[styles.rule, { backgroundColor: tone.track, marginTop: t.spacing.sm }]}>
               <View style={[styles.ruleFill, { width: `${progress * 100}%`, backgroundColor: tone.accent }]} />

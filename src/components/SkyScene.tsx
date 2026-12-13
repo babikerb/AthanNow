@@ -9,6 +9,13 @@ import { SkyIllustration } from './sky/SkyIllustration';
 import { SkyLife } from './sky/SkyLife';
 import { ScenePeriod } from './sky/palettes';
 import type { SkyLights } from './sky/skyStage';
+import type { SkyWeather } from './sky/weather';
+import { TiltView } from 'sky-motion';
+
+// How far the sky shifts each way as the phone tilts, against the hills that stay put; it runs a
+// little past the screen's edges so none shows.
+const TILT = 9;
+const BLEED = 14;
 
 export type { ScenePeriod } from './sky/palettes';
 
@@ -25,6 +32,10 @@ interface Props {
   arc?: number;
   /** Full layout: the real sun and moon. */
   lights?: SkyLights;
+  /** Full layout: the weather outside. */
+  weather?: SkyWeather | null;
+  /** Full layout: changes as a prayer comes in. */
+  arrival?: number;
   groundLift?: number;
   /** Swap scenes immediately instead of crossfading (the development scene switcher). */
   instant?: boolean;
@@ -56,7 +67,7 @@ interface Layer {
  * next sky in place, so the prayer itself passes without a change. A period change with no blend behind it crossfades
  * the whole illustration once (shortened under Reduce Motion) and snaps if the app has just resumed.
  */
-export default function SkyScene({ period, width, height, clearTop, layout, zone, arc, lights, groundLift, instant, fadeMs, windowsLit, blend, moon }: Props) {
+export default function SkyScene({ period, width, height, clearTop, layout, zone, arc, lights, weather, arrival, groundLift, instant, fadeMs, windowsLit, blend, moon }: Props) {
   const { motion, reduceMotion } = useTheme();
   const recentlyResumed = useResumeSnap();
   const nextId = useRef(1);
@@ -113,18 +124,31 @@ export default function SkyScene({ period, width, height, clearTop, layout, zone
         const at = l.period === period ? blend : l.left ?? reached;
         return (
           <Animated.View key={l.id} style={[StyleSheet.absoluteFill, { opacity: l.v }]}>
-            <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout={layout} zone={zone} arc={arc} lights={lights} groundLift={groundLift} blend={at} moon={today} />
-            {layout === 'full' && (
-              <SkyLife
-                period={l.period}
-                width={width}
-                height={height}
-                clearTop={clearTop ?? 0}
-                groundLift={groundLift ?? 0}
-                zone={zone}
-                windowsLit={windowsLit || l.arrived}
-                blend={at}
-              />
+            {layout === 'full' ? (
+              <>
+                {/* The sky, its sun and moon, stars, clouds and birds, shifting with the phone's tilt. */}
+                <TiltView amount={reduceMotion ? 0 : TILT} style={StyleSheet.absoluteFill}>
+                  <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} arc={arc} lights={lights} weather={weather} groundLift={groundLift} blend={at} moon={today} part="sky" bleed={BLEED} />
+                  <SkyLife layer="sky" period={l.period} width={width} height={height} clearTop={clearTop ?? 0} groundLift={groundLift ?? 0} zone={zone} blend={at} weather={weather} />
+                </TiltView>
+                {/* The hills and the skyline in front, still, with the weather falling over them. */}
+                <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} groundLift={groundLift} blend={at} moon={today} part="ground" />
+                <SkyLife
+                  layer="ground"
+                  period={l.period}
+                  width={width}
+                  height={height}
+                  clearTop={clearTop ?? 0}
+                  groundLift={groundLift ?? 0}
+                  zone={zone}
+                  windowsLit={windowsLit || l.arrived}
+                  blend={at}
+                  weather={weather}
+                  arrival={arrival}
+                />
+              </>
+            ) : (
+              <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout={layout} zone={zone} arc={arc} groundLift={groundLift} blend={at} moon={today} />
             )}
           </Animated.View>
         );

@@ -356,6 +356,10 @@ export default function SettingsScreen() {
                                 accessory={<Toggle label="Still sky" value={settings.accessibility.calmSky} onValueChange={(v) => settings.updateAccessibility({ calmSky: v })} />}
               />
               <ListRow
+                title="Weather in the sky"
+                accessory={<Toggle label="Weather in the sky" value={settings.accessibility.skyWeather} onValueChange={(v) => settings.updateAccessibility({ skyWeather: v })} />}
+              />
+              <ListRow
                 title="Stronger contrast"
                 accessory={<Toggle label="Stronger contrast" value={settings.accessibility.strongContrast} onValueChange={(v) => settings.updateAccessibility({ strongContrast: v })} />}
               />
@@ -425,6 +429,15 @@ export default function SettingsScreen() {
               subtitle="Recitations the model learned from, by Tarteel AI. CC BY 4.0."
               accessibilityHint="Opens the dataset and its license"
               onPress={() => Linking.openURL('https://huggingface.co/datasets/tarteel-ai/tlog').catch(() => {})}
+            />
+          </ListGroup>
+          <SectionHeader title="The sky" />
+          <ListGroup>
+            <ListRow
+              title="MET Norway"
+              subtitle="Weather data from MET Norway. CC BY 4.0."
+              accessibilityHint="Opens the weather service and its terms"
+              onPress={() => Linking.openURL('https://api.met.no/doc/License').catch(() => {})}
             />
           </ListGroup>
         </ScrollView>

@@ -5,6 +5,7 @@ import { lerp, mix, mixStops, smooth, type SkyBlend } from './blend';
 import { moonPath, type MoonPhase } from './moon';
 import { INK, SCENES, ScenePeriod, STAR_FIELD } from './palettes';
 import type { SkyLight, SkyLights } from './skyStage';
+import type { SkyWeather } from './weather';
 
 // Authored once on a 390 x 340 viewBox; `xMidYMax slice` keeps the skyline anchored to the bottom
 // edge and crops sky (never ground) on other aspect ratios.
@@ -69,6 +70,12 @@ interface Props {
   arc?: number;
   /** Full layout: the real sun and moon, in place of `arc` and the scene's own sun or moon. */
   lights?: SkyLights;
+  /** Full layout: the weather outside, greying the sky and veiling the sun and moon as it does. */
+  weather?: SkyWeather | null;
+  /** Full layout: draw only the sky (with the sun and moon), only the ground (hills and skyline), or both. */
+  part?: 'all' | 'sky' | 'ground';
+  /** Full layout, sky part: how far (pt) it runs past each edge, to have room to shift as the phone tilts. */
+  bleed?: number;
   /** Full layout: raise the hills by this much (pt) so the skyline sits on top of the tab bar. */
   groundLift?: number;
   /** Full layout: part-way to the next prayer's sky. */
@@ -82,10 +89,28 @@ interface Props {
  * as a cloud rather than an ellipse. (x, y) is the left end of the base.
  */
 /** Cloud colour: warm at sunrise, white by day, a little stronger on the pale daytime skies. */
-export function cloudLook(period: ScenePeriod, blend?: SkyBlend | null) {
-  const look = (p: ScenePeriod) => (p === 'sunrise' ? { tint: '#F1C7B4', alpha: 0.3 } : { tint: '#FFFFFF', alpha: 0.42 });
+/** A grey as light as `hex` is (by its luminance), for draining colour from the sky. */
+export function sameLightGrey(hex: string): string {
+  const lin = [1, 3, 5].map((i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  const y = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+  const g = Math.round(255 * (y <= 0.0031308 ? 12.92 * y : 1.055 * y ** (1 / 2.4) - 0.055));
+  const h = Math.min(255, Math.max(0, g)).toString(16).padStart(2, '0').toUpperCase();
+  return `#${h}${h}${h}`;
+}
+
+// Clouds take the light of the sky they're in: white by day, warm at sunrise and sunset, slate at night.
+const CLOUD_TINT: Record<ScenePeriod, string> = { fajr: '#C7D0E0', sunrise: '#F1C7B4', dhuhr: '#FFFFFF', asr: '#FFFFFF', maghrib: '#E3A792', isha: '#4A4870', night: '#35344F' };
+
+export function cloudLook(period: ScenePeriod, blend?: SkyBlend | null, overcast = 0) {
+  const look = (p: ScenePeriod) => ({
+    tint: CLOUD_TINT[p],
+    alpha: (p === 'sunrise' ? 0.3 : p === 'isha' || p === 'night' ? 0.62 : 0.42) + 0.22 * overcast,
+  });
   const a = look(period);
-  if (!blend || !SCENES[blend.to].clouds) return a;
+  if (!blend) return a;
   const b = look(blend.to);
   return { tint: mix(a.tint, b.tint, blend.colorK), alpha: lerp(a.alpha, b.alpha, blend.colorK) };
 }
@@ -96,6 +121,8 @@ export function cloudSet(zTop: number, zH: number) {
     { x: 18, y: zTop + zH * 0.42, w: 118, h: Math.min(30, zH * 0.3), a: 1, drift: 26, period: 70000 },
     { x: 232, y: zTop + zH * 0.86, w: 138, h: Math.min(34, zH * 0.34), a: 0.85, drift: -34, period: 90000 },
     { x: 150, y: zTop + zH * 0.2, w: 64, h: Math.min(16, zH * 0.16), a: 0.6, drift: 40, period: 60000 },
+    { x: 96, y: zTop + zH * 0.68, w: 104, h: Math.min(26, zH * 0.26), a: 0.8, drift: 30, period: 82000 },
+    { x: 288, y: zTop + zH * 0.36, w: 92, h: Math.min(24, zH * 0.24), a: 0.75, drift: -28, period: 76000 },
   ];
 }
 
@@ -154,7 +181,7 @@ interface DrawnBody {
   opacity: number;
 }
 
-function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'band', zone, arc, groundLift = 0, blend, moon, lights }: Props) {
+function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'band', zone, arc, groundLift = 0, blend, moon, lights, weather, part = 'all', bleed = 0 }: Props) {
   const scene = SCENES[period];
   const next = layout === 'full' && blend ? SCENES[blend.to] : null;
   const k = next ? blend!.k : 0;
@@ -226,7 +253,18 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
     if (sunUp > 0) bodies.push({ kind: 'sun', ...at(lights.sun, sunR), r: sunR, color: mix(SCENES.dhuhr.body.color, SCENES.maghrib.body.color, low), opacity: sunUp });
   }
 
-  const stops: [string, number][] = full ? (next ? mixStops(scene.full.sky, next.full.sky, colorK, k) : scene.full.sky) : scene.sky.map((c, i) => [c, i / (scene.sky.length - 1)]);
+  const clear: [string, number][] = full ? (next ? mixStops(scene.full.sky, next.full.sky, colorK, k) : scene.full.sky) : scene.sky.map((c, i) => [c, i / (scene.sky.length - 1)]);
+  // Cloud and fog drain the colour from the sky without making it lighter or darker, so the text on it
+  // reads as well as ever; they veil the sun and moon too.
+  const grey = full && weather ? Math.min(0.7, smooth(0.45, 1, weather.cloud) * 0.6 + weather.fog * 0.35) : 0;
+  const stops: [string, number][] = grey > 0 ? clear.map(([c, o]) => [mix(c, sameLightGrey(c), grey), o]) : clear;
+  if (full && weather) {
+    const veil = Math.max(0.12, 1 - 0.85 * smooth(0.55, 1, weather.cloud) - 0.5 * weather.fog);
+    bodies = bodies.map((b) => ({ ...b, opacity: b.opacity * veil }));
+  }
+  const drawSky = part !== 'ground';
+  const drawGround = part !== 'sky';
+  const b = full && drawSky ? bleed / s : 0;
   // Maghrib has no ridges, so there they fade instead of changing colour.
   const ridges = scene.ridges.length === 3 ? scene.ridges : next?.ridges.length === 3 ? next.ridges : null;
   const ridgeColor = (i: number) => (scene.ridges.length === 3 && next?.ridges.length === 3 ? mix(scene.ridges[i]!, next.ridges[i]!, k) : ridges![i]!);
@@ -238,7 +276,7 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
   const starY = (y: number) => y;
 
   return (
-    <Svg width={width} height={height} viewBox={`0 0 390 ${vbH}`} preserveAspectRatio={full ? 'xMidYMax meet' : 'xMidYMax slice'}>
+    <Svg width={width + 2 * b * s} height={height + 2 * b * s} viewBox={`${-b} ${-b} ${390 + 2 * b} ${vbH + 2 * b}`} preserveAspectRatio={full ? 'xMidYMax meet' : 'xMidYMax slice'} style={b ? { position: 'absolute', left: -b * s, top: -b * s } : undefined}>
       <Defs>
         <LinearGradient id={`sky${id}`} x1="0" y1="0" x2="0" y2="1">
           {stops.map(([c, o], i) => (
@@ -248,10 +286,14 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
       </Defs>
 
       {/* Extends above the viewBox so a taller-than-authored band never shows a seam. */}
-      <Rect x={0} y={-400} width={390} height={vbH + 400} fill={stops[0][0]} />
-      <Rect x={0} y={0} width={390} height={vbH} fill={`url(#sky${id})`} />
+      {drawSky && (
+        <>
+          <Rect x={-b} y={-400} width={390 + 2 * b} height={vbH + 400 + b} fill={stops[0][0]} />
+          <Rect x={-b} y={0} width={390 + 2 * b} height={vbH + b} fill={`url(#sky${id})`} />
+        </>
+      )}
 
-      {!full && scene.stars > 0 && (
+      {drawSky && !full && scene.stars > 0 && (
         <G opacity={scene.starOpacity}>
           {STAR_FIELD.slice(0, scene.stars).map((st, i) => (
             <Circle key={i} cx={st.x} cy={starY(st.y)} r={st.r} fill="#FFFFFF" opacity={st.o} />
@@ -259,7 +301,8 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
         </G>
       )}
 
-      {bodies.map((b) =>
+      {drawSky &&
+        bodies.map((b) =>
         b.kind === 'sun' ? (
           <Circle key="sun" cx={b.x} cy={b.y} r={b.r} fill={b.color} opacity={b.opacity} />
         ) : (
@@ -275,6 +318,7 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
 
       {/* Full layout: clouds drift, so the animated layer (SkyLife) draws them. */}
 
+      {drawGround && (
       <G transform={`translate(0 ${shift})`}>
         {!full && scene.clouds && (
           <>
@@ -293,6 +337,7 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
         {/* Ground under a lifted skyline, overlapping the skyline's own ground so no seam shows. */}
         <Rect x={-1} y={318} width={392} height={422} fill={INK} />
       </G>
+      )}
     </Svg>
   );
 }
