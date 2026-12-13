@@ -7,7 +7,7 @@ import Svg, { Defs, Ellipse, G, Path, RadialGradient, Rect, Stop } from 'react-n
 import { useTheme } from '../../design/theme';
 import { lerp, smooth, type SkyBlend } from './blend';
 import { INK, SCENES, ScenePeriod } from './palettes';
-import { Cloud, cloudLook, cloudSet, starPoints } from './SkyIllustration';
+import { Cloud, cloudLook, cloudSet, GROUND_DROP, starPoints } from './SkyIllustration';
 import type { SkyWeather } from './weather';
 
 const DAY_BIRDS: ScenePeriod[] = ['sunrise', 'dhuhr', 'asr'];
@@ -15,7 +15,6 @@ const DAY_BIRDS: ScenePeriod[] = ['sunrise', 'dhuhr', 'asr'];
 const FOG = { day: '#E4E7EC', night: '#4A4D63' };
 // Rain and snow, a little brighter than the sky they fall through.
 const FALL = { rain: 'rgba(235,240,248,0.45)', snow: '#FFFFFF' };
-const WINDOW_LIGHT = '#F4C46A';
 
 interface Props {
   period: ScenePeriod;
@@ -31,8 +30,8 @@ interface Props {
   blend?: SkyBlend | null;
   /** The weather outside: clouds as many as there are, rain, snow, fog, the wind they drift on. */
   weather?: SkyWeather | null;
-  /** The sky's parts (stars, clouds, birds: they shift with the tilt), the ground's (mist, windows,
-   *  and the weather in front of it all), or both. */
+  /** The sky's parts (stars, clouds, birds: they shift with the tilt), the ground's (mist, and the
+   *  weather in front of it all), or both. */
   layer?: 'all' | 'sky' | 'ground';
   /** Changes when a prayer comes in: the windows light up one after another. */
   arrival?: number;
@@ -43,10 +42,8 @@ interface Props {
  * - twinkling stars, and a shooting star now and then at Isha and night;
  * - clouds drifting slowly at sunrise and by day;
  * - morning mist lying in the valley at sunrise;
- * - the mosque's windows lighting up at Maghrib and staying lit through Isha, the night and Fajr;
  * - the weather outside: as many clouds as there are, drifting on the wind, rain, snow and fog;
- * - a flock of birds crossing low over the skyline at Maghrib, and a few now and then by day;
- * - the windows lighting up one after another as a prayer comes in.
+ * - a flock of birds crossing low over the hills at Maghrib, and a few now and then by day.
  * As one sky turns into the next, each part is weighted rather than restarted, and the windows come
  * on (and go off) one by one. Every animation runs on the native driver. With Reduce Motion they hold still (lights and mist
  * still show), and nothing moves while Home is off screen.
@@ -82,7 +79,7 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, window
   const showGround = layer !== 'sky';
   // Scene-unit mapping (same as the full-layout illustration).
   const s = width / 390;
-  const shift = height / s - 340 - groundLift / s;
+  const shift = height / s - 340 - groundLift / s + GROUND_DROP;
   const zTop = zone ? zone.top / s : 0;
   const zH = zone ? Math.max(0, zone.bottom - zone.top) / s : 0;
 
@@ -122,11 +119,9 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, window
       )}
       {showGround && birds > 0 && (
         <View style={[StyleSheet.absoluteFill, { opacity: birds }]}>
-          <Birds width={width} y={(shift + 208) * s} still={still} />
+          <Birds width={width} y={(shift + 170) * s} still={still} />
         </View>
       )}
-      {showGround && <Windows period={period} blend={blend} s={s} shift={shift} width={width} height={height} still={still || !!windowsLit} />}
-      {showGround && arrival > 0 && <WindowRipple key={arrival} s={s} shift={shift} still={still} />}
       {showGround && weather && weather.fog > 0 && <View style={[StyleSheet.absoluteFill, { backgroundColor: FOG[lead === 'isha' || lead === 'night' || lead === 'fajr' ? 'night' : 'day'], opacity: 0.28 * weather.fog }]} />}
       {showGround && weather && weather.fall !== 'none' && (
         <Falling kind={weather.fall} level={weather.fallLevel} windEast={weather.windEast * Math.min(1, weather.wind / 8)} width={width} height={height - groundLift} still={still} />
@@ -384,130 +379,6 @@ function Mist({ s, shift, still }: { s: number; shift: number; still: boolean })
     <>
       {band(232, 230, 16, 0.42, a, 'far')}
       {band(272, 260, 18, 0.32, b, 'valley')}
-    </>
-  );
-}
-
-// The mosque's windows (scene units, matching the skyline in SkyIllustration): arched openings in
-// the prayer hall and the arcade, slits in the minarets, dots round the drum.
-const WINDOWS: { x: number; y: number; w: number; h: number }[] = [
-  // prayer hall arches
-  ...[243, 263, 283, 303, 323].map((x) => ({ x: x - 3.5, y: 297, w: 7, h: 13 })),
-  // drum
-  ...[258, 270, 282, 294, 306].map((x) => ({ x: x - 1.5, y: 279, w: 3, h: 3 })),
-  // left arcade under the low dome
-  ...[34, 52, 70, 88, 106].map((x) => ({ x: x - 3, y: 304, w: 6, h: 10 })),
-  // minaret slits
-  { x: 215.5, y: 244, w: 3, h: 7 },
-  { x: 215.5, y: 276, w: 3, h: 7 },
-  { x: 349.5, y: 250, w: 3, h: 7 },
-  { x: 349.5, y: 282, w: 3, h: 7 },
-  { x: 142, y: 276, w: 3, h: 6 },
-  // side dome building
-  { x: 372, y: 305, w: 6, h: 9 },
-];
-// How lit the windows are in each period.
-const LIT: Record<ScenePeriod, number> = { fajr: 1, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 1, isha: 1, night: 0.8 };
-
-// The order the windows come on in: scattered about the buildings rather than left to right.
-const LIGHTING_ORDER = WINDOWS.map((_, i) => ((i * 13 + 5) % WINDOWS.length) / WINDOWS.length);
-// How much of the fade one window takes to come up.
-const LIGHTING_SPAN = 0.12;
-
-/**
- * Warm light in the mosque's windows. Through a fade they come on (or go off) one by one; arriving at
- * Maghrib with no fade behind it, they all come up together over a few seconds.
- */
-function Windows({ period, blend, s, shift, width, height, still }: { period: ScenePeriod; blend?: SkyBlend | null; s: number; shift: number; width: number; height: number; still: boolean }) {
-  const level = LIT[period];
-  const target = blend ? LIT[blend.to] : level;
-  // Windows that a fade has already been lighting don't light again when the prayer arrives.
-  const faded = useRef(!!blend);
-  if (blend) faded.current = true;
-  const rise = period === 'maghrib' && !still && !faded.current;
-  const v = useRef(new Animated.Value(rise ? 0 : 1)).current;
-  useEffect(() => {
-    if (!rise) {
-      v.setValue(1);
-      return;
-    }
-    const on = Animated.timing(v, { toValue: 1, duration: 5000, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
-    on.start();
-    return () => on.stop();
-  }, [rise, v]);
-  if (level === 0 && target === 0) return null;
-  const vbH = height / s;
-  const lightOf = (i: number) => {
-    if (!blend || level === target) return level;
-    // Between two lit skies they only dim; between lit and dark each has its turn.
-    if (level > 0 && target > 0) return lerp(level, target, blend.k);
-    const at = LIGHTING_ORDER[i] * (1 - LIGHTING_SPAN);
-    return lerp(level, target, smooth(at, at + LIGHTING_SPAN, blend.k));
-  };
-  return (
-    <Animated.View style={[StyleSheet.absoluteFill, { opacity: v }]}>
-      <Svg width={width} height={height} viewBox={`0 0 390 ${vbH}`}>
-        <G transform={`translate(0 ${shift})`} fill="#F4C46A">
-          {WINDOWS.map((w, i) =>
-            w.h > w.w * 1.4 ? (
-              // arched top
-              <Path key={i} d={`M${w.x} ${w.y + w.h} V${w.y + w.w / 2} A${w.w / 2} ${w.w / 2} 0 0 1 ${w.x + w.w} ${w.y + w.w / 2} V${w.y + w.h} Z`} opacity={(0.85 + (i % 3) * 0.05) * lightOf(i)} />
-            ) : (
-              <Rect key={i} x={w.x} y={w.y} width={w.w} height={w.h} rx={w.w / 2} opacity={0.9 * lightOf(i)} />
-            ),
-          )}
-        </G>
-      </Svg>
-    </Animated.View>
-  );
-}
-
-/**
- * As a prayer comes in, the windows light one after another across the buildings and settle back,
- * once. Each is its own view on the native driver.
- */
-function WindowRipple({ s, shift, still }: { s: number; shift: number; still: boolean }) {
-  const vs = useRef(WINDOWS.map(() => new Animated.Value(0))).current;
-  useEffect(() => {
-    if (still) return;
-    const run = Animated.parallel(
-      vs.map((v, i) =>
-        Animated.sequence([
-          Animated.delay(LIGHTING_ORDER[i] * 1600),
-          Animated.timing(v, { toValue: 1, duration: 260, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-          Animated.delay(900),
-          Animated.timing(v, { toValue: 0, duration: 1600, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-        ]),
-      ),
-    );
-    run.start();
-    return () => run.stop();
-  }, [still, vs]);
-  if (still) return null;
-  return (
-    <>
-      {WINDOWS.map((w, i) => {
-        const arched = w.h > w.w * 1.4;
-        const r = (w.w * s) / 2;
-        return (
-          <Animated.View
-            key={i}
-            style={{
-              position: 'absolute',
-              left: w.x * s,
-              top: (w.y + shift) * s,
-              width: w.w * s,
-              height: w.h * s,
-              backgroundColor: WINDOW_LIGHT,
-              borderTopLeftRadius: r,
-              borderTopRightRadius: r,
-              borderBottomLeftRadius: arched ? 0 : r,
-              borderBottomRightRadius: arched ? 0 : r,
-              opacity: vs[i],
-            }}
-          />
-        );
-      })}
     </>
   );
 }

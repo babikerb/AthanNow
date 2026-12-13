@@ -13,42 +13,15 @@ const RIDGE_FAR = 'M0 226 C58 198 112 214 162 204 C222 191 262 224 322 209 C352 
 const RIDGE_MID = 'M0 262 C52 243 102 260 152 249 C204 238 252 262 302 254 C342 248 370 257 390 249 L390 340 L0 340 Z';
 const RIDGE_NEAR = 'M0 296 C62 282 122 296 182 288 C242 280 302 298 390 286 L390 340 L0 340 Z';
 
-// Mosque skyline. Main dome and both minarets sit in the right third; a lower dome, a slim
-// minaret and an arcade wall balance the left.
-const SKYLINE = [
-  // ground
-  'M0 318 H390 V340 H0 Z',
-  // left: arcade wall with a low dome
-  'M18 318 V298 H128 V318 Z',
-  'M48 298 C48 280 60 270 73 268 C86 270 98 280 98 298 Z',
-  'M72 268 V258 H74 V268 Z',
-  // left slim minaret
-  'M140 318 V256 H147 V318 Z',
-  'M138 262 H149 V265 H138 Z',
-  'M140 256 L143.5 242 L147 256 Z',
-  // main prayer hall
-  'M226 318 V284 H340 V318 Z',
-  // drum + main dome
-  'M246 284 V277 H318 V284 Z',
-  'M248 277 C248 247 266 233 282 230 C298 233 316 247 316 277 Z',
-  // finial
-  'M281 230 V214 H283 V230 Z',
-  // right-third minarets
-  'M212 318 V230 H222 V318 Z',
-  'M209 264 H225 V268 H209 Z',
-  'M212 230 L217 210 L222 230 Z',
-  'M346 318 V238 H356 V318 Z',
-  'M343 270 H359 V274 H343 Z',
-  'M346 238 L351 220 L356 238 Z',
-  // small side dome
-  'M362 318 V300 H390 V318 Z',
-  'M364 300 C364 290 370 284 377 283 C384 284 390 290 390 300 Z',
-].join(' ');
+// The front hill, in the app's ink, that the ground runs on from.
+const FRONT = 'M0 310 C70 298 150 313 230 304 C292 297 344 308 390 299 L390 340 L0 340 Z';
 
 // Top of the far ridge in viewBox units; a body pushed lower than this sinks behind the hills.
 const HORIZON = 200;
+/** Full layout: how much lower (authored units) the hills sit than as authored, to leave the sky room. */
+export const GROUND_DROP = 56;
 /** Height (in authored units) of the hills and skyline above the bottom edge. */
-export const HILLS_UNITS = 340 - 196;
+export const HILLS_UNITS = 340 - 196 - GROUND_DROP;
 
 interface Props {
   period: ScenePeriod;
@@ -165,7 +138,7 @@ export function starPoints(count: number, width: number, height: number, clearTo
   const s = width / 390;
   const shift = height / s - 340 - groundLift / s;
   const top = clearTop / s;
-  const span = shift + HORIZON - 30 - top;
+  const span = shift + HORIZON + GROUND_DROP - 30 - top;
   return STAR_FIELD.slice(0, count).map((st) => ({ x: st.x * s, y: (top + ((st.y - 56) / 130) * span) * s, r: st.r * s, o: st.o }));
 }
 
@@ -321,7 +294,7 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
       {/* Full layout: clouds drift, so the animated layer (SkyLife) draws them. */}
 
       {drawGround && (
-      <G transform={`translate(0 ${shift})`}>
+      <G transform={`translate(0 ${shift + (full ? GROUND_DROP : 0)})`}>
         {!full && scene.clouds && (
           <>
             <Cloud x={52} y={156} w={120} h={26} tint={cloudTint} alpha={cloudAlpha} />
@@ -335,7 +308,7 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
             <Path d={RIDGE_NEAR} fill={ridgeColor(2)} />
           </G>
         )}
-        <Path d={SKYLINE} fill={INK} />
+        <Path d={FRONT} fill={INK} />
         {/* Ground under a lifted skyline, overlapping the skyline's own ground so no seam shows. */}
         <Rect x={-1} y={318} width={392} height={422} fill={INK} />
       </G>

@@ -82,7 +82,7 @@ export const SCENES: Record<ScenePeriod, ScenePalette> = {
   },
   asr: {
     sky: ['#6F93B3', '#A3BDD3', '#E2D6C0'],
-    ridges: ['#8E9A8C', '#5F6E68', '#36404A'],
+    ridges: ['#8FA3B5', '#65798E', '#3E4C60'],
     body: { kind: 'sun', x: 304, y: 128, r: 20, color: '#F3D9A6' },
     stars: 0,
     starOpacity: 0,
@@ -93,7 +93,7 @@ export const SCENES: Record<ScenePeriod, ScenePalette> = {
   },
   maghrib: {
     sky: ['#3B2E4F', '#8A5A6A', '#D98C6A', '#E9A27A'],
-    ridges: [],
+    ridges: ['#8A6A78', '#5E4862', '#3A2D45'],
     body: { kind: 'sun', x: 282, y: 238, r: 46, color: '#F7D9B0' },
     stars: 5,
     starOpacity: 0.3,

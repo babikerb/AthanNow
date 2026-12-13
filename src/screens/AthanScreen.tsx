@@ -517,33 +517,6 @@ export default function AthanScreen() {
             })}
           </View>
 
-          {/* Under the times, a taste of the ayah of the day; the Quran tab has it in full. */}
-          <View
-            style={{ paddingHorizontal: gutter, paddingTop: t.spacing.md }}
-            onLayout={(e) => {
-              const h = Math.round(e.nativeEvent.layout.height);
-              setAyahH((v) => (Math.abs(v - h) < 1 ? v : h));
-            }}
-          >
-              <Pressable
-                onPress={() => navigateToTab('Quran')}
-                accessibilityRole="button"
-                accessibilityLabel={`Ayah of the day, ${ayahToday.title} ${ayahToday.surahId}:${ayahToday.ayah}. ${ayahToday.translation}`}
-                accessibilityHint="Opens it in full in the Quran tab"
-                style={({ pressed }) => [styles.ayahCard, styles.ayahTeaser, { backgroundColor: veil, opacity: pressed ? 0.7 : 1 }, quiet && styles.quiet]}
-              >
-                <View style={styles.flex}>
-                  <Text variant="caption" numberOfLines={1} style={[ink2, { fontWeight: '600' }]}>
-                    Ayah of the day
-                  </Text>
-                  <Text variant="footnote" numberOfLines={1} style={ink}>
-                    {ayahToday.translation}
-                  </Text>
-                </View>
-                <SymbolView name="chevron.right" size={12} weight="semibold" tintColor={tone.secondary} style={{ width: space.md, height: space.md }} />
-              </Pressable>
-          </View>
-
           {notice && (
             <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.md }}>
               <Text variant="footnote" style={ink2}>
@@ -562,7 +535,37 @@ export default function AthanScreen() {
           )}
         </View>
 
-        {/* The hills and skyline show through here, under the tab bar. */}
+        {/* Room left over is shared out: most to the open sky above, some here, so the page spreads
+            down the screen rather than bunching under the sky. */}
+        {!scroll && <View style={styles.spread} />}
+        {/* Under the times, a taste of the ayah of the day; the Quran tab has it in full. */}
+        <View
+          style={{ paddingHorizontal: gutter, paddingTop: t.spacing.md }}
+          onLayout={(e) => {
+            const h = Math.round(e.nativeEvent.layout.height);
+            setAyahH((v) => (Math.abs(v - h) < 1 ? v : h));
+          }}
+        >
+          <Pressable
+            onPress={() => navigateToTab('Quran')}
+            accessibilityRole="button"
+            accessibilityLabel={`Ayah of the day, ${ayahToday.title} ${ayahToday.surahId}:${ayahToday.ayah}. ${ayahToday.translation}`}
+            accessibilityHint="Opens it in full in the Quran tab"
+            style={({ pressed }) => [styles.ayahCard, styles.ayahTeaser, { backgroundColor: veil, opacity: pressed ? 0.7 : 1 }, quiet && styles.quiet]}
+          >
+            <View style={styles.flex}>
+              <Text variant="caption" numberOfLines={1} style={[ink2, { fontWeight: '600' }]}>
+                Ayah of the day
+              </Text>
+              <Text variant="footnote" numberOfLines={1} style={ink}>
+                {ayahToday.translation}
+              </Text>
+            </View>
+            <SymbolView name="chevron.right" size={12} weight="semibold" tintColor={tone.secondary} style={{ width: space.md, height: space.md }} />
+          </Pressable>
+        </View>
+
+        {/* The hills show through here, above the tab bar. */}
         <View style={{ height: large ? groundLift + t.spacing.xxl : hillsH }} />
       </HomePage>
 
@@ -622,6 +625,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   flex: { flex: 1 },
   flexShrink: { flexShrink: 1 },
+  spread: { flexGrow: 0.5 },
   dateLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: space.md },
   chrome: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: space.md },
   pill: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 32, flexShrink: 1 },
