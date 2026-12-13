@@ -248,8 +248,10 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
     const sunUp = smooth(-0.03, 0.01, lights.sun.h);
     const moonUp = smooth(-0.02, 0.02, lights.moon.h);
     bodies = [];
-    // By day the moon is a pale ghost of itself, as it really is.
-    if (moonUp > 0) bodies.push({ kind: 'moon', ...at(lights.moon, moonR), r: moonR, color: SCENES.night.body.color, opacity: moonUp * (1 - 0.55 * smooth(-0.05, 0.05, lights.sun.h)) });
+    // The moon shows from sunset on, in its real place: it comes out as the sun goes down, and fades as
+    // the sun comes up. A daytime moon, though real, only clutters the sky over the text.
+    const night = 1 - smooth(-0.04, 0.02, lights.sun.h);
+    if (moonUp > 0 && night > 0) bodies.push({ kind: 'moon', ...at(lights.moon, moonR), r: moonR, color: SCENES.night.body.color, opacity: moonUp * night });
     if (sunUp > 0) bodies.push({ kind: 'sun', ...at(lights.sun, sunR), r: sunR, color: mix(SCENES.dhuhr.body.color, SCENES.maghrib.body.color, low), opacity: sunUp });
   }
 
