@@ -1,13 +1,18 @@
+import { Button as MenuButton } from '@expo/ui/swift-ui';
 import { SymbolView } from 'expo-symbols';
-import React, { useMemo } from 'react';
-import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import React from 'react';
+import { ScrollView, View } from 'react-native';
 
-import { textStyle } from '../design/tokens';
-import { Bookmark, BOOKMARK_COLOR_NAMES, BOOKMARK_COLORS, BookmarkColor, bookmarkColor } from '../hooks/useBookmarks';
+import { getSurah } from '../data/surahs';
+import { ListGroup } from '../design/List';
+import { PressableScale } from '../design/PressableScale';
+import { Text } from '../design/Text';
+import { useTheme } from '../design/theme';
+import { Bookmark, bookmarkColor, savedWhen } from '../hooks/useBookmarks';
 import { Palette } from '../theme/colors';
-import { juzForPage } from '../utils/mushaf';
+import { space, TOUCH_TARGET } from '../theme/theme';
+import { NativeMenu } from './NativeMenu';
 import { Sheet } from './Sheet';
-import { space } from '../theme/theme';
 
 interface BookmarkSheetProps {
   visible: boolean;
@@ -15,77 +20,80 @@ interface BookmarkSheetProps {
   bookmarks: Bookmark[];
   onSelect: (bookmark: Bookmark) => void;
   onRemove: (bookmark: Bookmark) => void;
-  palette: Palette;
+  /** Unused: the sheet is in the app's colours, as every sheet. Kept for the older reader. */
+  palette?: Palette;
 }
 
-const ORDER = Object.keys(BOOKMARK_COLORS) as BookmarkColor[];
+/** Where a bookmark is, as the app writes an ayah: "Al-Baqarah 2:38". */
+export function bookmarkTitle(b: Bookmark): string {
+  return `${getSurah(b.surahId)?.transliteration ?? b.surahName} ${b.surahId}:${b.ayah}`;
+}
 
-export function BookmarkSheet({ visible, onClose, bookmarks, onSelect, onRemove, palette: colors }: BookmarkSheetProps) {
-  // Grouped by colour, most recent first within each, the way Ayah groups highlights.
-  const sections = useMemo(
-    () =>
-      ORDER.map((c) => ({ color: c, data: bookmarks.filter((b) => (b.color ?? 'red') === c) })).filter((s) => s.data.length > 0),
-    [bookmarks],
-  );
-
+/**
+ * One bookmark, as a list row: the ribbon, the ayah, its page and when it was saved; tapped, it opens
+ * on the ayah. At the right, a menu to take it off.
+ */
+export function BookmarkRow({ bookmark: b, onOpen, onRemove }: { bookmark: Bookmark; onOpen: () => void; onRemove: () => void }) {
+  const t = useTheme();
+  const when = savedWhen(b);
+  const saved = when === 'Today' || when === 'Yesterday' ? when.toLowerCase() : when;
+  const title = bookmarkTitle(b);
   return (
-    <Sheet visible={visible} onClose={onClose} title="Bookmarks" palette={colors}>
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <PressableScale scaleTo={1} haptic="select" onPress={onOpen} accessibilityRole="button" accessibilityLabel={`${title}, page ${b.page ?? ''}, saved ${saved}`} accessibilityHint="Opens it on its page" style={{ flex: 1 }}>
+        {({ pressed }) => (
+          <View style={{ minHeight: TOUCH_TARGET + space.sm, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md, paddingLeft: t.spacing.lg, paddingVertical: space.sm, backgroundColor: pressed ? t.c.surface2 : 'transparent' }}>
+            <SymbolView name="bookmark.fill" size={17} tintColor={bookmarkColor(b)} style={{ width: space.xxl, height: space.xxl }} />
+            <View style={{ flex: 1 }}>
+              <Text variant="body" numberOfLines={1}>
+                {title}
+              </Text>
+              <Text variant="footnote" color="textSecondary" numberOfLines={1}>
+                {b.page ? `Page ${b.page}, saved ${saved}` : `Saved ${saved}`}
+              </Text>
+            </View>
+          </View>
+        )}
+      </PressableScale>
+      <NativeMenu width={TOUCH_TARGET} height={TOUCH_TARGET} colorScheme={t.scheme} items={<MenuButton label="Remove bookmark" systemImage="bookmark.slash" role="destructive" onPress={onRemove} />} style={{ marginRight: space.xs }}>
+        <View style={{ width: TOUCH_TARGET, height: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={`More for ${title}`}>
+          <SymbolView name="ellipsis" size={17} weight="semibold" tintColor={t.c.glyphQuiet} style={{ width: space.xl, height: space.xl }} />
+        </View>
+      </NativeMenu>
+    </View>
+  );
+}
+
+/** Your bookmarks, most recent first, each opening on its ayah. */
+export function BookmarkSheet({ visible, onClose, bookmarks, onSelect, onRemove }: BookmarkSheetProps) {
+  const t = useTheme();
+  return (
+    <Sheet visible={visible} onClose={onClose} title="Bookmarks" subtitle={bookmarks.length ? `${bookmarks.length} saved` : undefined}>
       {bookmarks.length === 0 ? (
-        <View style={styles.empty}>
-          <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>No bookmarks</Text>
-          <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-            Tap the bookmark on a page to save it.
+        <View style={{ alignItems: 'center', gap: t.spacing.sm, paddingTop: t.spacing.xxxl, paddingHorizontal: t.spacing.xxxl }}>
+          <SymbolView name="bookmark" size={28} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
+          <Text variant="headline">No bookmarks yet</Text>
+          <Text variant="subhead" color="textSecondary" style={{ textAlign: 'center' }}>
+            Tap the bookmark on a page, or hold an ayah, to save your place.
           </Text>
         </View>
       ) : (
-        <SectionList
-          sections={sections}
-          keyExtractor={(b) => `${b.page ?? 0}:${b.surahId}:${b.ayah}`}
-          stickySectionHeadersEnabled={false}
-          contentContainerStyle={styles.list}
-          renderSectionHeader={({ section }) => (
-            <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>{BOOKMARK_COLOR_NAMES[section.color]}</Text>
-          )}
-          renderItem={({ item }) => (
-            <Pressable
-              onPress={() => {
-                onSelect(item);
-                onClose();
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`${item.surahName}, page ${item.page ?? ''}`}
-              style={({ pressed }) => [styles.row, { borderBottomColor: colors.separator, backgroundColor: pressed ? colors.surface : 'transparent' }]}
-            >
-              <SymbolView name="bookmark.fill" size={17} tintColor={bookmarkColor(item)} style={styles.glyph} />
-              <View style={styles.rowText}>
-                <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={1}>
-                  {item.surahName}
-                </Text>
-                <Text style={[styles.sub, { color: colors.textSecondary }]}>
-                  {item.page ? `Page ${item.page}, Juz ${juzForPage(item.page)}` : `Ayah ${item.ayah}`}
-                </Text>
-              </View>
-              <Pressable onPress={() => onRemove(item)} hitSlop={12} accessibilityRole="button" accessibilityLabel={`Remove bookmark, ${item.surahName}`}>
-                <Text style={[styles.remove, { color: colors.textSecondary }]}>Remove</Text>
-              </Pressable>
-            </Pressable>
-          )}
-        />
+        <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: t.spacing.huge }}>
+          <ListGroup dividerInset={t.spacing.lg + space.xxl + t.spacing.md}>
+            {bookmarks.map((b) => (
+              <BookmarkRow
+                key={`${b.surahId}:${b.ayah}`}
+                bookmark={b}
+                onOpen={() => {
+                  onClose();
+                  onSelect(b);
+                }}
+                onRemove={() => onRemove(b)}
+              />
+            ))}
+          </ListGroup>
+        </ScrollView>
       )}
     </Sheet>
   );
 }
-
-const styles = StyleSheet.create({
-  empty: { paddingTop: space.giant, paddingHorizontal: space.xxxl, gap: space.sm },
-  emptyTitle: { ...textStyle('headline'), textAlign: 'center' },
-  emptyText: { ...textStyle('subhead'), textAlign: 'center' },
-  list: { paddingBottom: space.xxxl },
-  sectionHeader: { ...textStyle('footnote'), paddingHorizontal: space.xl, paddingTop: space.xxl, paddingBottom: space.sm },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.xl, minHeight: 56, paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth },
-  glyph: { width: 20, height: 20 },
-  rowText: { flex: 1 },
-  title: { ...textStyle('bodyEmph') },
-  sub: { ...textStyle('footnote'), marginTop: space.xxs },
-  remove: { ...textStyle('subhead') },
-});

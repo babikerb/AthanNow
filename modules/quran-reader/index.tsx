@@ -50,6 +50,8 @@ export interface QuranReaderProps {
   bottomInset: number;
   surahTitles: string[];
   bookmarkedPages: number[];
+  /** Bookmarked ayahs, as surah * 1000 + ayah: the held ayah's sheet offers to take its bookmark off. */
+  bookmarkedAyahs?: number[];
   /** Following a recitation is possible in this build: the ayah sheet offers Recite. */
   canRecite?: boolean;
   onPageChange: (page: number) => void;

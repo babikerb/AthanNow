@@ -40,6 +40,8 @@ final class QuranReaderProps: ExpoSwiftUI.ViewProps {
   /// English surah names for the menus, Al-Fatihah first.
   @Field var surahTitles: [String] = []
   @Field var bookmarkedPages: [Int] = []
+  /// Bookmarked ayahs (surah * 1000 + ayah). Empty from an older JS bundle: then the page's bookmark.
+  @Field var bookmarkedAyahs: [Int] = []
   /// This build can follow a recitation from the microphone: the ayah sheet offers to recite from it.
   @Field var canRecite: Bool = false
   /// Ayahs being explained (the Meaning sheet), from and to as surah * 1000 + ayah: a soft tint.
@@ -846,7 +848,9 @@ struct QuranReaderView: ExpoSwiftUI.View {
         theme: sheetTheme,
         look: SheetLook.make(props.sheetColors, page: sheetTheme),
         title: context(sheetTheme).title(h.word.surah),
-        bookmarked: props.bookmarkedPages.contains(h.page),
+        bookmarked: props.bookmarkedAyahs.isEmpty
+          ? props.bookmarkedPages.contains(h.page)
+          : props.bookmarkedAyahs.contains(h.word.ayahKey),
         act: { action in
           held = nil
           DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {

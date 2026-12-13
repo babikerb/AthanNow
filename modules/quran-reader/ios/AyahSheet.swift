@@ -78,7 +78,7 @@ struct AyahSheet: View {
             }
           }
           SheetSection(title: "Save and share", look: look) {
-            SheetRow(title: bookmarked ? "Remove bookmark" : "Bookmark page", symbol: bookmarked ? "bookmark.fill" : "bookmark", look: look) {
+            SheetRow(title: bookmarked ? "Remove bookmark" : "Bookmark ayah", symbol: bookmarked ? "bookmark.fill" : "bookmark", look: look) {
               act(bookmarked ? "unbookmark" : "bookmark")
             }
             RowDivider(look: look)

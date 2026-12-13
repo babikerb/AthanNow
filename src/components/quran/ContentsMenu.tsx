@@ -5,6 +5,7 @@ import React from 'react';
 import { SURAHS } from '../../data/surahs';
 import type { Bookmark } from '../../hooks/useBookmarks';
 import { JUZ_START } from '../../utils/mushaf';
+import { bookmarkTitle } from '../BookmarkSheet';
 
 /**
  * The contents as the system's own pull-down menu, as the reciters are: the juz and the bookmarks in
@@ -42,8 +43,8 @@ export function ContentsItems({
           <Menu label="Bookmarks" systemImage="bookmark">
             {bookmarks.map((b) => (
               <Button
-                key={`${b.page ?? 0}:${b.surahId}:${b.ayah}:${b.createdAt}`}
-                label={b.page ? `${b.surahName}, page ${b.page}` : `${b.surahName}, ayah ${b.ayah}`}
+                key={`${b.surahId}:${b.ayah}`}
+                label={bookmarkTitle(b)}
                 systemImage="bookmark.fill"
                 onPress={() => onSelectBookmark(b)}
               />

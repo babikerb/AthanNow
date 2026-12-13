@@ -13,7 +13,8 @@ import { ScreenHeader, useHeaderScroll, type HeaderAction } from "../../design/S
 import { SegmentedControl } from "../../design/SegmentedControl";
 import { Text } from "../../design/Text";
 import { useTheme } from "../../design/theme";
-import { bookmarkColor, type Bookmark } from "../../hooks/useBookmarks";
+import { type Bookmark } from "../../hooks/useBookmarks";
+import { BookmarkRow, bookmarkTitle } from "../BookmarkSheet";
 import { useTabBarHeight } from "../../hooks/useTabBarHeight";
 import { firstAyahOnPage, pageForAyah, surahsOnPage } from "../../quran/pageLayout";
 import type { QuranProgress } from "../../quran/useQuranProgress";
@@ -38,6 +39,8 @@ export function QuranHome({
   started,
   progress,
   bookmarks,
+  onOpenBookmark,
+  onRemoveBookmark,
   onContinue,
   onOpenPage,
   onOpenSurah,
@@ -53,6 +56,9 @@ export function QuranHome({
   started: boolean;
   progress: QuranProgress;
   bookmarks: Bookmark[];
+  /** Opens a bookmark on its ayah. */
+  onOpenBookmark: (b: Bookmark) => void;
+  onRemoveBookmark: (b: Bookmark) => void;
   onContinue: () => void;
   onOpenPage: (page: number) => void;
   onOpenSurah: (surah: number) => void;
@@ -73,7 +79,7 @@ export function QuranHome({
   const [clearNonce, setClearNonce] = useState(0);
   const surahs = useMemo(() => (query ? SURAHS.filter((s) => surahMatches(s, query)) : SURAHS), [query]);
   const juzs = useMemo(() => (query ? JUZ.filter((j) => juzMatches(j, query)) : JUZ), [query]);
-  const marked = useMemo(() => (query ? bookmarks.filter((b) => fold(b.surahName).includes(fold(query)) || String(b.page) === query) : bookmarks), [bookmarks, query]);
+  const marked = useMemo(() => (query ? bookmarks.filter((b) => fold(bookmarkTitle(b)).includes(fold(query)) || String(b.page) === query) : bookmarks), [bookmarks, query]);
   const searchAyahs = () => {
     onSearch(query);
     setClearNonce((n) => n + 1);
@@ -180,28 +186,9 @@ export function QuranHome({
               <NoMatch what="juz" query={query} />
             )
           ) : marked.length ? (
-            <ListGroup dividerInset={t.spacing.lg + space.sm + t.spacing.md}>
+            <ListGroup dividerInset={t.spacing.lg + space.xxl + t.spacing.md}>
               {marked.map((b) => (
-                <PressableScale
-                  key={`${b.page}-${b.createdAt}`}
-                  scaleTo={1}
-                  haptic="select"
-                  onPress={() => onOpenPage(b.page ?? pageForAyah(b.surahId, b.ayah))}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${b.surahName}, page ${b.page}`}
-                >
-                  {({ pressed }) => (
-                    <View style={{ minHeight: TOUCH_TARGET + space.xs, flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, backgroundColor: pressed ? t.c.surface2 : "transparent" }}>
-                      <View style={{ width: space.sm, height: space.sm, borderRadius: radius.pill, backgroundColor: bookmarkColor(b) }} />
-                      <Text variant="body" style={{ flex: 1 }}>
-                        {b.surahName}
-                      </Text>
-                      <Text variant="body" color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
-                        Page {b.page}
-                      </Text>
-                    </View>
-                  )}
-                </PressableScale>
+                <BookmarkRow key={`${b.surahId}:${b.ayah}`} bookmark={b} onOpen={() => onOpenBookmark(b)} onRemove={() => onRemoveBookmark(b)} />
               ))}
             </ListGroup>
           ) : query ? (
@@ -211,7 +198,7 @@ export function QuranHome({
               <SymbolView name="bookmark" size={28} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
               <Text variant="headline">No bookmarks yet</Text>
               <Text variant="subhead" color="textSecondary" style={{ textAlign: "center" }}>
-                Tap the bookmark on a page to keep your place.
+                Tap the bookmark on a page, or hold an ayah, to save your place.
               </Text>
             </View>
           )}
