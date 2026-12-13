@@ -479,7 +479,7 @@ export default function AthanScreen() {
           </Animated.View>
           {progress != null && !dropProgress && (
             <View accessibilityElementsHidden importantForAccessibility="no" style={[styles.rule, { backgroundColor: tone.track, marginTop: t.spacing.sm }]}>
-              <View style={[styles.ruleFill, { width: `${progress * 100}%`, backgroundColor: tone.accent }]} />
+              <View style={[styles.ruleFill, { width: `${progress * 100}%`, backgroundColor: tone.text }]} />
             </View>
           )}
         </View>
@@ -538,7 +538,7 @@ export default function AthanScreen() {
               <View style={styles.noticeActions}>
                 {notice.actions.map((a) => (
                   <Pressable key={a.label} onPress={a.onPress} hitSlop={8} accessibilityRole="button" style={({ pressed }) => [styles.noticeAction, { opacity: pressed ? 0.6 : 1 }]}>
-                    <Text variant="subhead" style={{ color: tone.accent }}>
+                    <Text variant="subhead" style={[ink, { fontWeight: '600' }]}>
                       {a.label}
                     </Text>
                   </Pressable>
