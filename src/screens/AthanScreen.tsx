@@ -277,13 +277,14 @@ export default function AthanScreen() {
   const hillsH = Math.round((HILLS_UNITS * winW) / 390) + groundLift;
   const unresolvedNow = !location.isManual && hasRestored;
   const hasNotice = !!movedTo || (unresolvedNow ? status === 'denied' || status === 'error' || status === 'idle' : !!travelMismatch);
+  const thirdsH = t.spacing.sm + 20 * fs;
   const noticeH = hasNotice ? t.spacing.md + 18 * fs * 2 + 4 + 44 : 0;
   // Hero (name + countdown), plus room for the "Tomorrow" label the list shows after Isha.
   const heroText = 68 * Math.min(fs, 1.3) + 30 * fs + 22 * fs;
   const rowFull = Math.max(44, 24 * fs + 16);
   const rowTight = Math.max(36, 24 * fs + 8);
   const fits = (row: number, rule: boolean, zoneMin: number) =>
-    topBlock + zoneMin + heroText + (rule ? t.spacing.sm + 2 : 0) + t.spacing.md + 6 * row + ayahBlock + noticeH + hillsH <= winH;
+    topBlock + zoneMin + heroText + (rule ? t.spacing.sm + 2 : 0) + t.spacing.md + 6 * row + thirdsH + ayahBlock + noticeH + hillsH <= winH;
   const rowSnug = Math.max(32, 22 * fs + 6);
   const level = fits(rowFull, true, 72) ? 0 : fits(rowTight, true, 72) ? 1 : fits(rowTight, false, 72) ? 2 : fits(rowTight, false, 36) ? 3 : 4;
   const rowMin = level >= 4 ? rowSnug : level >= 1 ? rowTight : rowFull;
@@ -364,6 +365,19 @@ export default function AthanScreen() {
   // neither is on the list, so no box.
   const boxedId = !showTomorrow && !overnight ? currentPrayer : null;
   const boxSpot = boxedId ? rowSpots[boxedId] ?? null : null;
+  // Tonight runs from Maghrib to the next Fajr; before Fajr, it's the night we're in.
+  const thirds = (() => {
+    const at = (list: typeof listRows | undefined, id: string) => list?.find((r) => r.id === id)?.time.getTime();
+    const todayFajr = at(listRows, 'fajr');
+    const todayMaghrib = at(listRows, 'maghrib');
+    if (!todayFajr || !todayMaghrib) return null;
+    const before = now.getTime() < todayFajr;
+    const start = before ? todayMaghrib - DAY_MS : todayMaghrib;
+    const end = before ? todayFajr : at(tomorrowData?.listRows, 'fajr');
+    if (!end || end <= start) return null;
+    const third = (end - start) / 3;
+    return { middle: new Date(start + third), last: new Date(start + 2 * third) };
+  })();
   const ink = { color: tone.text };
   const ink2 = { color: tone.secondary };
   // The buttons' ground: a veil of the sky, light on a bright sky, dark on a night one.
@@ -525,6 +539,17 @@ export default function AthanScreen() {
                 </View>
               );
             })}
+            {/* Under Isha, tonight's thirds: when the middle and the last third begin. No divider. */}
+            {thirds && (
+              <View style={styles.thirds} accessible accessibilityLabel={`Middle third of the night at ${formatClock(thirds.middle, use24Hour, tz)}, last third at ${formatClock(thirds.last, use24Hour, tz)}`}>
+                <Text variant="footnote" maxFontSizeMultiplier={maxScale} style={ink2}>
+                  Middle third {formatClock(thirds.middle, use24Hour, tz)}
+                </Text>
+                <Text variant="footnote" maxFontSizeMultiplier={maxScale} style={ink2}>
+                  Last third {formatClock(thirds.last, use24Hour, tz)}
+                </Text>
+              </View>
+            )}
           </View>
 
           {notice && (
@@ -670,6 +695,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   flexShrink: { flexShrink: 1 },
   spread: { flexGrow: 0.5 },
+  thirds: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md, paddingTop: space.sm },
   dateLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: space.md },
   chrome: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: space.md },
   pill: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 32, flexShrink: 1 },
