@@ -27,7 +27,8 @@ import { useTabBarHeight } from '../hooks/useTabBarHeight';
 import { getCelestialConfig, getHijriDate, getPrayerTimes, prayerLabel } from '../utils/prayerEngine';
 import { formatClock, formatLongDate, localDayAnchor, msToMidnight } from '../utils/time';
 import { refreshWidgetData } from '../utils/widgetData';
-import { useAyahOfTheDay } from '../components/quran/AyahOfTheDay';
+import { AyahOfTheDaySheet, useAyahOfTheDay } from '../components/quran/AyahOfTheDay';
+import { requestOpenAyah } from '../navigation/openAyah';
 import { navigateToTab } from '../navigation/navigationRef';
 import { arabicStyle, colors, palette, radius, space } from '../theme/theme';
 
@@ -72,6 +73,7 @@ export default function AthanScreen() {
   const [locationSheetOpen, setLocationSheetOpen] = useState(false);
   // The month's times, a page pushed over this one.
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const [ayahOpen, setAyahOpen] = useState(false);
   const ayahToday = useAyahOfTheDay(t.scheme === 'dark');
   // The sky is drawn afresh whenever the app comes back to the front: after a long while away iOS
   // can hand it back blank.
@@ -579,7 +581,7 @@ export default function AthanScreen() {
         {/* Room left over is shared out: most to the open sky above, some here, so the page spreads
             down the screen rather than bunching under the sky. */}
         {!scroll && <View style={styles.spread} />}
-        {/* Under the times, where the ayah of the day is from; the Quran tab has it in full. */}
+        {/* Under the times, where the ayah of the day is from; tapped, it opens in full in a sheet. */}
         <View
           style={{ paddingHorizontal: gutter, paddingTop: t.spacing.md }}
           onLayout={(e) => {
@@ -588,10 +590,10 @@ export default function AthanScreen() {
           }}
         >
           <Pressable
-            onPress={() => navigateToTab('Quran')}
+            onPress={() => setAyahOpen(true)}
             accessibilityRole="button"
             accessibilityLabel={`Ayah of the day, ${ayahToday.title} ${ayahToday.surahId}:${ayahToday.ayah}`}
-            accessibilityHint="Opens it in full in the Quran tab"
+            accessibilityHint="Shows it in full, to read or share"
             style={({ pressed }) => [styles.ayahCard, styles.ayahTeaser, { backgroundColor: veil, opacity: pressed ? 0.7 : 1 }, quiet && styles.quiet]}
           >
             <View style={styles.flex}>
@@ -611,6 +613,15 @@ export default function AthanScreen() {
       </HomePage>
 
       {locationSheet}
+      <AyahOfTheDaySheet
+        visible={ayahOpen}
+        onClose={() => setAyahOpen(false)}
+        dark={t.scheme === 'dark'}
+        onRead={(s, a) => {
+          requestOpenAyah(s, a);
+          navigateToTab('Quran');
+        }}
+      />
       {/* The month's times in a sheet, full height; it opens on today each time. */}
       <Sheet
         visible={calendarOpen}

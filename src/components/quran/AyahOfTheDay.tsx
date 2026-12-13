@@ -1,8 +1,12 @@
 import { ayahImageFile, ayahText } from 'quran-reader';
 import React, { useMemo } from 'react';
-import { ActionSheetIOS, Share } from 'react-native';
+import { ActionSheetIOS, ScrollView, Share, Text as RNText } from 'react-native';
 
 import { getSurah } from '../../data/surahs';
+import { ListGroup, ListRow } from '../../design/List';
+import { Text } from '../../design/Text';
+import { arabicStyle } from '../../theme/theme';
+import { Sheet } from '../Sheet';
 import { useTheme } from '../../design/theme';
 
 // Every ayah chosen by hand to stand on its own and speak to a day: comfort, hope, patience,
@@ -131,4 +135,35 @@ Get it for free on the App Store`;
     );
   };
   return { surahId, ayah, title, arabic, translation, share };
+}
+
+/**
+ * The ayah of the day in full, in a sheet as the app's others are: where it's from under the title, the
+ * Arabic (set right, as on the page), its meaning, then Read it in its place in the mushaf, and Share.
+ */
+export function AyahOfTheDaySheet({ visible, onClose, dark, onRead }: { visible: boolean; onClose: () => void; dark: boolean; onRead: (surah: number, ayah: number) => void }) {
+  const t = useTheme();
+  const a = useAyahOfTheDay(dark);
+  return (
+    <Sheet visible={visible} onClose={onClose} title="Ayah of the day" subtitle={`${a.title} ${a.surahId}:${a.ayah}`}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: t.spacing.huge, gap: t.spacing.lg }}>
+        <RNText style={{ ...arabicStyle('ayahLarge'), color: t.c.text, textAlign: 'right', writingDirection: 'rtl' }}>{a.arabic}</RNText>
+        <Text variant="body" color="textSecondary">
+          {a.translation}
+        </Text>
+        <ListGroup>
+          <ListRow
+            title="Read in the mushaf"
+            icon="book"
+            accessibilityHint="Opens it on its page in the Quran tab"
+            onPress={() => {
+              onClose();
+              setTimeout(() => onRead(a.surahId, a.ayah), 250);
+            }}
+          />
+          <ListRow title="Share" icon="square.and.arrow.up" accessibilityHint="As an image or as text" onPress={a.share} />
+        </ListGroup>
+      </ScrollView>
+    </Sheet>
+  );
 }
