@@ -1389,7 +1389,7 @@ enum TajweedKey {
 }
 
 /// The foot of a page: its number, plain, on the right of odd pages and the left of even ones as
-/// printed; with tajweed on, the key to its colours on the other side, small, in the same line.
+/// printed. (`tajweed` and `key` are kept for the settings key's sake; the foot no longer shows it.)
 struct PageFoot: View {
   let number: Int
   let theme: ReaderTheme
@@ -1425,16 +1425,15 @@ struct PageFoot: View {
     }
   }
 
+  // The key to the tajweed colours lives in the reader's settings: on the page it took a lot of room.
   var body: some View {
     HStack(spacing: 10) {
       if number % 2 == 1 {
-        if tajweed { key } else { Spacer(minLength: 0) }
-        if tajweed { Spacer(minLength: 0) }
+        Spacer(minLength: 0)
         mark
       } else {
         mark
-        if tajweed { Spacer(minLength: 0) }
-        if tajweed { key } else { Spacer(minLength: 0) }
+        Spacer(minLength: 0)
       }
     }
     .environment(\.layoutDirection, .leftToRight)
