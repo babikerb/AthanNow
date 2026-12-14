@@ -885,22 +885,23 @@ function Reader({ display }: { display: Display }) {
                       {RECITATION_ENABLED && listening && hasListeningOrb ? null : (
                       <View pointerEvents="box-none" style={{ flex: 1, alignItems: "center" }}>
                         {followNote ? (
-                          <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.sm }}>
-                            <GlassButton onPress={onFollowNote} label={followNote} style={{ height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }}>
-                              <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontWeight: "600" }}>
+                          // Never wider than the room between the bookmark and the mic: the note gives way, the eraser keeps its size.
+                          <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.sm, maxWidth: "100%" }}>
+                            <GlassButton onPress={onFollowNote} label={followNote} style={{ flexShrink: 1, height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.md, alignItems: "center", justifyContent: "center" }}>
+                              <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontWeight: "600" }}>
                                 {followNote}
                               </Text>
                             </GlassButton>
                             {/* The last recitation's marks off the page (an eraser: it stays in the history). */}
                             {follow.view && !listening ? (
-                              <GlassButton onPress={follow.clear} label="Clear the page" hint="Takes the marks off the page. Your mistakes history keeps them." style={{ width: 44, height: 44, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+                              <GlassButton onPress={follow.clear} label="Clear the page" hint="Takes the marks off the page. Your mistakes history keeps them." style={{ flexShrink: 0, width: 44, height: 44, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
                                 <SymbolView name="eraser" size={17} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                               </GlassButton>
                             ) : null}
                           </View>
                         ) : null}
                         {!followNote && offRecitation && !playerAway ? (
-                          <GlassButton onPress={() => playingPage && jumpTo(playingPage)} label={`Back to the recitation, page ${playingPage}`} style={{ height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }}>
+                          <GlassButton onPress={() => playingPage && jumpTo(playingPage)} label={`Back to the recitation, page ${playingPage}`} style={{ maxWidth: "100%", height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }}>
                               <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontWeight: "600" }}>
                                 Back to the recitation
                               </Text>
