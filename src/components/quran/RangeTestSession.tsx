@@ -13,6 +13,7 @@ import { nextInRange, pickRounds, rangeLabel, roundsFor, storeLast, type AyahRef
 import { loadHistory } from '../../recitation/follow/history';
 import { useFollowAlong } from '../../recitation/follow/useFollowAlong';
 import { surahWords } from '../../recitation/follow/words';
+import { toArabicNumber } from '../../utils/quran';
 import { arabicStyle, palette, radius, space, TOUCH_TARGET } from '../../theme/theme';
 import { Glass } from '../../design/Glass';
 import { Sheet } from '../Sheet';
@@ -22,14 +23,17 @@ const HINT = 3;
 /** A round's first ayah shorter than this many words takes the next one too. */
 const SHORT_AYAH = 8;
 /** How long a round's result shows ("hasbuk" said) before the next card comes. */
-const RESULT_MS = 1400;
+const RESULT_MS = 2000;
 /** The count before each round, in seconds, as Tarteel counts in a question. */
 const COUNT_FROM = 3;
 /** Each card's glass has its own tint. */
 const tintOf = (i: number) => palette.testCards[i % palette.testCards.length];
 
 type Result = { kind: 'clean' | 'missed' | 'wrong' | 'skipped'; slips: number; peeks: number };
-type Round = { start: AyahRef; end: AyahRef; hint: string };
+/** A word of a round's passage, as printed. */
+type CardWord = { surah: number; ayah: number; pos: number; text: string };
+type Round = { start: AyahRef; end: AyahRef; words: CardWord[] };
+const wordKey = (s: number, a: number, p: number) => s * 1_000_000 + a * 1000 + p;
 
 const placeOf = (r: Round) => {
   const name = getSurah(r.start.surah)?.transliteration ?? `Surah ${r.start.surah}`;
@@ -89,8 +93,13 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
       const words = await surahWords(start.surah).catch(() => []);
       const count = words.filter((w) => w.ayah === start.ayah).length;
       const next = count && count < SHORT_AYAH ? nextInRange(r, start) : null;
-      const hint = words.filter((w) => w.ayah === start.ayah).slice(0, HINT).map((w) => w.text ?? w.heard).join(' ');
-      out.push({ start, end: next ?? start, hint });
+      const end = next ?? start;
+      // Every word of the passage, to lay the card out whole from the start: the words to come as boxes.
+      const after = end.surah !== start.surah ? await surahWords(end.surah).catch(() => []) : [];
+      const all = [...words.map((w) => ({ ...w, surah: start.surah })), ...after.map((w) => ({ ...w, surah: end.surah }))];
+      const inIt = (w: { surah: number; ayah: number }) =>
+        (w.surah > start.surah || w.ayah >= start.ayah) && (w.surah < end.surah || w.ayah <= end.ayah) && (w.surah === start.surah || w.surah === end.surah);
+      out.push({ start, end, words: all.filter(inIt).map((w) => ({ surah: w.surah, ayah: w.ayah, pos: w.pos, text: w.text ?? w.heard })) });
     }
     setResults([]);
     setIndex(0);
@@ -206,22 +215,41 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
     return r.kind === 'wrong' ? t.c.danger : r.kind === 'missed' ? t.c.warning : r.kind === 'skipped' ? t.c.glyphQuiet : t.c.textSecondary;
   };
 
-  const words = !passage.length ? (
-    <RNText style={[arabicStyle('ayah'), { color: t.c.text, textAlign: 'right', writingDirection: 'rtl' }]}>{round?.hint ?? ''}</RNText>
-  ) : (
-    <RNText style={[arabicStyle('ayah'), { color: t.c.text, textAlign: 'right', writingDirection: 'rtl' }]}>
-      {passage.map(({ w, i }, k) => {
-        const st = card?.status[i];
+  // The follower's index for each word of the card, to read its status.
+  const indexOf = useMemo(() => {
+    const m = new Map<number, number>();
+    for (const { w, i } of passage) m.set(wordKey(w.surah ?? round?.start.surah ?? 0, w.ayah, w.pos), i);
+    return m;
+  }, [passage, round]);
+
+  // The passage laid out whole, right to left: the first words given, the words said as they're said,
+  // a box for each word still to come (so where each ayah ends is in view), and each ayah's end marker.
+  const ink = arabicStyle('ayah');
+  const words = (
+    <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', rowGap: t.spacing.xs, columnGap: t.spacing.sm }}>
+      {(round?.words ?? []).map((w, k, all) => {
+        const i = indexOf.get(wordKey(w.surah, w.ayah, w.pos));
+        const st = i != null ? card?.status[i] : undefined;
         const slip = st === 'missed' || st === 'wrong';
-        const shown = k < HINT || (card != null && i <= card.shown) || slip || !!card?.peeked.has(i);
-        const color = !shown ? 'transparent' : st === 'wrong' ? t.c.danger : st === 'missed' ? t.c.warning : card?.peeked.has(i) ? t.c.textSecondary : t.c.text;
+        const peeked = i != null && !!card?.peeked.has(i);
+        // A round ended: the whole passage shows, to read over before the next card.
+        const shown = k < HINT || showing != null || (i != null && card != null && i <= card.shown) || slip || peeked;
+        const color = st === 'wrong' ? t.c.danger : st === 'missed' ? t.c.warning : peeked ? t.c.textSecondary : t.c.text;
+        const last = k === all.length - 1 || all[k + 1].ayah !== w.ayah || all[k + 1].surah !== w.surah;
         return (
-          <RNText key={i} style={{ color }}>
-            {(w.text ?? w.heard) + ' '}
-          </RNText>
+          <React.Fragment key={`${w.surah}:${w.ayah}:${w.pos}`}>
+            {shown ? (
+              <RNText style={[ink, { color }]}>{w.text}</RNText>
+            ) : (
+              <View style={{ borderRadius: radius.sm, backgroundColor: t.c.surface2 }} accessibilityElementsHidden>
+                <RNText style={[ink, { color: 'transparent' }]}>{w.text}</RNText>
+              </View>
+            )}
+            {last ? <RNText style={[ink, { color: t.c.textSecondary }]}>{toArabicNumber(w.ayah)}</RNText> : null}
+          </React.Fragment>
         );
       })}
-    </RNText>
+    </View>
   );
 
   const weak = rounds.filter((_, i) => results[i] && results[i].kind !== 'clean').map((r) => r.start);
