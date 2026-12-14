@@ -9,7 +9,7 @@ import { haptic } from '../../design/haptics';
 import { ListGroup, ListRow } from '../../design/List';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
-import { nextInRange, pageOfAyah, pickRounds, rangeLabel, roundsFor, TOTAL_PAGES, type AyahRef, type TestRange } from '../../quran/ranges';
+import { inRange, nextInRange, pageOfAyah, pickRounds, rangeLabel, roundsFor, TOTAL_PAGES, type AyahRef, type TestRange } from '../../quran/ranges';
 import { loadHistory } from '../../recitation/follow/history';
 import { useFollowAlong } from '../../recitation/follow/useFollowAlong';
 import { surahWords } from '../../recitation/follow/words';
@@ -142,9 +142,25 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     const out: Round[] = [];
     // Rounds that would overlap one already in: used only if the range is too small for the rounds.
     const spare: Round[] = [];
-    for (const start of starts) {
+    for (const picked of starts) {
       if (out.length >= want) break;
-      const words = await surahWords(start.surah).catch(() => []);
+      const words = await surahWords(picked.surah).catch(() => []);
+      // A round never opens on words that open another ayah of the surah too (Ar-Rahman's "Which of
+      // the favours", Al-Mursalat's "Woe that day"): the words shown can't tell which one it is, so
+      // it opens on the ayah before, back until it is one of a kind. Where the range allows none, it
+      // is used only if the range is too small for the rounds.
+      const opening = (a: number) => words.filter((w) => w.ayah === a).slice(0, HINT).map((w) => w.key).join(' ');
+      const openings = new Map<string, number>();
+      for (const w of words) if (w.pos === 1) openings.set(opening(w.ayah), (openings.get(opening(w.ayah)) ?? 0) + 1);
+      const shared = (a: number) => (openings.get(opening(a)) ?? 0) > 1;
+      let start = picked;
+      let clear = !words.length || !shared(start.ayah);
+      while (!clear && start.ayah > 1) {
+        const before: AyahRef = { surah: start.surah, ayah: start.ayah - 1 };
+        if (!inRange(r, before)) break;
+        start = before;
+        clear = !shared(start.ayah);
+      }
       // Whole ayahs, in the range and in the surah, until there's a passage to recite: a stop that
       // makes sense, never one or two short ayahs, never running on for a page.
       const len = (a: number) => words.filter((w) => w.ayah === a).length;
@@ -167,7 +183,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
         if (e.ayah === lastAyah) end = e;
       }
       const round: Round = { start, end, words: [] };
-      if (!only && overlaps(round)) {
+      if (!only && (overlaps(round) || !clear)) {
         spare.push(round);
         continue;
       }

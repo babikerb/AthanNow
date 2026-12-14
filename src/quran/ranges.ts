@@ -173,6 +173,11 @@ export function pickRounds(r: TestRange, count: number, history: Recitation[] = 
   return chosen.map(refOf);
 }
 
+/** Whether this ayah is in the range. */
+export function inRange(r: TestRange, at: AyahRef): boolean {
+  return ayahsOf(r).includes(indexOf(at.surah, at.ayah));
+}
+
 /** The ayah after this one in the range, if it is in the range. */
 export function nextInRange(r: TestRange, at: AyahRef): AyahRef | null {
   const i = indexOf(at.surah, at.ayah) + 1;
