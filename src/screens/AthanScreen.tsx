@@ -11,7 +11,6 @@ import { Button } from '../design/Button';
 import CalendarScreen, { type CalendarHandle } from './CalendarScreen';
 import SkyScene, { ScenePeriod } from '../components/SkyScene';
 import { accentFor, blendAt, mixStops } from '../components/sky/blend';
-import { HILLS_UNITS } from '../components/sky/SkyIllustration';
 import { publishHomeSky } from '../components/sky/homeSky';
 import { skyLights, skyStage } from '../components/sky/skyStage';
 import { useSkyWeather } from '../components/sky/weather';
@@ -295,7 +294,8 @@ export default function AthanScreen() {
   const topBlock = topH || topEstimate;
   // The whole illustration sits above the tab bar; under the bar is solid ground in the skyline's ink.
   const groundLift = tabBarHeight;
-  const hillsH = Math.round((HILLS_UNITS * winW) / 390) + groundLift;
+  // The page runs down over the hills to just above the tab bar: no band of empty sky left at the foot.
+  const bottomReserve = groundLift + t.spacing.lg;
   const unresolvedNow = !location.isManual && hasRestored;
   const hasNotice = !!movedTo || (unresolvedNow ? status === 'denied' || status === 'error' || status === 'idle' : !!travelMismatch);
   const thirdsH = t.spacing.sm + 20 * fs;
@@ -305,14 +305,14 @@ export default function AthanScreen() {
   const rowFull = Math.max(44, 24 * fs + 16);
   const rowTight = Math.max(36, 24 * fs + 8);
   const needs = (row: number, rule: boolean, zoneMin: number, night = true) =>
-    topBlock + zoneMin + heroText + (rule ? t.spacing.sm + 2 : 0) + t.spacing.md + 6 * row + (night ? thirdsH : 0) + ayahBlock + noticeH + hillsH;
+    topBlock + zoneMin + heroText + (rule ? t.spacing.sm + 2 : 0) + t.spacing.md + 6 * row + (night ? thirdsH : 0) + ayahBlock + noticeH + bottomReserve;
   const fits = (row: number, rule: boolean, zoneMin: number, night = true) => needs(row, rule, zoneMin, night) <= winH;
   const rowSnug = Math.max(32, 22 * fs + 6);
   const level = fits(rowFull, true, 72) ? 0 : fits(rowTight, true, 72) ? 1 : fits(rowTight, false, 72) ? 2 : fits(rowTight, false, 36) ? 3 : fits(rowSnug, false, 24) ? 4 : 5;
-  // With room to spare, the list takes most of it: rows grow to 52 pt and their type a step, and the
+  // With room to spare, the list takes most of it: rows grow to 56 pt and their type a step, and the
   // rest is left to the open sky and the gap above the ayah.
   const spare = level === 0 && !large ? Math.max(0, winH - needs(rowFull, true, 72)) : 0;
-  const rowRoomy = Math.min(52, rowFull + (spare * 0.6) / 6);
+  const rowRoomy = Math.min(56, rowFull + (spare * 0.6) / 6);
   const roomy = rowRoomy >= 48;
   const rowMin = level >= 4 ? rowSnug : level >= 1 ? rowTight : rowRoomy;
   const dropProgress = level >= 2;
@@ -628,8 +628,8 @@ export default function AthanScreen() {
           </Pressable>
         </View>
 
-        {/* The hills show through here, above the tab bar. */}
-        <View style={{ height: large ? groundLift + t.spacing.xxl : hillsH }} />
+        {/* Just clear of the tab bar; the hills show through under the page. */}
+        <View style={{ height: large ? groundLift + t.spacing.xxl : bottomReserve }} />
       </HomePage>
 
       {locationSheet}
