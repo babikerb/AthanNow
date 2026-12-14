@@ -5,6 +5,7 @@ import { Image } from 'react-native';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { getSurah } from '../data/surahs';
+import { juzOf } from '../quran/ranges';
 import { getReciter, type Reciter } from './reciters';
 import { ayahIndexAt, loadSurahAudio, opensWithBismillah, wordAt, type SurahAudio } from './surahAudio';
 
@@ -454,7 +455,7 @@ export function RecitationProvider({ children }: { children: React.ReactNode }) 
     lockScreenOn.current = true;
     const seconds = (span[1] - span[0]) / 1000;
     const elapsed = Math.min(seconds, Math.max(0, player.currentTime - span[0] / 1000));
-    setNowPlaying({ title: `${surah.transliteration}: Ayah ${ayahIndex + 1}`, artist: reciter.name, album: 'MyDeen', duration: seconds, elapsed, rate: isPlaying ? rate : 0, artwork: ARTWORK });
+    setNowPlaying({ title: `${surah.transliteration}: Ayah ${ayahIndex + 1}`, artist: reciter.name, album: `Juz ${juzOf(surah.id, ayahIndex + 1)}`, duration: seconds, elapsed, rate: isPlaying ? rate : 0, artwork: ARTWORK });
   }, [surah, ayahIndex, reciter.name, isPlaying, rate, seekTick, loadedTick, player]);
 
   const goToAyah = useCallback(

@@ -92,7 +92,6 @@ import { canFollow, useFollowAlong, type FollowPhase, type FollowView } from "..
 import { loadModel, loadVowelModel, modelDownloaded, vowelModelDownloaded } from "../recitation/follow/model";
 import { darkPalette, lightPalette } from "../theme/colors";
 import { juzForPage } from "../utils/mushaf";
-import { useHoldMenu } from "../components/quran/HoldMenu";
 import { RangeTestSheet } from "../components/quran/RangeTestSheet";
 import { RangeTestSession } from "../components/quran/RangeTestSession";
 import type { TestRange } from "../quran/ranges";
@@ -197,8 +196,23 @@ function Reader({ display }: { display: Display }) {
   // The bars slide away and back (0 shown, 1 away) rather than vanishing: never faded, as glass drawn
   // below full opacity can come up without its glass. The foot's height, for how far it goes down.
   const chrome = useRef(new Animated.Value(0)).current;
-  const [footHeight, setFootHeight] = useState(400);
+  // How far the foot goes down: its height, as an animated value, so the foot changing size (the player
+  // coming and going, the note, the listening capsule) never rebuilds the slide. Rebuilt mid-slide, a
+  // native animation can start again from where it was when it began, and leave the bars half away.
+  const footTravel = useRef(new Animated.Value(400)).current;
+  const headShift = useMemo(
+    () => chrome.interpolate({ inputRange: [0, 1], outputRange: [0, -(insets.top + 72)], extrapolate: "clamp" }),
+    [chrome, insets.top],
+  );
+  const footShift = useMemo(
+    () => Animated.multiply(chrome.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: "clamp" }), footTravel),
+    [chrome, footTravel],
+  );
+  const pageOpacity = useMemo(() => push.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), [push]);
+  // The page fading in: the bars wait for it (glass never drawn while its page is still fading).
+  const fadingIn = useRef(false);
   useEffect(() => {
+    if (fadingIn.current) return;
     Animated.spring(chrome, {
       toValue: hidden ? 1 : 0,
       stiffness: 320,
@@ -246,12 +260,14 @@ function Reader({ display }: { display: Display }) {
     push.setValue(1);
     // The page fades in with its bars away, then they come in: glass never fades in from nothing.
     chrome.setValue(1);
+    fadingIn.current = true;
     Animated.timing(push, {
       toValue: 0,
       duration: t.reduceMotion ? 120 : 240,
       easing: Easing.out(Easing.quad),
       useNativeDriver: true,
     }).start(() => {
+      fadingIn.current = false;
       Animated.spring(chrome, { toValue: 0, stiffness: 320, damping: 34, mass: 1, useNativeDriver: true }).start();
     });
   }, [push, chrome, t.reduceMotion]);
@@ -472,11 +488,6 @@ function Reader({ display }: { display: Display }) {
     void follow.stop();
     setRangeOpen(true);
   };
-  const micHold = useHoldMenu(() => startFollow(true), [
-    { label: "Test this page", symbol: "eye.slash", onSelect: () => startFollow(true) },
-    { label: "Test a range", symbol: "square.stack", onSelect: openRangeTest },
-    { label: "Your mistakes", symbol: "chart.line.downtrend.xyaxis", onSelect: () => setMistakesOpen(true) },
-  ]);
   // The mistakes: this recitation's, and where the reader keeps slipping over time.
   const [mistakesOpen, setMistakesOpen] = useState(false);
   const onFollowNote = () => {
@@ -718,7 +729,7 @@ function Reader({ display }: { display: Display }) {
                     // Over the whole of the tab, its header too (which stands above its own list).
                     zIndex: 10,
                     backgroundColor: pageBg,
-                    opacity: push.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
+                    opacity: pageOpacity,
                   },
                 ]}
               >
@@ -798,7 +809,7 @@ function Reader({ display }: { display: Display }) {
                   pointerEvents={hidden ? "none" : "box-none"}
                   accessibilityElementsHidden={hidden}
                   importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
-                  style={[StyleSheet.absoluteFill, { transform: [{ translateY: chrome.interpolate({ inputRange: [0, 1, 2], outputRange: [0, -(insets.top + 72), -(insets.top + 72)], extrapolate: "clamp" }) }] }]}
+                  style={[StyleSheet.absoluteFill, { transform: [{ translateY: headShift }] }]}
                 >
                 <SchemeOverride scheme={pagePalette.dark ? "dark" : "light"}>
                 {/* The head, as the foot: glass floating over the page. A round button back, the surahs
@@ -864,9 +875,9 @@ function Reader({ display }: { display: Display }) {
                     pointerEvents={hidden ? "none" : "box-none"}
                     accessibilityElementsHidden={hidden}
                     importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
-                    onLayout={(e) => setFootHeight(e.nativeEvent.layout.height)}
+                    onLayout={(e) => footTravel.setValue(e.nativeEvent.layout.height + t.spacing.lg)}
                     style={{
-                      transform: [{ translateY: chrome.interpolate({ inputRange: [0, 1, 2], outputRange: [0, footHeight + t.spacing.lg, footHeight + t.spacing.lg], extrapolate: "clamp" }) }],
+                      transform: [{ translateY: footShift }],
                       position: "absolute",
                       left: 0,
                       right: 0,
@@ -943,21 +954,24 @@ function Reader({ display }: { display: Display }) {
                           <SymbolView name="stop.fill" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                         </GlassButton>
                       ) : RECITATION_ENABLED && canFollow ? (
-                        // Reciting is a test on a hidden page: a tap starts it on this page, a hold offers a range too.
+                        // Reciting is a test from memory: on this page, or on a range a round at a time.
                         <Glass interactive style={{ width: 52, height: 52, borderRadius: radius.pill, overflow: "hidden" }}>
-                          <View
-                            ref={micHold.trigger.ref}
-                            {...micHold.trigger.handlers}
-                            style={{ width: 52, height: 52, alignItems: "center", justifyContent: "center" }}
-                            accessible
-                            accessibilityRole="button"
-                            accessibilityLabel="Recite"
-                            accessibilityHint="Recite this page from memory. Hold for more"
-                            accessibilityActions={[{ name: "activate" }, { name: "range", label: "Test a range" }, { name: "mistakes", label: "Your mistakes" }]}
-                            onAccessibilityAction={(e) => (e.nativeEvent.actionName === "range" ? openRangeTest() : e.nativeEvent.actionName === "mistakes" ? setMistakesOpen(true) : startFollow(true))}
+                          <NativeMenu
+                            width={52}
+                            height={52}
+                            colorScheme={pagePalette.dark ? "dark" : "light"}
+                            items={
+                              <>
+                                <MenuButton label="Test this page" systemImage="eye.slash" onPress={() => startFollow(true)} />
+                                <MenuButton label="Test a range" systemImage="square.stack" onPress={openRangeTest} />
+                                <MenuButton label="Your mistakes" systemImage="chart.line.downtrend.xyaxis" onPress={() => setMistakesOpen(true)} />
+                              </>
+                            }
                           >
-                            <SymbolView name="mic" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
-                          </View>
+                            <View style={{ width: 52, height: 52, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Recite" accessibilityHint="Test yourself on this page or a range, or see your mistakes">
+                              <SymbolView name="mic" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                            </View>
+                          </NativeMenu>
                         </Glass>
                       ) : (
                         <View style={{ width: 52, height: 52 }} />
@@ -1046,7 +1060,6 @@ ${follow.debug.heard || "(nothing yet)"}`}
         }}
       />
       <RangeTestSession range={testing} onClose={() => setTesting(null)} />
-      {micHold.overlay}
     </View>
   );
 }

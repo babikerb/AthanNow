@@ -356,7 +356,15 @@ export const paletteTokens = {
   "sky": {
     "cardOnDark": "#FFFFFF6B",
     "cardOnLight": "#0E0B165C"
-  }
+  },
+  "testCards": [
+    "#4F856259",
+    "#3E6B9859",
+    "#7458A059",
+    "#C08A2E59",
+    "#B4533F59",
+    "#2F7F8A59"
+  ]
 } as const;
 
 /** Sky gradients, top -> bottom, computed in OKLCH and gamut-mapped to hex. */

@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, PanResponder, Pressable, ScrollView, StyleSheet, Text as RNText, useWindowDimensions, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { PanResponder, Pressable, ScrollView, StyleSheet, Text as RNText, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { micCue } from 'recitation-mic';
 import { getSurah } from '../../data/surahs';
@@ -13,15 +13,18 @@ import { nextInRange, pickRounds, rangeLabel, roundsFor, storeLast, type AyahRef
 import { loadHistory } from '../../recitation/follow/history';
 import { useFollowAlong } from '../../recitation/follow/useFollowAlong';
 import { surahWords } from '../../recitation/follow/words';
-import { arabicStyle, radius, space, TOUCH_TARGET } from '../../theme/theme';
+import { arabicStyle, palette, radius, space, TOUCH_TARGET } from '../../theme/theme';
+import { Glass } from '../../design/Glass';
 import { Sheet } from '../Sheet';
 
 /** The words given at the start of each round, to recite on from. */
 const HINT = 3;
 /** A round's first ayah shorter than this many words takes the next one too. */
 const SHORT_AYAH = 8;
-/** How long a finished round shows its result before the next one comes. */
-const RESULT_MS = 1100;
+/** The pause after a round (its result shown, "hasbuk" said) before the next one comes. */
+const PAUSE_MS = 2200;
+/** Each card's glass has its own tint. */
+const tintOf = (i: number) => palette.testCards[i % palette.testCards.length];
 
 type Result = { kind: 'clean' | 'missed' | 'wrong' | 'skipped'; slips: number; peeks: number };
 type Round = { start: AyahRef; end: AyahRef; hint: string };
@@ -113,18 +116,16 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
       }
       const result: Result = skipped ? { kind: 'skipped', slips: 0, peeks: 0 } : { kind: wrong ? 'wrong' : missed ? 'missed' : 'clean', slips: missed + wrong, peeks };
       if (!skipped) (result.kind === 'clean' ? haptic.success : haptic.warning)();
+      // Every round ends as a teacher ends it: "hasbuk", then a pause before the next.
+      micCue('end');
       setShowing(result);
       setTimeout(() => {
-        setResults((rs) => {
-          const next = [...rs, result];
-          if (next.length >= rounds.length) micCue('end');
-          return next;
-        });
+        setResults((rs) => [...rs, result]);
         setShowing(null);
         setIndex((n) => n + 1);
-      }, skipped ? 0 : RESULT_MS);
+      }, PAUSE_MS);
     },
-    [round, card, passage, rounds.length],
+    [round, card, passage],
   );
 
   // A round recited to its end.
@@ -133,27 +134,22 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
   }, [follow.phase.kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const skip = useCallback(async () => {
+    if (showing) return;
     await follow.stop();
     settle(true);
-  }, [follow, settle]);
+  }, [follow, settle, showing]);
 
   // The top card swipes away to skip.
-  const dx = useRef(new Animated.Value(0)).current;
   const pan = useMemo(
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
-        onPanResponderMove: (_, g) => dx.setValue(g.dx),
+        // The glass isn't moved (glass that moves isn't drawn right): the words go, the next card comes.
         onPanResponderRelease: (_, g) => {
-          if (Math.abs(g.dx) > width * 0.3) {
-            Animated.timing(dx, { toValue: Math.sign(g.dx) * width, duration: 160, useNativeDriver: true }).start(() => {
-              dx.setValue(0);
-              void skip();
-            });
-          } else Animated.spring(dx, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
+          if (Math.abs(g.dx) > width * 0.25) void skip();
         },
       }),
-    [dx, width, skip],
+    [width, skip],
   );
 
   const status = (() => {
@@ -227,27 +223,18 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
           <View style={{ flex: 1, marginTop: t.spacing.lg }}>
             {[2, 1].map((d) =>
               index + d < rounds.length ? (
-                <View
-                  key={d}
-                  style={[StyleSheet.absoluteFill, { top: -d * space.sm, left: d * space.md, right: d * space.md, bottom: d * space.lg, borderRadius: radius.card, borderCurve: 'continuous', backgroundColor: t.c.surface1, opacity: 1 - d * 0.3 }]}
-                />
+                <View key={d} style={[StyleSheet.absoluteFill, { top: -d * space.sm, left: d * space.md, right: d * space.md, bottom: d * space.lg, opacity: 1 - d * 0.3 }]}>
+                  <Glass tint={tintOf(index + d)} style={{ flex: 1, borderRadius: radius.card }} />
+                </View>
               ) : null,
             )}
             {round ? (
-              <Animated.View
+              <View
                 {...pan.panHandlers}
-                style={[
-                  StyleSheet.absoluteFill,
-                  {
-                    borderRadius: radius.card,
-                    borderCurve: 'continuous',
-                    backgroundColor: t.c.surface1,
-                    padding: t.spacing.xl,
-                    transform: [{ translateX: dx }, { rotate: dx.interpolate({ inputRange: [-width, width], outputRange: ['-8deg', '8deg'] }) }],
-                  },
-                ]}
+                style={StyleSheet.absoluteFill}
               >
-                <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
+                <Glass tint={tintOf(index)} style={{ flex: 1, borderRadius: radius.card, padding: t.spacing.xl }}>
+                <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} showsVerticalScrollIndicator={false}>
                   {words}
                 </ScrollView>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: t.spacing.sm }}>
@@ -258,7 +245,8 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
                     <SymbolView name={placeHidden ? 'eye.slash' : 'eye'} size={17} tintColor={t.c.glyphQuiet} style={{ width: space.xl, height: space.xl }} />
                   </Pressable>
                 </View>
-              </Animated.View>
+                </Glass>
+              </View>
             ) : null}
           </View>
 

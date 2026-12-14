@@ -3,7 +3,7 @@
 // kept to test again. Pure but for the saved ranges, which live on the phone.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getSurah, SURAHS } from '../data/surahs';
-import { JUZ_START } from '../utils/mushaf';
+import { JUZ_START, juzForPage } from '../utils/mushaf';
 import type { Recitation } from '../recitation/follow/history';
 
 export type RangeKind = 'surah' | 'juz' | 'page';
@@ -63,6 +63,9 @@ export function pageOf(i: number): number {
   }
   return lo;
 }
+
+/** The juz an ayah is in. */
+export const juzOf = (surah: number, ayah: number): number => juzForPage(pageOf(indexOf(surah, ayah)));
 
 export const juzPages = (j: number): [number, number] => [JUZ_START[j - 1], j < 30 ? JUZ_START[j] - 1 : TOTAL_PAGES];
 
