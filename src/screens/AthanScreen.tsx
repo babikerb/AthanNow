@@ -18,7 +18,7 @@ import { moonPhase } from '../components/sky/moon';
 import { SCENES, SKY_TONES, SKY_TONES_STRONG } from '../components/sky/palettes';
 import { useLocation } from '../context/LocationContext';
 import { useSettings } from '../context/SettingsContext';
-import { haptic } from '../design/haptics';
+import { haptic, withTap } from '../design/haptics';
 import { Text } from '../design/Text';
 import { useTheme } from '../design/theme';
 import { useNotificationScheduler } from '../hooks/useNotificationScheduler';
@@ -425,7 +425,7 @@ export default function AthanScreen() {
               </Text>
             </Pressable>
             <Pressable
-              onPress={() => setCalendarOpen(true)}
+              onPress={withTap(() => setCalendarOpen(true))}
               accessibilityRole="button"
               accessibilityLabel={`${monthName} prayer times`}
               accessibilityHint="Shows the prayer times for every day of the month"
@@ -567,7 +567,7 @@ export default function AthanScreen() {
               </Text>
               <View style={styles.noticeActions}>
                 {notice.actions.map((a) => (
-                  <Pressable key={a.label} onPress={a.onPress} hitSlop={8} accessibilityRole="button" style={({ pressed }) => [styles.noticeAction, { opacity: pressed ? 0.6 : 1 }]}>
+                  <Pressable key={a.label} onPress={withTap(a.onPress)} hitSlop={8} accessibilityRole="button" style={({ pressed }) => [styles.noticeAction, { opacity: pressed ? 0.6 : 1 }]}>
                     <Text variant="subhead" style={[ink, { fontWeight: '600' }]}>
                       {a.label}
                     </Text>
@@ -590,7 +590,7 @@ export default function AthanScreen() {
           }}
         >
           <Pressable
-            onPress={() => setAyahOpen(true)}
+            onPress={withTap(() => setAyahOpen(true))}
             accessibilityRole="button"
             accessibilityLabel={`Ayah of the day, ${ayahToday.title} ${ayahToday.surahId}:${ayahToday.ayah}`}
             accessibilityHint="Shows it in full, to read or share"
@@ -698,7 +698,7 @@ function DevClock({ shift, onShift, gutter }: { shift: number; onShift: (minutes
       <View {...pan.panHandlers} onLayout={(e) => (width.current = e.nativeEvent.layout.width)} style={styles.devTrack}>
         <View pointerEvents="none" style={[styles.devThumb, { left: `${(shift / (12 * 60) + 1) * 50}%` }]} />
       </View>
-      <Pressable onPress={() => onShift(0)} hitSlop={8}>
+      <Pressable onPress={withTap(() => onShift(0))} hitSlop={8}>
         <Text variant="caption" style={{ color: colors.dark.skyText }}>
           Now
         </Text>

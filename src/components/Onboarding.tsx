@@ -7,7 +7,7 @@ import { useLocation } from '../context/LocationContext';
 import { useOnboarding } from '../context/OnboardingContext';
 import { Appearance, AsrMadhab, PrayerKey, useSettings } from '../context/SettingsContext';
 import { Button } from '../design/Button';
-import { haptic } from '../design/haptics';
+import { haptic, withTap } from '../design/haptics';
 import { ListGroup, ListRow } from '../design/List';
 import { PressableScale } from '../design/PressableScale';
 import { Swatch } from '../design/Swatch';
@@ -321,7 +321,7 @@ export function Onboarding() {
           <Button label={primary.label} onPress={primary.onPress} loading={primary.loading} fullWidth />
         </SchemeOverride>
         {secondary ? (
-          <Pressable onPress={secondary.onPress} hitSlop={6} accessibilityRole="button" style={({ pressed }) => [styles.secondary, { opacity: pressed ? 0.6 : 1 }]}>
+          <Pressable onPress={withTap(secondary.onPress)} hitSlop={6} accessibilityRole="button" style={({ pressed }) => [styles.secondary, { opacity: pressed ? 0.6 : 1 }]}>
             <Text variant="subhead" maxFontSizeMultiplier={MAX_SCALE} style={{ color: SKY_TONES.light.text }}>
               {secondary.label}
             </Text>

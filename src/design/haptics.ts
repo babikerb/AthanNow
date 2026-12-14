@@ -22,3 +22,12 @@ export type HapticKind = keyof typeof haptic | 'none';
 export const fire = (kind: HapticKind) => {
   if (kind !== 'none') haptic[kind]();
 };
+
+/** A tap's handler with the selection tick first: for plain Pressables that aren't the shared controls. */
+export function withTap<A extends unknown[]>(fn?: (...args: A) => void): ((...args: A) => void) | undefined {
+  if (!fn) return undefined;
+  return (...args: A) => {
+    haptic.select();
+    fn(...args);
+  };
+}

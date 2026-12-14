@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useLocation } from '../context/LocationContext';
-import { haptic } from '../design/haptics';
+import { haptic, withTap } from '../design/haptics';
 import { Text } from '../design/Text';
 import { useTheme } from '../design/theme';
 import { AppLocation, PlaceSuggestion, searchPlaces } from '../hooks/useLocation';
@@ -110,7 +110,7 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
               <Text variant="subhead" color="textSecondary" style={styles.center}>
                 You're offline. Recent cities still work.
               </Text>
-              <Pressable onPress={() => setAttempt((a) => a + 1)} hitSlop={8} accessibilityRole="button" style={styles.textButton}>
+              <Pressable onPress={withTap(() => setAttempt((a) => a + 1))} hitSlop={8} accessibilityRole="button" style={styles.textButton}>
                 <Text variant="subhead" color="accentText">
                   Try again
                 </Text>
@@ -154,7 +154,7 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
                   <Text variant="footnote" color="textSecondary" header>
                     Recent
                   </Text>
-                  <Pressable onPress={() => setEditing((e) => !e)} hitSlop={10} accessibilityRole="button">
+                  <Pressable onPress={withTap(() => setEditing((e) => !e))} hitSlop={10} accessibilityRole="button">
                     <Text variant="footnote" color="accentText">
                       {editing ? 'Done' : 'Edit'}
                     </Text>

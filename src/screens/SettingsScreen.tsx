@@ -10,7 +10,7 @@ import { useOnboarding } from '../context/OnboardingContext';
 import { Appearance, AsrMadhab, PrayerKey, useSettings } from '../context/SettingsContext';
 import { LocationSheet } from '../components/LocationSheet';
 import { Sheet } from '../components/Sheet';
-import { haptic } from '../design/haptics';
+import { haptic, withTap } from '../design/haptics';
 import { ListGroup, ListRow, SectionHeader, TimeRow } from '../design/List';
 import { ScreenContainer } from '../design/ScreenContainer';
 import { Text } from '../design/Text';
@@ -579,7 +579,7 @@ function AthanSoundSheet({ visible, onClose }: { visible: boolean; onClose: () =
                 style={({ pressed }) => [styles.soundRow, pressed && available && { backgroundColor: dt.c.surface2 }]}
               >
                 {available ? (
-                  <Pressable onPress={() => toggle(v)} hitSlop={8} accessibilityRole="button" accessibilityLabel={isPlaying ? `Stop ${v.name}` : `Play ${v.name}`}>
+                  <Pressable onPress={withTap(() => toggle(v))} hitSlop={8} accessibilityRole="button" accessibilityLabel={isPlaying ? `Stop ${v.name}` : `Play ${v.name}`}>
                     <SymbolView name={isPlaying ? 'stop.circle.fill' : 'play.circle.fill'} size={22} tintColor={isPlaying ? dt.c.accent : dt.c.textSecondary} style={{ width: 24, height: 24 }} />
                   </Pressable>
                 ) : (

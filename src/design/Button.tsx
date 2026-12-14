@@ -37,7 +37,7 @@ export function Button({ label, onPress, variant = 'primary', icon, leading, loa
     <PressableScale
       onPress={onPress}
       disabled={inactive}
-      haptic={variant === 'primary' ? 'light' : 'none'}
+      haptic={variant === 'primary' ? 'light' : 'select'}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={accessibilityHint}

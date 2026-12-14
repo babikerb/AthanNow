@@ -98,6 +98,8 @@ import { palette, radius, space } from '../theme/theme';
 
 const LAST_PAGE_KEY = "athannow.quran.lastpage.v1";
 const LAST_COLOR_KEY = "athannow.quran.lastcolor.v1";
+/** How long a page is open before it counts as read. */
+const READ_AFTER_MS = 20_000;
 // The reader's own light or dark page, separate from the app's appearance. Unset follows iOS.
 const DARK_KEY = "athannow.quran.reader.dark.v1";
 
@@ -346,13 +348,20 @@ function Reader({ display }: { display: Display }) {
     );
     return () => sub.remove();
   }, []);
-  // Pages count towards the goal only when marked read (the reader's Mark as read, or the goal's count).
-  const pageRead = progress.pagesToday.includes(page);
-  const togglePageRead = () => {
-    haptic.light();
-    if (pageRead) progress.unmarkRead(page);
-    else progress.markRead(page);
-  };
+  // A page counts towards the goal once it has been open a while, being read with the app in front
+  // (flipping past it doesn't count); pages read elsewhere are counted by hand in the goal.
+  const { markRead } = progress;
+  useEffect(() => {
+    if (!reading || !active) return;
+    const id = setTimeout(() => markRead(page), READ_AFTER_MS);
+    return () => clearTimeout(id);
+  }, [page, reading, active, markRead]);
+  // Today's goal reached while reading: felt, once.
+  const wasDone = useRef(progress.done);
+  useEffect(() => {
+    if (progress.done && !wasDone.current && readingRef.current) haptic.success();
+    wasDone.current = progress.done;
+  }, [progress.done]);
 
   // The tab bar is hidden while the mushaf is open, and back when leaving the tab.
   useFocusEffect(
@@ -917,19 +926,6 @@ function Reader({ display }: { display: Display }) {
                               </GlassButton>
                             ) : null}
                           </View>
-                        ) : null}
-                        {!followNote && !(offRecitation && !playerAway) && progress.goal && !listening ? (
-                          <GlassButton
-                            onPress={togglePageRead}
-                            label={pageRead ? `Page ${page} read today` : `Mark page ${page} as read`}
-                            hint={pageRead ? "Takes it off today's pages" : "Counts it towards your goal"}
-                            style={{ height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: t.spacing.xs }}
-                          >
-                            <SymbolView name={pageRead ? "checkmark.circle.fill" : "checkmark.circle"} size={17} weight="semibold" tintColor={pageRead ? pagePalette.accent : pagePalette.text} style={{ width: 22, height: 22 }} />
-                            <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontWeight: "600" }}>
-                              {pageRead ? "Read" : "Mark as read"}
-                            </Text>
-                          </GlassButton>
                         ) : null}
                         {!followNote && offRecitation && !playerAway ? (
                           <GlassButton onPress={() => playingPage && jumpTo(playingPage)} label={`Back to the recitation, page ${playingPage}`} style={{ height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }}>

@@ -16,8 +16,8 @@ import { GoalRings } from './GoalRings';
 
 /**
  * The goal, simply: how many pages a day, with today's ring and streak, and a reminder if wanted.
- * Pages count only when marked: Mark as read on a page in the mushaf, or counted here by hand for
- * pages read elsewhere.
+ * A page counts once it has been open a while in the mushaf; pages read elsewhere are counted here
+ * by hand.
  */
 export function GoalsSheet({ visible, onClose, progress, dark }: { visible: boolean; onClose: () => void; progress: QuranProgress; dark: boolean }) {
   const t = useTheme();

@@ -17,7 +17,7 @@ export interface PressableScaleProps extends Omit<PressableProps, 'style' | 'chi
 export function PressableScale({
   style,
   scaleTo,
-  haptic = 'none',
+  haptic = 'select',
   onPress,
   onPressIn,
   onPressOut,
