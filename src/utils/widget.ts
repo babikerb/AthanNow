@@ -23,9 +23,13 @@ export async function updateWidgetData(
   city: string,
   times: WidgetPrayer[],
   use24Hour: boolean,
+  where?: { latitude: number; longitude: number },
 ): Promise<void> {
+  // Where, to a hundredth of a degree (about a kilometre): for the real sun and moon in the widget's sky.
+  const lat = where ? Math.round(where.latitude * 100) / 100 : undefined;
+  const lon = where ? Math.round(where.longitude * 100) / 100 : undefined;
   try {
-    await SharedGroupPreferences.setItem(KEY, JSON.stringify({ city, times, use24Hour }), APP_GROUP);
+    await SharedGroupPreferences.setItem(KEY, JSON.stringify({ city, times, use24Hour, lat, lon }), APP_GROUP);
   } catch {
     // Native module/widget not in this build yet, or App Group unavailable.
   }

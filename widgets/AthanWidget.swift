@@ -15,6 +15,10 @@ struct WidgetData: Codable {
   let city: String
   let times: [PrayerTime]
   let use24Hour: Bool?
+  /// Where the times are for (rounded): the real sun and moon, as Home draws them. Missing from an
+  /// older app, then the sky goes by the prayer.
+  let lat: Double?
+  let lon: Double?
 }
 
 func loadWidgetData() -> WidgetData? {
@@ -78,6 +82,14 @@ func isUpcoming(_ p: PrayerTime, _ next: (name: String, date: Date)?) -> Bool {
   return abs(p.time - next.date.timeIntervalSince1970) < 1
 }
 
+// The prayer whose time we're in, as Home boxes it: the latest of today's that has begun (none before
+// the day's Fajr).
+func isCurrent(_ p: PrayerTime, _ data: WidgetData, now: Date) -> Bool {
+  let t = now.timeIntervalSince1970
+  guard let cur = dayPrayers(data, now: now).last(where: { $0.time <= t }) else { return false }
+  return abs(p.time - cur.time) < 1
+}
+
 // The window the progress rule tracks: from the most recent prayer to the next one.
 func prayerWindow(_ data: WidgetData, now: Date) -> ClosedRange<Date>? {
   let t = now.timeIntervalSince1970
@@ -126,6 +138,18 @@ func scenePeriod(_ data: WidgetData, now: Date) -> String {
   return "isha"
 }
 
+// Home's sky for this moment: from where the sun really is, with the real sun and moon, when the app
+// has sent where it is; else by the prayer.
+func widgetSky(_ data: WidgetData, now: Date) -> (period: String, fade: SkyFade?, lights: (sun: SkyLight, moon: SkyLight)?) {
+  guard let lat = data.lat, let lon = data.lon else { return (scenePeriod(data, now: now), skyFade(data, now: now), nil) }
+  let stage = currentStage(data, now: now)
+  let toAsr = skyFade(data, now: now).flatMap { $0.to == "asr" ? $0 : nil }
+  let afternoon = ["asr", "maghrib", "isha"].contains(stage) && scenePeriod(data, now: now) != "night"
+  let beforeMidnight = Calendar.current.component(.hour, from: now) >= 12
+  let sky = skyStage(now, lat: lat, lon: lon, afterAsr: afternoon, toAsr: toAsr, beforeMidnight: beforeMidnight)
+  return (sky.period, sky.fade, skyLights(now, lat: lat, lon: lon))
+}
+
 // The sky band sits at the top of the widget and the rest is ink, like Home: text lives on the ink,
 // never over the illustration (only the small city label sits in the sky's empty upper area).
 struct SceneBackground: View {
@@ -133,9 +157,10 @@ struct SceneBackground: View {
   let band: CGFloat
   var fade: SkyFade? = nil
   var date: Date = Date()
+  var lights: (sun: SkyLight, moon: SkyLight)? = nil
   var body: some View {
     VStack(spacing: 0) {
-      SkySceneView(period: period, labelTopLeft: true, fade: fade, date: date).frame(height: band)
+      SkySceneView(period: period, labelTopLeft: true, fade: fade, date: date, lights: lights).frame(height: band)
       SKY_INK
     }
     .background(SKY_INK)
@@ -143,6 +168,21 @@ struct SceneBackground: View {
 }
 
 extension View {
+  /// Home's sky for this moment behind the widget, its band `band` points tall.
+  func skyBackground(_ data: WidgetData, now: Date, band: CGFloat) -> some View {
+    let sky = widgetSky(data, now: now)
+    return skyLayer(sky.period, band: band, fade: sky.fade, date: now, lights: sky.lights)
+  }
+
+  @ViewBuilder
+  private func skyLayer(_ period: String, band: CGFloat, fade: SkyFade?, date: Date, lights: (sun: SkyLight, moon: SkyLight)?) -> some View {
+    if #available(iOS 17.0, *) {
+      self.containerBackground(for: .widget) { SceneBackground(period: period, band: band, fade: fade, date: date, lights: lights) }
+    } else {
+      self.padding(16).background(SceneBackground(period: period, band: band, fade: fade, date: date, lights: lights))
+    }
+  }
+
   @ViewBuilder
   func sceneBackground(period: String, band: CGFloat, fade: SkyFade? = nil, date: Date = Date()) -> some View {
     if #available(iOS 17.0, *) {
@@ -193,8 +233,15 @@ struct Provider: TimelineProvider {
     }
     // Reload once we run past the last baked entry (a week out), or in 15 min if we
     // had no data yet, so we pick up freshly written times.
+    // With the real sun and moon, again in 12 hours, when their entries run out.
     let policy: TimelineReloadPolicy =
-      entries.count > 1 ? .atEnd : .after(now.addingTimeInterval(900))
+      entries.count <= 1 ? .after(now.addingTimeInterval(900)) : data?.lat != nil ? .after(now.addingTimeInterval(12 * 3600)) : .atEnd
+    // The real sun and moon move: an entry every 20 minutes for the next 12 hours, so the sky keeps up.
+    if data?.lat != nil {
+      for m in stride(from: 20.0, through: 720, by: 20) {
+        entries.append(AthanEntry(date: now.addingTimeInterval(m * 60), data: data))
+      }
+    }
     // And each midnight for the coming week, so the Hijri date turns with the day.
     let cal = Calendar.current
     var day = cal.startOfDay(for: now)
@@ -236,7 +283,7 @@ struct RingProvider: TimelineProvider {
 // MARK: - Views
 //
 // Home screen: the brand's sky band over ink, the next prayer and its countdown first, the day's six
-// prayers as quiet tiles with the next one lit in gold. Lock screen: the day across two widgets, each
+// prayers as quiet tiles with the one whose time we're in lit, as Home boxes it. Lock screen: the day across two widgets, each
 // prayer as a glyph, its name and its time, like the clock above them.
 // WidgetKit constraints: no animation, countdowns are Text(date, style: .timer).
 
@@ -347,9 +394,9 @@ private struct CityLabel: View {
   }
 }
 
-/// "Fajr in 4:59:12": the name in gold, the countdown live.
+/// "Fajr in 4:59:12": the name, the countdown live.
 private func nextLine(_ n: (name: String, date: Date), size: CGFloat) -> some View {
-  (Text(displayName(n.name, n.date)).foregroundColor(DTNight.accentText)
+  (Text(displayName(n.name, n.date)).foregroundColor(DTNight.skyText)
     + Text(" in ").foregroundColor(DTNight.skyTextSecondary)
     + Text(n.date, style: .timer).foregroundColor(DTNight.skyText))
     .font(DTFont.text(size, weight: .semibold))
@@ -358,11 +405,12 @@ private func nextLine(_ n: (name: String, date: Date), size: CGFloat) -> some Vi
     .minimumScaleFactor(0.8)
 }
 
-/// One prayer as a tile: its name (and glyph) over its time. The next one sits on a gold wash with its
-/// name in gold; passed ones are dimmed. Separated from the ink by surface contrast, no border.
+/// One prayer as a tile: its name (and glyph) over its time. The one whose time we're in sits on a
+/// brighter wash, as Home boxes it; passed ones are dimmed. Separated from the ink by surface contrast.
 private struct PrayerTile: View {
   let p: PrayerTime
   let isNext: Bool
+  var current = false
   let isPast: Bool
   let use24Hour: Bool
   let nameSize: CGFloat
@@ -381,8 +429,8 @@ private struct PrayerTile: View {
           Image(systemName: prayerSymbol(p.name)).font(DTFont.text(nameSize, weight: .medium))
         }
       }
-      .foregroundColor(isNext ? DTNight.accentText : DTNight.skyTextSecondary)
-      .widgetAccentable(isNext)
+      .foregroundColor(current || isNext ? DTNight.skyText : DTNight.skyTextSecondary)
+      .widgetAccentable(current)
       Text(shortTime(Date(timeIntervalSince1970: p.time), use24Hour))
         .font(DTFont.display(timeSize))
         .monospacedDigit()
@@ -395,9 +443,9 @@ private struct PrayerTile: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     .background(
       RoundedRectangle(cornerRadius: DTRadius.control, style: .continuous)
-        .fill(isNext ? DTNight.accentSoft : DTNight.skyWash)
+        .fill(current ? DTNight.skyHairline : DTNight.skyWash)
     )
-    .opacity(isPast ? 0.55 : 1)
+    .opacity(isPast && !current ? 0.55 : 1)
   }
 }
 
@@ -424,6 +472,7 @@ private struct PrayerGrid: View {
               PrayerTile(
                 p: p,
                 isNext: isNext,
+                current: isCurrent(p, data, now: now),
                 isPast: p.time <= now.timeIntervalSince1970 && !isNext,
                 use24Hour: data.use24Hour ?? false,
                 nameSize: nameSize,
@@ -453,7 +502,7 @@ struct SmallView: View {
         Label {
           Text(displayName(n.name, n.date)).font(DTFont.text(15, weight: .semibold))
         } icon: {
-          Image(systemName: prayerSymbol(n.name)).font(DTFont.text(13, weight: .semibold)).foregroundColor(DTNight.accent)
+          Image(systemName: prayerSymbol(n.name)).font(DTFont.text(13, weight: .semibold)).foregroundColor(DTNight.skyText)
         }
         .foregroundColor(DTNight.skyText)
         Text(timeString(n.date, data.use24Hour ?? false))
@@ -462,7 +511,7 @@ struct SmallView: View {
           .foregroundColor(DTNight.skyText)
           .lineLimit(1)
           .minimumScaleFactor(0.7)
-        (Text("in ").foregroundColor(DTNight.skyTextSecondary) + Text(n.date, style: .timer).foregroundColor(DTNight.accentText))
+        (Text("in ").foregroundColor(DTNight.skyTextSecondary) + Text(n.date, style: .timer).foregroundColor(DTNight.skyText))
           .font(DTFont.text(14, weight: .semibold))
           .monospacedDigit()
           .lineLimit(1)
@@ -470,7 +519,7 @@ struct SmallView: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    .sceneBackground(period: scenePeriod(data, now: now), band: 74, fade: skyFade(data, now: now), date: now)
+    .skyBackground(data, now: now, band: 74)
   }
 }
 
@@ -494,7 +543,7 @@ struct MediumView: View {
         .frame(height: 92)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    .sceneBackground(period: scenePeriod(data, now: now), band: 44, fade: skyFade(data, now: now), date: now)
+    .skyBackground(data, now: now, band: 44)
   }
 }
 
@@ -520,7 +569,7 @@ struct LargeView: View {
           Text(displayName(n.name, n.date))
             .font(DTFont.display(26))
             .foregroundColor(DTNight.skyText)
-          (Text("in ").foregroundColor(DTNight.skyTextSecondary) + Text(n.date, style: .timer).foregroundColor(DTNight.accentText))
+          (Text("in ").foregroundColor(DTNight.skyTextSecondary) + Text(n.date, style: .timer).foregroundColor(DTNight.skyText))
             .font(DTFont.text(15, weight: .semibold))
             .monospacedDigit()
             .lineLimit(1)
@@ -534,7 +583,7 @@ struct LargeView: View {
         .padding(.top, DTSpacing.md)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    .sceneBackground(period: scenePeriod(data, now: now), band: 96, fade: skyFade(data, now: now), date: now)
+    .skyBackground(data, now: now, band: 96)
   }
 }
 
@@ -564,7 +613,7 @@ private struct NightFooter: View {
           .foregroundColor(DTNight.skyTextSecondary)
           GeometryReader { g in
             HStack(spacing: DTSpacing.xxs) {
-              Capsule().fill(DTNight.accent).frame(width: max(0, (g.size.width - DTSpacing.xxs) * CGFloat(day / 86_400)))
+              Capsule().fill(DTNight.skyTextSecondary).frame(width: max(0, (g.size.width - DTSpacing.xxs) * CGFloat(day / 86_400)))
               Capsule().fill(DTNight.info)
             }
           }
@@ -582,7 +631,7 @@ private struct NightFooter: View {
   }
 }
 
-/// Small "Time left": a gold ring filling from the last prayer to the next, the countdown inside.
+/// Small "Time left": a ring filling from the last prayer to the next, the countdown inside.
 struct TimeLeftView: View {
   let data: WidgetData
   let now: Date
@@ -597,7 +646,7 @@ struct TimeLeftView: View {
       Circle().stroke(DTNight.skyHairline, lineWidth: DTSpacing.sm)
       Circle()
         .trim(from: 0, to: CGFloat(progress))
-        .stroke(DTNight.accent, style: StrokeStyle(lineWidth: DTSpacing.sm, lineCap: .round))
+        .stroke(DTNight.skyText, style: StrokeStyle(lineWidth: DTSpacing.sm, lineCap: .round))
         .rotationEffect(.degrees(-90))
         .widgetAccentable()
       if let n = next {
@@ -611,7 +660,7 @@ struct TimeLeftView: View {
             .minimumScaleFactor(0.6)
           Text(displayName(n.name, n.date))
             .font(DTFont.text(12, weight: .semibold))
-            .foregroundColor(DTNight.accentText)
+            .foregroundColor(DTNight.skyText)
           Text(timeString(n.date, data.use24Hour ?? false))
             .font(DTFont.text(11, weight: .medium))
             .monospacedDigit()
@@ -743,7 +792,7 @@ struct HijriInlineView: View {
 // One widget covers the morning trio (Fajr, Sunrise, Dhuhr), the other the
 // afternoon/evening trio (Asr, Maghrib, Isha). Side by side under the clock they
 // show the whole day: each prayer a glyph, its name and its time. Next prayer
-// accented and bold, passed ones dimmed.
+// The prayer whose time we're in accented and bold, as Home boxes it; passed ones dimmed.
 
 private let MORNING_IDS: Set<String> = ["fajr", "sunrise", "dhuhr"]
 private let EVENING_IDS: Set<String> = ["asr", "maghrib", "isha"]
@@ -753,12 +802,11 @@ struct PrayerGroupRectangularView: View {
   let ids: Set<String>
   let now: Date
   var body: some View {
-    let next = nextPrayer(data, now: now)
     // Today's prayers (the day-block `now` falls in) that belong to this group.
     let rows = dayPrayers(data, now: now).filter { ids.contains($0.name.lowercased()) }
     HStack(alignment: .top, spacing: 0) {
       ForEach(rows, id: \.name) { p in
-        let isNext = isUpcoming(p, next)
+        let isNext = isCurrent(p, data, now: now)
         let isPast = p.time <= now.timeIntervalSince1970 && !isNext
         VStack(spacing: 2) {
           Image(systemName: prayerSymbol(p.name))

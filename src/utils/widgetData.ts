@@ -34,5 +34,5 @@ export async function refreshWidgetData(
     const anchor = localDayAnchor(new Date(now.getTime() + d * DAY_MS), tz);
     week.push(toRows(getPrayerTimes(location, anchor, calcMethod, asrMadhab).listRows));
   }
-  await updateWidgetData(cityName, week.flat(), use24Hour);
+  await updateWidgetData(cityName, week.flat(), use24Hour, location);
 }

@@ -10,6 +10,10 @@ extension Color {
 }
 
 let SKY_INK = Color(dtHex: 0x121316)
+/// The real sun high and low (the midday and sunset suns), and the moon (Isha's).
+let SKY_SUN_HIGH = Color(dtHex: 0xFFF4DC)
+let SKY_SUN_LOW = Color(dtHex: 0xF7D9B0)
+let SKY_MOON = Color(dtHex: 0xEDE6F8)
 
 enum SkyBody {
   case sun(x: CGFloat, y: CGFloat, r: CGFloat, color: Color)
@@ -51,8 +55,8 @@ let SKY_SCENES: [String: SkyScenePalette] = [
       clouds: true
     ),
     "asr": SkyScenePalette(
-      sky: [Color(dtHex: 0x5F7E7C), Color(dtHex: 0x93A89E), Color(dtHex: 0xC2B9A0)],
-      ridges: [Color(dtHex: 0x8E9A8C), Color(dtHex: 0x5F6E68), Color(dtHex: 0x36404A)],
+      sky: [Color(dtHex: 0x6F93B3), Color(dtHex: 0xA3BDD3), Color(dtHex: 0xE2D6C0)],
+      ridges: [Color(dtHex: 0x8FA3B5), Color(dtHex: 0x65798E), Color(dtHex: 0x3E4C60)],
       body: .sun(x: 304, y: 128, r: 20, color: Color(dtHex: 0xF3D9A6)),
       stars: 0,
       starOpacity: 0,
@@ -60,7 +64,7 @@ let SKY_SCENES: [String: SkyScenePalette] = [
     ),
     "maghrib": SkyScenePalette(
       sky: [Color(dtHex: 0x3B2E4F), Color(dtHex: 0x8A5A6A), Color(dtHex: 0xD98C6A), Color(dtHex: 0xE9A27A)],
-      ridges: [],
+      ridges: [Color(dtHex: 0x8A6A78), Color(dtHex: 0x5E4862), Color(dtHex: 0x3A2D45)],
       body: .sun(x: 282, y: 238, r: 46, color: Color(dtHex: 0xF7D9B0)),
       stars: 5,
       starOpacity: 0.3,
@@ -184,98 +188,112 @@ private func ridgeNear() -> Path {
   return p
 }
 
-private func skyline() -> Path {
+/// The low hill in front, in the app's ink (Home has no skyline: the ground settles into the page).
+private func front() -> Path {
   var p = Path()
-    p.move(to: CGPoint(x: 0, y: 318))
-    p.addLine(to: CGPoint(x: 390, y: 318))
+    p.move(to: CGPoint(x: 0, y: 310))
+    p.addCurve(to: CGPoint(x: 230, y: 304), control1: CGPoint(x: 70, y: 298), control2: CGPoint(x: 150, y: 313))
+    p.addCurve(to: CGPoint(x: 390, y: 299), control1: CGPoint(x: 292, y: 297), control2: CGPoint(x: 344, y: 308))
     p.addLine(to: CGPoint(x: 390, y: 340))
     p.addLine(to: CGPoint(x: 0, y: 340))
     p.closeSubpath()
-    p.move(to: CGPoint(x: 18, y: 318))
-    p.addLine(to: CGPoint(x: 18, y: 298))
-    p.addLine(to: CGPoint(x: 128, y: 298))
-    p.addLine(to: CGPoint(x: 128, y: 318))
-    p.closeSubpath()
-    p.move(to: CGPoint(x: 48, y: 298))
-    p.addCurve(to: CGPoint(x: 73, y: 268), control1: CGPoint(x: 48, y: 280), control2: CGPoint(x: 60, y: 270))
-    p.addCurve(to: CGPoint(x: 98, y: 298), control1: CGPoint(x: 86, y: 270), control2: CGPoint(x: 98, y: 280))
-    p.closeSubpath()
-    p.move(to: CGPoint(x: 72, y: 268))
-    p.addLine(to: CGPoint(x: 72, y: 258))
-    p.addLine(to: CGPoint(x: 74, y: 258))
-    p.addLine(to: CGPoint(x: 74, y: 268))
-    p.closeSubpath()
-    p.move(to: CGPoint(x: 140, y: 318))
-    p.addLine(to: CGPoint(x: 140, y: 256))
-    p.addLine(to: CGPoint(x: 147, y: 256))
-    p.addLine(to: CGPoint(x: 147, y: 318))
-    p.closeSubpath()
-    p.move(to: CGPoint(x: 138, y: 262))
-    p.addLine(to: CGPoint(x: 149, y: 262))
-    p.addLine(to: CGPoint(x: 149, y: 265))
-    p.addLine(to: CGPoint(x: 138, y: 265))
-    p.closeSubpath()
-    p.move(to: CGPoint(x: 140, y: 256))
-    p.addLine(to: CGPoint(x: 143.5, y: 242))
-    p.addLine(to: CGPoint(x: 147, y: 256))
-    p.closeSubpath()
-    p.move(to: CGPoint(x: 226, y: 318))
-    p.addLine(to: CGPoint(x: 226, y: 284))
-    p.addLine(to: CGPoint(x: 340, y: 284))
-    p.addLine(to: CGPoint(x: 340, y: 318))
-    p.closeSubpath()
-    p.move(to: CGPoint(x: 246, y: 284))
-    p.addLine(to: CGPoint(x: 246, y: 277))
-    p.addLine(to: CGPoint(x: 318, y: 277))
-    p.addLine(to: CGPoint(x: 318, y: 284))
-    p.closeSubpath()
-    p.move(to: CGPoint(x: 248, y: 277))
-    p.addCurve(to: CGPoint(x: 282, y: 230), control1: CGPoint(x: 248, y: 247), control2: CGPoint(x: 266, y: 233))
-    p.addCurve(to: CGPoint(x: 316, y: 277), control1: CGPoint(x: 298, y: 233), control2: CGPoint(x: 316, y: 247))
-    p.closeSubpath()
-    p.move(to: CGPoint(x: 281, y: 230))
-    p.addLine(to: CGPoint(x: 281, y: 214))
-    p.addLine(to: CGPoint(x: 283, y: 214))
-    p.addLine(to: CGPoint(x: 283, y: 230))
-    p.closeSubpath()
-    p.move(to: CGPoint(x: 212, y: 318))
-    p.addLine(to: CGPoint(x: 212, y: 230))
-    p.addLine(to: CGPoint(x: 222, y: 230))
-    p.addLine(to: CGPoint(x: 222, y: 318))
-    p.closeSubpath()
-    p.move(to: CGPoint(x: 209, y: 264))
-    p.addLine(to: CGPoint(x: 225, y: 264))
-    p.addLine(to: CGPoint(x: 225, y: 268))
-    p.addLine(to: CGPoint(x: 209, y: 268))
-    p.closeSubpath()
-    p.move(to: CGPoint(x: 212, y: 230))
-    p.addLine(to: CGPoint(x: 217, y: 210))
-    p.addLine(to: CGPoint(x: 222, y: 230))
-    p.closeSubpath()
-    p.move(to: CGPoint(x: 346, y: 318))
-    p.addLine(to: CGPoint(x: 346, y: 238))
-    p.addLine(to: CGPoint(x: 356, y: 238))
-    p.addLine(to: CGPoint(x: 356, y: 318))
-    p.closeSubpath()
-    p.move(to: CGPoint(x: 343, y: 270))
-    p.addLine(to: CGPoint(x: 359, y: 270))
-    p.addLine(to: CGPoint(x: 359, y: 274))
-    p.addLine(to: CGPoint(x: 343, y: 274))
-    p.closeSubpath()
-    p.move(to: CGPoint(x: 346, y: 238))
-    p.addLine(to: CGPoint(x: 351, y: 220))
-    p.addLine(to: CGPoint(x: 356, y: 238))
-    p.closeSubpath()
-    p.move(to: CGPoint(x: 362, y: 318))
-    p.addLine(to: CGPoint(x: 362, y: 300))
-    p.addLine(to: CGPoint(x: 390, y: 300))
-    p.addLine(to: CGPoint(x: 390, y: 318))
-    p.closeSubpath()
-    p.move(to: CGPoint(x: 364, y: 300))
-    p.addCurve(to: CGPoint(x: 377, y: 283), control1: CGPoint(x: 364, y: 290), control2: CGPoint(x: 370, y: 284))
-    p.addCurve(to: CGPoint(x: 390, y: 300), control1: CGPoint(x: 384, y: 284), control2: CGPoint(x: 390, y: 290))
-    p.closeSubpath()
   return p
+}
+
+// MARK: - The real sky (src/components/sky/skyStage.ts)
+
+private let RAD = Double.pi / 180
+
+/// Days since J2000 and the sidereal time, for the sun's and moon's places.
+private func j2000(_ date: Date) -> Double { date.timeIntervalSince1970 / 86400 + 2440587.5 - 2451545 }
+
+/// The sun's height above the horizon (degrees) and whether it is still climbing (morning).
+func sunPosition(_ date: Date, lat: Double, lon: Double) -> (altitude: Double, rising: Bool) {
+  let n = j2000(date)
+  let L = (280.46 + 0.9856474 * n).truncatingRemainder(dividingBy: 360)
+  let g = (357.528 + 0.9856003 * n).truncatingRemainder(dividingBy: 360) * RAD
+  let lambda = (L + 1.915 * sin(g) + 0.02 * sin(2 * g)) * RAD
+  let eps = (23.439 - 0.0000004 * n) * RAD
+  let ra = atan2(cos(eps) * sin(lambda), cos(lambda))
+  let dec = asin(sin(eps) * sin(lambda))
+  let gmst = (18.697374558 + 24.06570982441908 * n).truncatingRemainder(dividingBy: 24)
+  let ha = (gmst * 15 + lon) * RAD - ra
+  let phi = lat * RAD
+  let altitude = asin(sin(phi) * sin(dec) + cos(phi) * cos(dec) * cos(ha)) / RAD
+  return (altitude, sin(ha) < 0)
+}
+
+/// Where a sun or moon sits: x 0..1 across (facing the equator, east to west), h its height as a share
+/// of the highest it climbs today (below 0 under the horizon).
+struct SkyLight {
+  let x: Double
+  let h: Double
+}
+
+private func placeOf(_ ra: Double, _ dec: Double, _ date: Date, _ lat: Double, _ lon: Double) -> SkyLight {
+  let n = j2000(date)
+  let gmst = (18.697374558 + 24.06570982441908 * n).truncatingRemainder(dividingBy: 24)
+  let ha = (gmst * 15 + lon) * RAD - ra
+  let phi = lat * RAD
+  let alt = asin(sin(phi) * sin(dec) + cos(phi) * cos(dec) * cos(ha)) / RAD
+  let az = (atan2(-sin(ha) * cos(dec), cos(phi) * sin(dec) - sin(phi) * cos(dec) * cos(ha)) / RAD + 360).truncatingRemainder(dividingBy: 360)
+  let rel = lat >= 0 ? az - 180 : (az + 180).truncatingRemainder(dividingBy: 360) - 180
+  let x = min(1, max(0, 0.5 + (lat >= 0 ? rel : -rel) / 240))
+  let peak = max(10, 90 - abs(lat - dec / RAD))
+  return SkyLight(x: x, h: alt / peak)
+}
+
+/// The real sun and moon for this moment and place (about a degree: plenty for a drawing).
+func skyLights(_ date: Date, lat: Double, lon: Double) -> (sun: SkyLight, moon: SkyLight) {
+  let n = j2000(date)
+  let eps = (23.439 - 0.0000004 * n) * RAD
+  func toEq(_ lambda: Double, _ beta: Double) -> (Double, Double) {
+    let ra = atan2(sin(lambda) * cos(eps) - tan(beta) * sin(eps), cos(lambda))
+    let dec = asin(sin(beta) * cos(eps) + cos(beta) * sin(eps) * sin(lambda))
+    return (ra, dec)
+  }
+  let L = (280.46 + 0.9856474 * n) * RAD
+  let g = (357.528 + 0.9856003 * n) * RAD
+  let s = toEq(L + (1.915 * sin(g) + 0.02 * sin(2 * g)) * RAD, 0)
+  let Lm = (218.316 + 13.176396 * n) * RAD
+  let Mm = (134.963 + 13.064993 * n) * RAD
+  let F = (93.272 + 13.22935 * n) * RAD
+  let m = toEq(Lm + 6.289 * RAD * sin(Mm), 5.128 * RAD * sin(F))
+  return (placeOf(s.0, s.1, date, lat, lon), placeOf(m.0, m.1, date, lat, lon))
+}
+
+/// One sky turning into the next over a band of sun heights, eased.
+private func across(_ from: String, _ to: String, _ alt: Double, _ a: Double, _ b: Double) -> (String, SkyFade?) {
+  let k = (alt - a) / (b - a)
+  if k <= 0 { return (from, nil) }
+  if k >= 1 { return (to, nil) }
+  return (from, SkyFade(to: to, k: k * k * (3 - 2 * k)))
+}
+
+/// The sky for this moment, from where the sun really is (as Home): the sunset sky while the sun is
+/// low, not for the whole of Maghrib; dark before Isha if the sky is dark by then.
+func skyStage(_ date: Date, lat: Double, lon: Double, afterAsr: Bool, toAsr: SkyFade?, beforeMidnight: Bool) -> (period: String, fade: SkyFade?) {
+  let (alt, rising) = sunPosition(date, lat: lat, lon: lon)
+  if rising {
+    if alt < -18 { return ("night", nil) }
+    if alt < -12 { return across("night", "fajr", alt, -18, -12) }
+    if alt < -4 { return ("fajr", nil) }
+    if alt < 0 { return across("fajr", "sunrise", alt, -4, 0) }
+    if alt < 6 { return ("sunrise", nil) }
+    if alt < 12 { return across("sunrise", "dhuhr", alt, 6, 12) }
+    return ("dhuhr", nil)
+  }
+  let day = afterAsr ? "asr" : "dhuhr"
+  if alt > 10 { return (day, afterAsr ? nil : toAsr) }
+  if alt > 4 { return across(day, "maghrib", alt, 10, 4) }
+  if alt > -3 { return ("maghrib", nil) }
+  if alt > -10 { return across("maghrib", "isha", alt, -3, -10) }
+  return (beforeMidnight ? "isha" : "night", nil)
+}
+
+private func smooth(_ a: Double, _ b: Double, _ v: Double) -> Double {
+  let k = min(1, max(0, (v - a) / (b - a)))
+  return k * k * (3 - 2 * k)
 }
 
 /// A cumulus: flat base plus uneven puffs, as one path so overlaps don't darken. (x, y) = left end of the base.
@@ -298,6 +316,8 @@ struct SkySceneView: View {
   var labelTopLeft: Bool = false
   var fade: SkyFade? = nil
   var date: Date = Date()
+  /// The real sun and moon, where they are (Home's): drawn in place of the scene's own.
+  var lights: (sun: SkyLight, moon: SkyLight)? = nil
 
   var body: some View {
     GeometryReader { geo in
@@ -328,11 +348,16 @@ struct SkySceneView: View {
           cloud(70, 140, 50, 16).applying(t).fill(Color.white.opacity(alpha * 0.55))
           cloud(236, 180, 110, 22).applying(t).fill(tint.opacity(alpha * 0.8))
         }
-        // One sun or moon at a time: whichever half of the fade this is.
-        bodyShape(placed(k < 0.5 ? scene.body : next!.body, visibleTop: 340 - geo.size.height / s), t)
+        if let lights {
+          realBodies(lights, visibleTop: 340 - geo.size.height / s, t)
+        } else {
+          // One sun or moon at a time: whichever half of the fade this is.
+          bodyShape(placed(k < 0.5 ? scene.body : next!.body, visibleTop: 340 - geo.size.height / s), t)
+        }
         ridges(scene, t).opacity(next != nil && next!.ridges.isEmpty ? 1 - k : 1)
         if let next { ridges(next, t).opacity(k) }
-        skyline().applying(t).fill(SKY_INK)
+        front().applying(t).fill(SKY_INK)
+        Rectangle().fill(SKY_INK).frame(width: 392 * s, height: 22 * s).position(x: geo.size.width / 2, y: geo.size.height - 11 * s)
       }
     }
   }
@@ -354,6 +379,39 @@ struct SkySceneView: View {
         ridgeFar().applying(t).fill(scene.ridges[0])
         ridgeMid().applying(t).fill(scene.ridges[1])
         ridgeNear().applying(t).fill(scene.ridges[2])
+      }
+    }
+  }
+
+  /// The real sun and moon in the open sky above the hills: across by where they are, up by how high
+  /// they've climbed, sinking behind the hills as they set. The moon only once the sun is down; the
+  /// sun warmer as it gets low.
+  @ViewBuilder
+  private func realBodies(_ l: (sun: SkyLight, moon: SkyLight), visibleTop: CGFloat, _ t: CGAffineTransform) -> some View {
+    let horizon: CGFloat = 212
+    let room = horizon - visibleTop
+    let fit = { (r: CGFloat) in max(6, min(r, room / 2 - 4)) }
+    let place = { (light: SkyLight, r: CGFloat) -> CGPoint in
+      let top = visibleTop + r + 4
+      return CGPoint(x: 24 + CGFloat(light.x) * 342, y: horizon - CGFloat(light.h) * (horizon - top))
+    }
+    let sunShown = smooth(-0.03, 0.01, l.sun.h)
+    let moonShown = (1 - smooth(-0.04, 0.02, l.sun.h)) * smooth(-0.03, 0.01, l.moon.h)
+    let low = 1 - smooth(0.05, 0.4, l.sun.h)
+    let sr = fit(17)
+    let sp = place(l.sun, sr)
+    let mr = fit(13)
+    let mp = place(l.moon, mr)
+    ZStack {
+      if moonShown > 0 {
+        moonShape(mp.x, mp.y, mr).applying(t).fill(SKY_MOON).opacity(moonShown)
+      }
+      if sunShown > 0 {
+        ZStack {
+          Path(ellipseIn: CGRect(x: sp.x - sr, y: sp.y - sr, width: sr * 2, height: sr * 2)).applying(t).fill(SKY_SUN_HIGH)
+          Path(ellipseIn: CGRect(x: sp.x - sr, y: sp.y - sr, width: sr * 2, height: sr * 2)).applying(t).fill(SKY_SUN_LOW).opacity(low)
+        }
+        .opacity(sunShown)
       }
     }
   }

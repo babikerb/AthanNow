@@ -285,11 +285,11 @@ export default function AthanScreen() {
   const heroText = 68 * Math.min(fs, 1.3) + 30 * fs + 22 * fs;
   const rowFull = Math.max(44, 24 * fs + 16);
   const rowTight = Math.max(36, 24 * fs + 8);
-  const needs = (row: number, rule: boolean, zoneMin: number) =>
-    topBlock + zoneMin + heroText + (rule ? t.spacing.sm + 2 : 0) + t.spacing.md + 6 * row + thirdsH + ayahBlock + noticeH + hillsH;
-  const fits = (row: number, rule: boolean, zoneMin: number) => needs(row, rule, zoneMin) <= winH;
+  const needs = (row: number, rule: boolean, zoneMin: number, night = true) =>
+    topBlock + zoneMin + heroText + (rule ? t.spacing.sm + 2 : 0) + t.spacing.md + 6 * row + (night ? thirdsH : 0) + ayahBlock + noticeH + hillsH;
+  const fits = (row: number, rule: boolean, zoneMin: number, night = true) => needs(row, rule, zoneMin, night) <= winH;
   const rowSnug = Math.max(32, 22 * fs + 6);
-  const level = fits(rowFull, true, 72) ? 0 : fits(rowTight, true, 72) ? 1 : fits(rowTight, false, 72) ? 2 : fits(rowTight, false, 36) ? 3 : 4;
+  const level = fits(rowFull, true, 72) ? 0 : fits(rowTight, true, 72) ? 1 : fits(rowTight, false, 72) ? 2 : fits(rowTight, false, 36) ? 3 : fits(rowSnug, false, 24) ? 4 : 5;
   // With room to spare, the list takes most of it: rows grow to 52 pt and their type a step, and the
   // rest is left to the open sky and the gap above the ayah.
   const spare = level === 0 && !large ? Math.max(0, winH - needs(rowFull, true, 72)) : 0;
@@ -298,9 +298,10 @@ export default function AthanScreen() {
   const rowMin = level >= 4 ? rowSnug : level >= 1 ? rowTight : rowRoomy;
   const dropProgress = level >= 2;
   const minZone = level >= 4 ? 24 : level >= 3 ? 36 : 72;
-  // Even at its tightest it doesn't fit (a small phone, a long notice): the page scrolls instead of
-  // running the list into the hills.
-  const scroll = large || !fits(rowSnug, false, 24);
+  // Home is one fixed screen: at its tightest the last third's line goes. It scrolls only at the
+  // accessibility text sizes.
+  const showThirds = level < 5;
+  const scroll = large;
 
   // The launch overlay draws this same sky, so handing over to Home only reveals the text.
   useEffect(() => {
@@ -548,7 +549,7 @@ export default function AthanScreen() {
               );
             })}
             {/* Under Isha, when tonight's last third begins. No divider. */}
-            {thirds && (
+            {thirds && showThirds && (
               <View style={styles.thirds} accessible accessibilityLabel={`Last third of the night at ${formatClock(thirds.last, use24Hour, tz)}`}>
                 <Text variant="footnote" maxFontSizeMultiplier={maxScale} style={ink2}>
                   Last third of the night
