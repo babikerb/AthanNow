@@ -20,7 +20,7 @@ public class RecitationMicModule: Module {
   // The harakat model on a queue of its own: an ayah's second or more never holds up the follower.
   private var vowels: VowelHearing?
   private let vowelQueue = DispatchQueue(label: "recitation.vowels", qos: .utility)
-  // The test's cues: a soft bell as it starts, and "hasbuk" as it ends, as a teacher says it.
+  // The test's cues: two soft rising notes as it starts, and "hasbuk" as it ends, as a teacher says it.
   private var tone: AVAudioPlayer?
   private let voice = AVSpeechSynthesizer()
 
@@ -49,7 +49,7 @@ public class RecitationMicModule: Module {
       self?.stop(reason: nil)
     }
 
-    /// A cue for the test: "start", a soft bell (in the session the microphone has open, so it plays
+    /// A cue for the test: "start", two soft rising notes (in the session the microphone has open, so it plays
     /// over the speaker while it listens); "end", حَسْبُك in an Arabic voice, recorded at the start.
     AsyncFunction("cue") { [weak self] (kind: String) in
       DispatchQueue.main.async { self?.cue(kind) }
@@ -191,7 +191,7 @@ public class RecitationMicModule: Module {
       return
     }
     tone = try? AVAudioPlayer(data: RecitationMicModule.chimeWav())
-    tone?.volume = 0.5
+    tone?.volume = 0.8
     tone?.play()
     // The test has begun: "hasbuk" recorded now, so the end plays it without the speech voice's
     // delay in starting.
@@ -242,23 +242,22 @@ public class RecitationMicModule: Module {
     var rate = 22_050
   }
 
-  /// A soft bell for the start: two notes a fifth apart (G5 then D6), each struck and left to ring
-  /// down, with a quiet overtone; no hard edge, nothing like a beep.
+  /// The start: two quick, round notes stepping up a fourth (C6 then F6), each struck and gone in a
+  /// moment, with a quiet octave above it.
   private static func chimeWav() -> Data {
-    let rate = 44_100, count = Int(Double(rate) * 0.9)
-    var pcm = [Int16](repeating: 0, count: count)
-    let notes: [(f: Double, at: Double)] = [(783.99, 0), (1174.66, 0.12)]
+    let rate = 44_100, count = Int(Double(rate) * 0.45)
+    var out = [Double](repeating: 0, count: count)
+    let notes: [(f: Double, at: Double)] = [(523.25, 0), (698.46, 0.12)]
     for i in 0..<count {
       let t = Double(i) / Double(rate)
-      var v = 0.0
       for n in notes where t >= n.at {
         let u = t - n.at
-        let strike = min(1, u / 0.004)
-        let ring = exp(-u / 0.28)
-        v += strike * ring * (sin(2 * .pi * n.f * u) + 0.25 * sin(2 * .pi * n.f * 2.76 * u) * exp(-u / 0.08))
+        let e = min(1, u / 0.003) * exp(-u / 0.10)
+        out[i] += e * (sin(2 * .pi * n.f * u) * exp(-u * 3) + 0.25 * sin(2 * .pi * n.f * 2 * u) * exp(-u * 6))
       }
-      pcm[i] = Int16(max(-1, min(1, v * 0.32)) * Double(Int16.max))
     }
+    let peak = out.map(abs).max() ?? 1
+    let pcm = out.map { Int16(max(-1, min(1, $0 / peak * 0.3)) * Double(Int16.max)) }
     return wav(pcm, rate: rate)
   }
 
