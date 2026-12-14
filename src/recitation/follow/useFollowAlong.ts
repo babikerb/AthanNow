@@ -389,7 +389,8 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
             // Only once it's sure: STOP_AFTER words after the slip said properly. A hearing that runs
             // ahead marks the words it jumped as missed, and the next hearings take that back.
             // A passage with an end, recited to it: heard once more as final, then done.
-            if (endIdx >= 0 && (tr.cursor > endIdx || (tr.lead > endIdx && got.level < QUIET))) {
+            // Settled there (two hearings agree), not one hearing running ahead to it.
+            if (endIdx >= 0 && (tr.cursor > endIdx || (tr.cursor >= endIdx && tr.lead > endIdx && got.level < QUIET))) {
               const last = await hear(WINDOW_SECONDS);
               await session.step(last, last.level, true);
               if (!live()) break;
@@ -475,9 +476,13 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
       const w = words[Math.min(i, words.length - 1)];
       return { surah: w.surah ?? surah, ayah: w.ayah, word: w.pos };
     };
-    const slipAt = (i: number) => progress.status[i] === 'missed' || progress.status[i] === 'wrong' || peeked.has(i);
+    // From memory, nothing past the word reached shows: a hearing that runs ahead marks the words it
+    // jumped as missed until the next hearings take it back, and those words aren't said yet.
+    const ahead = (i: number) => fromMemory && i > shown;
+    const slipAt = (i: number) => !ahead(i) && (progress.status[i] === 'missed' || progress.status[i] === 'wrong' || peeked.has(i));
     const marks: WordMark[] = [];
     progress.status.forEach((s, i) => {
+      if (ahead(i) && !peeked.has(i)) return;
       // Words it wasn't sure of stay unmarked: only what it is sure was missed or changed shows, and
       // from memory, the words peeked at.
       if (s === 'missed' || s === 'wrong') marks.push({ ...ref(i), kind: s });
@@ -497,7 +502,7 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
       slips: slipsOf(words, progress.status, surah, progress.letters, peeked, progress.vowels),
       id: sessionId,
     };
-  }, [words, progress, surah, start, shown, sessionId, peeked]);
+  }, [words, progress, surah, start, shown, sessionId, peeked, fromMemory]);
 
   // A recitation ended (stopped, or the end reached): kept in the history, once, if anything was
   // recited. Words before where the reciter began aren't theirs.

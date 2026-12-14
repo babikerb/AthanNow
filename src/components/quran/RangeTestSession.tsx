@@ -182,6 +182,9 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
 
   // The round being listened to: until it is, the follower's words are the last round's.
   const [live, setLive] = useState(-1);
+  // Where the card's words sit, to scroll along as they're said.
+  const scroller = React.useRef<ScrollView>(null);
+  const layout = React.useRef({ box: 0, view: 0, rows: new Map<number, number>() });
   useEffect(() => {
     if (follow.phase.kind === 'listening') setLive(index);
   }, [follow.phase.kind, index]);
@@ -292,18 +295,20 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
       if (w.end) return true;
       const i = indexOf.get(wordKey(w.surah, w.ayah, w.pos));
       const st = i != null ? card?.status[i] : undefined;
-      const slip = st === 'missed' || st === 'wrong';
       const peeked = i != null && !!card?.peeked.has(i);
       // A round ended: the whole passage shows, to read over before the next card.
-      return given++ < HINT || showing != null || (i != null && card != null && i <= card.shown) || slip || peeked;
+      // Only up to the word reached: a slip past it is a hearing running ahead, not yet the reciter's.
+      return given++ < HINT || showing != null || (i != null && card != null && i <= card.shown) || peeked;
     });
-    return (
-      <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', rowGap: t.spacing.sm }}>
+    let here = -1;
+    const laid = (
+      <View onLayout={(e) => (layout.current.box = e.nativeEvent.layout.y)} style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', rowGap: t.spacing.sm }}>
         {list.map((w, k) => {
           const shown = isShown[k];
           const i = indexOf.get(wordKey(w.surah, w.ayah, w.pos));
           const st = i != null ? card?.status[i] : undefined;
           const peeked = i != null && !!card?.peeked.has(i);
+          if (i != null && card != null && i === card.shown) here = k;
           const color = w.end ? t.c.textSecondary : st === 'wrong' ? t.c.danger : st === 'missed' ? t.c.warning : peeked ? t.c.textSecondary : t.c.text;
           // A bar's rounded ends: where the hidden words before or after it stop.
           const runStart = !shown && (k === 0 || isShown[k - 1]);
@@ -311,6 +316,7 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
           return (
             <View
               key={`${w.surah}:${w.ayah}:${w.pos}:${w.end ? 'e' : 'w'}`}
+              onLayout={(e) => layout.current.rows.set(k, e.nativeEvent.layout.y)}
               accessibilityElementsHidden={!shown}
               style={{
                 paddingHorizontal: t.spacing.xs,
@@ -329,7 +335,21 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
         })}
       </View>
     );
+    return { laid, here };
   })();
+
+  // Following the reciter down the card: the line being said kept a third of the way down.
+  useEffect(() => {
+    if (words.here < 0) return;
+    const y = layout.current.rows.get(words.here);
+    if (y == null) return;
+    scroller.current?.scrollTo({ y: Math.max(0, layout.current.box + y - layout.current.view / 3), animated: !t.reduceMotion });
+  }, [words.here]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A new card starts at its top.
+  useEffect(() => {
+    layout.current.rows.clear();
+    scroller.current?.scrollTo({ y: 0, animated: false });
+  }, [index]);
 
   const weak = rounds.filter((_, i) => results[i] && results[i].kind !== 'clean').map((r) => r.start);
   const clean = results.filter((r) => r.kind === 'clean').length;
@@ -382,8 +402,8 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
                     </Text>
                   </View>
                 ) : (
-                  <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} showsVerticalScrollIndicator={false}>
-                    {words}
+                  <ScrollView ref={scroller} onLayout={(e) => (layout.current.view = e.nativeEvent.layout.height)} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} showsVerticalScrollIndicator={false}>
+                    {words.laid}
                   </ScrollView>
                 )}
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: t.spacing.sm }}>
