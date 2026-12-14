@@ -134,6 +134,9 @@ function MainTabs() {
           component={SettingsScreen}
           options={{
             title: 'Settings',
+            // Set apart at the tab bar's end, the icon alone in its own glass circle (iOS 26), as the
+            // system's own apps set apart Search. VoiceOver still reads its title.
+            role: 'search',
             tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('gearshape', focused)
           } as any}
         />
