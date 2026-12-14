@@ -9,11 +9,11 @@ import { haptic } from '../../design/haptics';
 import { ListGroup, ListRow } from '../../design/List';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
-import { nextInRange, pickRounds, rangeLabel, roundsFor, storeLast, type AyahRef, type TestRange } from '../../quran/ranges';
+import { nextInRange, pageOfAyah, pickRounds, rangeLabel, roundsFor, storeLast, TOTAL_PAGES, type AyahRef, type TestRange } from '../../quran/ranges';
 import { loadHistory } from '../../recitation/follow/history';
 import { useFollowAlong } from '../../recitation/follow/useFollowAlong';
 import { surahWords } from '../../recitation/follow/words';
-import { toArabicNumber } from '../../utils/quran';
+import { ensureFont, fetchMushafPage, glyph } from '../../utils/mushaf';
 import { arabicStyle, palette, radius, space, TOUCH_TARGET } from '../../theme/theme';
 import { Glass } from '../../design/Glass';
 import { Sheet } from '../Sheet';
@@ -36,7 +36,7 @@ const tintOf = (i: number) => palette.testCards[i % palette.testCards.length];
 
 type Result = { kind: 'clean' | 'missed' | 'wrong' | 'skipped'; slips: number; peeks: number };
 /** A word of a round's passage, as printed. */
-type CardWord = { surah: number; ayah: number; pos: number; text: string };
+type CardWord = { surah: number; ayah: number; pos: number; glyph: string; font: string; end: boolean };
 type Round = { start: AyahRef; end: AyahRef; words: CardWord[] };
 const wordKey = (s: number, a: number, p: number) => s * 1_000_000 + a * 1000 + p;
 
@@ -47,6 +47,33 @@ const placeOf = (r: Round) => {
 };
 const resultLabel = (r: Result) =>
   r.kind === 'clean' ? (r.peeks ? `Clean, ${r.peeks} peeked` : 'Clean') : r.kind === 'skipped' ? 'Skipped' : r.kind === 'wrong' ? (r.slips > 1 ? `${r.slips} slips` : 'A word said differently') : r.slips > 1 ? `${r.slips} slips` : 'A word missed';
+
+/**
+ * The passage as the mushaf prints it: each word (and each ayah's end marker) as its glyph in its
+ * page's QCF font, the reader's own faces. Its pages fetched, and their fonts loaded.
+ */
+async function mushafWords(start: AyahRef, end: AyahRef): Promise<CardWord[]> {
+  const from = pageOfAyah(start.surah, start.ayah);
+  const to = Math.min(TOTAL_PAGES, pageOfAyah(end.surah, end.ayah) + 1);
+  const key = (s: number, a: number) => s * 1000 + a;
+  const lo = key(start.surah, start.ayah);
+  const hi = key(end.surah, end.ayah);
+  const out: CardWord[] = [];
+  for (let p = from; p <= to; p++) {
+    const page = await fetchMushafPage(p).catch(() => null);
+    if (!page) continue;
+    for (const line of page.lines)
+      for (const w of line.words) {
+        if ((w.type !== 'word' && w.type !== 'end') || !w.verse_key) continue;
+        const [s, a] = w.verse_key.split(':').map(Number);
+        const k = key(s, a);
+        if (k < lo || k > hi) continue;
+        out.push({ surah: s, ayah: a, pos: w.position ?? 0, glyph: glyph(w), font: w.font, end: w.type === 'end' });
+      }
+  }
+  await Promise.all([...new Set(out.map((w) => w.font))].map((f) => ensureFont(f).catch(() => {})));
+  return out;
+}
 
 /**
  * A test on a range, a round at a time, as a sheikh tests: each round gives the first words of a
@@ -124,12 +151,7 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
         for (let next = nextInRange(r, e); next && next.surah === start.surah; next = nextInRange(r, e)) e = next;
         if (e.ayah === lastAyah) end = e;
       }
-      // Every word of the passage, to lay the card out whole from the start: the words to come as boxes.
-      const after = end.surah !== start.surah ? await surahWords(end.surah).catch(() => []) : [];
-      const all = [...words.map((w) => ({ ...w, surah: start.surah })), ...after.map((w) => ({ ...w, surah: end.surah }))];
-      const inIt = (w: { surah: number; ayah: number }) =>
-        (w.surah > start.surah || w.ayah >= start.ayah) && (w.surah < end.surah || w.ayah <= end.ayah) && (w.surah === start.surah || w.surah === end.surah);
-      const round: Round = { start, end, words: all.filter(inIt).map((w) => ({ surah: w.surah, ayah: w.ayah, pos: w.pos, text: w.text ?? w.heard })) };
+      const round: Round = { start, end, words: await mushafWords(start, end) };
       if (!only && overlaps(round)) {
         spare.push(round);
         continue;
@@ -227,6 +249,7 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
   );
 
   const status = (() => {
+    if (!rounds.length) return 'Getting the pages ready';
     if (showing) return resultLabel(showing);
     if (count != null) return 'Get ready';
     switch (follow.phase.kind) {
@@ -258,55 +281,54 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
     return m;
   }, [passage, round]);
 
-  // The passage laid out whole, right to left: the first words given, the words said as they're said,
-  // and what's still to come of each ayah as one box (so where each ayah ends is in view), then the
-  // ayah's end marker.
-  const ink = arabicStyle('ayah');
+  // The passage as the mushaf prints it, laid out whole from the start, right to left, every word in
+  // its place: the words given and the words said show; each word still to come sits under a bar, the
+  // bars of an ayah's words run together, and each ayah's end marker shows. Nothing moves as words come.
+  const size = arabicStyle('ayah').fontSize ?? 24;
   const words = (() => {
     const list = round?.words ?? [];
-    const out: React.ReactNode[] = [];
-    let hidden: CardWord[] = [];
-    const box = () => {
-      if (!hidden.length) return;
-      const first = hidden[0];
-      out.push(
-        <View key={`box${first.surah}:${first.ayah}:${first.pos}`} accessibilityElementsHidden style={{ maxWidth: '100%', flexDirection: 'row-reverse', flexWrap: 'wrap', columnGap: t.spacing.sm, borderRadius: radius.sm, backgroundColor: t.c.surface2, paddingHorizontal: t.spacing.xs }}>
-          {hidden.map((h) => (
-            <RNText key={h.pos} style={[ink, { color: 'transparent' }]}>
-              {h.text}
-            </RNText>
-          ))}
-        </View>,
-      );
-      hidden = [];
-    };
-    list.forEach((w, k) => {
+    let given = 0;
+    const isShown = list.map((w) => {
+      if (w.end) return true;
       const i = indexOf.get(wordKey(w.surah, w.ayah, w.pos));
       const st = i != null ? card?.status[i] : undefined;
       const slip = st === 'missed' || st === 'wrong';
       const peeked = i != null && !!card?.peeked.has(i);
       // A round ended: the whole passage shows, to read over before the next card.
-      const shown = k < HINT || showing != null || (i != null && card != null && i <= card.shown) || slip || peeked;
-      if (shown) {
-        box();
-        const color = st === 'wrong' ? t.c.danger : st === 'missed' ? t.c.warning : peeked ? t.c.textSecondary : t.c.text;
-        out.push(
-          <RNText key={`${w.surah}:${w.ayah}:${w.pos}`} style={[ink, { color }]}>
-            {w.text}
-          </RNText>,
-        );
-      } else hidden.push(w);
-      const last = k === list.length - 1 || list[k + 1].ayah !== w.ayah || list[k + 1].surah !== w.surah;
-      if (last) {
-        box();
-        out.push(
-          <RNText key={`end${w.surah}:${w.ayah}`} style={[ink, { color: t.c.textSecondary }]}>
-            {toArabicNumber(w.ayah)}
-          </RNText>,
-        );
-      }
+      return given++ < HINT || showing != null || (i != null && card != null && i <= card.shown) || slip || peeked;
     });
-    return <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', rowGap: t.spacing.xs, columnGap: t.spacing.sm }}>{out}</View>;
+    return (
+      <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', rowGap: t.spacing.sm }}>
+        {list.map((w, k) => {
+          const shown = isShown[k];
+          const i = indexOf.get(wordKey(w.surah, w.ayah, w.pos));
+          const st = i != null ? card?.status[i] : undefined;
+          const peeked = i != null && !!card?.peeked.has(i);
+          const color = w.end ? t.c.textSecondary : st === 'wrong' ? t.c.danger : st === 'missed' ? t.c.warning : peeked ? t.c.textSecondary : t.c.text;
+          // A bar's rounded ends: where the hidden words before or after it stop.
+          const runStart = !shown && (k === 0 || isShown[k - 1]);
+          const runEnd = !shown && (k === list.length - 1 || isShown[k + 1]);
+          return (
+            <View
+              key={`${w.surah}:${w.ayah}:${w.pos}:${w.end ? 'e' : 'w'}`}
+              accessibilityElementsHidden={!shown}
+              style={{
+                paddingHorizontal: t.spacing.xs,
+                backgroundColor: shown ? undefined : t.c.surface2,
+                borderTopRightRadius: runStart ? radius.sm : 0,
+                borderBottomRightRadius: runStart ? radius.sm : 0,
+                borderTopLeftRadius: runEnd ? radius.sm : 0,
+                borderBottomLeftRadius: runEnd ? radius.sm : 0,
+              }}
+            >
+              <RNText allowFontScaling={false} style={{ fontFamily: w.font, fontSize: size, lineHeight: size * 1.9, color: shown ? color : 'transparent' }}>
+                {w.glyph}
+              </RNText>
+            </View>
+          );
+        })}
+      </View>
+    );
   })();
 
   const weak = rounds.filter((_, i) => results[i] && results[i].kind !== 'clean').map((r) => r.start);

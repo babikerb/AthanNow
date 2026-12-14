@@ -64,6 +64,9 @@ export function pageOf(i: number): number {
   return lo;
 }
 
+/** The page an ayah starts on. */
+export const pageOfAyah = (surah: number, ayah: number): number => pageOf(indexOf(surah, ayah));
+
 /** The juz an ayah is in. */
 export const juzOf = (surah: number, ayah: number): number => juzForPage(pageOf(indexOf(surah, ayah)));
 
