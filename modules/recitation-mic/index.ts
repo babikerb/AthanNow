@@ -36,6 +36,7 @@ declare class RecitationMicModuleType extends NativeModule<RecitationMicEvents> 
   requestPermission(): Promise<boolean>;
   start(): Promise<void>;
   stop(): Promise<void>;
+  cue?(kind: 'start' | 'end'): Promise<void>;
   recent(seconds: number): Promise<RecentAudio>;
   canHear(): boolean;
   loadHearing(model: string, tokens: string): Promise<void>;
@@ -75,6 +76,11 @@ export async function startMic(): Promise<void> {
 
 export async function stopMic(): Promise<void> {
   await nativeModule?.stop();
+}
+
+/** The test's cues: a tone as it starts, "hasbuk" spoken as it ends. Nothing in a build without them. */
+export function micCue(kind: 'start' | 'end'): void {
+  if (typeof nativeModule?.cue === 'function') nativeModule.cue(kind).catch(() => {});
 }
 
 /** Whether this build carries the speech model's runtime (sherpa-onnx). */

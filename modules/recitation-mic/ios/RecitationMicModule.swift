@@ -20,6 +20,9 @@ public class RecitationMicModule: Module {
   // The harakat model on a queue of its own: an ayah's second or more never holds up the follower.
   private var vowels: VowelHearing?
   private let vowelQueue = DispatchQueue(label: "recitation.vowels", qos: .utility)
+  // The test's cues: a short tone as it starts, and "hasbuk" spoken as it ends, as a teacher says it.
+  private var tone: AVAudioPlayer?
+  private let voice = AVSpeechSynthesizer()
 
   public func definition() -> ModuleDefinition {
     Name("RecitationMic")
@@ -44,6 +47,12 @@ public class RecitationMicModule: Module {
 
     AsyncFunction("stop") { [weak self] in
       self?.stop(reason: nil)
+    }
+
+    /// A cue for the test: "start", a short soft tone (in the session the microphone has open, so it
+    /// plays over the speaker while it listens); "end", حَسْبُك spoken in an Arabic voice.
+    AsyncFunction("cue") { [weak self] (kind: String) in
+      DispatchQueue.main.async { self?.cue(kind) }
     }
 
     /// The last `seconds` of audio as base64 float32 samples, the loudness (RMS) of its last second,
@@ -165,6 +174,41 @@ public class RecitationMicModule: Module {
         self?.stop(reason: "route")
       },
     ]
+  }
+
+  private func cue(_ kind: String) {
+    if kind == "end" {
+      let u = AVSpeechUtterance(string: "حَسْبُك")
+      u.voice = AVSpeechSynthesisVoice(language: "ar-SA") ?? AVSpeechSynthesisVoice(language: "ar")
+      u.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
+      voice.usesApplicationAudioSession = false
+      voice.stopSpeaking(at: .immediate)
+      voice.speak(u)
+      return
+    }
+    tone = try? AVAudioPlayer(data: RecitationMicModule.toneWav())
+    tone?.volume = 0.6
+    tone?.play()
+  }
+
+  /// 0.16 s of 880 Hz, faded in and out so it doesn't click, as a 16-bit mono WAV.
+  private static func toneWav() -> Data {
+    let rate = 44_100, count = Int(Double(rate) * 0.16)
+    var samples = Data(capacity: count * 2)
+    for i in 0..<count {
+      let t = Double(i) / Double(rate)
+      let edge = min(1, Double(i) / 400, Double(count - i) / 1200)
+      let v = Int16(sin(2 * .pi * 880 * t) * edge * 0.5 * Double(Int16.max))
+      withUnsafeBytes(of: v.littleEndian) { samples.append(contentsOf: $0) }
+    }
+    var wav = Data()
+    func u32(_ x: Int) { withUnsafeBytes(of: UInt32(x).littleEndian) { wav.append(contentsOf: $0) } }
+    func u16(_ x: Int) { withUnsafeBytes(of: UInt16(x).littleEndian) { wav.append(contentsOf: $0) } }
+    wav.append(contentsOf: Array("RIFF".utf8)); u32(36 + samples.count)
+    wav.append(contentsOf: Array("WAVEfmt ".utf8)); u32(16); u16(1); u16(1); u32(rate); u32(rate * 2); u16(2); u16(16)
+    wav.append(contentsOf: Array("data".utf8)); u32(samples.count)
+    wav.append(samples)
+    return wav
   }
 
   private func stop(reason: String?) {

@@ -9,6 +9,7 @@ import {
   hearingAvailable,
   hearVowels,
   micAvailable,
+  micCue,
   micPermission,
   recentAudio,
   requestMicPermission,
@@ -280,6 +281,8 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
         setProgress({ status: [...session.tracker.status], cursor: first, lead: first, at: memory ? first - 1 : first });
         setShown(memory ? first - 1 : first);
         setPhase({ kind: 'listening' });
+        // The test begins with a tone, as a teacher's nod to start.
+        if (memory) micCue('start');
 
         let seen = 0;
         let quietSince = 0;
@@ -377,6 +380,7 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
                 const slip = tr.status[k] as 'missed' | 'wrong';
                 setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.lead, at: Math.max(reached, k), begun: tr.begun, letters: new Map(tr.letters), vowels: new Map(tr.harakat) });
                 await stop();
+                micCue('end');
                 setPhase({ kind: 'held', slip, surah: w.surah ?? atSurah, ayah: w.ayah });
                 break;
               }
@@ -403,6 +407,7 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
               if (!live()) break;
               setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.cursor, at: memory ? tr.cursor - 1 : tr.cursor, begun: tr.begun, letters: new Map(tr.letters), vowels: new Map(tr.harakat) });
               await stop();
+              if (memory) micCue('end');
               break;
             }
           } else if (__DEV__) {

@@ -202,9 +202,10 @@ struct ReaderContext {
   }
 
   /// A word not yet recited, while reciting from memory: kept in its place, but not drawn. A word
-  /// marked (missed, changed, peeked at) shows, and an ayah's end marker with its last word.
+  /// marked (missed, changed, peeked at) shows. Only words hide: the ayah end markers stay, as do the
+  /// surah headers and the Bismillah, so the page keeps its shape and the reciter their place.
   func isHidden(_ word: MushafWord) -> Bool {
-    hideAhead && playing && word.place > current && word.order >= from && marks[word.word == 0 ? word.place : word.order] == nil
+    hideAhead && playing && word.word > 0 && word.place > current && word.order >= from && marks[word.order] == nil
   }
 
   /// The colour of a word's mark, if it has one.
@@ -683,7 +684,7 @@ struct TranslationPage: View {
               .fixedSize(horizontal: false, vertical: true)
               .frame(width: width, alignment: .leading)
               // Reciting from memory, the meaning waits for the ayah to be recited.
-              .opacity(words.last.map { ctx.isHidden($0) } == true ? 0 : 1)
+              .opacity(words.last(where: { $0.word > 0 }).map { ctx.isHidden($0) } == true ? 0 : 1)
             if let first = words.first {
               Button {
                 ctx.act("meaning", first, page.number)
