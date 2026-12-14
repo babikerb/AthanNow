@@ -67,7 +67,7 @@ interface Layer {
  * next sky in place, so the prayer itself passes without a change. A period change with no blend behind it crossfades
  * the whole illustration once (shortened under Reduce Motion) and snaps if the app has just resumed.
  */
-export default function SkyScene({ period, width, height, clearTop, layout, zone, arc, lights, weather, arrival, groundLift, instant, fadeMs, windowsLit, blend, moon }: Props) {
+function SkyScene({ period, width, height, clearTop, layout, zone, arc, lights, weather, arrival, groundLift, instant, fadeMs, windowsLit, blend, moon }: Props) {
   const { motion, reduceMotion } = useTheme();
   const recentlyResumed = useResumeSnap();
   const nextId = useRef(1);
@@ -156,3 +156,6 @@ export default function SkyScene({ period, width, height, clearTop, layout, zone
     </View>
   );
 }
+
+/** Home redraws every second for its countdown; the sky only when what it draws changes. */
+export default React.memo(SkyScene);

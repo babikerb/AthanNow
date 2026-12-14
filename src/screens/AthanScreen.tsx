@@ -1,6 +1,7 @@
 import { SymbolView } from 'expo-symbols';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, AppState, Linking, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LocationSheet } from '../components/LocationSheet';
@@ -112,15 +113,28 @@ export default function AthanScreen() {
   // saved city is read back would book a week of Mecca athans.
   useNotificationScheduler(hasRestored ? location : null, settings);
 
+  // The clock ticks only while Home is on screen and the app is open: Home stays mounted behind the
+  // other tabs, and a whole Home redrawn every second there is time taken from them.
+  const focused = useIsFocused();
+  const [active, setActive] = useState(AppState.currentState === 'active');
   useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => setActive(state === 'active'));
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    if (!focused || !active) return;
+    setNow(new Date());
     const timer = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [focused, active]);
+  // Prayer times change by the minute at most: worked out once a minute, not every second.
+  const minute = Math.floor(now.getTime() / 60000);
 
   const tz = location?.timezone;
   const prayerData = useMemo(
     () => (location ? getPrayerTimes(location, localDayAnchor(now, tz), calcMethod, asrMadhab, now) : null),
-    [location, now, tz, calcMethod, asrMadhab],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [location, minute, tz, calcMethod, asrMadhab],
   );
   // After Isha the next prayer is tomorrow's Fajr, so the list moves on to tomorrow's times.
   const dayKey = localDayAnchor(now, tz).toDateString();
@@ -298,15 +312,15 @@ export default function AthanScreen() {
   const rowMin = level >= 4 ? rowSnug : level >= 1 ? rowTight : rowRoomy;
   const dropProgress = level >= 2;
   const minZone = level >= 4 ? 24 : level >= 3 ? 36 : 72;
-  // Home is one fixed screen: at its tightest the last third's line goes. It scrolls only at the
-  // accessibility text sizes.
-  const showThirds = level < 5;
+  // Home is one fixed screen, the last third always on it: at its tightest the list may run into the
+  // hills. It scrolls only at the accessibility text sizes.
+  const showThirds = true;
   const scroll = large;
 
   // The launch overlay draws this same sky, so handing over to Home only reveals the text.
   useEffect(() => {
     if (hasRestored && prayerData && zone) publishHomeSky({ period, arc, lights, weather, zone, clearTop: chromeH, groundLift, blend, moon });
-  });
+  }, [hasRestored, !!prayerData, zone, period, arc, lights, weather, chromeH, groundLift, blend, moon]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!prayerData) {
     return (

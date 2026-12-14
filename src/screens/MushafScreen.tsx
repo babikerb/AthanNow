@@ -186,7 +186,7 @@ function Reader({ display }: { display: Display }) {
   }, [display.set]); // eslint-disable-line react-hooks/exhaustive-deps
   const { width, height: screenHeight } = useWindowDimensions();
   const landscape = width > screenHeight;
-  // 0 with the reader on screen, 1 with it off to the right.
+  // 0 with the reader on screen, 1 with it faded out.
   const push = useRef(new Animated.Value(1)).current;
   // Tapping the page focuses it: the tab bar's already away, so the top bar widens and the player
   // becomes a small capsule (and back). The page stays put.
@@ -241,28 +241,31 @@ function Reader({ display }: { display: Display }) {
     setHidden(false);
     setImmersive(true);
     push.setValue(1);
+    // The page fades in with its bars away, then they come in: glass never fades in from nothing.
+    chrome.setValue(1);
     Animated.timing(push, {
       toValue: 0,
-      duration: t.reduceMotion ? 0 : 340,
-      easing: Easing.out(Easing.cubic),
+      duration: t.reduceMotion ? 120 : 240,
+      easing: Easing.out(Easing.quad),
       useNativeDriver: true,
-    }).start();
-  }, [push, t.reduceMotion]);
+    }).start(() => {
+      Animated.spring(chrome, { toValue: 0, stiffness: 320, damping: 34, mass: 1, useNativeDriver: true }).start();
+    });
+  }, [push, chrome, t.reduceMotion]);
 
   const closeReader = useCallback(() => {
     if (!readingRef.current) return;
     setPlayerAway(false);
     setImmersive(false);
-    Animated.timing(push, {
-      toValue: 1,
-      duration: t.reduceMotion ? 0 : 260,
-      easing: Easing.in(Easing.cubic),
-      useNativeDriver: true,
-    }).start(() => {
+    Animated.parallel([
+      Animated.timing(chrome, { toValue: 1, duration: t.reduceMotion ? 0 : 160, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+      Animated.timing(push, { toValue: 1, duration: t.reduceMotion ? 120 : 220, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+    ]).start(() => {
+      setHidden(false);
       readingRef.current = false;
       setReading(false);
     });
-  }, [push, t.reduceMotion]);
+  }, [push, chrome, t.reduceMotion]);
 
   const jumpTo = useCallback(
     (p: number) => {
@@ -699,14 +702,7 @@ function Reader({ display }: { display: Display }) {
                     // Over the whole of the tab, its header too (which stands above its own list).
                     zIndex: 10,
                     backgroundColor: pageBg,
-                    transform: [
-                      {
-                        translateX: push.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [0, width],
-                        }),
-                      },
-                    ],
+                    opacity: push.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
                   },
                 ]}
               >
