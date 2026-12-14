@@ -105,10 +105,6 @@ struct AyahSheet: View {
             SheetRow(title: "Share as image", symbol: "photo", look: look) {
               if let image = AyahShare.image(word, title: title, theme: theme) { AyahShare.present([image]) }
             }
-            RowDivider(look: look)
-            SheetRow(title: "Share as text", symbol: "square.and.arrow.up", look: look) {
-              AyahShare.present([AyahShare.text(word, title: title)])
-            }
           }
         }
         .padding(.horizontal, Theme.Space.lg)
