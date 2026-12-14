@@ -20,8 +20,13 @@ import { Sheet } from '../Sheet';
 
 /** The words given at the start of each round, to recite on from. */
 const HINT = 3;
-/** A round's first ayah shorter than this many words takes the next one too. */
-const SHORT_AYAH = 8;
+/** A round runs whole ayahs to about this many words: two or three lines of the mushaf. */
+const ROUND_WORDS = 30;
+/** An ayah isn't added past this many words, unless the round is still short of this. */
+const ROUND_MAX = 55;
+const ROUND_MIN = 15;
+/** So few words left to the surah's end are recited with the round: it ends with the surah. */
+const SURAH_TAIL = 12;
 /** How long a round's result shows ("hasbuk" said) before the next card comes. */
 const RESULT_MS = 2000;
 /** The count before each round, in seconds, as Tarteel counts in a question. */
@@ -87,20 +92,51 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
   // A new test: its rounds, from the range and where the reciter has slipped before.
   const plan = useCallback(async (r: TestRange, only?: AyahRef[]) => {
     const history = await loadHistory().catch(() => []);
-    const starts = only ?? pickRounds(r, Math.max(1, roundsFor(r)), history);
+    const want = only ? only.length : Math.max(1, roundsFor(r));
+    // More starts than rounds: one whose passage would overlap an earlier round's is passed over.
+    const starts = only ?? pickRounds(r, want * 3, history);
+    const within = (a: AyahRef, x: Round) => a.surah === x.start.surah && a.ayah >= x.start.ayah && a.ayah <= x.end.ayah;
+    const overlaps = (x: Round) => out.some((o) => within(x.start, o) || within(x.end, o) || within(o.start, x));
     const out: Round[] = [];
+    // Rounds that would overlap one already in: used only if the range is too small for the rounds.
+    const spare: Round[] = [];
     for (const start of starts) {
+      if (out.length >= want) break;
       const words = await surahWords(start.surah).catch(() => []);
-      const count = words.filter((w) => w.ayah === start.ayah).length;
-      const next = count && count < SHORT_AYAH ? nextInRange(r, start) : null;
-      const end = next ?? start;
+      // Whole ayahs, in the range and in the surah, until there's a passage to recite: a stop that
+      // makes sense, never one or two short ayahs, never running on for a page.
+      const len = (a: number) => words.filter((w) => w.ayah === a).length;
+      let end = start;
+      let total = len(start.ayah);
+      for (;;) {
+        const next = nextInRange(r, end);
+        if (!next || next.surah !== start.surah) break;
+        const n = len(next.ayah);
+        if (total >= ROUND_WORDS || (total + n > ROUND_MAX && total >= ROUND_MIN)) break;
+        end = next;
+        total += n;
+      }
+      // A few words short of the surah's end: on to it.
+      const lastAyah = words.length ? words[words.length - 1].ayah : end.ayah;
+      const left = words.filter((w) => w.ayah > end.ayah).length;
+      if (left > 0 && left <= SURAH_TAIL) {
+        let e = end;
+        for (let next = nextInRange(r, e); next && next.surah === start.surah; next = nextInRange(r, e)) e = next;
+        if (e.ayah === lastAyah) end = e;
+      }
       // Every word of the passage, to lay the card out whole from the start: the words to come as boxes.
       const after = end.surah !== start.surah ? await surahWords(end.surah).catch(() => []) : [];
       const all = [...words.map((w) => ({ ...w, surah: start.surah })), ...after.map((w) => ({ ...w, surah: end.surah }))];
       const inIt = (w: { surah: number; ayah: number }) =>
         (w.surah > start.surah || w.ayah >= start.ayah) && (w.surah < end.surah || w.ayah <= end.ayah) && (w.surah === start.surah || w.surah === end.surah);
-      out.push({ start, end, words: all.filter(inIt).map((w) => ({ surah: w.surah, ayah: w.ayah, pos: w.pos, text: w.text ?? w.heard })) });
+      const round: Round = { start, end, words: all.filter(inIt).map((w) => ({ surah: w.surah, ayah: w.ayah, pos: w.pos, text: w.text ?? w.heard })) };
+      if (!only && overlaps(round)) {
+        spare.push(round);
+        continue;
+      }
+      out.push(round);
     }
+    while (out.length < want && spare.length) out.push(spare.shift()!);
     setResults([]);
     setIndex(0);
     setShowing(null);
