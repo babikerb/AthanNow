@@ -181,6 +181,15 @@ export class Tracker {
     this.ownBismillah = Tracker.runOf(OPENINGS[1], this.keys.slice(0, 4), 0).length >= 3;
   }
 
+  /** More words after the last (the next surah, as the reciter goes on into it). */
+  extend(more: ExpectedWord[]): void {
+    for (const w of more) {
+      this.words.push(w);
+      this.keys.push(w.key);
+      this.status.push("todo");
+    }
+  }
+
   /**
    * One hearing: the text the model heard in the last few seconds. final: the recitation has ended, so
    * the last word heard isn't cut off. Returns the words newly flagged that a second hearing should

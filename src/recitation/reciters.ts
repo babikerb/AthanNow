@@ -11,10 +11,8 @@ export interface Reciter {
 }
 
 export const RECITERS: Reciter[] = [
-  // Mishary from the Quranic Universal Library's continuous recording: quran.com's (qdc 7) is ayahs
-  // joined end to end, silent for 50 to 70 ms between each, heard as a cut after every ayah. Its
-  // Al-Fatihah is mistimed (the Bismillah given no time), so that surah comes from quran.com's.
-  { id: 'mishary', qul: 173, qdc: 7, name: 'Mishary Alafasy', arabic: 'مشاري العفاسي', origin: 'Kuwait', style: 'Murattal' },
+  // Mishary from quran.com's recording (the user's choice over the Quranic Universal Library's).
+  { id: 'mishary', qdc: 7, name: 'Mishary Alafasy', arabic: 'مشاري العفاسي', origin: 'Kuwait', style: 'Murattal' },
   { id: 'mahermuaiqly', qul: 65, name: 'Maher Al-Muaiqly', arabic: 'ماهر المعيقلي', origin: 'Saudi Arabia', style: 'Murattal' },
   { id: 'sudais', qdc: 3, name: 'Abdur-Rahman As-Sudais', arabic: 'عبد الرحمن السديس', origin: 'Saudi Arabia', style: 'Murattal' },
   // Shuraim from Tarteel's copy in the Quranic Universal Library (recitation 10): the same recording as

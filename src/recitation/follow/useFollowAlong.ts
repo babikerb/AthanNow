@@ -105,6 +105,8 @@ const OFF_AFTER = 5;
 
 /** How long the reciter is quiet at the end of the surah before following stops. */
 const END_QUIET_MS = 2000;
+/** From memory, the words said properly after a slip before the test stops on it. */
+const STOP_AFTER = 3;
 /** How long the marker takes per word when it catches up over several: it walks, never leaps. */
 const GLIDE_MS = 90;
 /** Further behind than this, it jumps to a few words short and walks the rest. */
@@ -289,6 +291,28 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
         // the words (heard, but found nowhere near), once until they're found again.
         let slipsFelt = 0;
         let harakatFelt = 0;
+        // The next surah's words, loaded while the reciter is still in the last one, so going on from
+        // the end of a surah into the next is followed (and a pause between them doesn't end it).
+        let lastSurah = surahs[surahs.length - 1];
+        let extending = false;
+        const keepAhead = () => {
+          const tr = session.tracker;
+          if (extending || lastSurah >= 114 || (list[Math.min(tr.cursor, list.length - 1)]?.surah ?? lastSurah) < lastSurah) return;
+          extending = true;
+          const next = lastSurah + 1;
+          surahWords(next)
+            .then((more) => {
+              if (!live()) return;
+              tr.extend(more.map((w) => ({ ...w, surah: next })));
+              lastSurah = next;
+              setWords([...list]);
+            })
+            .catch(() => {})
+            .finally(() => {
+              extending = false;
+            });
+        };
+        keepAhead();
         let offFor = 0;
         const slipCount = (st: Status[]) => st.filter((x, i) => (x === 'missed' || x === 'wrong') && !(i > 0 && (st[i - 1] === 'missed' || st[i - 1] === 'wrong'))).length;
         while (live()) {
@@ -333,14 +357,22 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
             // Paused at the end of an ayah, the marker stays on its last word (its end marker lit with it),
             // not on the first word of the next ayah before the reciter has begun it.
             const paused = got.level < QUIET ? (tr.lead > 0 && list[tr.lead]?.pos === 1 ? tr.lead - 1 : tr.lead) : tr.saying;
-            const at = memory ? (reached = Math.max(reached, tr.lead - 1)) : paused;
+            // From memory, never past the words two hearings agree on (and the one after): a single
+            // hearing can run ahead, and would show words before they're said.
+            const at = memory ? (reached = Math.max(reached, Math.min(tr.lead - 1, tr.cursor))) : paused;
+            keepAhead();
             setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.lead, at, begun: tr.begun, letters: new Map(tr.letters), vowels: new Map(tr.harakat) });
             // A test that stops: from memory, the first word missed or said differently (a word, not a
             // haraka) stops it there. The word shows in its colour, the words after it stay hidden, and
             // the reciter reads it and tries again from its ayah.
+            // Only once it's sure: STOP_AFTER words after the slip said properly. A hearing that runs
+            // ahead marks the words it jumped as missed, and the next hearings take that back.
             if (memory) {
               const k = tr.status.findIndex((x, i) => i >= first && (x === 'missed' || x === 'wrong') && !tr.harakat.has(i));
-              if (k >= 0) {
+              let end = k;
+              while (end >= 0 && end < tr.status.length && (tr.status[end] === 'missed' || tr.status[end] === 'wrong')) end++;
+              const sure = k >= 0 && tr.status.slice(end, end + STOP_AFTER).filter((x) => x === 'ok').length >= STOP_AFTER;
+              if (sure) {
                 const w = list[k];
                 const slip = tr.status[k] as 'missed' | 'wrong';
                 setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.lead, at: Math.max(reached, k), begun: tr.begun, letters: new Map(tr.letters), vowels: new Map(tr.harakat) });
