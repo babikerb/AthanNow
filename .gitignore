@@ -50,3 +50,7 @@ poc/recitation/models/
 poc/recitation/vendor/
 poc/recitation/.venv/
 __pycache__/
+
+# Downloaded production builds
+build-ipa/
+*.ipa
