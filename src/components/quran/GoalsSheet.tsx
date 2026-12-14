@@ -6,6 +6,7 @@ import { Linking, ScrollView, View } from 'react-native';
 import { ListGroup, ListRow, SectionHeader, TimeRow } from '../../design/List';
 import { Text } from '../../design/Text';
 import { Toggle } from '../../design/Toggle';
+import { haptic } from '../../design/haptics';
 import { useTheme } from '../../design/theme';
 import { dayKey, GOAL_CHOICES, khatmLabel, pagesLabel } from '../../quran/goals';
 import type { QuranProgress } from '../../quran/useQuranProgress';
@@ -16,8 +17,8 @@ import { GoalRings } from './GoalRings';
 
 /**
  * The goal, simply: how many pages a day, with today's ring and streak, and a reminder if wanted.
- * A page counts once it has been open a while in the mushaf; pages read elsewhere are counted here
- * by hand.
+ * Pages count when ticked off here: all of today's at once, or a page at a time. The reminders bring
+ * the reader back to tick them off.
  */
 export function GoalsSheet({ visible, onClose, progress, dark }: { visible: boolean; onClose: () => void; progress: QuranProgress; dark: boolean }) {
   const t = useTheme();
@@ -75,6 +76,17 @@ export function GoalsSheet({ visible, onClose, progress, dark }: { visible: bool
           <>
             <SectionHeader title="Today" />
             <ListGroup>
+              {!done ? (
+                <ListRow
+                  title={`I read ${pagesLabel(goal.pages).toLowerCase()}`}
+                  icon="checkmark.circle"
+                  accessibilityHint="Ticks off today"
+                  onPress={() => {
+                    for (let i = readToday; i < goal.pages; i++) countRead(1);
+                    haptic.success();
+                  }}
+                />
+              ) : null}
               <View style={{ minHeight: 44, paddingHorizontal: t.spacing.lg, justifyContent: 'center' }}>
                 <Host matchContents={{ vertical: true }} colorScheme={t.scheme} style={{ minHeight: 44 }}>
                   <Stepper
@@ -83,6 +95,7 @@ export function GoalsSheet({ visible, onClose, progress, dark }: { visible: bool
                     min={0}
                     max={604}
                     onValueChange={(v) => {
+                      if (v > readToday && v === goal.pages) haptic.success();
                       if (v > readToday) countRead(1);
                       else if (v < readToday) countRead(-1);
                     }}
@@ -114,6 +127,13 @@ export function GoalsSheet({ visible, onClose, progress, dark }: { visible: bool
               <ListRow title="Remind me" accessory={<Toggle label="Remind me" value={!!goal.reminder} onValueChange={turnReminder} />} />
               {goal.reminder ? (
                 <TimeRow title="Time" value={reminderAt} onChange={(d) => setGoal({ ...goal, reminder: { hour: d.getHours(), minute: d.getMinutes() } })} />
+              ) : null}
+              {goal.reminder ? (
+                <ListRow
+                  title="Streak reminder"
+                  subtitle="Late in the evening, if today isn't ticked off"
+                  accessory={<Toggle label="Streak reminder" value={goal.streakReminder !== false} onValueChange={(on) => setGoal({ ...goal, streakReminder: on })} />}
+                />
               ) : null}
               {goal.reminder && blocked ? <ListRow title="Open Settings" onPress={() => Linking.openSettings().catch(() => {})} /> : null}
             </ListGroup>

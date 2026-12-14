@@ -24,3 +24,23 @@ export function listenForOpenAyah(fn: (r: Request) => void): () => void {
     if (listener === fn) listener = null;
   };
 }
+
+/** The goal, asked for from its reminder: opened over the Quran tab once it listens. */
+let goalsPending = false;
+let goalsListener: (() => void) | null = null;
+
+export function requestOpenGoals() {
+  if (goalsListener) goalsListener();
+  else goalsPending = true;
+}
+
+export function listenForOpenGoals(fn: () => void): () => void {
+  goalsListener = fn;
+  if (goalsPending) {
+    goalsPending = false;
+    fn();
+  }
+  return () => {
+    if (goalsListener === fn) goalsListener = null;
+  };
+}

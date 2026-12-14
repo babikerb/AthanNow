@@ -26,7 +26,7 @@ import { Fraunces_600SemiBold } from '@expo-google-fonts/fraunces/600SemiBold';
 import { LaunchSplash, SPLASH_BG } from './src/components/LaunchSplash';
 import { Onboarding } from './src/components/Onboarding';
 import { navigateToTab, navigationRef } from './src/navigation/navigationRef';
-import { requestOpenAyah } from './src/navigation/openAyah';
+import { requestOpenAyah, requestOpenGoals } from './src/navigation/openAyah';
 
 // Side-effect import: defines the background-refresh task at module scope so the
 // headless JS runtime can find it.
@@ -64,7 +64,14 @@ function useOpenAyahFromNotification(ready: boolean) {
   const response = Notifications.useLastNotificationResponse();
   useEffect(() => {
     if (!ready || !response || response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
-    const open = response.notification.request.content.data?.openAyah as { surah?: number; ayah?: number } | undefined;
+    const data = response.notification.request.content.data;
+    if (data?.openGoals && RECITATION_ENABLED) {
+      Notifications.clearLastNotificationResponse();
+      requestOpenGoals();
+      navigateToTab('Quran');
+      return;
+    }
+    const open = data?.openAyah as { surah?: number; ayah?: number } | undefined;
     if (!open?.surah || !open.ayah || !RECITATION_ENABLED) return;
     Notifications.clearLastNotificationResponse();
     requestOpenAyah(open.surah, open.ayah);

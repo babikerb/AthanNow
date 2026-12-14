@@ -31,7 +31,6 @@ import React, {
 } from "react";
 import {
   Animated,
-  AppState,
   Easing,
   LayoutAnimation,
   Linking,
@@ -47,7 +46,7 @@ import { GoalsSheet } from "../components/quran/GoalsSheet";
 import { MeaningSheet } from "../components/quran/MeaningSheet";
 import { QuranHome } from "../components/quran/QuranHome";
 import { SurahPickerSheet } from "../components/SurahPickerSheet";
-import { listenForOpenAyah } from "../navigation/openAyah";
+import { listenForOpenAyah, listenForOpenGoals } from "../navigation/openAyah";
 import { NativeMenu } from "../components/NativeMenu";
 import { ContentsItems } from "../components/quran/ContentsMenu";
 import { CondensedPlayer, PagePlayer } from "../components/quran/PagePlayer";
@@ -98,8 +97,6 @@ import { palette, radius, space } from '../theme/theme';
 
 const LAST_PAGE_KEY = "athannow.quran.lastpage.v1";
 const LAST_COLOR_KEY = "athannow.quran.lastcolor.v1";
-/** How long a page is open before it counts as read. */
-const READ_AFTER_MS = 20_000;
 // The reader's own light or dark page, separate from the app's appearance. Unset follows iOS.
 const DARK_KEY = "athannow.quran.reader.dark.v1";
 
@@ -339,29 +336,6 @@ function Reader({ display }: { display: Display }) {
       deactivateKeepAwake("quran-reader");
     };
   }, [reading, focused, display.keepAwake]);
-
-  // A page counts towards today as soon as it is turned to, with the app in front.
-  const [active, setActive] = useState(AppState.currentState === "active");
-  useEffect(() => {
-    const sub = AppState.addEventListener("change", (s) =>
-      setActive(s === "active"),
-    );
-    return () => sub.remove();
-  }, []);
-  // A page counts towards the goal once it has been open a while, being read with the app in front
-  // (flipping past it doesn't count); pages read elsewhere are counted by hand in the goal.
-  const { markRead } = progress;
-  useEffect(() => {
-    if (!reading || !active) return;
-    const id = setTimeout(() => markRead(page), READ_AFTER_MS);
-    return () => clearTimeout(id);
-  }, [page, reading, active, markRead]);
-  // Today's goal reached while reading: felt, once.
-  const wasDone = useRef(progress.done);
-  useEffect(() => {
-    if (progress.done && !wasDone.current && readingRef.current) haptic.success();
-    wasDone.current = progress.done;
-  }, [progress.done]);
 
   // The tab bar is hidden while the mushaf is open, and back when leaving the tab.
   useFocusEffect(
@@ -648,6 +622,8 @@ function Reader({ display }: { display: Display }) {
   const [homeQuery, setHomeQuery] = useState("");
   // An ayah asked for from elsewhere (the Ayah of the day on Home) opens here, pointed out on its page.
   useEffect(() => listenForOpenAyah(({ surah: s, ayah: a }) => openAyah(s, a)), [openAyah]);
+  // The goal's reminders open the goal, to tick off the day's pages.
+  useEffect(() => listenForOpenGoals(() => setGoalsOpen(true)), []);
   // A bookmark opens its page.
   const onSelectBookmark = useCallback((b: Bookmark) => leapTo(b.page ?? pageForAyah(b.surahId, b.ayah)), [leapTo]);
   const removeMark = useCallback((b: Bookmark) => (b.page ? clearPage(b.page) : undefined), [clearPage]);

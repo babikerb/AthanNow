@@ -133,22 +133,37 @@ export function useQuranProgress(): QuranProgress {
 
   // The reminder, booked again only when it changes: each day at its time, but not today once the
   // day's pages are read.
-  const plans = useMemo<GoalReminderPlan[]>(
-    () =>
-      goal?.reminder
-        ? [
-            {
-              id: 'daily',
-              title: 'Your reading',
-              body: `${pagesLabel(goal.pages)} today keeps your streak going.`,
-              hour: goal.reminder.hour,
-              minute: goal.reminder.minute,
-              skipDay: done ? today : undefined,
-            },
-          ]
-        : [],
-    [goal, done, today],
-  );
+  const plans = useMemo<GoalReminderPlan[]>(() => {
+    if (!goal?.reminder) return [];
+    const skipDay = done ? today : undefined;
+    const data = { openGoals: true };
+    const list: GoalReminderPlan[] = [
+      {
+        id: 'daily',
+        title: 'Your reading',
+        body: `Read ${pagesLabel(goal.pages).toLowerCase()} today, then tick off today in your goal.`,
+        hour: goal.reminder.hour,
+        minute: goal.reminder.minute,
+        skipDay,
+        data,
+      },
+    ];
+    // The streak reminder: late in the evening (an hour and a half after the reminder, from 9 PM, by
+    // 11:30 PM at the latest), if the day still isn't ticked off.
+    if (goal.streakReminder !== false) {
+      const at = Math.min(23 * 60 + 30, Math.max(21 * 60, goal.reminder.hour * 60 + goal.reminder.minute + 90));
+      list.push({
+        id: 'streak',
+        title: 'Keep your streak',
+        body: "Today ends at midnight. Read and tick off today's pages to keep it going.",
+        hour: Math.floor(at / 60),
+        minute: at % 60,
+        skipDay,
+        data,
+      });
+    }
+    return list;
+  }, [goal, done, today]);
   const planKey = JSON.stringify(plans);
   const lastPlan = useRef<string | null>(null);
   useEffect(() => {

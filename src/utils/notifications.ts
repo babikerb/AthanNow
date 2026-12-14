@@ -106,6 +106,8 @@ export interface GoalReminderPlan {
   /** yyyy-mm-dd: not on this day (today's reading is already done). Then the coming week is booked
    *  day by day instead of repeating, and booked again as the app opens. */
   skipDay?: string;
+  /** Sent with it: what a tap opens. */
+  data?: Record<string, unknown>;
 }
 
 async function storedGoalReminders(): Promise<GoalReminderPlan[]> {
@@ -121,7 +123,7 @@ async function storedGoalReminders(): Promise<GoalReminderPlan[]> {
 async function bookGoalReminders(plans: GoalReminderPlan[]): Promise<number> {
   let n = 0;
   for (const p of plans) {
-    const content: Notifications.NotificationContentInput = { title: p.title, body: p.body, sound: 'default' };
+    const content: Notifications.NotificationContentInput = { title: p.title, body: p.body, sound: 'default', data: p.data };
     try {
       if (p.skipDay) {
         const now = new Date();

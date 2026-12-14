@@ -1,5 +1,5 @@
-// The reading goal: one number, pages a day, counted from the pages actually read (a page counts once
-// the reader has stayed on it a little while). Optionally a reminder. Everything stays on the device.
+// The reading goal: one number, pages a day, ticked off by the reader in the goal. Optionally a
+// reminder, and a streak reminder late in the day. Everything stays on the device.
 import { TOTAL_PAGES } from '../data/surahPages';
 
 export interface GoalReminder {
@@ -12,6 +12,8 @@ export interface DailyGoal {
   pages: number;
   /** A notification at this time each day, until the day's pages are read. */
   reminder?: GoalReminder;
+  /** Late in the evening, if the day isn't ticked off: the streak ends at midnight. On unless turned off. */
+  streakReminder?: boolean;
   /** yyyy-mm-dd: the streak counts from this day. */
   startedOn: string;
 }
