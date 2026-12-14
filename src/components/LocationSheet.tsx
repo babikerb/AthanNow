@@ -4,7 +4,7 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } f
 
 import { useLocation } from '../context/LocationContext';
 import { haptic, withTap } from '../design/haptics';
-import { SwipeToDelete } from '../design/SwipeToDelete';
+import { SwipeList } from '../design/SwipeList';
 import { Text } from '../design/Text';
 import { useTheme } from '../design/theme';
 import { AppLocation, PlaceSuggestion, searchPlaces } from '../hooks/useLocation';
@@ -154,16 +154,21 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
                     Recent
                   </Text>
                 </View>
-                <View style={groupStyle}>
-                  {recents.map((r, i) => {
-                    const active = location.isManual && Math.abs(r.latitude - location.latitude) < 0.01 && Math.abs(r.longitude - location.longitude) < 0.01;
-                    return (
-                      <SwipeToDelete key={`${r.latitude},${r.longitude}`} onDelete={() => removeRecent(r)} label="Remove">
-                        <Row title={r.city} subtitle={r.region} selected={active} onPress={() => pickRecent(r)} style={i > 0 && divider} />
-                      </SwipeToDelete>
-                    );
-                  })}
-                </View>
+                <SwipeList
+                  corner={radius.card}
+                  deleteLabel="Remove"
+                  rows={recents.map((r) => ({
+                    key: `${r.latitude},${r.longitude}`,
+                    title: r.city,
+                    subtitle: r.region,
+                    checked: location.isManual && Math.abs(r.latitude - location.latitude) < 0.01 && Math.abs(r.longitude - location.longitude) < 0.01,
+                    onPress: () => pickRecent(r),
+                  }))}
+                  onDelete={(key) => {
+                    const r = recents.find((x) => `${x.latitude},${x.longitude}` === key);
+                    if (r) removeRecent(r);
+                  }}
+                />
               </>
             )}
           </>

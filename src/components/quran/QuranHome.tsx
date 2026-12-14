@@ -14,7 +14,7 @@ import { SegmentedControl } from "../../design/SegmentedControl";
 import { Text } from "../../design/Text";
 import { useTheme } from "../../design/theme";
 import { type Bookmark } from "../../hooks/useBookmarks";
-import { BookmarkRow, bookmarkTitle } from "../BookmarkSheet";
+import { BookmarkList, bookmarkTitle } from "../BookmarkSheet";
 import { useTabBarHeight } from "../../hooks/useTabBarHeight";
 import { firstAyahOnPage, pageForAyah, surahsOnPage } from "../../quran/pageLayout";
 import type { QuranProgress } from "../../quran/useQuranProgress";
@@ -188,11 +188,7 @@ export function QuranHome({
               <NoMatch what="juz" query={query} />
             )
           ) : marked.length ? (
-            <ListGroup dividerInset={t.spacing.lg + space.xxl + t.spacing.md}>
-              {marked.map((b) => (
-                <BookmarkRow key={`${b.page ?? 0}:${b.surahId}:${b.ayah}`} bookmark={b} onOpen={() => onOpenBookmark(b)} onRemove={() => onRemoveBookmark(b)} onRename={(name) => onRenameBookmark(b, name)} />
-              ))}
-            </ListGroup>
+            <BookmarkList bookmarks={marked} onOpen={onOpenBookmark} onRemove={onRemoveBookmark} onRename={onRenameBookmark} />
           ) : query ? (
             <NoMatch what="bookmark" query={query} />
           ) : (

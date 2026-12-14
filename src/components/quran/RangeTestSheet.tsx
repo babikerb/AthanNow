@@ -5,9 +5,8 @@ import { Alert, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSurah } from '../../data/surahs';
 import { Button } from '../../design/Button';
-import { ListGroup, ListRow } from '../../design/List';
 import { SegmentedControl } from '../../design/SegmentedControl';
-import { SwipeToDelete } from '../../design/SwipeToDelete';
+import { SwipeList } from '../../design/SwipeList';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
 import {
@@ -148,13 +147,18 @@ export function RangeTestSheet({ visible, onClose, onStart }: { visible: boolean
             <Text variant="footnote" color="textSecondary" style={{ paddingHorizontal: t.spacing.xs }}>
               Your range
             </Text>
-            <ListGroup>
-              {parts.map((p) => (
-                <SwipeToDelete key={`${p.kind}${p.from}`} onDelete={() => setRange((r) => withoutPart(r, p))}>
-                  <ListRow title={partLabel(p)} value={p.kind === 'surah' ? (p.from === p.to ? 'Surah' : 'Surahs') : p.kind === 'juz' ? 'Juz' : p.from === p.to ? 'Page' : 'Pages'} />
-                </SwipeToDelete>
-              ))}
-            </ListGroup>
+            <SwipeList
+              deleteLabel="Remove"
+              rows={parts.map((p) => ({
+                key: `${p.kind}:${p.from}`,
+                title: partLabel(p),
+                value: p.kind === 'surah' ? (p.from === p.to ? 'Surah' : 'Surahs') : p.kind === 'juz' ? 'Juz' : p.from === p.to ? 'Page' : 'Pages',
+              }))}
+              onDelete={(key) => {
+                const p = parts.find((x) => `${x.kind}:${x.from}` === key);
+                if (p) setRange((r) => withoutPart(r, p));
+              }}
+            />
           </View>
         ) : null}
 
@@ -163,13 +167,7 @@ export function RangeTestSheet({ visible, onClose, onStart }: { visible: boolean
             <Text variant="footnote" color="textSecondary" style={{ paddingHorizontal: t.spacing.xs }}>
               Saved ranges
             </Text>
-            <ListGroup>
-              {saved.map((s) => (
-                <SwipeToDelete key={s.id} onDelete={() => removeSaved(s.id)}>
-                  <ListRow title={s.name} value={`${roundsFor(s)} rounds`} onPress={() => onStart(s)} accessibilityHint="Starts a test on this range" />
-                </SwipeToDelete>
-              ))}
-            </ListGroup>
+            <SwipeList rows={saved.map((s) => ({ key: s.id, title: s.name, value: `${roundsFor(s)} rounds`, onPress: () => onStart(s) }))} onDelete={removeSaved} />
           </View>
         ) : null}
       </ScrollView>

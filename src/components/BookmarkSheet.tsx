@@ -1,19 +1,15 @@
-import { Button as MenuButton } from '@expo/ui/swift-ui';
 import { SymbolView } from 'expo-symbols';
 import React from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 
 import { getSurah } from '../data/surahs';
-import { ListGroup } from '../design/List';
-import { PressableScale } from '../design/PressableScale';
-import { SwipeToDelete } from '../design/SwipeToDelete';
+import { SwipeList } from '../design/SwipeList';
 import { Text } from '../design/Text';
 import { useTheme } from '../design/theme';
 import { Bookmark, bookmarkColor, savedWhen } from '../hooks/useBookmarks';
 import { Palette } from '../theme/colors';
-import { space, TOUCH_TARGET } from '../theme/theme';
+import { space } from '../theme/theme';
 import { juzForPage } from '../utils/mushaf';
-import { NativeMenu } from './NativeMenu';
 import { Sheet } from './Sheet';
 
 interface BookmarkSheetProps {
@@ -54,45 +50,35 @@ export function askBookmarkName(b: Bookmark, onName: (name: string) => void) {
   );
 }
 
+const bookmarkKey = (b: Bookmark) => `${b.page ?? 0}:${b.surahId}:${b.ayah}`;
+
 /**
- * One bookmark, as a list row: the ribbon, the page, its surah and juz and when it was saved; tapped,
- * it opens the page. Swiped left, it comes off; at the right, a menu to name it or take it off.
+ * Bookmarks as a list: each the ribbon in its colour, the page, its surah and juz and when it was
+ * saved; tapped, it opens the page. Swiped left, it comes off, or is named.
  */
-export function BookmarkRow({ bookmark: b, onOpen, onRemove, onRename }: { bookmark: Bookmark; onOpen: () => void; onRemove: () => void; onRename?: (name: string) => void }) {
-  const t = useTheme();
-  const when = savedWhen(b);
-  const saved = when === 'Today' || when === 'Yesterday' ? when.toLowerCase() : when;
-  const title = bookmarkTitle(b);
+export function BookmarkList({ bookmarks, onOpen, onRemove, onRename }: { bookmarks: Bookmark[]; onOpen: (b: Bookmark) => void; onRemove: (b: Bookmark) => void; onRename?: (b: Bookmark, name: string) => void }) {
+  const find = (key: string) => bookmarks.find((b) => bookmarkKey(b) === key);
   return (
-    <SwipeToDelete onDelete={onRemove} label="Remove">
-    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <PressableScale scaleTo={1} haptic="select" onPress={onOpen} accessibilityRole="button" accessibilityLabel={`${title}, ${bookmarkWhere(b)}, saved ${saved}`} accessibilityHint="Opens the page" style={{ flex: 1 }}>
-        {({ pressed }) => (
-          <View style={{ minHeight: TOUCH_TARGET + space.sm, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md, paddingLeft: t.spacing.lg, paddingVertical: space.sm, backgroundColor: pressed ? t.c.surface2 : 'transparent' }}>
-            <SymbolView name="bookmark.fill" size={17} tintColor={bookmarkColor(b)} style={{ width: space.xxl, height: space.xxl }} />
-            <View style={{ flex: 1 }}>
-              <Text variant="body" numberOfLines={1}>
-                {title}
-              </Text>
-              <Text variant="footnote" color="textSecondary" numberOfLines={1}>
-                {`${bookmarkWhere(b)}, saved ${saved}`}
-              </Text>
-            </View>
-          </View>
-        )}
-      </PressableScale>
-      <NativeMenu width={TOUCH_TARGET} height={TOUCH_TARGET} colorScheme={t.scheme} items={
-          <>
-            {onRename ? <MenuButton label={b.name ? 'Rename' : 'Name'} systemImage="pencil" onPress={() => askBookmarkName(b, onRename)} /> : null}
-            <MenuButton label="Remove bookmark" systemImage="bookmark.slash" role="destructive" onPress={onRemove} />
-          </>
-        } style={{ marginRight: space.xs }}>
-        <View style={{ width: TOUCH_TARGET, height: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={`More for ${title}`}>
-          <SymbolView name="ellipsis" size={17} weight="semibold" tintColor={t.c.glyphQuiet} style={{ width: space.xl, height: space.xl }} />
-        </View>
-      </NativeMenu>
-    </View>
-    </SwipeToDelete>
+    <SwipeList
+      deleteLabel="Remove"
+      rows={bookmarks.map((b) => {
+        const when = savedWhen(b);
+        const saved = when === 'Today' || when === 'Yesterday' ? when.toLowerCase() : when;
+        return {
+          key: bookmarkKey(b),
+          title: bookmarkTitle(b),
+          subtitle: `${bookmarkWhere(b)}, saved ${saved}`,
+          icon: 'bookmark.fill' as const,
+          iconColor: bookmarkColor(b),
+          onPress: () => onOpen(b),
+          more: onRename ? [{ label: b.name ? 'Rename' : 'Name', icon: 'pencil' as const, onPress: () => askBookmarkName(b, (name) => onRename(b, name)) }] : undefined,
+        };
+      })}
+      onDelete={(key) => {
+        const b = find(key);
+        if (b) onRemove(b);
+      }}
+    />
   );
 }
 
@@ -111,20 +97,15 @@ export function BookmarkSheet({ visible, onClose, bookmarks, onSelect, onRemove,
         </View>
       ) : (
         <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: t.spacing.huge }}>
-          <ListGroup dividerInset={t.spacing.lg + space.xxl + t.spacing.md}>
-            {bookmarks.map((b) => (
-              <BookmarkRow
-                key={`${b.page ?? 0}:${b.surahId}:${b.ayah}`}
-                bookmark={b}
-                onOpen={() => {
-                  onClose();
-                  onSelect(b);
-                }}
-                onRemove={() => onRemove(b)}
-                onRename={onRename ? (name) => onRename(b, name) : undefined}
-              />
-            ))}
-          </ListGroup>
+          <BookmarkList
+            bookmarks={bookmarks}
+            onOpen={(b) => {
+              onClose();
+              onSelect(b);
+            }}
+            onRemove={onRemove}
+            onRename={onRename}
+          />
         </ScrollView>
       )}
     </Sheet>
