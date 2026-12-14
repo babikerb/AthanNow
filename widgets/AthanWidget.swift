@@ -290,7 +290,7 @@ struct RingProvider: TimelineProvider {
 /// The SF Symbol for a prayer: the sun's place in the sky at that time.
 func prayerSymbol(_ name: String) -> String {
   switch name.lowercased() {
-  case "fajr": return "sun.horizon"
+  case "fajr": return "sun.horizon.fill"
   case "sunrise": return "sunrise"
   case "dhuhr": return "sun.max"
   case "asr": return "sun.min"
@@ -607,7 +607,7 @@ private struct NightFooter: View {
           HStack {
             Label("Daylight \(hoursMinutes(day))", systemImage: "sun.max")
             Spacer(minLength: DTSpacing.sm)
-            Label("Night \(hoursMinutes(86_400 - day))", systemImage: "moon")
+            Label("Night \(hoursMinutes(86_400 - day))", systemImage: "moon.fill")
           }
           .font(DTFont.text(11, weight: .medium))
           .foregroundColor(DTNight.skyTextSecondary)

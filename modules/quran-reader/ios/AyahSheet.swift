@@ -62,7 +62,7 @@ struct AyahSheet: View {
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
           SheetSection(title: "Recitation", look: look) {
-            SheetRow(title: "Play", symbol: "play", look: look) { act("play") }
+            SheetRow(title: "Play", symbol: "play.fill", look: look) { act("play") }
             RowDivider(look: look)
             SheetRow(title: "Repeat", symbol: "repeat", look: look) { act("repeat") }
           }
@@ -96,13 +96,13 @@ struct AyahSheet: View {
               act(bookmarked ? "unbookmark" : "bookmark")
             }
             RowDivider(look: look)
-            SheetRow(title: copied ? "Copied" : "Copy", symbol: copied ? "checkmark" : "doc.on.doc", look: look, chevron: false) {
+            SheetRow(title: copied ? "Copied" : "Copy", symbol: copied ? "checkmark" : "doc.on.doc.fill", look: look, chevron: false) {
               UIPasteboard.general.string = AyahShare.text(word, title: title)
               UINotificationFeedbackGenerator().notificationOccurred(.success)
               withAnimation(.easeOut(duration: 0.2)) { copied = true }
             }
             RowDivider(look: look)
-            SheetRow(title: "Share as image", symbol: "photo", look: look) {
+            SheetRow(title: "Share as image", symbol: "photo.fill", look: look) {
               if let image = AyahShare.image(word, title: title, theme: theme) { AyahShare.present([image]) }
             }
           }

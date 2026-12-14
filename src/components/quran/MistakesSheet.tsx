@@ -150,7 +150,7 @@ function MistakesSheetBody({
         </ListGroup>
       ) : (
         <View style={{ alignItems: 'center', gap: t.spacing.sm, paddingVertical: t.spacing.xxl }}>
-          <SymbolView name="checkmark.circle" size={36} tintColor={t.c.success} style={{ width: 40, height: 40 }} />
+          <SymbolView name="checkmark.circle.fill" size={36} tintColor={t.c.success} style={{ width: 40, height: 40 }} />
           <Text variant="headline">No mistakes</Text>
         </View>
       )}
@@ -160,7 +160,7 @@ function MistakesSheetBody({
   const over =
     history == null ? null : !all.length ? (
       <View style={{ alignItems: 'center', gap: t.spacing.sm, paddingVertical: t.spacing.xxl, paddingHorizontal: t.spacing.xl }}>
-        <SymbolView name="mic" size={32} tintColor={t.c.textSecondary} style={{ width: 36, height: 36 }} />
+        <SymbolView name="mic.fill" size={32} tintColor={t.c.textSecondary} style={{ width: 36, height: 36 }} />
         <Text variant="headline">No recitations yet</Text>
       </View>
     ) : (
@@ -204,7 +204,7 @@ function MistakesSheetBody({
 
         <View style={{ paddingTop: t.spacing.xxl }}>
           <ListGroup>
-            <ListRow title="Clear history" icon="trash" destructive onPress={confirmClear} />
+            <ListRow title="Clear history" icon="trash.fill" destructive onPress={confirmClear} />
           </ListGroup>
         </View>
       </View>

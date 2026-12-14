@@ -159,7 +159,7 @@ export function useQuranSearch({ active, initialQuery, onClose, currentSurahId, 
     }
     const s = surahId ? getSurah(surahId) : undefined;
     if (ref && s && ayah >= 1 && ayah <= s.totalVerses && onSelectVerse) {
-      out.push({ key: 'verse', icon: 'text.book.closed', title: `${s.transliteration} ${s.id}:${ayah}`, subtitle: 'Go to this ayah', go: () => close(() => onSelectVerse(`${s.id}:${ayah}`)) });
+      out.push({ key: 'verse', icon: 'text.book.closed.fill', title: `${s.transliteration} ${s.id}:${ayah}`, subtitle: 'Go to this ayah', go: () => close(() => onSelectVerse(`${s.id}:${ayah}`)) });
     }
     const labelled = lower.match(/^(?:page|pg|p)\s*(\d{1,3})$/);
     // A number alone is a page, a surah and a juz at once, each offered.
@@ -167,12 +167,12 @@ export function useQuranSearch({ active, initialQuery, onClose, currentSurahId, 
     const page = labelled ? Number(labelled[1]) : plain;
     if (page >= 1 && page <= TOTAL_PAGES && onSelectPage) {
       const on = getSurah(firstAyahOnPage(page)?.surah ?? 0);
-      out.push({ key: 'page', icon: 'book.pages', title: `Page ${page}`, subtitle: on ? on.transliteration : 'Go to this page', go: () => close(() => onSelectPage(page)) });
+      out.push({ key: 'page', icon: 'book.pages.fill', title: `Page ${page}`, subtitle: on ? on.transliteration : 'Go to this page', go: () => close(() => onSelectPage(page)) });
     }
     const juz = lower.match(/^(?:juz|juzz|jz|j|para)\s*(\d{1,2})$/);
     const j = juz ? Number(juz[1]) : plain;
     if (j >= 1 && j <= 30 && onSelectPage) {
-      out.push({ key: 'juz', icon: 'square.stack', title: `Juz ${j}`, subtitle: `From page ${JUZ_START[j - 1]}`, go: () => close(() => onSelectPage(JUZ_START[j - 1])) });
+      out.push({ key: 'juz', icon: 'square.stack.fill', title: `Juz ${j}`, subtitle: `From page ${JUZ_START[j - 1]}`, go: () => close(() => onSelectPage(JUZ_START[j - 1])) });
     }
     return out;
   }, [q]); // eslint-disable-line react-hooks/exhaustive-deps

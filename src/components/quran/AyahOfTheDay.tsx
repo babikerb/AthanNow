@@ -261,14 +261,14 @@ export function AyahOfTheDaySheet({ visible, onClose, dark, onRead }: { visible:
         <ListGroup>
           <ListRow
             title="Read in the mushaf"
-            icon="book"
+            icon="book.fill"
             accessibilityHint="Opens it on its page in the Quran tab"
             onPress={() => {
               onClose();
               setTimeout(() => onRead(a.surahId, a.ayah), 250);
             }}
           />
-          <ListRow title="Share" icon="square.and.arrow.up" accessibilityHint="As an image or as text" onPress={a.share} />
+          <ListRow title="Share" icon="square.and.arrow.up.fill" accessibilityHint="As an image or as text" onPress={a.share} />
         </ListGroup>
       </ScrollView>
     </Sheet>

@@ -89,7 +89,7 @@ function BookmarkSheetBody({ visible, onClose, bookmarks, onSelect, onRemove, on
     <Sheet visible={visible} onClose={onClose} title="Bookmarks" subtitle={bookmarks.length ? `${bookmarks.length} saved` : undefined}>
       {bookmarks.length === 0 ? (
         <View style={{ alignItems: 'center', gap: t.spacing.sm, paddingTop: t.spacing.xxxl, paddingHorizontal: t.spacing.xxxl }}>
-          <SymbolView name="bookmark" size={28} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
+          <SymbolView name="bookmark.fill" size={28} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
           <Text variant="headline">No bookmarks yet</Text>
           <Text variant="subhead" color="textSecondary" style={{ textAlign: 'center' }}>
             Tap the bookmark on a page to save your place.

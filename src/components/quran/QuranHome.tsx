@@ -197,7 +197,7 @@ function QuranHomeBody({
             <NoMatch what="bookmark" query={query} />
           ) : (
             <View style={{ alignItems: "center", gap: t.spacing.sm, paddingVertical: t.spacing.xxxl, paddingHorizontal: t.spacing.xl }}>
-              <SymbolView name="bookmark" size={28} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
+              <SymbolView name="bookmark.fill" size={28} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
               <Text variant="headline">No bookmarks yet</Text>
               <Text variant="subhead" color="textSecondary" style={{ textAlign: "center" }}>
                 Tap the bookmark on a page to save your place.

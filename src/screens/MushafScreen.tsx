@@ -891,7 +891,7 @@ function Reader({ display }: { display: Display }) {
                   </Glass>
                   {/* Reading settings at the top right, as wide as back, so the title sits in the middle. */}
                   <GlassButton onPress={() => setDisplayOpen(true)} label="Reading settings" style={{ width: 48, height: 48, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
-                    <SymbolView name="gearshape" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                    <SymbolView name="gearshape.fill" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                   </GlassButton>
                 </View>
                 </SchemeOverride>
@@ -951,7 +951,7 @@ function Reader({ display }: { display: Display }) {
                             {/* The last recitation's marks off the page (an eraser: it stays in the history). */}
                             {follow.view && !listening ? (
                               <GlassButton onPress={follow.clear} label="Clear the page" hint="Takes the marks off the page. Your mistakes history keeps them." style={{ flexShrink: 0, width: 44, height: 44, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
-                                <SymbolView name="eraser" size={17} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                                <SymbolView name="eraser.fill" size={17} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                               </GlassButton>
                             ) : null}
                           </View>
@@ -976,7 +976,7 @@ function Reader({ display }: { display: Display }) {
                           longPressLabel="Peek at the rest of the ayah"
                           style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}
                         >
-                          <SymbolView name="eye" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                          <SymbolView name="eye.fill" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                         </GlassButton>
                       ) : RECITATION_ENABLED && listening && hasListeningOrb ? null : RECITATION_ENABLED && canFollow && listening ? (
                         <GlassButton onPress={toggleFollow} label="Stop listening" style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
@@ -991,13 +991,13 @@ function Reader({ display }: { display: Display }) {
                             colorScheme={pagePalette.dark ? "dark" : "light"}
                             items={
                               <>
-                                <MenuButton label="Test this page" systemImage="eye.slash" onPress={() => startFollow(true)} />
-                                <MenuButton label="Test a range" systemImage="square.stack" onPress={openRangeTest} />
+                                <MenuButton label="Test this page" systemImage="eye.slash.fill" onPress={() => startFollow(true)} />
+                                <MenuButton label="Test a range" systemImage="square.stack.fill" onPress={openRangeTest} />
                               </>
                             }
                           >
                             <View style={{ width: 52, height: 52, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Recite" accessibilityHint="Test yourself on this page or a range">
-                              <SymbolView name="mic" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                              <SymbolView name="mic.fill" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                             </View>
                           </NativeMenu>
                         </Glass>

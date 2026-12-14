@@ -516,7 +516,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
                     {placeHidden ? '' : placeOf(round)}
                   </Text>
                   <Pressable onPress={() => setPlaceHidden((h) => !h)} hitSlop={10} accessibilityRole="button" accessibilityLabel={placeHidden ? 'Show the surah and ayah' : 'Hide the surah and ayah'} style={{ width: TOUCH_TARGET, height: TOUCH_TARGET, alignItems: 'flex-end', justifyContent: 'center' }}>
-                    <SymbolView name={placeHidden ? 'eye.slash' : 'eye'} size={17} tintColor={t.c.glyphQuiet} style={{ width: space.xl, height: space.xl }} />
+                    <SymbolView name={placeHidden ? 'eye.slash.fill' : 'eye.fill'} size={17} tintColor={t.c.glyphQuiet} style={{ width: space.xl, height: space.xl }} />
                   </Pressable>
                 </View>
                 </Glass>
@@ -560,7 +560,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
               longPressLabel="Peek at the rest of the ayah"
               style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}
             >
-              <SymbolView name="eye" size={18} weight="semibold" tintColor={t.c.text} style={{ width: space.xxl, height: space.xxl }} />
+              <SymbolView name="eye.fill" size={18} weight="semibold" tintColor={t.c.text} style={{ width: space.xxl, height: space.xxl }} />
             </GlassButton>
             <GlassButton onPress={() => void skip()} label="Skip this round" style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}>
               <SymbolView name="forward.end.fill" size={18} weight="semibold" tintColor={t.c.text} style={{ width: space.xxl, height: space.xxl }} />

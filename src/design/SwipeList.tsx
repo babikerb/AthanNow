@@ -76,7 +76,7 @@ export function SwipeList({ rows, onDelete, deleteLabel = 'Delete', corner = rad
                 </HStack>
               </Button>
               <SwipeActions.Actions edge="trailing">
-                <Button label={deleteLabel} systemImage="trash" role="destructive" onPress={() => {
+                <Button label={deleteLabel} systemImage="trash.fill" role="destructive" onPress={() => {
                     // The rows under it close up, and the group shrinks with them, together.
                     smooth();
                     onDelete(r.key);

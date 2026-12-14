@@ -62,7 +62,7 @@ function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean
           {goal ? (
             <GoalRings progress={[fraction]} size={space.giant * 2} dark={dark} />
           ) : (
-            <SymbolView name="book.pages" size={40} tintColor={t.c.textSecondary} style={{ width: space.giant, height: space.giant }} />
+            <SymbolView name="book.pages.fill" size={40} tintColor={t.c.textSecondary} style={{ width: space.giant, height: space.giant }} />
           )}
           <Text variant="title2" header style={{ textAlign: 'center', marginTop: t.spacing.sm }}>
             {headline}
@@ -79,7 +79,7 @@ function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean
               {!done ? (
                 <ListRow
                   title={`I read ${pagesLabel(goal.pages).toLowerCase()}`}
-                  icon="checkmark.circle"
+                  icon="checkmark.circle.fill"
                   accessibilityHint="Ticks off today"
                   onPress={() => {
                     for (let i = readToday; i < goal.pages; i++) countRead(1);

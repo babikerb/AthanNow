@@ -215,7 +215,7 @@ function SheetBody({
             </View>
           </NativeMenu>
         }
-        right={<SheetIconButton name="square.and.arrow.up" label="Share" onPress={onShare} disabled={!meaning} />}
+        right={<SheetIconButton name="square.and.arrow.up.fill" label="Share" onPress={onShare} disabled={!meaning} />}
         onClose={onClose}
       />
 

@@ -30,7 +30,7 @@ export function ContentsItems({
   return (
     <>
       <Section>
-        <Menu label="Juz" systemImage="square.stack">
+        <Menu label="Juz" systemImage="square.stack.fill">
           <Picker selection={juz} onSelectionChange={(j: number) => j !== juz && onSelectPage(JUZ_START[j - 1])} modifiers={[pickerStyle('inline')]}>
             {JUZ_START.map((page, i) => (
               <SwiftText key={i} modifiers={[tag(i + 1)]}>
@@ -40,7 +40,7 @@ export function ContentsItems({
           </Picker>
         </Menu>
         {bookmarks && bookmarks.length && onSelectBookmark ? (
-          <Menu label="Bookmarks" systemImage="bookmark">
+          <Menu label="Bookmarks" systemImage="bookmark.fill">
             {bookmarks.map((b) => (
               <Button
                 key={`${b.surahId}:${b.ayah}`}
