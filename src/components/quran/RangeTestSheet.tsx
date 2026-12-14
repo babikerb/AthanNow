@@ -16,7 +16,6 @@ import {
   partLabel,
   partsOf,
   rangeLabel,
-  roundsFor,
   withoutPart,
   withPart,
   type RangeKind,
@@ -84,10 +83,9 @@ function RangeTestSheetBody({ visible, onClose, onStart }: { visible: boolean; o
   const parts = useMemo(() => partsOf(range), [range]);
   // Nothing added yet: the wheels' choice is the range.
   const toTest = useMemo(() => (isEmpty(range) ? withPart(EMPTY_RANGE, span) : range), [range, span]);
-  const rounds = useMemo(() => roundsFor(toTest), [toTest]);
 
   return (
-    <Sheet visible={visible} onClose={onClose} title="Test a range" subtitle={`${rangeLabel(toTest)}, ${rounds} rounds`} size="large">
+    <Sheet visible={visible} onClose={onClose} title="Test a range" subtitle={rangeLabel(toTest)} size="large">
       <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: 120 + insets.bottom, gap: t.spacing.xl }}>
         <View style={{ gap: t.spacing.md }}>
           <SegmentedControl options={KINDS} value={kind} onChange={chooseKind} />
@@ -132,7 +130,7 @@ function RangeTestSheetBody({ visible, onClose, onStart }: { visible: boolean; o
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: t.spacing.sm, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: insets.bottom + t.spacing.sm, backgroundColor: t.c.bg }}>
         {parts.length ? <Button label="Clear" variant="secondary" onPress={() => setRange(EMPTY_RANGE)} /> : null}
         <View style={{ flex: 1 }}>
-          <Button label="Start" accessibilityHint={`${rounds} rounds`} fullWidth onPress={() => onStart(toTest)} />
+          <Button label="Start" fullWidth onPress={() => onStart(toTest)} />
         </View>
       </View>
     </Sheet>

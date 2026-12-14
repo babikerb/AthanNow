@@ -15,7 +15,8 @@ import { useFollowAlong } from '../../recitation/follow/useFollowAlong';
 import { surahWords } from '../../recitation/follow/words';
 import { ensureFont, fetchMushafPage, glyph } from '../../utils/mushaf';
 import { arabicStyle, palette, radius, space, TOUCH_TARGET } from '../../theme/theme';
-import { Glass, GlassButton } from '../../design/Glass';
+import { GlassButton } from '../../design/Glass';
+import Svg, { Circle } from 'react-native-svg';
 import { Sheet } from '../Sheet';
 
 /** The words given at the start of each round, to recite on from. */
@@ -29,8 +30,13 @@ const ROUND_MIN = 15;
 const SURAH_TAIL = 12;
 /** How long a round's result shows ("hasbuk" said) before the next card comes. */
 const RESULT_MS = 2000;
-// The round's ending leaving the card, before the next comes up.
-const OUT_MS = 260;
+// A card thrown off the stack (a count, a round done, a round skipped).
+const THROW_MS = 420;
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+// The count's ring.
+const RING = space.giant * 2 + space.xxxl;
+const RING_R = RING / 2 - space.xs;
+const RING_C = 2 * Math.PI * RING_R;
 /** The count before each round, in seconds, as Tarteel counts in a question. */
 const COUNT_FROM = 3;
 /** Each card's glass has its own tint. */
@@ -95,7 +101,17 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   // A round's end on the card: its mark comes in, then what's on the card slides away (inside the
   // glass, on the native driver: the glass itself never moves or fades).
   const markIn = React.useRef(new Animated.Value(0)).current;
-  const cardOut = React.useRef(new Animated.Value(0)).current;
+  // The cards are solid (glass can't be turned or thrown and still be drawn), so a card leaves as
+  // a whole, on the native driver: dragged and let go, or thrown when a count or a round is over.
+  const drag = React.useRef(new Animated.Value(0)).current;
+  const fly = React.useRef(new Animated.Value(0)).current;
+  const arrive = React.useRef(new Animated.Value(1)).current;
+  const ring = React.useRef(new Animated.Value(0)).current;
+  const [leaving, setLeaving] = useState<{ id: number; tint: string; face: React.ReactNode; dir: number; from: number; skip: boolean } | null>(null);
+  // The card on top as it is now, and the way to throw it: read from the count's timer and the
+  // round's end, which outlive the render they were made in.
+  const faceNow = React.useRef<{ face: React.ReactNode; tint: string } | null>(null);
+  const throwCard = React.useRef<(dir: number, from: number, skip: boolean) => void>(() => {});
   // The count before a round (3, 2, 1), and the round it has counted in: listening starts only then.
   const [count, setCount] = useState<number | null>(null);
   const [ready, setReady] = useState(-1);
@@ -108,12 +124,20 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     const id = open.current;
     setCount(COUNT_FROM);
     haptic.select();
+    const fill = () => {
+      ring.setValue(0);
+      Animated.timing(ring, { toValue: 1, duration: 1000, easing: Easing.linear, useNativeDriver: false }).start();
+    };
+    fill();
     let n = COUNT_FROM;
     counting.current = setInterval(() => {
       n--;
+      // Each number on a card of its own, thrown as the next comes.
+      throwCard.current(1, 0, false);
       if (n > 0) {
         setCount(n);
         haptic.select();
+        fill();
         return;
       }
       if (counting.current) clearInterval(counting.current);
@@ -121,7 +145,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       setCount(null);
       if (open.current === id) setReady(round);
     }, 1000);
-  }, []);
+  }, [ring]);
   useEffect(() => () => void (counting.current && clearInterval(counting.current)), []);
   const finished = rounds.length > 0 && results.length >= rounds.length;
   // Where the test is, for the app coming back from the background: a round under way is begun again.
@@ -287,15 +311,11 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       if (!skipped) {
         markIn.setValue(0);
         Animated.spring(markIn, { toValue: 1, damping: 14, stiffness: 180, mass: 1, useNativeDriver: true }).start();
-        setTimeout(() => {
-          if (open.current !== id) return;
-          Animated.timing(cardOut, { toValue: 1, duration: t.reduceMotion ? 0 : OUT_MS, easing: Easing.in(Easing.quad), useNativeDriver: true }).start();
-        }, RESULT_MS - OUT_MS);
       }
       setTimeout(() => {
         if (open.current !== id) return;
-        cardOut.setValue(0);
-        markIn.setValue(0);
+        // The round's card, with its tick or cross, thrown off the stack; the next is under it.
+        if (!skipped) throwCard.current(-1, 0, false);
         setResults((rs) => [...rs, result]);
         setShowing(null);
         // The next card comes up and counts in.
@@ -303,7 +323,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
         setIndex(index + 1);
       }, skipped ? 0 : RESULT_MS);
     },
-    [round, card, passage, index, rounds.length, countIn, markIn, cardOut, t.reduceMotion],
+    [round, card, passage, index, rounds.length, countIn, markIn],
   );
 
   // A round recited to its end.
@@ -311,8 +331,9 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     if (follow.phase.kind === 'done' && !showing) settle(false);
   }, [follow.phase.kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const skip = useCallback(async () => {
+  const skip = useCallback(async (from = 0) => {
     if (showing || count != null) return;
+    throwCard.current(from < 0 ? -1 : 1, from, true);
     await follow.stop();
     settle(true);
   }, [follow, settle, showing, count]);
@@ -322,12 +343,17 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     () =>
       PanResponder.create({
         onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
-        // The glass isn't moved (glass that moves isn't drawn right): the words go, the next card comes.
+        // The card follows the finger, turning as it goes; let go far enough and it's thrown.
+        onPanResponderMove: (_, g) => drag.setValue(g.dx),
         onPanResponderRelease: (_, g) => {
-          if (Math.abs(g.dx) > width * 0.25) void skip();
+          if (Math.abs(g.dx) > width * 0.25 && !showing && count == null) {
+            drag.setValue(0);
+            void skip(g.dx);
+          } else Animated.spring(drag, { toValue: 0, damping: 16, stiffness: 220, mass: 1, useNativeDriver: true }).start();
         },
+        onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start(),
       }),
-    [width, skip],
+    [width, skip, drag, showing, count],
   );
 
   const status = (() => {
@@ -431,6 +457,102 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     scroller.current?.scrollTo({ y: 0, animated: false });
   }, [index]);
 
+  // What the top card shows: a round's end, a count, or the round's words; and its place at the foot.
+  // `frozen` is the same as a still picture, for a card on its way off.
+  const faceFor = (frozen: boolean): React.ReactNode => {
+    if (!round) return null;
+    let body: React.ReactNode;
+    if (showing && showing.kind !== 'skipped') {
+      // The round's end: a tick or a cross, and hasbuk, as the teacher says it.
+      body = (
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: t.spacing.sm }} accessible accessibilityLiveRegion="assertive" accessibilityLabel={`Hasbuk. ${resultLabel(showing)}`}>
+          <Animated.View style={{ opacity: markIn, transform: [{ scale: markIn.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }] }}>
+            <SymbolView
+              name={showing.kind === 'clean' ? 'checkmark.circle.fill' : 'xmark.circle.fill'}
+              size={space.giant}
+              tintColor={showing.kind === 'clean' ? t.c.success : t.c.danger}
+              animationSpec={frozen ? undefined : { effect: { type: 'bounce', wholeSymbol: true }, repeatCount: 1 }}
+              style={{ width: space.giant, height: space.giant }}
+            />
+          </Animated.View>
+          <RNText style={{ ...arabicStyle('ayahLarge'), color: t.c.text }}>حَسْبُك</RNText>
+          <Text variant="subhead" color="textSecondary">
+            {resultLabel(showing)}
+          </Text>
+        </View>
+      );
+    } else if (count != null) {
+      // The count in: a card for each number, its ring filling over the second.
+      body = (
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: t.spacing.md }} accessible accessibilityLiveRegion="assertive" accessibilityLabel={`Round ${index + 1} in ${count}`}>
+          <Text variant="footnote" color="textSecondary">
+            {`Round ${index + 1}`}
+          </Text>
+          <View style={{ width: RING, height: RING, alignItems: 'center', justifyContent: 'center' }}>
+            <Svg width={RING} height={RING} style={StyleSheet.absoluteFill}>
+              <Circle cx={RING / 2} cy={RING / 2} r={RING_R} stroke={t.c.text} strokeOpacity={0.12} strokeWidth={space.xs} fill="none" />
+              <AnimatedCircle
+                cx={RING / 2}
+                cy={RING / 2}
+                r={RING_R}
+                stroke={t.c.text}
+                strokeWidth={space.xs}
+                strokeLinecap="round"
+                fill="none"
+                strokeDasharray={`${RING_C} ${RING_C}`}
+                strokeDashoffset={frozen ? 0 : ring.interpolate({ inputRange: [0, 1], outputRange: [RING_C, 0] })}
+                rotation={-90}
+                origin={`${RING / 2}, ${RING / 2}`}
+              />
+            </Svg>
+            <Text variant="hero" style={{ fontVariant: ['tabular-nums'] }}>
+              {String(count)}
+            </Text>
+          </View>
+        </View>
+      );
+    } else if (frozen) {
+      body = <View style={{ flex: 1, justifyContent: 'center' }}>{words.laid}</View>;
+    } else {
+      body = (
+        <ScrollView ref={scroller} onLayout={(e) => (layout.current.view = e.nativeEvent.layout.height)} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} showsVerticalScrollIndicator={false}>
+          {words.laid}
+        </ScrollView>
+      );
+    }
+    return (
+      <>
+        {body}
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: t.spacing.sm }}>
+          <Text variant="subhead" color="textSecondary">
+            {placeHidden ? '' : placeOf(round)}
+          </Text>
+          <Pressable onPress={() => setPlaceHidden((h) => !h)} hitSlop={10} accessibilityRole="button" accessibilityLabel={placeHidden ? 'Show the surah and ayah' : 'Hide the surah and ayah'} style={{ width: TOUCH_TARGET, height: TOUCH_TARGET, alignItems: 'flex-end', justifyContent: 'center' }}>
+            <SymbolView name={placeHidden ? 'eye.slash.fill' : 'eye.fill'} size={17} tintColor={t.c.glyphQuiet} style={{ width: space.xl, height: space.xl }} />
+          </Pressable>
+        </View>
+      </>
+    );
+  };
+  // Each number of the count on a card of its own colour; then the round's.
+  const topTint = tintOf(count != null ? index + count : index);
+  const topFace = faceFor(false);
+  faceNow.current = round ? { face: faceFor(true), tint: topTint } : null;
+  throwCard.current = (dir, from, skip) => {
+    const now = faceNow.current;
+    if (!now) return;
+    fly.setValue(0);
+    setLeaving({ id: Date.now(), tint: now.tint, face: now.face, dir, from, skip });
+    Animated.timing(fly, { toValue: 1, duration: t.reduceMotion ? 0 : THROW_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(({ finished }) => {
+      if (finished) setLeaving(null);
+    });
+  };
+  // A new card on top (the next number, or the round's words) settles in.
+  useEffect(() => {
+    arrive.setValue(t.reduceMotion ? 1 : 0);
+    Animated.timing(arrive, { toValue: 1, duration: 260, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+  }, [index, count == null]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const weak = rounds.filter((_, i) => results[i] && results[i].kind !== 'clean').map((r) => r.start);
   const clean = results.filter((r) => r.kind === 'clean').length;
 
@@ -461,77 +583,65 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
             {[2, 1].map((d) =>
               index + d < rounds.length ? (
                 <View key={d} style={[StyleSheet.absoluteFill, { top: -d * space.sm, left: d * space.md, right: d * space.md, bottom: d * space.lg, opacity: 1 - d * 0.3 }]}>
-                  <Glass tint={tintOf(index + d)} style={{ flex: 1, borderRadius: radius.card }} />
+                  <CardFace tint={tintOf(index + d)} />
                 </View>
               ) : null,
             )}
             {round ? (
-              <View
+              <Animated.View
                 {...pan.panHandlers}
-                style={StyleSheet.absoluteFill}
+                style={[
+                  StyleSheet.absoluteFill,
+                  {
+                    transform: [
+                      { translateX: drag },
+                      { rotate: drag.interpolate({ inputRange: [-width, width], outputRange: ['-14deg', '14deg'] }) },
+                    ],
+                  },
+                ]}
               >
-                <Glass tint={tintOf(index)} style={{ flex: 1, borderRadius: radius.card, padding: t.spacing.xl }}>
-                <Animated.View
-                  style={{
-                    flex: 1,
-                    opacity: cardOut.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
-                    transform: [{ translateX: cardOut.interpolate({ inputRange: [0, 1], outputRange: [0, -width * 0.35] }) }],
-                  }}
-                >
-                {showing && showing.kind !== 'skipped' ? (
-                  // The round's end: a tick or a cross, and hasbuk, as the teacher says it.
-                  <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: t.spacing.sm }} accessible accessibilityLiveRegion="assertive" accessibilityLabel={`Hasbuk. ${resultLabel(showing)}`}>
-                    <Animated.View style={{ opacity: markIn, transform: [{ scale: markIn.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }] }}>
-                      <SymbolView
-                        name={showing.kind === 'clean' ? 'checkmark.circle.fill' : 'xmark.circle.fill'}
-                        size={space.giant}
-                        tintColor={showing.kind === 'clean' ? t.c.success : t.c.danger}
-                        animationSpec={{ effect: { type: 'bounce', wholeSymbol: true }, repeatCount: 1 }}
-                        style={{ width: space.giant, height: space.giant }}
-                      />
-                    </Animated.View>
-                    <RNText style={{ ...arabicStyle('ayahLarge'), color: t.c.text }}>حَسْبُك</RNText>
-                    <Text variant="subhead" color="textSecondary">
-                      {resultLabel(showing)}
-                    </Text>
-                  </View>
-                ) : count != null ? (
-                  // The count in: the round's number, then 3, 2, 1, and the words come.
-                  <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: t.spacing.xs }} accessible accessibilityLiveRegion="assertive" accessibilityLabel={`Round ${index + 1} in ${count}`}>
-                    <Text variant="footnote" color="textSecondary">
-                      {`Round ${index + 1}`}
-                    </Text>
-                    <Text variant="hero" style={{ fontVariant: ['tabular-nums'] }}>
-                      {String(count)}
-                    </Text>
-                  </View>
-                ) : (
-                  <ScrollView ref={scroller} onLayout={(e) => (layout.current.view = e.nativeEvent.layout.height)} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} showsVerticalScrollIndicator={false}>
-                    {words.laid}
-                  </ScrollView>
-                )}
-                </Animated.View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: t.spacing.sm }}>
-                  <Text variant="subhead" color="textSecondary">
-                    {placeHidden ? '' : placeOf(round)}
-                  </Text>
-                  <Pressable onPress={() => setPlaceHidden((h) => !h)} hitSlop={10} accessibilityRole="button" accessibilityLabel={placeHidden ? 'Show the surah and ayah' : 'Hide the surah and ayah'} style={{ width: TOUCH_TARGET, height: TOUCH_TARGET, alignItems: 'flex-end', justifyContent: 'center' }}>
-                    <SymbolView name={placeHidden ? 'eye.slash.fill' : 'eye.fill'} size={17} tintColor={t.c.glyphQuiet} style={{ width: space.xl, height: space.xl }} />
-                  </Pressable>
-                </View>
-                </Glass>
-              </View>
+                <CardFace tint={topTint}>
+                  <Animated.View style={{ flex: 1, padding: t.spacing.xl, opacity: arrive, transform: [{ scale: arrive.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }] }}>
+                    {topFace}
+                  </Animated.View>
+                  <SkipFace opacity={drag.interpolate({ inputRange: [-width * 0.25, 0, width * 0.25], outputRange: [1, 0, 1], extrapolate: 'clamp' })} />
+                </CardFace>
+              </Animated.View>
             ) : (
               // While the rounds' pages come: the card already in place, quietly getting them ready.
               <View style={StyleSheet.absoluteFill}>
-                <Glass tint={tintOf(0)} style={{ flex: 1, borderRadius: radius.card, alignItems: 'center', justifyContent: 'center', gap: t.spacing.md }}>
-                  <ActivityIndicator color={t.c.textSecondary} />
-                  <Text variant="subhead" color="textSecondary">
-                    Getting the pages ready
-                  </Text>
-                </Glass>
+                <CardFace tint={tintOf(0)}>
+                  <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: t.spacing.md }}>
+                    <ActivityIndicator color={t.c.textSecondary} />
+                    <Text variant="subhead" color="textSecondary">
+                      Getting the pages ready
+                    </Text>
+                  </View>
+                </CardFace>
               </View>
             )}
+            {/* The card just done with, on its way off the stack. */}
+            {leaving ? (
+              <Animated.View
+                key={leaving.id}
+                pointerEvents="none"
+                style={[
+                  StyleSheet.absoluteFill,
+                  {
+                    transform: [
+                      { translateX: fly.interpolate({ inputRange: [0, 1], outputRange: [leaving.from, leaving.dir * width * 1.3] }) },
+                      { translateY: fly.interpolate({ inputRange: [0, 1], outputRange: [0, -space.giant] }) },
+                      { rotate: fly.interpolate({ inputRange: [0, 1], outputRange: [`${(leaving.from / width) * 14}deg`, `${leaving.dir * 24}deg`] }) },
+                    ],
+                  },
+                ]}
+              >
+                <CardFace tint={leaving.tint}>
+                  <View style={{ flex: 1, padding: t.spacing.xl }}>{leaving.face}</View>
+                  {leaving.skip ? <SkipFace opacity={1} /> : null}
+                </CardFace>
+              </Animated.View>
+            ) : null}
           </View>
 
           {/* Where the test is: a segment a round, each in the colour of how it went. */}
@@ -562,13 +672,39 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
             >
               <SymbolView name="eye.fill" size={18} weight="semibold" tintColor={t.c.text} style={{ width: space.xxl, height: space.xxl }} />
             </GlassButton>
-            <GlassButton onPress={() => void skip()} label="Skip this round" style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}>
+            <GlassButton onPress={() => void skip(0)} label="Skip this round" style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}>
               <SymbolView name="forward.end.fill" size={18} weight="semibold" tintColor={t.c.text} style={{ width: space.xxl, height: space.xxl }} />
             </GlassButton>
           </View>
         </View>
       )}
     </Sheet>
+  );
+}
+
+/** A test card: solid, the app's raised surface with the round's colour over it. */
+function CardFace({ tint, children }: { tint: string; children?: React.ReactNode }) {
+  const t = useTheme();
+  return (
+    <View style={{ flex: 1, borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: t.c.surface1 }}>
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: tint }]} />
+      {children}
+    </View>
+  );
+}
+
+/** The card turning red as it's pushed away: skipped. */
+function SkipFace({ opacity }: { opacity: Animated.AnimatedInterpolation<number> | number }) {
+  const t = useTheme();
+  return (
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity, backgroundColor: t.c.danger, padding: t.spacing.xl, gap: t.spacing.sm }]}>
+      <View style={{ width: space.huge, height: space.huge, borderRadius: radius.pill, backgroundColor: palette.tiles.glyph, alignItems: 'center', justifyContent: 'center' }}>
+        <SymbolView name="forward.fill" size={20} tintColor={t.c.danger} style={{ width: space.xxl, height: space.xxl }} />
+      </View>
+      <Text variant="title2" style={{ color: palette.tiles.glyph }}>
+        Skip
+      </Text>
+    </Animated.View>
   );
 }
 
