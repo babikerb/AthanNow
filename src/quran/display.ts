@@ -2,7 +2,7 @@
 // whether the screen stays awake. The colours are the app's own.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ReaderView } from 'quran-reader';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useMemo } from 'react';
 import { palette } from '../theme/theme';
 
 const KEY = 'athannow.quran.display.v1';
@@ -63,7 +63,8 @@ export function useDisplaySettings() {
   }, [s, ready]);
 
   const set = useCallback((p: Partial<DisplaySettings>) => setS((x) => ({ ...x, ...p })), []);
-  return { ...s, ready, set };
+  // The same object until a setting changes, so what's given it doesn't redraw for nothing.
+  return useMemo(() => ({ ...s, ready, set }), [s, ready, set]);
 }
 
 export type Display = ReturnType<typeof useDisplaySettings>;

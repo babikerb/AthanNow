@@ -14,6 +14,7 @@ import { useStatusBarOverride } from '../hooks/useStatusBar';
 import { useTabBarHeight } from '../hooks/useTabBarHeight';
 import { importantDateFor } from '../utils/islamicDates';
 import { getPrayerTimes } from '../utils/prayerEngine';
+import { smooth } from '../design/motion';
 import { formatClock, formatClockShort, formatDayHeading, localDayAnchor, ordinal } from '../utils/time';
 import { radius, space, textStyle } from '../theme/theme';
 
@@ -147,6 +148,8 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
   const goMonth = (d: number) => {
     haptic.select();
     todayY.current = null;
+    // The new month's days cross-fade in, not a hard swap.
+    smooth();
     setMonthOffset((m) => m + d);
   };
 
@@ -154,6 +157,7 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
     haptic.select();
     if (monthOffset !== 0) {
       pendingTodayJump.current = true;
+      smooth();
       setMonthOffset(0);
     } else scrollToToday(true);
   };

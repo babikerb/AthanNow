@@ -80,7 +80,7 @@ async function mushafWords(start: AyahRef, end: AyahRef): Promise<CardWord[]> {
  * passage from somewhere in the range, and the reciter goes on from memory. The words show as they're
  * said; a slip is marked in its colour and the round goes on to its end. Then the rounds at a glance.
  */
-export function RangeTestSession({ range, onClose }: { range: TestRange | null; onClose: () => void }) {
+function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onClose: () => void }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -500,3 +500,6 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
     </Sheet>
   );
 }
+
+/** Redrawn only when what it's given changes (the reader redraws often while a recitation is followed). */
+export const RangeTestSession = React.memo(RangeTestSessionBody);

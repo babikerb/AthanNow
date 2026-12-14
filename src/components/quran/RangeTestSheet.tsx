@@ -70,7 +70,7 @@ function Wheel({ kind, value, onChange }: { kind: RangeKind; value: number; onCh
  * What to be tested on, as Tarteel picks it: surahs, juz or pages on two wheels, from one to another,
  * added to the range as many times as wanted, the parts listed under them. Ranges can be kept.
  */
-export function RangeTestSheet({ visible, onClose, onStart }: { visible: boolean; onClose: () => void; onStart: (range: TestRange) => void }) {
+function RangeTestSheetBody({ visible, onClose, onStart }: { visible: boolean; onClose: () => void; onStart: (range: TestRange) => void }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const [kind, setKind] = useState<RangeKind>('surah');
@@ -188,3 +188,6 @@ export function RangeTestSheet({ visible, onClose, onStart }: { visible: boolean
     </Sheet>
   );
 }
+
+/** Redrawn only when what it's given changes (the reader redraws often while a recitation is followed). */
+export const RangeTestSheet = React.memo(RangeTestSheetBody);

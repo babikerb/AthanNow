@@ -51,7 +51,7 @@ function Control({ name, label, onPress, size = 20, active, disabled }: { name: 
  * and repeat. Away from the page being recited, a way back to it. Before anything plays, play starts
  * at the top of the page.
  */
-export function PagePlayer({ onPlayPage, onBackToRecitation, flush, leading }: { onPlayPage: () => void; /** Shown when the reader is away from the page being recited. */ onBackToRecitation?: () => void; /** Laid into a bar: no card of its own. */ flush?: boolean; /** A control before AirPlay (the page's options); the right side is kept as wide, so the reciter stays centred. */ leading?: React.ReactNode }) {
+function PagePlayerBody({ onPlayPage, onBackToRecitation, flush, leading }: { onPlayPage: () => void; /** Shown when the reader is away from the page being recited. */ onBackToRecitation?: () => void; /** Laid into a bar: no card of its own. */ flush?: boolean; /** A control before AirPlay (the page's options); the right side is kept as wide, so the reciter stays centred. */ leading?: React.ReactNode }) {
   const t = useTheme();
   const r = useRecitation();
   const p = useRecitationProgress();
@@ -166,7 +166,7 @@ export function PagePlayer({ onPlayPage, onBackToRecitation, flush, leading }: {
  * The player with nothing playing (or after stop): one line, the reciter (tap to choose another) and
  * play, which starts the page.
  */
-export function CondensedPlayer({ onPlayPage }: { onPlayPage: () => void }) {
+function CondensedPlayerBody({ onPlayPage }: { onPlayPage: () => void }) {
   const t = useTheme();
   const r = useRecitation();
   return (
@@ -188,3 +188,9 @@ export function CondensedPlayer({ onPlayPage }: { onPlayPage: () => void }) {
     </View>
   );
 }
+
+/** Redrawn when the recitation changes, not with every redraw of the reader around it. */
+export const PagePlayer = React.memo(PagePlayerBody);
+
+/** Redrawn when the recitation changes, not with every redraw of the reader around it. */
+export const CondensedPlayer = React.memo(CondensedPlayerBody);

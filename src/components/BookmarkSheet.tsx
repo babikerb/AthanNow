@@ -83,7 +83,7 @@ export function BookmarkList({ bookmarks, onOpen, onRemove, onRename }: { bookma
 }
 
 /** Your bookmarks, most recent first, each opening its page. */
-export function BookmarkSheet({ visible, onClose, bookmarks, onSelect, onRemove, onRename }: BookmarkSheetProps) {
+function BookmarkSheetBody({ visible, onClose, bookmarks, onSelect, onRemove, onRename }: BookmarkSheetProps) {
   const t = useTheme();
   return (
     <Sheet visible={visible} onClose={onClose} title="Bookmarks" subtitle={bookmarks.length ? `${bookmarks.length} saved` : undefined}>
@@ -111,3 +111,6 @@ export function BookmarkSheet({ visible, onClose, bookmarks, onSelect, onRemove,
     </Sheet>
   );
 }
+
+/** Redrawn only when what it's given changes (the reader redraws often while a recitation is followed). */
+export const BookmarkSheet = React.memo(BookmarkSheetBody);

@@ -33,7 +33,7 @@ const JUZ = JUZ_START.map((page, i) => ({ juz: i + 1, page, first: firstAyahOnPa
  * every surah (or every juz, or your bookmarks) in a list, with the system's search bar over it to
  * narrow it down, or to search the ayahs. Tap one to read it.
  */
-export function QuranHome({
+function QuranHomeBody({
   dark,
   lastPage,
   started,
@@ -158,18 +158,21 @@ export function QuranHome({
               </PressableScale>
             </ListGroup>
           ) : null}
-          {tab === "surah" ? (
-            surahs.length ? (
+          {/* All three lists stay built, the one chosen shown: switching is instant, with nothing to
+              lay out (114 surahs) at the moment of the tap. */}
+          <View style={{ display: tab === "surah" ? "flex" : "none" }}>
+            {surahs.length ? (
             <ListGroup dividerInset={t.spacing.lg + space.xxxl + t.spacing.md}>
               {surahs.map((s) => (
-                <SurahRow key={s.id} surah={s} current={s.id === reading} onPress={() => onOpenSurah(s.id)} />
+                <SurahRow key={s.id} surah={s} current={s.id === reading} onOpen={onOpenSurah} />
               ))}
             </ListGroup>
             ) : (
               <NoMatch what="surah" query={query} />
-            )
-          ) : tab === "juz" ? (
-            juzs.length ? (
+            )}
+          </View>
+          <View style={{ display: tab === "juz" ? "flex" : "none" }}>
+            {juzs.length ? (
             <ListGroup dividerInset={t.spacing.lg + space.xxxl + t.spacing.md}>
               {juzs.map((j) => (
                 <IndexRow
@@ -186,8 +189,10 @@ export function QuranHome({
             </ListGroup>
             ) : (
               <NoMatch what="juz" query={query} />
-            )
-          ) : marked.length ? (
+            )}
+          </View>
+          <View style={{ display: tab === "bookmarks" ? "flex" : "none" }}>
+          {marked.length ? (
             <BookmarkList bookmarks={marked} onOpen={onOpenBookmark} onRemove={onRemoveBookmark} onRename={onRenameBookmark} />
           ) : query ? (
             <NoMatch what="bookmark" query={query} />
@@ -200,6 +205,7 @@ export function QuranHome({
               </Text>
             </View>
           )}
+          </View>
         </View>
       </Animated.ScrollView>
     </View>
@@ -245,8 +251,11 @@ function NoMatch({ what, query }: { what: string; query: string }) {
 
 /** One surah: its number, its name and meaning, and its name in Arabic over its juz and how many
  *  ayahs. The one being read is set in bold. */
-const SurahRow = React.memo(function SurahRow({ surah, current, onPress }: { surah: Surah; current: boolean; onPress: () => void }) {
+// Given the opener itself (the same function each time), not a new one per row: a row redraws only
+// when its own surah or mark changes.
+const SurahRow = React.memo(function SurahRow({ surah, current, onOpen }: { surah: Surah; current: boolean; onOpen: (id: number) => void }) {
   const t = useTheme();
+  const onPress = () => onOpen(surah.id);
   return (
     <PressableScale
       scaleTo={1}
@@ -390,3 +399,6 @@ function ContinueRow({ pageColors, lastPage, started, onContinue, onOpenPage }: 
     </PressableScale>
   );
 }
+
+/** Redrawn only when what it's given changes (the reader redraws often while a recitation is followed). */
+export const QuranHome = React.memo(QuranHomeBody);

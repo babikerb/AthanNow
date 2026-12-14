@@ -26,7 +26,7 @@ const SOURCE_KEY = 'athannow.meaning.source.v2';
  * chosen commentary, with the passages before and after a tap away. A native sheet: half height with
  * the page still in view behind it, or full.
  */
-export function MeaningSheet({
+function MeaningSheetBody({
   ayah,
   onClose,
   onPassage,
@@ -326,3 +326,6 @@ function NavButton({ label, icon, trailing, disabled, onPress }: { label: string
     </PressableScale>
   );
 }
+
+/** Redrawn only when what it's given changes (the reader redraws often while a recitation is followed). */
+export const MeaningSheet = React.memo(MeaningSheetBody);

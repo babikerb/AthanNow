@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import { SymbolView } from 'expo-symbols';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { smooth } from '../design/motion';
 import { Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Swatch } from '../design/Swatch';
@@ -75,7 +76,11 @@ function NotificationStatus() {
     try {
       const p = await getNotificationPermissionState();
       const next = classifyPermission(p.status, p.canAskAgain);
-      setPerm(next);
+      // The row comes or goes smoothly, the list closing up under it.
+      setPerm((was) => {
+        if (was !== next && was !== 'checking') smooth();
+        return next;
+      });
     } catch {
       // Keep the last known state: an error must not turn into a false 'off'.
     }

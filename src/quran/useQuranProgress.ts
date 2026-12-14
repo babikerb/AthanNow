@@ -172,18 +172,24 @@ export function useQuranProgress(): QuranProgress {
     setGoalReminders(plans).catch(() => {});
   }, [planKey, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return {
-    goal,
-    setGoal,
-    readToday,
-    fraction,
-    done,
-    streak,
-    heardToday: log.heard[today] ?? [],
-    pagesToday: log.days[today] ?? [],
-    markRead,
-    unmarkRead,
-    countRead,
-    markHeard,
-  };
+  // The same object until something in it changes, so what's given it doesn't redraw for nothing.
+  const heardToday = log.heard[today];
+  const pagesToday = log.days[today];
+  return useMemo(
+    () => ({
+      goal,
+      setGoal,
+      readToday,
+      fraction,
+      done,
+      streak,
+      heardToday: heardToday ?? [],
+      pagesToday: pagesToday ?? [],
+      markRead,
+      unmarkRead,
+      countRead,
+      markHeard,
+    }),
+    [goal, setGoal, readToday, fraction, done, streak, heardToday, pagesToday, markRead, unmarkRead, countRead, markHeard],
+  );
 }

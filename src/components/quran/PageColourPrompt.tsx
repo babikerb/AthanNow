@@ -13,7 +13,7 @@ import { PAGE_COLOURS } from './ReaderSettingsSheet';
  * Asked once, the first time the mushaf opens: the colour of its pages, shown as the pages
  * themselves. The same choice lives on in Reading settings.
  */
-export function PageColourPrompt({ visible, display, onDone }: { visible: boolean; display: Display; onDone: () => void }) {
+function PageColourPromptBody({ visible, display, onDone }: { visible: boolean; display: Display; onDone: () => void }) {
   const t = useTheme();
   const rows = [PAGE_COLOURS.slice(0, 3), PAGE_COLOURS.slice(3)];
   return (
@@ -41,3 +41,6 @@ export function PageColourPrompt({ visible, display, onDone }: { visible: boolea
     </Sheet>
   );
 }
+
+/** Redrawn only when what it's given changes (the reader redraws often while a recitation is followed). */
+export const PageColourPrompt = React.memo(PageColourPromptBody);

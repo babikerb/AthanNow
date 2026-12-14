@@ -58,7 +58,7 @@ export function PageSwatch({ id, name, chosen, onChoose }: { id: PageColour; nam
   );
 }
 
-export function ReaderSettingsSheet({
+function ReaderSettingsSheetBody({
   open,
   onClose,
   display,
@@ -154,3 +154,6 @@ export function ReaderSettingsSheet({
     </Host>
   );
 }
+
+/** Redrawn only when what it's given changes (the reader redraws often while a recitation is followed). */
+export const ReaderSettingsSheet = React.memo(ReaderSettingsSheetBody);

@@ -85,7 +85,7 @@ function slipKind(s: Slip): string {
  * time, the ayahs they keep slipping on, their recent recitations and how many words they get right.
  * All kept on the phone. Tap a place to go to it.
  */
-export function MistakesSheet({
+function MistakesSheetBody({
   visible,
   onClose,
   view,
@@ -228,3 +228,6 @@ export function MistakesSheet({
     </Sheet>
   );
 }
+
+/** Redrawn only when what it's given changes (the reader redraws often while a recitation is followed). */
+export const MistakesSheet = React.memo(MistakesSheetBody);

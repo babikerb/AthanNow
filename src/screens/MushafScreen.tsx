@@ -95,6 +95,7 @@ import { juzForPage } from "../utils/mushaf";
 import { RangeTestSheet } from "../components/quran/RangeTestSheet";
 import { RangeTestSession } from "../components/quran/RangeTestSession";
 import type { TestRange } from "../quran/ranges";
+import { useEvent } from "../hooks/useEvent";
 import { palette, radius, space } from '../theme/theme';
 
 const LAST_PAGE_KEY = "athannow.quran.lastpage.v1";
@@ -660,18 +661,47 @@ function Reader({ display }: { display: Display }) {
   const onSelectBookmark = useCallback((b: Bookmark) => leapTo(b.page ?? pageForAyah(b.surahId, b.ayah)), [leapTo]);
   const removeMark = useCallback((b: Bookmark) => (b.page ? clearPage(b.page) : undefined), [clearPage]);
 
+  // What the sheets and the Quran home are given, the same from render to render: the reader
+  // redraws many times a second while a recitation is followed, and they don't need to with it.
+  const closeMistakes = useEvent(() => setMistakesOpen(false));
+  const mistakeGoTo = useEvent((s: number, a: number) => onSelectVerse(`${s}:${a}`));
+  const pageSurahs = useMemo(() => (surahsOnPage(page).length ? surahsOnPage(page) : [surah.id]), [page, surah.id]);
+  const closeBookmarks = useEvent(() => setBookmarksOpen(false));
+  const closeHomeSearch = useEvent(() => setHomeSearchOpen(false));
+  const closeGoals = useEvent(() => setGoalsOpen(false));
+  const openGoals = useEvent(() => setGoalsOpen(true));
+  const continueReading = useEvent(() => jumpTo(page));
+  const searchFromHome = useEvent((q: string) => {
+    setHomeQuery(q);
+    setHomeSearchOpen(true);
+  });
+  const homeColors = useMemo(() => ({ bg: pagePalette.bg, text: pagePalette.text, dark: pagePalette.dark }), [pagePalette.bg, pagePalette.text, pagePalette.dark]);
+  const closeDisplay = useEvent(() => setDisplayOpen(false));
+  const bookmarkThisPage = useEvent(() => togglePage(page));
+  const displayToBookmarks = useEvent(() => {
+    setDisplayOpen(false);
+    setTimeout(() => setBookmarksOpen(true), 450);
+  });
+  const closeRange = useEvent(() => setRangeOpen(false));
+  const startRange = useEvent((range: TestRange) => {
+    setRangeOpen(false);
+    // The sheet goes before the test comes up, one at a time.
+    setTimeout(() => setTesting(range), 450);
+  });
+  const closeTest = useEvent(() => setTesting(null));
+
   const sheets = (
     <>
       <MistakesSheet
         visible={mistakesOpen}
-        onClose={() => setMistakesOpen(false)}
+        onClose={closeMistakes}
         view={listening ? null : follow.view}
-        onGoTo={(s, a) => onSelectVerse(`${s}:${a}`)}
-        surahs={surahsOnPage(page).length ? surahsOnPage(page) : [surah.id]}
+        onGoTo={mistakeGoTo}
+        surahs={pageSurahs}
       />
       <BookmarkSheet
         visible={bookmarksOpen}
-        onClose={() => setBookmarksOpen(false)}
+        onClose={closeBookmarks}
         bookmarks={bookmarks}
         onSelect={onSelectBookmark}
         onRemove={removeMark}
@@ -682,7 +712,7 @@ function Reader({ display }: { display: Display }) {
         mode="search"
         visible={homeSearchOpen}
         initialQuery={homeQuery}
-        onClose={() => setHomeSearchOpen(false)}
+        onClose={closeHomeSearch}
         currentSurahId={surah.id}
         onSelect={onSelectSurah}
         onSelectVerse={onSelectVerse}
@@ -690,7 +720,7 @@ function Reader({ display }: { display: Display }) {
       />
       <GoalsSheet
         visible={goalsOpen}
-        onClose={() => setGoalsOpen(false)}
+        onClose={closeGoals}
         progress={progress}
         dark={appDark}
       />
@@ -702,7 +732,7 @@ function Reader({ display }: { display: Display }) {
       {/* Its own layer: what stands above the list inside it stays under the reader. */}
       <View style={{ flex: 1, zIndex: 0 }} collapsable={false}>
       <QuranHome
-        pageColors={{ bg: pagePalette.bg, text: pagePalette.text, dark: pagePalette.dark }}
+        pageColors={homeColors}
         dark={appDark}
         lastPage={page}
         started={!restored || hasRead}
@@ -711,14 +741,11 @@ function Reader({ display }: { display: Display }) {
         onOpenBookmark={onSelectBookmark}
         onRemoveBookmark={removeMark}
         onRenameBookmark={renameBookmark}
-        onContinue={() => jumpTo(page)}
+        onContinue={continueReading}
         onOpenPage={jumpTo}
         onOpenSurah={onSelectSurah}
-        onSearch={(q) => {
-          setHomeQuery(q);
-          setHomeSearchOpen(true);
-        }}
-        onOpenGoals={() => setGoalsOpen(true)}
+        onSearch={searchFromHome}
+        onOpenGoals={openGoals}
       />
       </View>
       {reading ? (
@@ -1040,28 +1067,19 @@ ${follow.debug.heard || "(nothing yet)"}`}
       />
       <ReaderSettingsSheet
         open={displayOpen}
-        onClose={() => setDisplayOpen(false)}
+        onClose={closeDisplay}
         display={display}
         bookmarked={!!pageMark}
-        onBookmark={() => {
-          togglePage(page);
-        }}
-        onBookmarks={() => {
-          setDisplayOpen(false);
-          setTimeout(() => setBookmarksOpen(true), 450);
-        }}
+        onBookmark={bookmarkThisPage}
+        onBookmarks={displayToBookmarks}
       />
       <PageColourPrompt visible={askColour} display={display} onDone={doneAskingColour} />
       <RangeTestSheet
         visible={rangeOpen}
-        onClose={() => setRangeOpen(false)}
-        onStart={(range) => {
-          setRangeOpen(false);
-          // The sheet goes before the test comes up, one at a time.
-          setTimeout(() => setTesting(range), 450);
-        }}
+        onClose={closeRange}
+        onStart={startRange}
       />
-      <RangeTestSession range={testing} onClose={() => setTesting(null)} />
+      <RangeTestSession range={testing} onClose={closeTest} />
     </View>
   );
 }

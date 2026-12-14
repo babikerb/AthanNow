@@ -20,7 +20,7 @@ import { GoalRings } from './GoalRings';
  * Pages count when ticked off here: all of today's at once, or a page at a time. The reminders bring
  * the reader back to tick them off.
  */
-export function GoalsSheet({ visible, onClose, progress, dark }: { visible: boolean; onClose: () => void; progress: QuranProgress; dark: boolean }) {
+function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean; onClose: () => void; progress: QuranProgress; dark: boolean }) {
   const t = useTheme();
   const { goal, setGoal, readToday, fraction, done, streak, countRead } = progress;
   const [blocked, setBlocked] = useState(false);
@@ -149,3 +149,6 @@ export function GoalsSheet({ visible, onClose, progress, dark }: { visible: bool
     </Sheet>
   );
 }
+
+/** Redrawn only when what it's given changes (the reader redraws often while a recitation is followed). */
+export const GoalsSheet = React.memo(GoalsSheetBody);
