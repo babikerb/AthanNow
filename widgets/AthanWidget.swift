@@ -308,7 +308,7 @@ func hijriString(_ date: Date) -> String {
   return f.string(from: date)
 }
 
-/// Midnight and the start of the last third of tonight: the night runs from Maghrib to the next Fajr.
+/// The night's middle and the start of its last third: the night runs from Maghrib to the next Fajr.
 func nightMarks(_ data: WidgetData, now: Date) -> (midnight: Date, lastThird: Date)? {
   let day = dayPrayers(data, now: now)
   guard
@@ -317,23 +317,6 @@ func nightMarks(_ data: WidgetData, now: Date) -> (midnight: Date, lastThird: Da
   else { return nil }
   let night = fajr.time - maghrib.time
   return (Date(timeIntervalSince1970: maghrib.time + night / 2), Date(timeIntervalSince1970: maghrib.time + night * 2 / 3))
-}
-
-/// Sunrise to Maghrib today, in seconds.
-func daylight(_ data: WidgetData, now: Date) -> TimeInterval? {
-  let day = dayPrayers(data, now: now)
-  guard
-    let rise = day.first(where: { $0.name.lowercased() == "sunrise" }),
-    let set = day.first(where: { $0.name.lowercased() == "maghrib" }),
-    set.time > rise.time
-  else { return nil }
-  return set.time - rise.time
-}
-
-/// "12h 59m".
-private func hoursMinutes(_ seconds: TimeInterval) -> String {
-  let m = Int((seconds / 60).rounded())
-  return "\(m / 60)h \(String(format: "%02d", m % 60))m"
 }
 
 struct AthanWidgetView: View {
@@ -547,8 +530,7 @@ struct MediumView: View {
   }
 }
 
-/// Large: the next prayer and its countdown, the day's prayers, then the night: midnight, the last
-/// third, and how the day divides into daylight and night.
+/// Large: the next prayer and its countdown, the day's prayers, then when the last third begins.
 struct LargeView: View {
   let data: WidgetData
   let now: Date
@@ -587,46 +569,24 @@ struct LargeView: View {
   }
 }
 
-/// Midnight and the last third at either side, then daylight against night.
+/// When tonight's last third begins, as Home shows it under Isha.
 private struct NightFooter: View {
   let data: WidgetData
   let now: Date
 
   var body: some View {
-    let use24 = data.use24Hour ?? false
-    VStack(spacing: DTSpacing.sm) {
-      if let m = nightMarks(data, now: now) {
-        HStack(alignment: .bottom) {
-          mark("Midnight", timeString(m.midnight, use24), alignment: .leading)
-          Spacer(minLength: DTSpacing.sm)
-          mark("Last third", timeString(m.lastThird, use24), alignment: .trailing)
-        }
-      }
-      if let day = daylight(data, now: now) {
-        VStack(spacing: DTSpacing.xs) {
-          HStack {
-            Label("Daylight \(hoursMinutes(day))", systemImage: "sun.max")
-            Spacer(minLength: DTSpacing.sm)
-            Label("Night \(hoursMinutes(86_400 - day))", systemImage: "moon.fill")
-          }
-          .font(DTFont.text(11, weight: .medium))
+    if let m = nightMarks(data, now: now) {
+      HStack(alignment: .firstTextBaseline) {
+        Text("Last third of the night")
+          .font(DTFont.text(13, weight: .medium))
           .foregroundColor(DTNight.skyTextSecondary)
-          GeometryReader { g in
-            HStack(spacing: DTSpacing.xxs) {
-              Capsule().fill(DTNight.skyTextSecondary).frame(width: max(0, (g.size.width - DTSpacing.xxs) * CGFloat(day / 86_400)))
-              Capsule().fill(DTNight.info)
-            }
-          }
-          .frame(height: DTSpacing.xs)
-        }
+          .lineLimit(1)
+        Spacer(minLength: DTSpacing.sm)
+        Text(timeString(m.lastThird, data.use24Hour ?? false))
+          .font(DTFont.text(15, weight: .semibold))
+          .monospacedDigit()
+          .foregroundColor(DTNight.skyText)
       }
-    }
-  }
-
-  private func mark(_ label: String, _ time: String, alignment: HorizontalAlignment) -> some View {
-    VStack(alignment: alignment, spacing: 0) {
-      Text(label).font(DTFont.text(11, weight: .medium)).foregroundColor(DTNight.skyTextSecondary)
-      Text(time).font(DTFont.text(15, weight: .semibold)).monospacedDigit().foregroundColor(DTNight.skyText)
     }
   }
 }

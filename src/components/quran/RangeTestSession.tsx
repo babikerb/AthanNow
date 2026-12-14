@@ -342,14 +342,15 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   const pan = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+        // Only a clear sideways drag picks the card up: not a tap, a scroll, or a thumb resting on it.
+        onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 24 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
         // The card follows the finger, turning as it goes; let go far enough and it's thrown.
         onPanResponderMove: (_, g) => drag.setValue(g.dx),
         // Once the card is in hand, nothing else takes the drag.
         onPanResponderTerminationRequest: () => false,
         onPanResponderRelease: (_, g) => {
-          // Far enough, or flicked.
-          if ((Math.abs(g.dx) > width * 0.2 || (Math.abs(g.vx) > 0.6 && Math.abs(g.dx) > width * 0.08)) && !showing && count == null) {
+          // Most of the way across, or a firm flick well under way; anything less springs back.
+          if ((Math.abs(g.dx) > width * 0.4 || (Math.abs(g.vx) > 1.2 && Math.abs(g.dx) > width * 0.2)) && !showing && count == null) {
             drag.setValue(0);
             void skip(g.dx);
           } else Animated.spring(drag, { toValue: 0, damping: 16, stiffness: 220, mass: 1, useNativeDriver: true }).start();
@@ -607,7 +608,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
                   <Animated.View style={{ flex: 1, padding: t.spacing.xl, opacity: arrive, transform: [{ scale: arrive.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }] }}>
                     {topFace}
                   </Animated.View>
-                  <SkipFace opacity={drag.interpolate({ inputRange: [-width * 0.25, 0, width * 0.25], outputRange: [1, 0, 1], extrapolate: 'clamp' })} />
+                  <SkipFace opacity={drag.interpolate({ inputRange: [-width * 0.4, 0, width * 0.4], outputRange: [1, 0, 1], extrapolate: 'clamp' })} />
                 </CardFace>
               </Animated.View>
             ) : (
