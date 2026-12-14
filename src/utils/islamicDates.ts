@@ -37,7 +37,7 @@ const hijriPartsFormatter = new Intl.DateTimeFormat('en-TN-u-ca-islamic-umalqura
 
 /** This date's Hijri (month, day), read via `Intl`'s numeric parts (not by
  *  parsing `getHijriDate`'s localized string) so it's unambiguous. */
-function hijriMonthDay(date: Date): { month: number; day: number } {
+export function hijriMonthDay(date: Date): { month: number; day: number } {
   const parts = hijriPartsFormatter.formatToParts(date);
   const day = Number(parts.find((p) => p.type === 'day')?.value);
   const month = Number(parts.find((p) => p.type === 'month')?.value);

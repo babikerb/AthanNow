@@ -9,7 +9,7 @@ const QURAN_TAB = QURAN_ENABLED;
 import { PrayerKey, Settings } from '../context/SettingsContext';
 import { getPrayerTimes, lastThirdStart, prayerLabel } from './prayerEngine';
 import { ayahText } from 'quran-reader';
-import { ayahForDate } from '../components/quran/AyahOfTheDay';
+import { ayahForDate, readingRef } from '../components/quran/AyahOfTheDay';
 import { getSurah } from '../data/surahs';
 
 /** How many days ahead to schedule. Prayer times shift daily, so we use exact
@@ -208,10 +208,10 @@ async function rescheduleNotificationsImpl(coords: Coords, settings: Settings): 
       const at = new Date(day);
       at.setHours(notifications.ayahTime.hour, notifications.ayahTime.minute, 0, 0);
       try {
-        const [s, a] = ayahForDate(at);
-        const { translation } = ayahText(s, a);
+        const r = ayahForDate(at);
+        const translation = Array.from({ length: r.to - r.from + 1 }, (_, k) => ayahText(r.surah, r.from + k).translation).join(' ');
         await schedule(
-          { title: `Ayah of the day, ${getSurah(s)?.transliteration ?? ''} ${s}:${a}`, body: translation, sound: 'default', data: { openAyah: { surah: s, ayah: a } } },
+          { title: `Ayah of the day, ${getSurah(r.surah)?.transliteration ?? ''} ${readingRef(r)}`, body: translation, sound: 'default', data: { openAyah: { surah: r.surah, ayah: r.from } } },
           at,
         );
       } catch {

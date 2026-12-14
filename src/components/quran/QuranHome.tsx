@@ -3,7 +3,6 @@ import { hasSearchBar, pageImageFile, SearchBar } from "quran-reader";
 import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Animated, Image, Text as RNText, useWindowDimensions, View } from "react-native";
 
-import { juzLabel } from "../../data/surahJuz";
 import { getSurah, SURAHS, type Surah } from "../../data/surahs";
 import { surahForPage } from "../../data/surahPages";
 import { Caption, Card } from "../../design/Card";
@@ -262,35 +261,26 @@ const SurahRow = React.memo(function SurahRow({ surah, current, onOpen }: { sura
       haptic="select"
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${surah.id}. ${surah.transliteration}, ${surah.translation}, ${juzLabel(surah.id)}, ${surah.totalVerses} ayahs${current ? ", reading now" : ""}`}
+      accessibilityLabel={`${surah.id}. ${surah.transliteration}, ${surah.translation}, ${surah.totalVerses} ayahs${current ? ", reading now" : ""}`}
     >
       {({ pressed }) => (
         <View style={{ minHeight: TOUCH_TARGET + space.md, flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.sm, backgroundColor: pressed ? t.c.surface2 : "transparent" }}>
           <Text variant="subhead" color={current ? "text" : "textTertiary"} style={{ width: space.xxxl, fontVariant: ["tabular-nums"], fontWeight: current ? "600" : undefined }}>
             {surah.id}
           </Text>
-          {/* Two lines that line up across: the name with the name in Arabic, the meaning with its juz
-              and how many ayahs. */}
+          {/* The name over its meaning and length; the name in Arabic at the right, across both lines.
+              The juz is the Juz tab's. */}
           <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: t.spacing.md }}>
-              <Text variant={current ? "bodyEmph" : "body"} style={{ flexShrink: 1 }}>
-                {surah.transliteration}
-              </Text>
-              <RNText style={{ ...arabicStyle("name"), color: t.c.text }} accessible={false}>
-                {surah.arabicName}
-              </RNText>
-            </View>
-            <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: t.spacing.md }}>
-              <Text variant="footnote" color="textSecondary" style={{ flexShrink: 1 }}>
-                {surah.translation}
-              </Text>
-              <Text variant="footnote" color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
-                <Text variant="footnote" color="textTertiary">{juzLabel(surah.id)}</Text>
-                {"   "}
-                {surah.totalVerses} ayahs
-              </Text>
-            </View>
+            <Text variant={current ? "bodyEmph" : "body"} numberOfLines={1}>
+              {surah.transliteration}
+            </Text>
+            <Text variant="footnote" color="textSecondary" numberOfLines={1}>
+              {`${surah.translation}, ${surah.totalVerses} ayahs`}
+            </Text>
           </View>
+          <RNText style={{ ...arabicStyle("name"), color: t.c.text }} accessible={false}>
+            {surah.arabicName}
+          </RNText>
         </View>
       )}
     </PressableScale>

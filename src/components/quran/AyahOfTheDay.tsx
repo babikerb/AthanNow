@@ -3,16 +3,19 @@ import React, { useMemo } from 'react';
 import { ActionSheetIOS, ScrollView, Share, Text as RNText } from 'react-native';
 
 import { getSurah } from '../../data/surahs';
+import { hijriMonthDay } from '../../utils/islamicDates';
 import { ListGroup, ListRow } from '../../design/List';
 import { Text } from '../../design/Text';
 import { arabicStyle } from '../../theme/theme';
 import { Sheet } from '../Sheet';
 import { useTheme } from '../../design/theme';
 
-// Every ayah chosen by hand to stand on its own and speak to a day: comfort, hope, patience,
-// gratitude, mercy, character, duas, Allah's nearness and the purpose of life. Where it is a prophet's
-// words (Yaqub's grief, Musa's dua), it is one anyone can say as their own. Nothing that needs the
-// passage around it (a law, a story's step, words to a particular people).
+// The day's reading is a whole thought, never an ayah cut from the middle of one: it starts at an
+// ayah below and takes in the ayahs around it until the sentence is complete (read from the
+// translation's own sentences: an ayah that ends on a comma, a semicolon or a dash runs on into the
+// next). Days of the Islamic year and Fridays have their own (see OCCASIONS). Left out: words spoken to
+// the Prophet about his own task (Taha 20:2, "We have not sent down to you the Quran that you be
+// distressed"), which don't speak to a reader's day.
 const AYAHS: [number, number][] = [
   // Comfort in hardship
   [13, 28], [94, 5], [94, 6], [2, 286], [39, 36], [3, 139], [12, 86], [9, 51], [64, 11], [2, 156],
@@ -49,7 +52,7 @@ const AYAHS: [number, number][] = [
   // More mercy and forgiveness
   [6, 54], [7, 156], [12, 64], [4, 147], [4, 27], [25, 70], [11, 90], [42, 25], [2, 222], [20, 82], [6, 12], [15, 49], [2, 218], [9, 104], [3, 135], [3, 136], [8, 33], [11, 3], [11, 52], [71, 11], [71, 12], [110, 3], [47, 19], [4, 106],
   // More trust
-  [3, 159], [14, 12], [11, 56], [12, 67], [65, 2], [65, 4], [3, 122], [33, 48], [67, 15], [51, 58], [51, 22], [35, 2], [6, 59], [11, 88], [40, 44], [8, 49],
+  [3, 159], [14, 12], [11, 56], [65, 2], [65, 4], [3, 122], [33, 48], [67, 15], [51, 58], [51, 22], [35, 2], [6, 59], [11, 88], [40, 44], [8, 49],
   // More gratitude
   [16, 114], [31, 12], [27, 40], [34, 13], [16, 53], [2, 172], [39, 66], [46, 15],
   // More remembrance and prayer
@@ -82,8 +85,7 @@ const AYAHS: [number, number][] = [
   [2, 197], [3, 102], [8, 29], [3, 76],
 ];
 
-/** A fixed shuffle of the list (a seeded Fisher-Yates): the days run through every ayah, in an order
- *  that feels random and moves between themes, before any comes round again. */
+/** A fixed shuffle of the list (a seeded Fisher-Yates): the days move between themes. */
 const ORDER = (() => {
   const order = AYAHS.map((_, i) => i);
   let seed = 20260101;
@@ -98,24 +100,124 @@ const ORDER = (() => {
   return order;
 })();
 
-export function todaysAyah(): [number, number] {
-  return ayahForDate(new Date());
+/**
+ * Days with a reading of their own, by the Hijri date (calculated, as the calendar's occasions) and
+ * Friday: what the day is about, in the Quran's words.
+ */
+const OCCASIONS: { month: number; day: number | ((d: number) => boolean); at: [number, number]; label: string }[] = [
+  { month: 1, day: 1, at: [59, 18], label: 'For the new year' },
+  { month: 1, day: 10, at: [26, 62], label: 'For Ashura' },
+  { month: 3, day: 12, at: [33, 21], label: 'On the Prophet' },
+  { month: 7, day: 27, at: [17, 1], label: 'For the Night Journey' },
+  { month: 9, day: 1, at: [2, 183], label: 'For Ramadan' },
+  { month: 9, day: 2, at: [2, 185], label: 'For Ramadan' },
+  { month: 9, day: (d) => d >= 21 && d % 2 === 1, at: [97, 1], label: 'For the last ten nights' },
+  { month: 10, day: 1, at: [2, 185], label: 'For Eid al-Fitr' },
+  { month: 12, day: 1, at: [89, 1], label: 'For the ten days' },
+  { month: 12, day: 8, at: [22, 27], label: 'For the Hajj' },
+  { month: 12, day: 9, at: [2, 198], label: 'For the Day of Arafah' },
+  { month: 12, day: 10, at: [22, 37], label: 'For Eid al-Adha' },
+];
+const FRIDAY: [number, number] = [62, 9];
+
+/** The day's reading: a surah, its first and last ayah, and the day it's for when it has one. */
+export type DailyAyah = { surah: number; from: number; to: number; occasion?: string };
+
+/** An ayah's translation ends its sentence (a full stop, a question or an exclamation, maybe closing a quote). */
+const ends = (t: string) => /[.!?]["”’\])]*\s*$/.test(t.trim());
+const english = (s: number, a: number) => ayahText(s, a).translation;
+/** Spoken to the Prophet about his own task, not to a reader. */
+const TO_THE_PROPHET = /\[O Muḥammad\]|O you who wraps|O you who covers|sent down to you|revealed to you|We have not sent you|Did We not expand/;
+/** Opens partway through a thought: and those who, when, then I, if they. */
+const OPENS_PARTWAY = /^(And |So |Then |But )?(\[[^\]]*\],? )?(those who|who |when |he |they |then |I |if they|none )/i;
+/** A story told: who said what, to whom. */
+const STORY = /\b(he|they|she) said\b|\[Remember\]|\[mention\]|\[Moses\]|\[Noah\]|hypocrites|\bmy sons?\b|O my father/i;
+/** Passages this long are a page to read, not a day's ayah. */
+const MOST = 5;
+
+/** The whole thought an ayah is part of: back to where its sentence begins, on to where it ends. A
+ *  short surah is read whole. */
+export function passageOf(surah: number, ayah: number): { from: number; to: number } {
+  const total = getSurah(surah)?.totalVerses ?? ayah;
+  if (total <= 6) return { from: 1, to: total };
+  let from = ayah;
+  let to = ayah;
+  while (from > 1 && to - from < MOST && !ends(english(surah, from - 1))) from--;
+  while (to < total && to - from < MOST && !ends(english(surah, to))) to++;
+  return { from, to };
 }
 
-/** The ayah of a given day (the notifications book the coming week's ahead). */
-export function ayahForDate(now: Date): [number, number] {
+/** The reading of a given day (the notifications book the coming week's ahead). */
+export function ayahForDate(now: Date): DailyAyah {
+  const { month, day: hd } = hijriMonthDay(now);
+  const special = OCCASIONS.find((o) => o.month === month && (typeof o.day === 'number' ? o.day === hd : o.day(hd)));
+  const pick = special?.at ?? (now.getDay() === 5 ? FRIDAY : null);
+  if (pick) {
+    const p = passageOf(pick[0], pick[1]);
+    return { surah: pick[0], ...p, occasion: special?.label ?? 'For Friday' };
+  }
   const day = Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(2026, 0, 1)) / 86_400_000);
-  return AYAHS[ORDER[((day % ORDER.length) + ORDER.length) % ORDER.length]];
+  const list = readings();
+  if (!list.length) return { surah: 1, from: 1, to: 7 };
+  return list[((day % list.length) + list.length) % list.length];
+}
+
+/**
+ * The readings in the order the days take them: from each ayah in the shuffled list, its whole
+ * passage, kept when it is of a fitting length, isn't spoken to the Prophet or taken back into a law
+ * or a battle, and is the first of its passage in the list (so a passage comes round once). Worked
+ * out once, the first time it's asked for.
+ */
+let cached: DailyAyah[] | null = null;
+function readings(): DailyAyah[] {
+  if (cached) return cached;
+  const out: DailyAyah[] = [];
+  for (const i of ORDER) {
+    const [s, a] = AYAHS[i];
+    try {
+      const p = passageOf(s, a);
+      if (p.to - p.from >= MOST) continue;
+      if (AYAHS.some(([s2, a2], j) => j < i && s2 === s && a2 >= p.from && a2 <= p.to)) continue;
+      let text = '';
+      for (let x = p.from; x <= p.to; x++) text += english(s, x) + ' ';
+      if (!text.trim()) return [];
+      if (TO_THE_PROPHET.test(text) && !/[Ss]ay, "|My servants/.test(text)) continue;
+      if (/divorc|waiting period|fight|kill|inherit|battle|enemy/i.test(text)) continue;
+      // Nor one that opens partway (the middle of a list of who the believers are, a story's next
+      // step), retells a story, or is too short to say anything alone.
+      if (OPENS_PARTWAY.test(text) || STORY.test(text) || text.trim().length < 50) continue;
+      out.push({ surah: s, ...p });
+    } catch {
+      // The text couldn't be read (no native reader): nothing kept, so it's tried again next time.
+      return [];
+    }
+  }
+  cached = out;
+  return out;
+}
+
+/** Where a reading is, as people write it: 99:7 to 8. */
+export function readingRef(r: DailyAyah): string {
+  return r.to > r.from ? `${r.surah}:${r.from} to ${r.to}` : `${r.surah}:${r.from}`;
+}
+
+export function todaysAyah(): DailyAyah {
+  return ayahForDate(new Date());
 }
 
 /** Today's ayah: where it is, the Arabic and its meaning, and a share that asks as image or as text. */
 export function useAyahOfTheDay(dark: boolean) {
   const t = useTheme();
-  const [surahId, ayah] = useMemo(todaysAyah, []);
+  const reading = useMemo(todaysAyah, []);
+  const { surah: surahId, from: ayah, to } = reading;
   const surah = getSurah(surahId)!;
-  const { arabic, translation } = useMemo(() => ayahText(surahId, ayah), [surahId, ayah]);
+  const { arabic, translation } = useMemo(() => {
+    const parts = Array.from({ length: to - ayah + 1 }, (_, k) => ayahText(surahId, ayah + k));
+    return { arabic: parts.map((p) => p.arabic).join(' '), translation: parts.map((p) => p.translation).join(' ') };
+  }, [surahId, ayah, to]);
   const title = surah.transliteration;
-  const message = `${title} ${surahId}:${ayah}
+  const ref = readingRef(reading);
+  const message = `${title} ${ref}
 
 ${arabic}
 
@@ -124,6 +226,11 @@ ${arabic}
 Shared from MyDeen
 Get it for free on the App Store`;
   const share = () => {
+    // The picture is of one ayah: a passage goes as text.
+    if (to > ayah) {
+      Share.share({ message }).catch(() => {});
+      return;
+    }
     ActionSheetIOS.showActionSheetWithOptions(
       { options: ['As image', 'As text', 'Cancel'], cancelButtonIndex: 2, userInterfaceStyle: t.scheme },
       async (i) => {
@@ -134,7 +241,7 @@ Get it for free on the App Store`;
       },
     );
   };
-  return { surahId, ayah, title, arabic, translation, share };
+  return { surahId, ayah, to, ref, occasion: reading.occasion, title, arabic, translation, share };
 }
 
 /**
@@ -145,7 +252,7 @@ export function AyahOfTheDaySheet({ visible, onClose, dark, onRead }: { visible:
   const t = useTheme();
   const a = useAyahOfTheDay(dark);
   return (
-    <Sheet visible={visible} onClose={onClose} title="Ayah of the day" subtitle={`${a.title} ${a.surahId}:${a.ayah}`}>
+    <Sheet visible={visible} onClose={onClose} title="Ayah of the day" subtitle={a.occasion ? `${a.title} ${a.ref}, ${a.occasion.toLowerCase()}` : `${a.title} ${a.ref}`}>
       <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: t.spacing.huge, gap: t.spacing.lg }}>
         <RNText style={{ ...arabicStyle('ayahLarge'), color: t.c.text, textAlign: 'right', writingDirection: 'rtl' }}>{a.arabic}</RNText>
         <Text variant="body" color="textSecondary">

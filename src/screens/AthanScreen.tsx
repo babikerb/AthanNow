@@ -622,7 +622,7 @@ export default function AthanScreen() {
           <SchemeOverride scheme={glassScheme}>
           <GlassButton
             onPress={() => setAyahOpen(true)}
-            label={`Ayah of the day, ${ayahToday.title} ${ayahToday.surahId}:${ayahToday.ayah}`}
+            label={`Ayah of the day, ${ayahToday.title} ${ayahToday.ref}`}
             hint="Shows it in full, to read or share"
             style={styles.ayahCard}
           >
@@ -632,7 +632,7 @@ export default function AthanScreen() {
                 Ayah of the day
               </Text>
               <Text variant="footnote" numberOfLines={1} style={[ink, { fontVariant: ['tabular-nums'] }]}>
-                {ayahToday.title} {ayahToday.surahId}:{ayahToday.ayah}
+                {ayahToday.title} {ayahToday.ref}
               </Text>
             </View>
             <SymbolView name="chevron.right" size={12} weight="semibold" tintColor={tone.secondary} style={{ width: space.md, height: space.md }} />
