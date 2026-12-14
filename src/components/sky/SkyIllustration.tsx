@@ -201,7 +201,7 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
     if (here.kind === there.kind) {
       bodies = [{ ...there, x: lerp(here.x, there.x, k), y: lerp(here.y, there.y, k), r: lerp(here.r, there.r, k), color: mix(here.color, there.color, k) }];
     } else if (here.kind === 'sun') {
-      bodies = [{ ...here, y: here.y + SUN_SINK * smooth(0, 0.75, k) }, { ...there, opacity: smooth(0.45, 1, k) }];
+      bodies = k < 0.75 ? [{ ...here, y: here.y + SUN_SINK * smooth(0, 0.75, k) }] : [{ ...there, opacity: smooth(0.75, 1, k) }];
     } else {
       bodies = [{ ...here, opacity: 1 - smooth(0, 0.5, k) }, { ...there, opacity: smooth(0.5, 1, k) }];
     }
@@ -221,9 +221,9 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
     const sunUp = smooth(-0.03, 0.01, lights.sun.h);
     const moonUp = smooth(-0.02, 0.02, lights.moon.h);
     bodies = [];
-    // The moon shows from sunset on, in its real place: it comes out as the sun goes down, and fades as
-    // the sun comes up. A daytime moon, though real, only clutters the sky over the text.
-    const night = 1 - smooth(-0.04, 0.02, lights.sun.h);
+    // The moon shows from sunset on, in its real place, and never with the sun: it comes out once the
+    // sun is wholly down, and is gone before the sun starts to show.
+    const night = 1 - smooth(-0.08, -0.04, lights.sun.h);
     if (moonUp > 0 && night > 0) bodies.push({ kind: 'moon', ...at(lights.moon, moonR), r: moonR, color: SCENES.night.body.color, opacity: moonUp * night });
     if (sunUp > 0) bodies.push({ kind: 'sun', ...at(lights.sun, sunR), r: sunR, color: mix(SCENES.dhuhr.body.color, SCENES.maghrib.body.color, low), opacity: sunUp });
   }

@@ -367,7 +367,7 @@ struct SkySceneView: View {
       return CGPoint(x: 24 + CGFloat(light.x) * 342, y: horizon - CGFloat(light.h) * (horizon - top))
     }
     let sunShown = smooth(-0.03, 0.01, l.sun.h)
-    let moonShown = (1 - smooth(-0.04, 0.02, l.sun.h)) * smooth(-0.03, 0.01, l.moon.h)
+    let moonShown = (1 - smooth(-0.08, -0.04, l.sun.h)) * smooth(-0.03, 0.01, l.moon.h)
     let low = 1 - smooth(0.05, 0.4, l.sun.h)
     let sr = fit(17)
     let sp = place(l.sun, sr)
