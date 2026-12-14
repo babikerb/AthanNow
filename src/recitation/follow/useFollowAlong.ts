@@ -19,6 +19,7 @@ import {
 } from 'recitation-mic';
 import type { WordMark, WordRef } from 'quran-reader';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { haptic } from '../../design/haptics';
 import { recordRecitation, type Slip } from './history';
@@ -190,6 +191,18 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
     await stopMic().catch(() => {});
     setPhase((p) => (p.kind === 'listening' || p.kind === 'preparing' || p.kind === 'downloading' ? { kind: 'off' } : p));
   }, []);
+
+  // The microphone is never left on: the app going to the background (home, another app, the screen
+  // locked) stops listening, as does whatever was following going away.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'background') void stop();
+    });
+    return () => {
+      sub.remove();
+      void stop();
+    };
+  }, [stop]);
 
   /** Starts following at an ayah (from its first word). memory: reciting from memory on a blank page,
    *  so the marker never moves ahead of what was said (a pause doesn't show the next word).

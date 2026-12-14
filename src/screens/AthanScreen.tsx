@@ -125,11 +125,25 @@ export default function AthanScreen() {
     const sub = AppState.addEventListener('change', (state) => setActive(state === 'active'));
     return () => sub.remove();
   }, []);
+  // It ticks when something on Home changes: each second in the last ten minutes before a prayer
+  // (the countdown shows seconds), otherwise when the countdown's minute or the clock's minute turns.
+  // Not a redraw of the whole page every second for nothing.
+  const nextAt = useRef(0);
   useEffect(() => {
     if (!focused || !active) return;
-    setNow(new Date());
-    const timer = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(timer);
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const t0 = Date.now();
+      setNow(new Date(t0));
+      const left = nextAt.current - t0;
+      const delay =
+        left > 0 && left <= 10 * 60000 + 1000
+          ? 1000 - (t0 % 1000) + 5
+          : Math.min(60000 - (t0 % 60000), left > 0 ? left % 60000 || 60000 : 60000) + 5;
+      timer = setTimeout(tick, delay);
+    };
+    tick();
+    return () => clearTimeout(timer);
   }, [focused, active]);
   // Prayer times change by the minute at most: worked out once a minute, not every second.
   const minute = Math.floor(now.getTime() / 60000);
@@ -250,6 +264,7 @@ export default function AthanScreen() {
     return Math.round(clamp(f, 0, 1) * 600) / 600;
   }, [debugPeriod, prayerData, now]);
 
+  nextAt.current = prayerData ? prayerData.nextPrayerTime.getTime() : 0;
   const minutesToNext = prayerData ? Math.max(0, Math.round((prayerData.nextPrayerTime.getTime() - now.getTime()) / 60000)) : 0;
   const countdownLabel = useMemo(() => {
     if (!prayerData) return '';

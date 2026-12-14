@@ -274,6 +274,8 @@ function Reader({ display }: { display: Display }) {
 
   const closeReader = useCallback(() => {
     if (!readingRef.current) return;
+    // Leaving the page leaves reciting too: the microphone goes off with it.
+    void follow.stop();
     setPlayerAway(false);
     setImmersive(false);
     Animated.parallel([

@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { PanResponder, Pressable, ScrollView, StyleSheet, Text as RNText, useWindowDimensions, View } from 'react-native';
+import { AppState, PanResponder, Pressable, ScrollView, StyleSheet, Text as RNText, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { micCue } from 'recitation-mic';
 import { getSurah } from '../../data/surahs';
@@ -94,8 +94,12 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
   const [count, setCount] = useState<number | null>(null);
   const [ready, setReady] = useState(-1);
   const counting = React.useRef<ReturnType<typeof setInterval> | null>(null);
+  // This test, while it's open: bumped when it closes, so nothing left waiting (the count, the pause
+  // after a round, rounds still loading) starts listening again after it.
+  const open = React.useRef(0);
   const countIn = useCallback((round: number) => {
     if (counting.current) clearInterval(counting.current);
+    const id = open.current;
     setCount(COUNT_FROM);
     haptic.select();
     let n = COUNT_FROM;
@@ -109,15 +113,20 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
       if (counting.current) clearInterval(counting.current);
       counting.current = null;
       setCount(null);
-      setReady(round);
+      if (open.current === id) setReady(round);
     }, 1000);
   }, []);
   useEffect(() => () => void (counting.current && clearInterval(counting.current)), []);
   const finished = rounds.length > 0 && results.length >= rounds.length;
+  // Where the test is, for the app coming back from the background: a round under way is begun again.
+  const where = React.useRef({ index: 0, midRound: false });
+  const paused = React.useRef(false);
+  where.current = { index, midRound: rounds.length > 0 && !finished && !showing };
   const round = rounds[index];
 
   // A new test: its rounds, from the range and where the reciter has slipped before.
   const plan = useCallback(async (r: TestRange, only?: AyahRef[]) => {
+    const id = open.current;
     const history = await loadHistory().catch(() => []);
     const want = only ? only.length : Math.max(1, roundsFor(r));
     // More starts than rounds: one whose passage would overlap an earlier round's is passed over.
@@ -159,6 +168,7 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
       out.push(round);
     }
     while (out.length < want && spare.length) out.push(spare.shift()!);
+    if (open.current !== id) return;
     setResults([]);
     setIndex(0);
     setShowing(null);
@@ -171,12 +181,44 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
     if (!range) return;
     void storeLast(range);
     void plan(range);
-    return () => void follow.stop();
+    return () => {
+      // Closed: everything stops, the microphone first.
+      open.current++;
+      if (counting.current) clearInterval(counting.current);
+      counting.current = null;
+      void follow.stop();
+      setCount(null);
+      setReady(-1);
+      setShowing(null);
+      setRounds([]);
+      setResults([]);
+      setIndex(0);
+    };
   }, [range]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The app to the background: listening stops (the follower stops itself); back, the round counts
+  // in again from its start.
+  useEffect(() => {
+    if (!range) return;
+    const sub = AppState.addEventListener('change', (state) => {
+      const at = where.current;
+      if (state === 'background') {
+        if (counting.current) clearInterval(counting.current);
+        counting.current = null;
+        setCount(null);
+        setReady(-1);
+        paused.current = at.midRound;
+      } else if (state === 'active' && paused.current) {
+        paused.current = false;
+        countIn(at.index);
+      }
+    });
+    return () => sub.remove();
+  }, [range, countIn]);
 
   // Each round listens from its first ayah to its last.
   useEffect(() => {
-    if (!round || finished || showing || ready !== index) return;
+    if (!range || !round || finished || showing || ready !== index) return;
     void follow.begin(round.start.surah, round.start.ayah, true, round.end.surah, { until: round.end, keepGoing: true, endCue: false });
   }, [round, finished, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -216,7 +258,9 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
       // Every round ends as a teacher ends it: "hasbuk", then a pause before the next.
       micCue('end');
       setShowing(result);
+      const id = open.current;
       setTimeout(() => {
+        if (open.current !== id) return;
         setResults((rs) => [...rs, result]);
         setShowing(null);
         // The next card comes up and counts in.
