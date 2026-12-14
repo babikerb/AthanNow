@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, AppState, PanResponder, Pressable, ScrollView, StyleSheet, Text as RNText, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Animated, AppState, Easing, PanResponder, Pressable, ScrollView, StyleSheet, Text as RNText, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { micCue } from 'recitation-mic';
 import { getSurah } from '../../data/surahs';
@@ -29,6 +29,8 @@ const ROUND_MIN = 15;
 const SURAH_TAIL = 12;
 /** How long a round's result shows ("hasbuk" said) before the next card comes. */
 const RESULT_MS = 2000;
+// The round's ending leaving the card, before the next comes up.
+const OUT_MS = 260;
 /** The count before each round, in seconds, as Tarteel counts in a question. */
 const COUNT_FROM = 3;
 /** Each card's glass has its own tint. */
@@ -90,6 +92,10 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   const [results, setResults] = useState<Result[]>([]);
   const [placeHidden, setPlaceHidden] = useState(false);
   const [showing, setShowing] = useState<Result | null>(null);
+  // A round's end on the card: its mark comes in, then what's on the card slides away (inside the
+  // glass, on the native driver: the glass itself never moves or fades).
+  const markIn = React.useRef(new Animated.Value(0)).current;
+  const cardOut = React.useRef(new Animated.Value(0)).current;
   // The count before a round (3, 2, 1), and the round it has counted in: listening starts only then.
   const [count, setCount] = useState<number | null>(null);
   const [ready, setReady] = useState(-1);
@@ -262,8 +268,18 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       if (skipped) micCue('end');
       setShowing(result);
       const id = open.current;
+      if (!skipped) {
+        markIn.setValue(0);
+        Animated.spring(markIn, { toValue: 1, damping: 14, stiffness: 180, mass: 1, useNativeDriver: true }).start();
+        setTimeout(() => {
+          if (open.current !== id) return;
+          Animated.timing(cardOut, { toValue: 1, duration: t.reduceMotion ? 0 : OUT_MS, easing: Easing.in(Easing.quad), useNativeDriver: true }).start();
+        }, RESULT_MS - OUT_MS);
+      }
       setTimeout(() => {
         if (open.current !== id) return;
+        cardOut.setValue(0);
+        markIn.setValue(0);
         setResults((rs) => [...rs, result]);
         setShowing(null);
         // The next card comes up and counts in.
@@ -271,7 +287,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
         setIndex(index + 1);
       }, skipped ? 0 : RESULT_MS);
     },
-    [round, card, passage, index, rounds.length, countIn],
+    [round, card, passage, index, rounds.length, countIn, markIn, cardOut, t.reduceMotion],
   );
 
   // A round recited to its end.
@@ -300,7 +316,8 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
 
   const status = (() => {
     if (!rounds.length) return '';
-    if (showing) return resultLabel(showing);
+    // A round's end is told on the card itself.
+    if (showing) return showing.kind === 'skipped' ? resultLabel(showing) : '';
     if (count != null) return 'Get ready';
     switch (follow.phase.kind) {
       case 'downloading':
@@ -438,7 +455,31 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
                 style={StyleSheet.absoluteFill}
               >
                 <Glass tint={tintOf(index)} style={{ flex: 1, borderRadius: radius.card, padding: t.spacing.xl }}>
-                {count != null ? (
+                <Animated.View
+                  style={{
+                    flex: 1,
+                    opacity: cardOut.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
+                    transform: [{ translateX: cardOut.interpolate({ inputRange: [0, 1], outputRange: [0, -width * 0.35] }) }],
+                  }}
+                >
+                {showing && showing.kind !== 'skipped' ? (
+                  // The round's end: a tick or a cross, and hasbuk, as the teacher says it.
+                  <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: t.spacing.sm }} accessible accessibilityLiveRegion="assertive" accessibilityLabel={`Hasbuk. ${resultLabel(showing)}`}>
+                    <Animated.View style={{ opacity: markIn, transform: [{ scale: markIn.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }] }}>
+                      <SymbolView
+                        name={showing.kind === 'clean' ? 'checkmark.circle.fill' : 'xmark.circle.fill'}
+                        size={space.giant}
+                        tintColor={showing.kind === 'clean' ? t.c.success : t.c.danger}
+                        animationSpec={{ effect: { type: 'bounce', wholeSymbol: true }, repeatCount: 1 }}
+                        style={{ width: space.giant, height: space.giant }}
+                      />
+                    </Animated.View>
+                    <RNText style={{ ...arabicStyle('ayahLarge'), color: t.c.text }}>حَسْبُك</RNText>
+                    <Text variant="subhead" color="textSecondary">
+                      {resultLabel(showing)}
+                    </Text>
+                  </View>
+                ) : count != null ? (
                   // The count in: the round's number, then 3, 2, 1, and the words come.
                   <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: t.spacing.xs }} accessible accessibilityLiveRegion="assertive" accessibilityLabel={`Round ${index + 1} in ${count}`}>
                     <Text variant="footnote" color="textSecondary">
@@ -453,6 +494,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
                     {words.laid}
                   </ScrollView>
                 )}
+                </Animated.View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: t.spacing.sm }}>
                   <Text variant="subhead" color="textSecondary">
                     {placeHidden ? '' : placeOf(round)}
