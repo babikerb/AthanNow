@@ -259,34 +259,55 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
   }, [passage, round]);
 
   // The passage laid out whole, right to left: the first words given, the words said as they're said,
-  // a box for each word still to come (so where each ayah ends is in view), and each ayah's end marker.
+  // and what's still to come of each ayah as one box (so where each ayah ends is in view), then the
+  // ayah's end marker.
   const ink = arabicStyle('ayah');
-  const words = (
-    <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', rowGap: t.spacing.xs, columnGap: t.spacing.sm }}>
-      {(round?.words ?? []).map((w, k, all) => {
-        const i = indexOf.get(wordKey(w.surah, w.ayah, w.pos));
-        const st = i != null ? card?.status[i] : undefined;
-        const slip = st === 'missed' || st === 'wrong';
-        const peeked = i != null && !!card?.peeked.has(i);
-        // A round ended: the whole passage shows, to read over before the next card.
-        const shown = k < HINT || showing != null || (i != null && card != null && i <= card.shown) || slip || peeked;
+  const words = (() => {
+    const list = round?.words ?? [];
+    const out: React.ReactNode[] = [];
+    let hidden: CardWord[] = [];
+    const box = () => {
+      if (!hidden.length) return;
+      const first = hidden[0];
+      out.push(
+        <View key={`box${first.surah}:${first.ayah}:${first.pos}`} accessibilityElementsHidden style={{ maxWidth: '100%', flexDirection: 'row-reverse', flexWrap: 'wrap', columnGap: t.spacing.sm, borderRadius: radius.sm, backgroundColor: t.c.surface2, paddingHorizontal: t.spacing.xs }}>
+          {hidden.map((h) => (
+            <RNText key={h.pos} style={[ink, { color: 'transparent' }]}>
+              {h.text}
+            </RNText>
+          ))}
+        </View>,
+      );
+      hidden = [];
+    };
+    list.forEach((w, k) => {
+      const i = indexOf.get(wordKey(w.surah, w.ayah, w.pos));
+      const st = i != null ? card?.status[i] : undefined;
+      const slip = st === 'missed' || st === 'wrong';
+      const peeked = i != null && !!card?.peeked.has(i);
+      // A round ended: the whole passage shows, to read over before the next card.
+      const shown = k < HINT || showing != null || (i != null && card != null && i <= card.shown) || slip || peeked;
+      if (shown) {
+        box();
         const color = st === 'wrong' ? t.c.danger : st === 'missed' ? t.c.warning : peeked ? t.c.textSecondary : t.c.text;
-        const last = k === all.length - 1 || all[k + 1].ayah !== w.ayah || all[k + 1].surah !== w.surah;
-        return (
-          <React.Fragment key={`${w.surah}:${w.ayah}:${w.pos}`}>
-            {shown ? (
-              <RNText style={[ink, { color }]}>{w.text}</RNText>
-            ) : (
-              <View style={{ borderRadius: radius.sm, backgroundColor: t.c.surface2 }} accessibilityElementsHidden>
-                <RNText style={[ink, { color: 'transparent' }]}>{w.text}</RNText>
-              </View>
-            )}
-            {last ? <RNText style={[ink, { color: t.c.textSecondary }]}>{toArabicNumber(w.ayah)}</RNText> : null}
-          </React.Fragment>
+        out.push(
+          <RNText key={`${w.surah}:${w.ayah}:${w.pos}`} style={[ink, { color }]}>
+            {w.text}
+          </RNText>,
         );
-      })}
-    </View>
-  );
+      } else hidden.push(w);
+      const last = k === list.length - 1 || list[k + 1].ayah !== w.ayah || list[k + 1].surah !== w.surah;
+      if (last) {
+        box();
+        out.push(
+          <RNText key={`end${w.surah}:${w.ayah}`} style={[ink, { color: t.c.textSecondary }]}>
+            {toArabicNumber(w.ayah)}
+          </RNText>,
+        );
+      }
+    });
+    return <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', rowGap: t.spacing.xs, columnGap: t.spacing.sm }}>{out}</View>;
+  })();
 
   const weak = rounds.filter((_, i) => results[i] && results[i].kind !== 'clean').map((r) => r.start);
   const clean = results.filter((r) => r.kind === 'clean').length;
