@@ -39,10 +39,15 @@ const DEBUG_PERIODS: ScenePeriod[] = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghri
 const DEBUG_ARC: Record<ScenePeriod, number> = { fajr: 0.92, sunrise: 0.08, dhuhr: 0.5, asr: 0.78, maghrib: 1, isha: 0.18, night: 0.55 };
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** "7h 32m", "32m", or "45s" in the last minute. Minutes round up, so it never reads 0m before the athan. */
+/** "7h 32m", "32m", then "9m 05s" in the last ten minutes and "45s" in the last one. Rounds up, so it
+ *  never reads 0 before the athan. */
 function countdownText(now: Date, at: Date): string {
   const ms = at.getTime() - now.getTime();
   if (ms < 60000) return `${Math.max(1, Math.ceil(ms / 1000))}s`;
+  if (ms < 10 * 60000) {
+    const secs = Math.ceil(ms / 1000);
+    return `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, '0')}s`;
+  }
   const mins = Math.ceil(ms / 60000);
   const h = Math.floor(mins / 60);
   const m = mins % 60;
