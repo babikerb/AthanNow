@@ -53,9 +53,9 @@ const Tab = createNativeBottomTabNavigator();
 // hit-testing outside its bounds, so a floating bar over the sky would shrink every screen and lose the glass bar.
 // Styling comes from design tokens: accent tint = the one active-state marker, secondary text for the rest. No
 // tabBarStyle background on purpose: a solid colour would replace the translucent glass/blur with a flat bar.
-// Filled SF Symbols, solid and simple at tab size: the sun on the horizon for the day's prayers, a
+// Filled SF Symbols, solid and simple at tab size: the house for Home (the day's prayers), a
 // closed book for the Quran, the compass needle for the Qibla, the gear for settings.
-const tabIcon = (name: 'sun.horizon' | 'book.closed' | 'location.north.circle' | 'gearshape', _focused: boolean) =>
+const tabIcon = (name: 'house' | 'sun.horizon' | 'book.closed' | 'location.north.circle' | 'gearshape', _focused: boolean) =>
   ({ sfSymbol: `${name}.fill` }) as never;
 
 /**
@@ -99,8 +99,8 @@ function MainTabs() {
           name="Athan"
           component={AthanScreen}
           options={{
-            title: 'Athan',
-            tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('sun.horizon', focused)
+            title: 'Home',
+            tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('house', focused)
           } as any}
         />
         {RECITATION_ENABLED && (

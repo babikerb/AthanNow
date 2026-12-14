@@ -965,7 +965,7 @@ function Reader({ display }: { display: Display }) {
                         ) : null}
                       </View>
                       )}
-                      {/* At the right: the mic (its menu: the test, mistakes); while reciting
+                      {/* At the right: the mic (its menu: this page or a range); while reciting
                           from memory, peek instead: a tap shows the next word, holding the rest of its ayah. */}
                       {listening && fromMemory ? (
                         <GlassButton
@@ -993,11 +993,10 @@ function Reader({ display }: { display: Display }) {
                               <>
                                 <MenuButton label="Test this page" systemImage="eye.slash" onPress={() => startFollow(true)} />
                                 <MenuButton label="Test a range" systemImage="square.stack" onPress={openRangeTest} />
-                                <MenuButton label="Your mistakes" systemImage="chart.line.downtrend.xyaxis" onPress={() => setMistakesOpen(true)} />
                               </>
                             }
                           >
-                            <View style={{ width: 52, height: 52, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Recite" accessibilityHint="Test yourself on this page or a range, or see your mistakes">
+                            <View style={{ width: 52, height: 52, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Recite" accessibilityHint="Test yourself on this page or a range">
                               <SymbolView name="mic" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                             </View>
                           </NativeMenu>
@@ -1092,7 +1091,7 @@ function followLabel(phase: FollowPhase, view: FollowView | null): string | null
   const toCheck = n === 1 ? "1 mistake" : `${n} mistakes`;
   switch (phase.kind) {
     case "downloading":
-      return `Downloading ${Math.round(phase.progress * 100)}%`;
+      return `Getting ready ${Math.round(phase.progress * 100)}%`;
     case "preparing":
       return "Getting ready";
     case "listening":

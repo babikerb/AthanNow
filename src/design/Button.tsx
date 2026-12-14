@@ -1,9 +1,12 @@
 import { SymbolView } from 'expo-symbols';
 import React from 'react';
-import { ActivityIndicator, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
+import { Glass } from './Glass';
+import { haptic } from './haptics';
 import { PressableScale } from './PressableScale';
+import { radiiTokens as radius } from './tokens.generated';
 import { Text, type TextColor } from './Text';
 import { useTheme } from './theme';
 
@@ -26,48 +29,62 @@ export interface ButtonProps {
 export function Button({ label, onPress, variant = 'primary', icon, leading, loading, disabled, fullWidth, accessibilityHint, style }: ButtonProps) {
   const t = useTheme();
   const inactive = disabled || loading;
-  const spec: Record<ButtonVariant, { bg: string; fg: TextColor; border?: string }> = {
-    primary: { bg: t.c.accent, fg: 'onAccent' },
-    secondary: { bg: t.c.surface2, fg: 'text', border: t.c.hairline },
-    ghost: { bg: 'transparent', fg: 'accentText' },
-    destructive: { bg: t.c.surface2, fg: 'danger', border: t.c.hairline },
-  };
-  const s = spec[variant];
-  return (
-    <PressableScale
-      onPress={onPress}
-      disabled={inactive}
-      haptic={variant === 'primary' ? 'light' : 'select'}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityHint={accessibilityHint}
-      accessibilityState={{ disabled: !!inactive, busy: !!loading }}
-      style={[{ alignSelf: fullWidth ? undefined : 'flex-start', width: fullWidth ? '100%' : undefined, opacity: disabled ? 0.45 : 1 }, style]}
-    >
-      {({ pressed }) => (
-      <View
-        style={{
-          minHeight: variant === 'primary' ? 50 : 44,
-          opacity: pressed ? 0.85 : 1,
-          paddingHorizontal: t.spacing.xl,
-          borderRadius: t.radii.control,
-          borderCurve: 'continuous',
-          backgroundColor: s.bg,
-          borderWidth: s.border ? StyleSheet.hairlineWidth : 0,
-          borderColor: s.border,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: t.spacing.sm,
-        }}
+  const fg: TextColor = variant === 'primary' ? 'onAccent' : variant === 'destructive' ? 'danger' : variant === 'ghost' ? 'accentText' : 'text';
+  const content = (
+    <>
+      {leading && !loading ? leading : icon && !loading ? <SymbolView name={icon} size={18} tintColor={t.c[fg]} /> : null}
+      <Text variant="headline" color={inactive && !loading ? 'textTertiary' : fg} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ opacity: loading ? 0 : 1, textAlign: 'center', flexShrink: 1 }}>
+        {label}
+      </Text>
+      {loading ? <ActivityIndicator color={t.c[fg]} style={StyleSheet.absoluteFill} /> : null}
+    </>
+  );
+  const inner = { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: t.spacing.sm, paddingHorizontal: t.spacing.xl } as const;
+
+  // A word alone, no surface: the quiet action beside another.
+  if (variant === 'ghost') {
+    return (
+      <PressableScale
+        onPress={onPress}
+        disabled={inactive}
+        haptic="select"
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint={accessibilityHint}
+        accessibilityState={{ disabled: !!inactive, busy: !!loading }}
+        style={[{ alignSelf: fullWidth ? undefined : 'flex-start', width: fullWidth ? '100%' : undefined }, style]}
       >
-        {leading && !loading ? leading : icon && !loading ? <SymbolView name={icon} size={18} tintColor={t.c[s.fg]} /> : null}
-        <Text variant="headline" color={s.fg} numberOfLines={2} style={{ opacity: loading ? 0 : 1, textAlign: 'center' }}>
-          {label}
-        </Text>
-        {loading ? <ActivityIndicator color={t.c[s.fg]} style={StyleSheet.absoluteFill} /> : null}
-      </View>
-      )}
-    </PressableScale>
+        {({ pressed }) => <View style={[inner, { minHeight: 44, opacity: pressed ? 0.6 : 1 }]}>{content}</View>}
+      </PressableScale>
+    );
+  }
+
+  // The app's buttons are the system's glass, as the reader's: a capsule, the main action tinted in
+  // the accent, the others clear. The glass is outermost and answers the touch itself.
+  return (
+    <Glass
+      interactive={!inactive}
+      tint={variant === 'primary' && !inactive ? t.c.accent : undefined}
+      style={[
+        { minHeight: variant === 'primary' ? 50 : 44, borderRadius: radius.pill, borderCurve: 'continuous', overflow: 'hidden', alignSelf: fullWidth ? 'stretch' : 'flex-start' },
+        style,
+      ]}
+    >
+      <Pressable
+        onPress={() => {
+          if (variant === 'primary') haptic.light();
+          else haptic.select();
+          onPress?.();
+        }}
+        disabled={inactive}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint={accessibilityHint}
+        accessibilityState={{ disabled: !!inactive, busy: !!loading }}
+        style={[inner, { flex: 1, minHeight: variant === 'primary' ? 50 : 44 }]}
+      >
+        {content}
+      </Pressable>
+    </Glass>
   );
 }

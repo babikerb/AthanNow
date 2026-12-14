@@ -493,18 +493,19 @@ struct PageView: View {
   }
 
   var body: some View {
-    if waiting && qcf == nil {
-      ProgressView()
-        .tint(ctx.theme.ink.opacity(0.5))
-        .frame(width: width, height: lineHeight * CGFloat(maxLines.map { min($0, rows.count) } ?? rows.count))
-    } else {
+    // Never a spinner in the page's place: while the page's own printed font comes, its words are set
+    // in the mushaf's Hafs face on the same lines, and the printed page fades in over them when ready.
+    ZStack {
       VStack(spacing: 0) {
         ForEach(Array(shown.enumerated()), id: \.offset) { _, row in
           lineView(row.line, row.index)
             .frame(width: width, height: rowHeight(row.line))
         }
       }
+      .id(qcf != nil)
+      .transition(.opacity)
     }
+    .animation(.easeInOut(duration: 0.25), value: qcf != nil)
   }
 
   @ViewBuilder

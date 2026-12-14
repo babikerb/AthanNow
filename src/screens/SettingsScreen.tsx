@@ -31,7 +31,7 @@ import { ATHAN_VOICES, AthanVoice, athanVoice } from '../config/athanVoices';
 import { playAthanPreview, stopAthanPreview } from '../utils/athanPreview';
 import { downloadAllPages, isOfflineDownloaded } from '../utils/mushafCache';
 import { classifyPermission, type PermissionUIState } from '../utils/permissionState';
-import { space } from '../theme/theme';
+import { palette, space } from '../theme/theme';
 
 const PRIVACY_URL = 'https://mydeen.bbabiker.com/privacy';
 
@@ -248,61 +248,60 @@ export default function SettingsScreen() {
   // App version / build number. `Constants.expoConfig` mirrors app.json's `version`.
   const appVersion = Constants.expoConfig?.version;
   const buildNumber = Constants.expoConfig?.ios?.buildNumber;
+  // The dividers start under the titles, past the tiles.
+  const rowInset = dt.spacing.lg + space.xxxl - space.xxs + dt.spacing.md;
   const versionLabel = appVersion ? (buildNumber ? `${appVersion} (${buildNumber})` : String(appVersion)) : null;
 
   return (
     <>
-      <ScreenContainer
-        title="Settings"
-        sticky
-        actions={[
-          {
-            text: cityName.split(',')[0],
-            icon: 'location.fill',
-            label: `${cityName.split(',')[0]}, location`,
-            hint: 'Changes the location',
-            onPress: () => setLocationSheetOpen(true),
-          },
-        ]}
-      >
-        <SectionHeader title="Prayer times" />
-        <ListGroup>
-          <ListRow title="Calculation method" value={methodLabel} onPress={() => setMethodSheetOpen(true)} />
-          <ListRow title="Asr" value={ASR_OPTIONS.find((o) => o.value === settings.asrMadhab)?.label} onPress={() => setAsrSheetOpen(true)} />
+      <ScreenContainer title="Settings" sticky>
+        {/* As the Settings app: few groups, each row led by its icon on a tile, the words short. */}
+        <View style={{ height: dt.spacing.sm }} />
+        <ListGroup dividerInset={rowInset}>
+          <ListRow icon="location.fill" tile={palette.tiles.green} title="Location" value={cityName.split(',')[0]} onPress={() => setLocationSheetOpen(true)} />
+          <ListRow icon="sun.horizon.fill" tile={palette.tiles.amber} title="Calculation method" value={methodLabel} onPress={() => setMethodSheetOpen(true)} />
+          <ListRow icon="sun.max.fill" tile={palette.tiles.amber} title="Asr" value={ASR_OPTIONS.find((o) => o.value === settings.asrMadhab)?.label} onPress={() => setAsrSheetOpen(true)} />
           <ListRow
+            icon="clock.fill"
+            tile={palette.tiles.grey}
             title="24-hour time"
             accessory={<Toggle label="24-hour time" value={settings.use24Hour} onValueChange={(v) => settings.update({ use24Hour: v })} />}
           />
         </ListGroup>
 
-        {/* Notifications and accessibility each open a sheet of their own. */}
-        <SectionHeader title="Preferences" />
-        <ListGroup>
-          <ListRow title="Notifications" value={allOn ? 'On' : 'Off'} onPress={() => setNotificationsOpen(true)} />
-          <ListRow title="Accessibility" onPress={() => setAccessibilityOpen(true)} />
+        <View style={{ height: dt.spacing.xxl }} />
+        <ListGroup dividerInset={rowInset}>
+          <ListRow icon="bell.fill" tile={palette.tiles.red} title="Notifications" value={allOn ? 'On' : 'Off'} onPress={() => setNotificationsOpen(true)} />
+          <ListRow icon="circle.lefthalf.filled" tile={palette.tiles.blue} title="Appearance" value={APPEARANCE_OPTIONS.find((o) => o.value === settings.appearance)?.label} onPress={() => setAppearanceSheetOpen(true)} />
+          <ListRow icon="accessibility" tile={palette.tiles.blue} title="Accessibility" onPress={() => setAccessibilityOpen(true)} />
         </ListGroup>
 
         {QURAN_ENABLED && (
           <>
-            <SectionHeader title="Quran" />
+            <View style={{ height: dt.spacing.xxl }} />
             <OfflineQuranRow />
           </>
         )}
 
-        <SectionHeader title="General" />
-        <ListGroup>
-          <ListRow title="Appearance" value={APPEARANCE_OPTIONS.find((o) => o.value === settings.appearance)?.label} onPress={() => setAppearanceSheetOpen(true)} />
+        <View style={{ height: dt.spacing.xxl }} />
+        <ListGroup dividerInset={rowInset}>
+          <ListRow icon="hand.raised.fill" tile={palette.tiles.teal} title="Privacy policy" onPress={() => Linking.openURL(PRIVACY_URL).catch(() => {})} />
+          <ListRow icon="heart.fill" tile={palette.tiles.violet} title="Credits" onPress={() => setCreditsOpen(true)} />
           {/* Development builds only: replays first-run setup. */}
-          {__DEV__ ? <ListRow title="Set up again" onPress={() => onboarding.start('replay')} /> : null}
-          <ListRow title="Privacy policy" onPress={() => Linking.openURL(PRIVACY_URL).catch(() => {})} />
-          <ListRow title="Credits" onPress={() => setCreditsOpen(true)} />
-          {versionLabel ? <ListRow title="Version" value={versionLabel} /> : null}
+          {__DEV__ ? <ListRow icon="arrow.counterclockwise" tile={palette.tiles.grey} title="Set up again" onPress={() => onboarding.start('replay')} /> : null}
         </ListGroup>
 
         <View style={{ height: dt.spacing.xxl }} />
         <ListGroup>
           <ListRow title="Reset all data" destructive onPress={confirmReset} />
         </ListGroup>
+
+        {/* The version, quietly at the foot, as apps sign off. */}
+        {versionLabel ? (
+          <Text variant="caption" color="textTertiary" style={{ textAlign: 'center', paddingTop: dt.spacing.xl }}>
+            MyDeen {versionLabel}
+          </Text>
+        ) : null}
       </ScreenContainer>
 
       <LocationSheet visible={locationSheetOpen} onClose={() => setLocationSheetOpen(false)} />

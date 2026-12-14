@@ -8,6 +8,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { settledStatus } from "../../../src/recitation/follow/settle";
 import { expectedFromQuranCom, FollowSession, rms, SAMPLE_RATE, STEP_SECONDS, WINDOW_SECONDS } from "../../../src/recitation/follow/session";
 
 const CASES = join(__dirname, "..", "cache", "cases");
@@ -53,6 +54,10 @@ async function run(name: string) {
   // ahead of the words begun so far, and how far it trails them.
   const timingPath = join(CASES, `${name}.timings.json`);
   const starts: number[] | null = existsSync(timingPath) ? JSON.parse(readFileSync(timingPath, "utf8")).map((t: [number, number]) => t[0]) : null;
+  // Words shown as a mistake at any moment, even if put right later (what the reciter sees flash).
+  const everFlagged = new Set<number>();
+  // ...and with the app's rule for what it shows (settle.ts).
+  const everShown = new Set<number>();
   let truthTicks = 0, aheadMax = 0, ahead2 = 0, lagSum = 0;
   for (let i = 1; ; i++) {
     const t = i * STEP;
@@ -61,6 +66,8 @@ async function run(name: string) {
     const clip = audio.subarray(Math.max(0, end - WINDOW * SAMPLE_RATE), end);
     await session.step(clip, rms(clip.subarray(Math.max(0, clip.length - SAMPLE_RATE))), last);
     const tr = session.tracker;
+    tr.status.forEach((x, k) => (x === "missed" || x === "wrong") && everFlagged.add(k));
+    settledStatus(tr.status, false).forEach((x, k) => (x === "missed" || x === "wrong") && everShown.add(k));
     if (tr.lead < lastLead) back++, backWords += lastLead - tr.lead;
     lastLead = tr.lead;
     aheadSum += tr.lead - tr.cursor;
@@ -98,9 +105,13 @@ async function run(name: string) {
     r.caught_wrong = `${planted.wrong.filter((i) => st[i] === "wrong" || st[i] === "missed").length}/${planted.wrong.length}`;
     r.unsure_on_mistakes = [...all].filter((i) => st[i] === "unsure").length;
     r.false_flags = st.filter((s, i) => (s === "missed" || s === "wrong") && !all.has(i)).length;
+    r.flashed = [...everFlagged].filter((i) => !all.has(i)).length;
+    r.shown_false = [...everShown].filter((i) => !all.has(i)).length;
     r.unsure_on_correct = st.filter((s, i) => s === "unsure" && !all.has(i)).length;
   } else {
     r.false_flags = count("missed") + count("wrong");
+    r.flashed = everFlagged.size;
+    r.shown_false = everShown.size;
   }
   console.log(JSON.stringify(r));
   const plantedSet = new Set(planted ? [...planted.missed, ...planted.wrong] : []);

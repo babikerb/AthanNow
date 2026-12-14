@@ -364,7 +364,18 @@ export const paletteTokens = {
     "#C08A2E59",
     "#B4533F59",
     "#2F7F8A59"
-  ]
+  ],
+  "tiles": {
+    "$comment": "The settings rows' icon tiles: solid, white glyph on top (the system Settings app's look), in the app's own muted hues.",
+    "green": "#4F8562",
+    "amber": "#B07A22",
+    "blue": "#3E6B98",
+    "violet": "#7458A0",
+    "red": "#B4533F",
+    "teal": "#2F7F8A",
+    "grey": "#6E6E76",
+    "glyph": "#FFFFFF"
+  }
 } as const;
 
 /** Sky gradients, top -> bottom, computed in OKLCH and gamut-mapped to hex. */

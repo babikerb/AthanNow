@@ -23,6 +23,7 @@ import { AppState } from 'react-native';
 
 import { haptic } from '../../design/haptics';
 import { recordRecitation, type Slip } from './history';
+import { settledStatus } from './settle';
 import { harakatSlips } from './harakat';
 import { downloadModel, loadModel, loadVowelModel, modelDownloaded, vowelModelDownloaded } from './model';
 import { FollowSession, QUIET, SAMPLE_RATE, STEP_SECONDS, WINDOW_SECONDS } from './session';
@@ -379,7 +380,7 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
             checkTo(tr.cursor, got.total, got.level < QUIET);
             if (vibrate.current && session.hearings > before) {
               // A word missed or changed: the warning. A haraka said wrong: a lighter tap of its own.
-              const slips = slipCount(tr.status.map((x, i) => (tr.harakat.has(i) ? 'ok' : x)));
+              const slips = slipCount(settledStatus(tr.status, false).map((x, i) => (tr.harakat.has(i) ? 'ok' : x)));
               if (slips > slipsFelt) haptic.warning();
               else if (tr.harakat.size > harakatFelt) haptic.medium();
               slipsFelt = slips;
@@ -483,8 +484,12 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
     return () => clearTimeout(id);
   }, [shown, target, progress]);
 
+  // What shows of the marks: a slip once the reciter has gone on past it, all of them once it's over.
+  const over = phase.kind !== 'listening';
+  const status = useMemo(() => (progress ? settledStatus(progress.status, over) : null), [progress, over]);
+
   const view: FollowView | null = useMemo(() => {
-    if (!words || !progress) return null;
+    if (!words || !progress || !status) return null;
     const ref = (i: number): WordRef => {
       const w = words[Math.min(i, words.length - 1)];
       return { surah: w.surah ?? surah, ayah: w.ayah, word: w.pos };
@@ -492,9 +497,9 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
     // From memory, nothing past the word reached shows: a hearing that runs ahead marks the words it
     // jumped as missed until the next hearings take it back, and those words aren't said yet.
     const ahead = (i: number) => fromMemory && i > shown;
-    const slipAt = (i: number) => !ahead(i) && (progress.status[i] === 'missed' || progress.status[i] === 'wrong' || peeked.has(i));
+    const slipAt = (i: number) => !ahead(i) && (status[i] === 'missed' || status[i] === 'wrong' || peeked.has(i));
     const marks: WordMark[] = [];
-    progress.status.forEach((s, i) => {
+    status.forEach((s, i) => {
       if (ahead(i) && !peeked.has(i)) return;
       // Words it wasn't sure of stay unmarked: only what it is sure was missed or changed shows, and
       // from memory, the words peeked at.
@@ -511,11 +516,11 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
       marks,
       // A mistake is one slip: a skipped stretch, however long, a word said differently, or words
       // peeked at. Marks next to each other are one.
-      mistakes: progress.status.filter((_, i) => slipAt(i) && !(i > 0 && slipAt(i - 1))).length,
-      slips: slipsOf(words, progress.status, surah, progress.letters, peeked, progress.vowels),
+      mistakes: status.filter((_, i) => slipAt(i) && !(i > 0 && slipAt(i - 1))).length,
+      slips: slipsOf(words, status, surah, progress.letters, peeked, progress.vowels),
       id: sessionId,
     };
-  }, [words, progress, surah, start, shown, sessionId, peeked, fromMemory]);
+  }, [words, progress, status, surah, start, shown, sessionId, peeked, fromMemory]);
 
   // A recitation ended (stopped, or the end reached): kept in the history, once, if anything was
   // recited. Words before where the reciter began aren't theirs.
@@ -572,7 +577,7 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
 
   /** For a card that draws the words itself (a range test): the words, how far they show, each one's
    *  status, and those peeked at. */
-  const card = useMemo(() => (words && progress ? { words, shown, status: progress.status, peeked } : null), [words, progress, shown, peeked]);
+  const card = useMemo(() => (words && progress && status ? { words, shown, status, peeked } : null), [words, progress, status, shown, peeked]);
 
   return { phase, view, begin, stop, clear, peek, debug, card };
 }

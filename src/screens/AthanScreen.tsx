@@ -20,7 +20,8 @@ import { useLocation } from '../context/LocationContext';
 import { useSettings } from '../context/SettingsContext';
 import { haptic, withTap } from '../design/haptics';
 import { Text } from '../design/Text';
-import { useTheme } from '../design/theme';
+import { SchemeOverride, useTheme } from '../design/theme';
+import { GlassButton } from '../design/Glass';
 import { useNotificationScheduler } from '../hooks/useNotificationScheduler';
 import { useFocusedStatusBar } from '../hooks/useStatusBar';
 import { useTabBarHeight } from '../hooks/useTabBarHeight';
@@ -30,7 +31,7 @@ import { refreshWidgetData } from '../utils/widgetData';
 import { AyahOfTheDaySheet, useAyahOfTheDay } from '../components/quran/AyahOfTheDay';
 import { requestOpenAyah } from '../navigation/openAyah';
 import { navigateToTab } from '../navigation/navigationRef';
-import { arabicStyle, colors, palette, radius, space } from '../theme/theme';
+import { arabicStyle, colors, palette, radius, space, TOUCH_TARGET } from '../theme/theme';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const DEBUG_PERIODS: ScenePeriod[] = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha', 'night'];
@@ -424,6 +425,7 @@ export default function AthanScreen() {
   const ink = { color: tone.text };
   const ink2 = { color: tone.secondary };
   // The buttons' ground: a veil of the sky, light on a bright sky, dark on a night one.
+  const glassScheme = toneName === 'dark' ? 'dark' : 'light';
   const veil = toneName === 'dark' ? palette.sky.cardOnDark : palette.sky.cardOnLight;
   const ink3 = { color: tone.tertiary };
 
@@ -448,28 +450,23 @@ export default function AthanScreen() {
           }}
         >
           <View style={styles.chrome}>
-            <Pressable
-              onPress={openLocation}
-              accessibilityRole="button"
-              accessibilityLabel={`${cityName}, location`}
-              accessibilityHint="Changes the city"
-              style={({ pressed }) => [styles.skyButton, { backgroundColor: veil, opacity: !hasRestored ? 0 : pressed ? 0.7 : 1, flexShrink: 1 }]}
-            >
-              <Text variant="subhead" numberOfLines={1} style={[styles.pillText, ink, { fontWeight: '600' }]}>
-                {cityName}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={withTap(() => setCalendarOpen(true))}
-              accessibilityRole="button"
-              accessibilityLabel={`${monthName} prayer times`}
-              accessibilityHint="Shows the prayer times for every day of the month"
-              style={({ pressed }) => [styles.skyButton, { backgroundColor: veil, opacity: pressed ? 0.7 : 1 }]}
-            >
-              <Text variant="subhead" numberOfLines={1} style={[ink, { fontWeight: '600' }]}>
-                {monthName} times
-              </Text>
-            </Pressable>
+            {/* The app's glass, in the sky's light or dark, as the reader's buttons. */}
+            <SchemeOverride scheme={glassScheme}>
+              {hasRestored ? (
+                <GlassButton onPress={openLocation} label={`${cityName}, location`} hint="Changes the city" style={[styles.skyButton, { flexShrink: 1 }]}>
+                  <Text variant="subhead" numberOfLines={1} style={[styles.pillText, ink, { fontWeight: '600' }]}>
+                    {cityName}
+                  </Text>
+                </GlassButton>
+              ) : (
+                <View style={styles.skyButton} />
+              )}
+              <GlassButton onPress={() => setCalendarOpen(true)} label={`${monthName} prayer times`} hint="Shows the prayer times for every day of the month" style={styles.skyButton}>
+                <Text variant="subhead" numberOfLines={1} style={[ink, { fontWeight: '600' }]}>
+                  {monthName} times
+                </Text>
+              </GlassButton>
+            </SchemeOverride>
           </View>
           <View style={[styles.dateLine, quiet && styles.quiet]} accessible accessibilityLabel={`${formatLongDate(now)}, ${getHijriDate(now)}`}>
             <Text variant="footnote" numberOfLines={1} style={[ink, styles.flexShrink]}>
@@ -533,7 +530,7 @@ export default function AthanScreen() {
 
         <View>
           {/* Today's prayers (tomorrow's after Isha). The one whose time it is sits in a soft box, the next is bold, passed ones fade back. */}
-          <View style={[{ paddingHorizontal: gutter, paddingTop: t.spacing.md }, panel]}>
+          <View style={[{ paddingHorizontal: gutter, paddingTop: t.spacing.lg }, panel]}>
             {/* The box behind the prayer whose time it is, gliding on to the next as it comes in. */}
             <PrayerBox spot={boxSpot} color={veil} inset={gutter - space.sm} still={t.reduceMotion} />
             {showTomorrow && (
@@ -548,8 +545,6 @@ export default function AthanScreen() {
               const isPast = !showTomorrow && row.time <= now;
               const time = formatClock(row.time, use24Hour, tz);
               const isCurrent = !showTomorrow && row.id === currentPrayer && !overnight;
-              const boxed = isCurrent;
-              const boxedNext = i + 1 < rows.length && !showTomorrow && rows[i + 1].id === currentPrayer && !overnight;
               const name = prayerLabel(row.id, row.time, tz);
               const strength = isCurrent ? ink : isPast ? ink3 : quiet && !isNext ? ink2 : ink;
               return (
@@ -564,8 +559,8 @@ export default function AthanScreen() {
                   style={[
                     styles.row,
                     { minHeight: rowMin },
-                    // The hairlines stop at the box.
-                    i < rows.length - 1 && !boxed && !boxedNext && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: tone.hairline },
+                    // A hairline under every row (the box's too), and under Isha when the last third follows.
+                    (i < rows.length - 1 || (thirds && showThirds)) && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: tone.hairline },
                   ]}
                 >
                   <View style={styles.rowLabel}>
@@ -584,7 +579,7 @@ export default function AthanScreen() {
             })}
             {/* Under Isha, when tonight's last third begins. No divider. */}
             {thirds && showThirds && (
-              <View style={styles.thirds} accessible accessibilityLabel={`Last third of the night at ${formatClock(thirds.last, use24Hour, tz)}`}>
+              <View style={[styles.thirds, { minHeight: Math.min(rowMin, TOUCH_TARGET) }]} accessible accessibilityLabel={`Last third of the night at ${formatClock(thirds.last, use24Hour, tz)}`}>
                 <Text variant="footnote" maxFontSizeMultiplier={maxScale} style={ink2}>
                   Last third of the night
                 </Text>
@@ -618,19 +613,20 @@ export default function AthanScreen() {
         {!scroll && <View style={styles.spread} />}
         {/* Under the times, where the ayah of the day is from; tapped, it opens in full in a sheet. */}
         <View
-          style={{ paddingHorizontal: gutter, paddingTop: t.spacing.md }}
+          style={{ paddingHorizontal: gutter, paddingTop: t.spacing.lg }}
           onLayout={(e) => {
             const h = Math.round(e.nativeEvent.layout.height);
             setAyahH((v) => (Math.abs(v - h) < 1 ? v : h));
           }}
         >
-          <Pressable
-            onPress={withTap(() => setAyahOpen(true))}
-            accessibilityRole="button"
-            accessibilityLabel={`Ayah of the day, ${ayahToday.title} ${ayahToday.surahId}:${ayahToday.ayah}`}
-            accessibilityHint="Shows it in full, to read or share"
-            style={({ pressed }) => [styles.ayahCard, styles.ayahTeaser, { backgroundColor: veil, opacity: pressed ? 0.7 : 1 }, quiet && styles.quiet]}
+          <SchemeOverride scheme={glassScheme}>
+          <GlassButton
+            onPress={() => setAyahOpen(true)}
+            label={`Ayah of the day, ${ayahToday.title} ${ayahToday.surahId}:${ayahToday.ayah}`}
+            hint="Shows it in full, to read or share"
+            style={styles.ayahCard}
           >
+          <View style={[styles.ayahTeaser, quiet && styles.quiet]}>
             <View style={styles.flex}>
               <Text variant="caption" numberOfLines={1} style={[ink2, { fontWeight: '600' }]}>
                 Ayah of the day
@@ -640,7 +636,9 @@ export default function AthanScreen() {
               </Text>
             </View>
             <SymbolView name="chevron.right" size={12} weight="semibold" tintColor={tone.secondary} style={{ width: space.md, height: space.md }} />
-          </Pressable>
+          </View>
+          </GlassButton>
+          </SchemeOverride>
         </View>
 
         {/* Just clear of the tab bar; the hills show through under the page. */}
@@ -752,16 +750,16 @@ const styles = StyleSheet.create({
   bold: { fontWeight: '600' },
   regular: { fontWeight: '400' },
   figures: { fontVariant: ['tabular-nums'] },
-  thirds: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md, paddingTop: space.sm },
+  thirds: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.md },
   dateLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: space.md },
   chrome: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: space.md },
   pill: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 32, flexShrink: 1 },
-  skyButton: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 44, paddingHorizontal: space.md, borderRadius: radius.control, borderCurve: 'continuous' },
+  skyButton: { height: TOUCH_TARGET, paddingHorizontal: space.lg, borderRadius: radius.pill },
   pillText: { flexShrink: 1 },
   dates: { alignItems: 'flex-end', flexShrink: 0, maxWidth: '50%' },
   quiet: { opacity: 0.72 },
-  ayahTeaser: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44 },
-  ayahCard: { gap: space.xxs, paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.control, borderCurve: 'continuous' },
+  ayahTeaser: { flexDirection: 'row', alignItems: 'center', gap: space.sm, alignSelf: 'stretch' },
+  ayahCard: { minHeight: TOUCH_TARGET + space.md, paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: radius.card, borderCurve: 'continuous' },
   listHead: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: space.md },
   devClock: { position: 'absolute', bottom: 4, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.sm, borderRadius: radius.sm, backgroundColor: colors.dark.scrim },
   devTrack: { width: 170, height: 28, justifyContent: 'center' },

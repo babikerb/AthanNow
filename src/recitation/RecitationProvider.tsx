@@ -231,7 +231,7 @@ export function RecitationProvider({ children }: { children: React.ReactNode }) 
         loaded.current = null;
         pendingSeek.current = null;
         setInBismillah(false);
-        setError('Could not load this recitation. Check your connection and try again.');
+        setError("Couldn't load this recitation. Check your connection.");
         setIsPlaying(false);
         setLoading(false);
       };

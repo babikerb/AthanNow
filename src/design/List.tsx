@@ -9,7 +9,10 @@ import { Divider } from './Divider';
 import { PressableScale } from './PressableScale';
 import { Text } from './Text';
 import { useTheme } from './theme';
-import { space } from '../theme/theme';
+import { palette, radius, space } from '../theme/theme';
+
+/** An icon tile's side: a little under the row's text height and padding, as the Settings app's. */
+const TILE = space.xxxl - space.xxs;
 
 /** Section label above an inset-grouped list, with optional trailing action text. */
 export function SectionHeader({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
@@ -64,6 +67,8 @@ export interface ListRowProps {
   title: string;
   subtitle?: string;
   icon?: SFSymbol;
+  /** The icon on a solid tile of this colour, white on top (the Settings app's rows). */
+  tile?: string;
   /** Right-aligned value text (e.g. the current setting). */
   value?: string;
   /** Replaces the value/chevron, e.g. a Toggle. */
@@ -78,7 +83,7 @@ export interface ListRowProps {
 }
 
 /** 44pt minimum row: optional leading SF Symbol, title/subtitle, value and chevron. */
-export function ListRow({ title, subtitle, icon, value, accessory, onPress, destructive, selected, expanded, accessibilityHint }: ListRowProps) {
+export function ListRow({ title, subtitle, icon, tile, value, accessory, onPress, destructive, selected, expanded, accessibilityHint }: ListRowProps) {
   const t = useTheme();
   const body = (pressed: boolean) => (
     <View
@@ -92,7 +97,11 @@ export function ListRow({ title, subtitle, icon, value, accessory, onPress, dest
         backgroundColor: pressed ? t.c.surface2 : 'transparent',
       }}
     >
-      {icon ? <SymbolView name={icon} size={20} type="hierarchical" tintColor={destructive ? t.c.danger : t.c.textSecondary} style={{ width: 24, height: 24 }} /> : null}
+      {icon && tile ? (
+        <View style={{ width: TILE, height: TILE, borderRadius: radius.sm, borderCurve: 'continuous', backgroundColor: tile, alignItems: 'center', justifyContent: 'center' }}>
+          <SymbolView name={icon} size={17} weight="medium" tintColor={palette.tiles.glyph} style={{ width: space.xl, height: space.xl }} />
+        </View>
+      ) : icon ? <SymbolView name={icon} size={20} type="hierarchical" tintColor={destructive ? t.c.danger : t.c.textSecondary} style={{ width: 24, height: 24 }} /> : null}
       <View style={{ flex: 1 }}>
         <Text variant="body" color={destructive ? 'danger' : 'text'}>
           {title}

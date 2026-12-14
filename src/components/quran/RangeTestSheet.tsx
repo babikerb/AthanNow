@@ -182,7 +182,7 @@ function RangeTestSheetBody({ visible, onClose, onStart }: { visible: boolean; o
         }} /> : null}
         <Button label="Save" variant="secondary" onPress={save} />
         <View style={{ flex: 1 }}>
-          <Button label={`Start, ${rounds} rounds`} fullWidth onPress={() => onStart(toTest)} />
+          <Button label={`Start ${rounds} rounds`} fullWidth onPress={() => onStart(toTest)} />
         </View>
       </View>
     </Sheet>

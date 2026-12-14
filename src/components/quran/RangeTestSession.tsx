@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppState, PanResponder, Pressable, ScrollView, StyleSheet, Text as RNText, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, AppState, PanResponder, Pressable, ScrollView, StyleSheet, Text as RNText, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { micCue } from 'recitation-mic';
 import { getSurah } from '../../data/surahs';
@@ -160,7 +160,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
         for (let next = nextInRange(r, e); next && next.surah === start.surah; next = nextInRange(r, e)) e = next;
         if (e.ayah === lastAyah) end = e;
       }
-      const round: Round = { start, end, words: await mushafWords(start, end) };
+      const round: Round = { start, end, words: [] };
       if (!only && overlaps(round)) {
         spare.push(round);
         continue;
@@ -168,6 +168,9 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       out.push(round);
     }
     while (out.length < want && spare.length) out.push(spare.shift()!);
+    // The rounds' pages all at once, not one after another.
+    const filled = await Promise.all(out.map(async (x) => ({ ...x, words: await mushafWords(x.start, x.end) })));
+    out.splice(0, out.length, ...filled);
     if (open.current !== id) return;
     setResults([]);
     setIndex(0);
@@ -296,12 +299,12 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   );
 
   const status = (() => {
-    if (!rounds.length) return 'Getting the pages ready';
+    if (!rounds.length) return '';
     if (showing) return resultLabel(showing);
     if (count != null) return 'Get ready';
     switch (follow.phase.kind) {
       case 'downloading':
-        return `Downloading ${Math.round(follow.phase.progress * 100)}%`;
+        return `Getting ready ${Math.round(follow.phase.progress * 100)}%`;
       case 'preparing':
         return 'Getting ready';
       case 'listening':
@@ -460,7 +463,17 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
                 </View>
                 </Glass>
               </View>
-            ) : null}
+            ) : (
+              // While the rounds' pages come: the card already in place, quietly getting them ready.
+              <View style={StyleSheet.absoluteFill}>
+                <Glass tint={tintOf(0)} style={{ flex: 1, borderRadius: radius.card, alignItems: 'center', justifyContent: 'center', gap: t.spacing.md }}>
+                  <ActivityIndicator color={t.c.textSecondary} />
+                  <Text variant="subhead" color="textSecondary">
+                    Getting the pages ready
+                  </Text>
+                </Glass>
+              </View>
+            )}
           </View>
 
           {/* Where the test is: a segment a round, each in the colour of how it went. */}

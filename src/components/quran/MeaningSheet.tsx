@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getSurah } from '../../data/surahs';
 import { smooth } from '../../design/motion';
+import { Button } from '../../design/Button';
 import { PressableScale } from '../../design/PressableScale';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
@@ -255,13 +256,7 @@ function SheetBody({
               <Text variant="subhead" color="textSecondary" style={{ textAlign: 'center' }}>
                 The commentary couldn’t load. Check your connection.
               </Text>
-              <PressableScale haptic="select" onPress={onRetry} accessibilityRole="button" accessibilityLabel="Try again">
-                <View style={{ height: 44, paddingHorizontal: t.spacing.lg, borderRadius: radius.pill, backgroundColor: t.c.surface2, justifyContent: 'center' }}>
-                  <Text variant="subhead" style={{ fontWeight: '600' }}>
-                    Try again
-                  </Text>
-                </View>
-              </PressableScale>
+              <Button label="Try again" variant="secondary" onPress={onRetry} style={{ alignSelf: 'center' }} />
             </View>
           ) : !meaning ? (
             <View style={{ paddingVertical: t.spacing.xl, alignItems: 'center' }}>
