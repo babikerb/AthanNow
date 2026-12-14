@@ -406,13 +406,13 @@ export default function SettingsScreen() {
         <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.lg, paddingBottom: dt.spacing.xxl }}>
           <SectionHeader title="Athan recordings" />
           <ListGroup>
-            {ATHAN_VOICES.filter((v) => v.credit).map((v) => (
+            {ATHAN_VOICES.map((v) => (
               <ListRow
                 key={v.id}
                 title={v.name}
-                subtitle={`${v.credit!.title}, by ${v.credit!.author}. ${v.credit!.license}${v.credit!.license === 'Public domain' ? '' : '. Trimmed to 30 seconds'}. Wikimedia Commons.`}
-                accessibilityHint="Opens the original recording and its license"
-                onPress={() => Linking.openURL(v.credit!.sourceUrl).catch(() => {})}
+                subtitle={v.credit ? `${v.credit.title}, by ${v.credit.author}. ${v.credit.license}.` : v.region ? `Athan, ${v.region}` : 'Athan'}
+                accessibilityHint={v.credit ? 'Opens the original recording and its license' : undefined}
+                onPress={v.credit ? () => Linking.openURL(v.credit!.sourceUrl).catch(() => {}) : undefined}
               />
             ))}
           </ListGroup>
@@ -564,28 +564,22 @@ function AthanSoundSheet({ visible, onClose }: { visible: boolean; onClose: () =
           />
           {ATHAN_VOICES.map((v, i) => {
             const isPlaying = playing === v.id;
-            const available = !!v.file;
             const isDefault = i === 0;
-            const label = [v.name, v.region, isDefault ? 'default' : null, available ? null : 'coming soon'].filter(Boolean).join(', ');
+            const label = [v.name, v.region, isDefault ? 'default' : null].filter(Boolean).join(', ');
             return (
               <Pressable
                 key={v.id}
-                onPress={available ? () => choose(v) : undefined}
-                disabled={!available}
+                onPress={() => choose(v)}
                 accessibilityRole="button"
                 accessibilityLabel={label}
-                accessibilityHint={available ? (isPlaying ? 'Stops the preview' : 'Selects it and plays a preview') : undefined}
-                accessibilityState={{ selected: selected === v.id, disabled: !available }}
-                style={({ pressed }) => [styles.soundRow, pressed && available && { backgroundColor: dt.c.surface2 }]}
+                accessibilityHint={isPlaying ? 'Stops the preview' : 'Selects it and plays a preview'}
+                accessibilityState={{ selected: selected === v.id }}
+                style={({ pressed }) => [styles.soundRow, pressed && { backgroundColor: dt.c.surface2 }]}
               >
-                {available ? (
-                  <Pressable onPress={withTap(() => toggle(v))} hitSlop={8} accessibilityRole="button" accessibilityLabel={isPlaying ? `Stop ${v.name}` : `Play ${v.name}`}>
-                    <SymbolView name={isPlaying ? 'stop.circle.fill' : 'play.circle.fill'} size={22} tintColor={isPlaying ? dt.c.accent : dt.c.textSecondary} style={{ width: 24, height: 24 }} />
-                  </Pressable>
-                ) : (
-                  <SymbolView name="play.circle" size={22} tintColor={dt.c.glyphQuiet} style={{ width: 24, height: 24 }} />
-                )}
-                <View style={{ flex: 1, opacity: available ? 1 : 0.55 }}>
+                <Pressable onPress={withTap(() => toggle(v))} hitSlop={8} accessibilityRole="button" accessibilityLabel={isPlaying ? `Stop ${v.name}` : `Play ${v.name}`}>
+                  <SymbolView name={isPlaying ? 'stop.circle.fill' : 'play.circle.fill'} size={22} tintColor={isPlaying ? dt.c.accent : dt.c.textSecondary} style={{ width: 24, height: 24 }} />
+                </Pressable>
+                <View style={{ flex: 1 }}>
                   <Text variant="body">{v.name}</Text>
                   {v.region || isDefault ? (
                     <View style={styles.voiceMeta}>
@@ -602,13 +596,7 @@ function AthanSoundSheet({ visible, onClose }: { visible: boolean; onClose: () =
                     </View>
                   ) : null}
                 </View>
-                {available ? (
-                  selected === v.id ? check : null
-                ) : (
-                  <Text variant="footnote" color="textTertiary">
-                    Coming soon
-                  </Text>
-                )}
+                {selected === v.id ? check : null}
               </Pressable>
             );
           })}

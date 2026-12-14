@@ -4,6 +4,7 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } f
 
 import { useLocation } from '../context/LocationContext';
 import { haptic, withTap } from '../design/haptics';
+import { SwipeToDelete } from '../design/SwipeToDelete';
 import { Text } from '../design/Text';
 import { useTheme } from '../design/theme';
 import { AppLocation, PlaceSuggestion, searchPlaces } from '../hooks/useLocation';
@@ -22,7 +23,6 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState<Search>({ state: 'idle' });
   const [attempt, setAttempt] = useState(0);
-  const [editing, setEditing] = useState(false);
 
   const q = query.trim();
   useEffect(() => {
@@ -45,7 +45,6 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
 
   const close = () => {
     setQuery('');
-    setEditing(false);
     onClose();
   };
   const pickPlace = (p: PlaceSuggestion) => {
@@ -73,7 +72,7 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
     permission === 'denied'
       ? 'Location is off for MyDeen'
       : status === 'loading' && !location.isManual
-        ? 'Finding you…'
+        ? 'Finding your city'
         : status === 'error' && !location.isManual
           ? "Couldn't get a fix. Tap to try again."
           : permission === 'undetermined'
@@ -154,31 +153,14 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
                   <Text variant="footnote" color="textSecondary" header>
                     Recent
                   </Text>
-                  <Pressable onPress={withTap(() => setEditing((e) => !e))} hitSlop={10} accessibilityRole="button">
-                    <Text variant="footnote" color="accentText">
-                      {editing ? 'Done' : 'Edit'}
-                    </Text>
-                  </Pressable>
                 </View>
                 <View style={groupStyle}>
                   {recents.map((r, i) => {
                     const active = location.isManual && Math.abs(r.latitude - location.latitude) < 0.01 && Math.abs(r.longitude - location.longitude) < 0.01;
                     return (
-                      <Row
-                        key={`${r.latitude},${r.longitude}`}
-                        title={r.city}
-                        subtitle={r.region}
-                        selected={active && !editing}
-                        onPress={() => (editing ? removeRecent(r) : pickRecent(r))}
-                        style={i > 0 && divider}
-                        trailing={
-                          editing ? (
-                            <Text variant="subhead" color="danger">
-                              Remove
-                            </Text>
-                          ) : undefined
-                        }
-                      />
+                      <SwipeToDelete key={`${r.latitude},${r.longitude}`} onDelete={() => removeRecent(r)} label="Remove">
+                        <Row title={r.city} subtitle={r.region} selected={active} onPress={() => pickRecent(r)} style={i > 0 && divider} />
+                      </SwipeToDelete>
                     );
                   })}
                 </View>

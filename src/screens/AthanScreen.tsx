@@ -419,10 +419,10 @@ export default function AthanScreen() {
               accessibilityRole="button"
               accessibilityLabel={`${cityName}, location`}
               accessibilityHint="Changes the city"
-              style={({ pressed }) => [styles.skyButton, { backgroundColor: veil, opacity: pressed ? 0.7 : 1, flexShrink: 1 }]}
+              style={({ pressed }) => [styles.skyButton, { backgroundColor: veil, opacity: !hasRestored ? 0 : pressed ? 0.7 : 1, flexShrink: 1 }]}
             >
               <Text variant="subhead" numberOfLines={1} style={[styles.pillText, ink, { fontWeight: '600' }]}>
-                {!hasRestored ? 'Locating…' : cityName}
+                {cityName}
               </Text>
             </Pressable>
             <Pressable

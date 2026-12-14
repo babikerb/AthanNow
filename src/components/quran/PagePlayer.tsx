@@ -91,7 +91,7 @@ export function PagePlayer({ onPlayPage, onBackToRecitation, flush, leading }: {
                 {r.reciter.name}
               </Text>
               <Text variant="footnote" color="textSecondary" numberOfLines={1} maxFontSizeMultiplier={1.3}>
-                {r.loading ? 'Loading' : surah ? `${surah.transliteration}: ${r.ayahIndex + 1}` : 'Listen from this page'}
+                {surah ? `${surah.transliteration}: ${r.ayahIndex + 1}` : 'Listen from this page'}
               </Text>
             </View>
           </View>

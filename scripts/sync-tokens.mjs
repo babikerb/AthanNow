@@ -135,6 +135,7 @@ for (const [vName, v] of Object.entries(variants)) {
     need(contrast(v.glyphQuiet, v[s]) >= 3, `${vName}: glyphQuiet on ${s} = ${contrast(v.glyphQuiet, v[s]).toFixed(2)} (<3)`);
   }
   need(contrast(v.onAccentText, v.accentText) >= 4.5, `${vName}: onAccentText on accentText = ${contrast(v.onAccentText, v.accentText).toFixed(2)} (<4.5)`);
+  need(contrast(v.onDanger, v.danger) >= 4.5, `${vName}: onDanger on danger = ${contrast(v.onDanger, v.danger).toFixed(2)} (<4.5)`);
   need(contrast(v.onAccent, v.accent) >= 4.5, `${vName}: onAccent on accent = ${contrast(v.onAccent, v.accent).toFixed(2)} (<4.5)`);
   for (const k of ['success', 'warning', 'danger', 'info']) {
     for (const s of ['bg', 'surface1', 'surface2']) need(contrast(v[k], v[s]) >= 4.5, `${vName}: ${k} on ${s} = ${contrast(v[k], v[s]).toFixed(2)} (<4.5)`);

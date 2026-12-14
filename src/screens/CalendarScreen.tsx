@@ -254,7 +254,7 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
                     maxFontSizeMultiplier={1.2}
                     style={[styles.timeCol, styles.tabular, next && styles.nextTime]}
                   >
-                    {time ? formatClockShort(time, use24Hour, tz) : '--'}
+                    {time ? formatClockShort(time, use24Hour, tz) : ''}
                   </Text>
                 );
               })}

@@ -6,8 +6,8 @@
  * Previews in Settings play that same copy from the app bundle (athanPreview.ts), so each recording
  * ships once.
  *
- * Entries without a `file` are placeholders: they show in the picker as coming soon and can't be chosen.
- * To add one, drop the 30-second clip in assets/sounds, set `file`, and list it in app.json.
+ * Settings › Credits lists every reciter; give a recording a `credit` once its source and licence are
+ * known, and its row links there.
  */
 export interface AthanCredit {
   title: string;

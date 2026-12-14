@@ -1,7 +1,7 @@
 import { SymbolView } from "expo-symbols";
 import { hasSearchBar, pageImageFile, SearchBar } from "quran-reader";
 import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Animated, Image, Text as RNText, useWindowDimensions, View } from "react-native";
+import { Animated, Image, Text as RNText, useWindowDimensions, View } from "react-native";
 
 import { juzLabel } from "../../data/surahJuz";
 import { getSurah, SURAHS, type Surah } from "../../data/surahs";
@@ -370,7 +370,7 @@ function ContinueRow({ pageColors, lastPage, started, onContinue, onOpenPage }: 
     <PressableScale scaleTo={0.99} haptic="select" onPress={go} accessibilityRole="button" accessibilityLabel={`${caption}. ${names}. ${detail}`}>
       <Card feature padded={false} style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.md }}>
         <View style={{ width: pageW, height: pageH, borderRadius: radius.xs, borderCurve: "continuous", overflow: "hidden", backgroundColor: pageColors.bg, alignItems: "center", justifyContent: "center" }}>
-          {picture ? <Image source={{ uri: picture }} style={{ width: pageW, height: pageH }} /> : <ActivityIndicator size="small" color={pageColors.text} />}
+          {picture ? <Image source={{ uri: picture }} style={{ width: pageW, height: pageH }} /> : null}
         </View>
         <View style={{ flex: 1 }}>
           <Caption>{caption}</Caption>

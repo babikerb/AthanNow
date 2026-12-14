@@ -39,6 +39,7 @@ enum DTColor {
   static let success = dtDynamic(dark: 0x7FB89AFF, light: 0x2F7050FF, darkHC: 0x7FB89AFF, lightHC: 0x2F7050FF)
   static let warning = dtDynamic(dark: 0xD9A25EFF, light: 0x7E5410FF, darkHC: 0xD9A25EFF, lightHC: 0x7E5410FF)
   static let danger = dtDynamic(dark: 0xE08A8AFF, light: 0xA33F3FFF, darkHC: 0xE08A8AFF, lightHC: 0xA33F3FFF)
+  static let onDanger = dtDynamic(dark: 0x080F1DFF, light: 0xFFFFFFFF, darkHC: 0x080F1DFF, lightHC: 0xFFFFFFFF)
   static let info = dtDynamic(dark: 0x7FA7C7FF, light: 0x3B6584FF, darkHC: 0x7FA7C7FF, lightHC: 0x3B6584FF)
   static let skyText = dtDynamic(dark: 0xF2EDF6FF, light: 0xF2EDF6FF, darkHC: 0xF2EDF6FF, lightHC: 0xF2EDF6FF)
   static let skyTextSecondary = dtDynamic(dark: 0xF2EDF6D1, light: 0xF2EDF6D1, darkHC: 0xF2EDF6D1, lightHC: 0xF2EDF6D1)

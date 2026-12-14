@@ -6,6 +6,7 @@ import { Alert, ScrollView, View } from 'react-native';
 import { getSurah } from '../data/surahs';
 import { ListGroup } from '../design/List';
 import { PressableScale } from '../design/PressableScale';
+import { SwipeToDelete } from '../design/SwipeToDelete';
 import { Text } from '../design/Text';
 import { useTheme } from '../design/theme';
 import { Bookmark, bookmarkColor, savedWhen } from '../hooks/useBookmarks';
@@ -55,7 +56,7 @@ export function askBookmarkName(b: Bookmark, onName: (name: string) => void) {
 
 /**
  * One bookmark, as a list row: the ribbon, the page, its surah and juz and when it was saved; tapped,
- * it opens the page. At the right, a menu to take it off.
+ * it opens the page. Swiped left, it comes off; at the right, a menu to name it or take it off.
  */
 export function BookmarkRow({ bookmark: b, onOpen, onRemove, onRename }: { bookmark: Bookmark; onOpen: () => void; onRemove: () => void; onRename?: (name: string) => void }) {
   const t = useTheme();
@@ -63,6 +64,7 @@ export function BookmarkRow({ bookmark: b, onOpen, onRemove, onRename }: { bookm
   const saved = when === 'Today' || when === 'Yesterday' ? when.toLowerCase() : when;
   const title = bookmarkTitle(b);
   return (
+    <SwipeToDelete onDelete={onRemove} label="Remove">
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       <PressableScale scaleTo={1} haptic="select" onPress={onOpen} accessibilityRole="button" accessibilityLabel={`${title}, ${bookmarkWhere(b)}, saved ${saved}`} accessibilityHint="Opens the page" style={{ flex: 1 }}>
         {({ pressed }) => (
@@ -90,6 +92,7 @@ export function BookmarkRow({ bookmark: b, onOpen, onRemove, onRename }: { bookm
         </View>
       </NativeMenu>
     </View>
+    </SwipeToDelete>
   );
 }
 
