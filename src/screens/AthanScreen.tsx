@@ -422,7 +422,7 @@ export default function AthanScreen() {
         <SkyScene key={skyKey} period={period} width={winW} height={winH} layout="full" clearTop={chromeH} zone={zone ?? undefined} arc={arc} lights={lights} weather={weather} arrival={arrival} groundLift={groundLift} instant={debugSwitch} blend={blend} moon={moon} />
       </View>
 
-      <HomePage scroll={scroll} minHeight={winH}>
+      <HomePage scroll={scroll} minHeight={winH} ready={topH > 0 && ayahH > 0}>
         {/* Two quiet buttons over the sky, the city and the month, on a veil of the sky's own tone
             (no accent, no arrows); today's dates under them. */}
         <View
@@ -657,8 +657,10 @@ export default function AthanScreen() {
 }
 
 /** Home's page: one fixed screen, or a scrolling one at the accessibility text sizes. */
-function HomePage({ scroll, minHeight, children }: { scroll: boolean; minHeight: number; children: React.ReactNode }) {
-  if (!scroll) return <View style={styles.flex}>{children}</View>;
+function HomePage({ scroll, minHeight, ready, children }: { scroll: boolean; minHeight: number; ready: boolean; children: React.ReactNode }) {
+  // Until its blocks are measured the page sits unseen for a frame, so it never lays out once on
+  // estimates and then jumps to its real sizes; it shows already in place.
+  if (!scroll) return <View style={[styles.flex, { opacity: ready ? 1 : 0 }]}>{children}</View>;
   return (
     <ScrollView style={styles.flex} contentContainerStyle={{ flexGrow: 1, minHeight }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
       {children}

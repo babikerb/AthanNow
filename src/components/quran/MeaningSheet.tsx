@@ -8,6 +8,7 @@ import { ActivityIndicator, ScrollView, Share, Text as RNText, View } from 'reac
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getSurah } from '../../data/surahs';
+import { smooth } from '../../design/motion';
 import { PressableScale } from '../../design/PressableScale';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
@@ -67,6 +68,8 @@ export function MeaningSheet({
     loadMeaning(source, anchor)
       .then((m) => {
         if (cancelled) return;
+        // The explanation comes in smoothly in place of the space kept for it, not with a jump.
+        smooth();
         setMeaning(m);
         onPassage(m.ayahs[0], m.ayahs[m.ayahs.length - 1]);
         scroll.current?.scrollTo({ y: 0, animated: false });

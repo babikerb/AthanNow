@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSurah } from '../../data/surahs';
 import { Button } from '../../design/Button';
 import { SegmentedControl } from '../../design/SegmentedControl';
+import { smooth } from '../../design/motion';
 import { SwipeList } from '../../design/SwipeList';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
@@ -35,10 +36,10 @@ const KINDS: { value: RangeKind; label: string }[] = [
   { value: 'page', label: 'Page' },
 ];
 
-/** The wheel's height: five rows of it in view. */
-const WHEEL = 180;
+/** Each wheel's height: three rows of it in view. */
+const WHEEL = 132;
 
-const itemLabel = (kind: RangeKind, n: number) => (kind === 'surah' ? `${n}  ${getSurah(n)?.transliteration ?? ''}` : kind === 'juz' ? `Juz ${n}` : `Page ${n}`);
+const itemLabel = (kind: RangeKind, n: number) => (kind === 'surah' ? `${n}. ${getSurah(n)?.transliteration ?? ''}` : kind === 'juz' ? `Juz ${n}` : `Page ${n}`);
 const ITEMS: Record<RangeKind, number[]> = {
   surah: Array.from({ length: countOf('surah') }, (_, i) => i + 1),
   juz: Array.from({ length: countOf('juz') }, (_, i) => i + 1),
@@ -53,7 +54,7 @@ const START: Record<RangeKind, RangePart> = {
 
 function Wheel({ kind, value, onChange }: { kind: RangeKind; value: number; onChange: (n: number) => void }) {
   return (
-    <Host style={{ flex: 1, height: WHEEL }}>
+    <Host style={{ height: WHEEL }}>
       <Picker selection={value} onSelectionChange={(n: number) => onChange(n)} modifiers={[pickerStyle('wheel')]}>
         {ITEMS[kind].map((n) => (
           <SwiftText key={n} modifiers={[tag(n)]}>
@@ -125,21 +126,23 @@ export function RangeTestSheet({ visible, onClose, onStart }: { visible: boolean
       <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: 120 + insets.bottom, gap: t.spacing.xl }}>
         <View style={{ gap: t.spacing.md }}>
           <SegmentedControl options={KINDS} value={kind} onChange={chooseKind} />
-          <View style={{ flexDirection: 'row', gap: t.spacing.sm }}>
-            <View style={{ flex: 1, gap: t.spacing.xs }}>
-              <Text variant="footnote" color="textSecondary" style={{ textAlign: 'center' }}>
-                From
-              </Text>
-              <Wheel kind={kind} value={span.from} onChange={setFrom} />
-            </View>
-            <View style={{ flex: 1, gap: t.spacing.xs }}>
-              <Text variant="footnote" color="textSecondary" style={{ textAlign: 'center' }}>
-                To
-              </Text>
-              <Wheel kind={kind} value={span.to} onChange={setTo} />
-            </View>
+          {/* From, then To, each a wheel the width of the sheet, so a surah's whole name shows. */}
+          <View style={{ gap: t.spacing.xs }}>
+            <Text variant="footnote" color="textSecondary" style={{ paddingHorizontal: t.spacing.xs }}>
+              From
+            </Text>
+            <Wheel kind={kind} value={span.from} onChange={setFrom} />
           </View>
-          <Button label={`Add ${partLabel(span)}`} variant="secondary" icon="plus" fullWidth onPress={() => setRange((r) => withPart(r, span))} />
+          <View style={{ gap: t.spacing.xs }}>
+            <Text variant="footnote" color="textSecondary" style={{ paddingHorizontal: t.spacing.xs }}>
+              To
+            </Text>
+            <Wheel kind={kind} value={span.to} onChange={setTo} />
+          </View>
+          <Button label={`Add ${partLabel(span)}`} variant="secondary" icon="plus" fullWidth onPress={() => {
+              smooth();
+              setRange((r) => withPart(r, span));
+            }} />
         </View>
 
         {parts.length ? (
@@ -173,7 +176,10 @@ export function RangeTestSheet({ visible, onClose, onStart }: { visible: boolean
       </ScrollView>
 
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: t.spacing.sm, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: insets.bottom + t.spacing.sm, backgroundColor: t.c.bg }}>
-        {parts.length ? <Button label="Clear" variant="secondary" onPress={() => setRange(EMPTY_RANGE)} /> : null}
+        {parts.length ? <Button label="Clear" variant="secondary" onPress={() => {
+          smooth();
+          setRange(EMPTY_RANGE);
+        }} /> : null}
         <Button label="Save" variant="secondary" onPress={save} />
         <View style={{ flex: 1 }}>
           <Button label={`Start, ${rounds} rounds`} fullWidth onPress={() => onStart(toTest)} />

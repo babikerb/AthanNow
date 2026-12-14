@@ -4,6 +4,7 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } f
 
 import { useLocation } from '../context/LocationContext';
 import { haptic, withTap } from '../design/haptics';
+import { smooth } from '../design/motion';
 import { SwipeList } from '../design/SwipeList';
 import { Text } from '../design/Text';
 import { useTheme } from '../design/theme';
@@ -35,6 +36,8 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
     const timer = setTimeout(async () => {
       const res = await searchPlaces(q, controller.signal);
       if (controller.signal.aborted) return;
+      // The places come in smoothly, not with a jump.
+      smooth();
       setSearch(res.ok ? { state: 'done', places: res.places } : { state: 'offline' });
     }, 300);
     return () => {

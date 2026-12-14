@@ -15,7 +15,7 @@ import { useFollowAlong } from '../../recitation/follow/useFollowAlong';
 import { surahWords } from '../../recitation/follow/words';
 import { ensureFont, fetchMushafPage, glyph } from '../../utils/mushaf';
 import { arabicStyle, palette, radius, space, TOUCH_TARGET } from '../../theme/theme';
-import { Glass } from '../../design/Glass';
+import { Glass, GlassButton } from '../../design/Glass';
 import { Sheet } from '../Sheet';
 
 /** The words given at the start of each round, to recite on from. */
@@ -437,24 +437,19 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
           </View>
 
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: t.spacing.lg }}>
-            <Pressable
+            {/* The reader's own round glass buttons: peek (hold for the ayah), and skip. */}
+            <GlassButton
               onPress={() => follow.peek('word')}
               onLongPress={() => follow.peek('ayah')}
-              accessibilityRole="button"
-              accessibilityLabel="Peek at the next word"
-              accessibilityHint="Hold to see the rest of the ayah"
-              style={{ width: 52, height: 52, borderRadius: radius.pill, backgroundColor: t.c.surface1, alignItems: 'center', justifyContent: 'center' }}
+              label="Peek at the next word"
+              longPressLabel="Peek at the rest of the ayah"
+              style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}
             >
               <SymbolView name="eye" size={18} weight="semibold" tintColor={t.c.text} style={{ width: space.xxl, height: space.xxl }} />
-            </Pressable>
-            <Pressable
-              onPress={() => void skip()}
-              accessibilityRole="button"
-              accessibilityLabel="Skip this round"
-              style={{ width: 52, height: 52, borderRadius: radius.pill, backgroundColor: t.c.surface1, alignItems: 'center', justifyContent: 'center' }}
-            >
+            </GlassButton>
+            <GlassButton onPress={() => void skip()} label="Skip this round" style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}>
               <SymbolView name="forward.end.fill" size={18} weight="semibold" tintColor={t.c.text} style={{ width: space.xxl, height: space.xxl }} />
-            </Pressable>
+            </GlassButton>
           </View>
         </View>
       )}

@@ -19,6 +19,7 @@ import type { SFSymbol } from 'expo-symbols';
 import React from 'react';
 import { View } from 'react-native';
 import { radius, space, type } from '../theme/theme';
+import { smooth } from './motion';
 import { useTheme } from './theme';
 
 export interface SwipeRow {
@@ -75,7 +76,11 @@ export function SwipeList({ rows, onDelete, deleteLabel = 'Delete', corner = rad
                 </HStack>
               </Button>
               <SwipeActions.Actions edge="trailing">
-                <Button label={deleteLabel} systemImage="trash" role="destructive" onPress={() => onDelete(r.key)} />
+                <Button label={deleteLabel} systemImage="trash" role="destructive" onPress={() => {
+                    // The rows under it close up, and the group shrinks with them, together.
+                    smooth();
+                    onDelete(r.key);
+                  }} />
                 {(r.more ?? []).map((m) => (
                   <Button key={m.label} label={m.label} systemImage={m.icon} onPress={m.onPress} />
                 ))}
