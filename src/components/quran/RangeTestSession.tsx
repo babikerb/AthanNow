@@ -345,8 +345,11 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
         onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
         // The card follows the finger, turning as it goes; let go far enough and it's thrown.
         onPanResponderMove: (_, g) => drag.setValue(g.dx),
+        // Once the card is in hand, nothing else takes the drag.
+        onPanResponderTerminationRequest: () => false,
         onPanResponderRelease: (_, g) => {
-          if (Math.abs(g.dx) > width * 0.25 && !showing && count == null) {
+          // Far enough, or flicked.
+          if ((Math.abs(g.dx) > width * 0.2 || (Math.abs(g.vx) > 0.6 && Math.abs(g.dx) > width * 0.08)) && !showing && count == null) {
             drag.setValue(0);
             void skip(g.dx);
           } else Animated.spring(drag, { toValue: 0, damping: 16, stiffness: 220, mass: 1, useNativeDriver: true }).start();
@@ -557,7 +560,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   const clean = results.filter((r) => r.kind === 'clean').length;
 
   return (
-    <Sheet visible={!!range} onClose={onClose} title={finished ? 'How it went' : 'Test'} subtitle={range ? rangeLabel(range) : undefined} size="large">
+    <Sheet visible={!!range} onClose={onClose} title={finished ? 'How it went' : 'Test'} subtitle={range ? rangeLabel(range) : undefined} size="large" fixed={!finished}>
       {finished ? (
         <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: insets.bottom + t.spacing.xxl, gap: t.spacing.lg }}>
           <View style={{ alignItems: 'center', paddingVertical: t.spacing.lg, gap: t.spacing.xs }}>

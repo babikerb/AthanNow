@@ -1,5 +1,5 @@
 import { BottomSheet, Group, Host, RNHostView } from '@expo/ui/swift-ui';
-import { ignoreSafeArea, presentationBackground, presentationDetents, presentationDragIndicator, type PresentationDetent } from '@expo/ui/swift-ui/modifiers';
+import { ignoreSafeArea, interactiveDismissDisabled, presentationBackground, presentationDetents, presentationDragIndicator, type PresentationDetent } from '@expo/ui/swift-ui/modifiers';
 import { SymbolView } from 'expo-symbols';
 import { useStatusBarOverride } from '../hooks/useStatusBar';
 import React, { useEffect, useState } from 'react';
@@ -138,6 +138,9 @@ interface SheetProps {
    *  dragged between the two either way. Lists and anything typed into open full. `small` is a
    *  short sheet of its own height (a few choices), not dragged taller. */
   size?: 'small' | 'medium' | 'large';
+  /** Held still at full height: not dragged smaller or away (only its close button closes it), for
+   *  content that is dragged itself (the test's cards). */
+  fixed?: boolean;
   /** @deprecated Sheets follow the app's colours; kept so older call sites still compile. */
   palette?: Palette;
 }
@@ -147,7 +150,7 @@ interface SheetProps {
  * full, dragged between them by its grabber, closed by its button, a swipe down, or a tap on the
  * screen above it. The content sits under the standard header.
  */
-export function Sheet({ visible, onClose, title, subtitle, headerRight, children, size = 'medium' }: SheetProps) {
+export function Sheet({ visible, onClose, title, subtitle, headerRight, children, size = 'medium', fixed }: SheetProps) {
   const t = useTheme();
   const small: PresentationDetent = { fraction: 0.3 };
   const [detent, setDetent] = useState<PresentationDetent>(size === 'small' ? small : size);
@@ -161,7 +164,8 @@ export function Sheet({ visible, onClose, title, subtitle, headerRight, children
       <BottomSheet isPresented={visible} onIsPresentedChange={(open) => !open && onClose()}>
         <Group
           modifiers={[
-            size === 'small' ? presentationDetents([small]) : presentationDetents(['medium', 'large'], { selection: detent, onSelectionChange: setDetent }),
+            fixed ? presentationDetents(['large']) : size === 'small' ? presentationDetents([small]) : presentationDetents(['medium', 'large'], { selection: detent, onSelectionChange: setDetent }),
+            ...(fixed ? [interactiveDismissDisabled(true)] : []),
             presentationDragIndicator('visible'),
             presentationBackground(t.c.bg),
             // The content runs to the sheet's bottom edge, under the home indicator, as Reading

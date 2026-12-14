@@ -306,7 +306,8 @@ export default function AthanScreen() {
   // Everything above the open sky (the buttons, the dates, the ayah line) as it was last laid out;
   // until then, worked out from the type sizes.
   const topEstimate = insets.top + t.spacing.sm + 44 + t.spacing.sm + 18 * fs;
-  const ayahBlock = ayahH || t.spacing.md + 52 * fs;
+  // The ayah of the day, and the least room kept above it (the even share of what's left over).
+  const ayahBlock = (ayahH || 52 * fs) + t.spacing.lg;
   const topBlock = topH || topEstimate;
   // The whole illustration sits above the tab bar; under the bar is solid ground in the skyline's ink.
   const groundLift = tabBarHeight;
@@ -609,12 +610,12 @@ export default function AthanScreen() {
           )}
         </View>
 
-        {/* Room left over is shared out: most to the open sky above, some here, so the page spreads
-            down the screen rather than bunching under the sky. */}
+        {/* Room left over is shared out evenly: as much here, above the ayah of the day, as in the
+            open sky above the next prayer, so the page is spaced the same top and bottom. */}
         {!scroll && <View style={styles.spread} />}
         {/* Under the times, where the ayah of the day is from; tapped, it opens in full in a sheet. */}
         <View
-          style={{ paddingHorizontal: gutter, paddingTop: t.spacing.lg }}
+          style={{ paddingHorizontal: gutter, paddingTop: scroll ? t.spacing.lg : 0 }}
           onLayout={(e) => {
             const h = Math.round(e.nativeEvent.layout.height);
             setAyahH((v) => (Math.abs(v - h) < 1 ? v : h));
@@ -747,7 +748,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   flex: { flex: 1 },
   flexShrink: { flexShrink: 1 },
-  spread: { flexGrow: 0.5 },
+  spread: { flex: 1, minHeight: space.lg },
   bold: { fontWeight: '600' },
   regular: { fontWeight: '400' },
   figures: { fontVariant: ['tabular-nums'] },

@@ -268,21 +268,25 @@ const SurahRow = React.memo(function SurahRow({ surah, current, onOpen }: { sura
           <Text variant="subhead" color={current ? "text" : "textTertiary"} style={{ width: space.xxxl, fontVariant: ["tabular-nums"], fontWeight: current ? "600" : undefined }}>
             {surah.id}
           </Text>
-          {/* Two columns: the name over its meaning; at the right, the name in Arabic over how many
+          {/* Two lines, each level across: the name with its name in Arabic, the meaning with how many
               ayahs. Nothing cut short. The juz is the Juz tab's. */}
           <View style={{ flex: 1 }}>
-            <Text variant={current ? "bodyEmph" : "body"}>{surah.transliteration}</Text>
-            <Text variant="footnote" color="textSecondary">
-              {surah.translation}
-            </Text>
-          </View>
-          <View style={{ alignItems: "flex-end" }}>
-            <RNText style={{ ...arabicStyle("name"), color: t.c.text }} accessible={false}>
-              {surah.arabicName}
-            </RNText>
-            <Text variant="footnote" color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
-              {`${surah.totalVerses} ayahs`}
-            </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: t.spacing.md }}>
+              <Text variant={current ? "bodyEmph" : "body"} style={{ flexShrink: 1 }}>
+                {surah.transliteration}
+              </Text>
+              <RNText style={{ ...arabicStyle("name"), color: t.c.text }} accessible={false}>
+                {surah.arabicName}
+              </RNText>
+            </View>
+            <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: t.spacing.md }}>
+              <Text variant="footnote" color="textSecondary" style={{ flexShrink: 1 }}>
+                {surah.translation}
+              </Text>
+              <Text variant="footnote" color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
+                {`${surah.totalVerses} ayahs`}
+              </Text>
+            </View>
           </View>
         </View>
       )}
@@ -360,9 +364,9 @@ function ContinueRow({ pageColors, lastPage, started, onContinue, onOpenPage }: 
   }, [page, pageW, pageH, pageColors.bg, pageColors.text, pageColors.dark, t.c.accent]);
 
   const caption = listening ? "Listening now" : fresh ? "Start reading" : "Continue reading";
-  // Under the name, the place in the surah; under that, the page and its juz.
-  const line = fresh ? "The Opening" : `Ayah ${ayah}`;
-  const detail = `${line}, page ${page}, juz ${juz}`;
+  // Under the name, one line: where in the surah, and the page (the juz is for VoiceOver only).
+  const line = fresh ? `The Opening, page ${page}` : `Ayah ${ayah}, page ${page}`;
+  const detail = `${line}, juz ${juz}`;
 
   return (
     <PressableScale scaleTo={0.99} haptic="select" onPress={go} accessibilityRole="button" accessibilityLabel={`${caption}. ${names}. ${detail}`}>
@@ -375,17 +379,9 @@ function ContinueRow({ pageColors, lastPage, started, onContinue, onOpenPage }: 
           <Text variant="title2" style={{ marginTop: t.spacing.xxs }}>
             {names}
           </Text>
-          <Text variant="subhead" color="textSecondary">
+          <Text variant="subhead" color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
             {line}
           </Text>
-          <View style={{ flexDirection: "row", gap: t.spacing.md, marginTop: t.spacing.sm }}>
-            <Text variant="footnote" color="textTertiary" style={{ fontVariant: ["tabular-nums"] }}>
-              Page {page}
-            </Text>
-            <Text variant="footnote" color="textTertiary" style={{ fontVariant: ["tabular-nums"] }}>
-              Juz {juz}
-            </Text>
-          </View>
         </View>
         <SymbolView name="chevron.right" size={14} weight="semibold" tintColor={t.c.glyphQuiet} style={{ width: space.lg, height: space.lg }} />
       </Card>
