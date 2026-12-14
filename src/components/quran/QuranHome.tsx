@@ -268,19 +268,22 @@ const SurahRow = React.memo(function SurahRow({ surah, current, onOpen }: { sura
           <Text variant="subhead" color={current ? "text" : "textTertiary"} style={{ width: space.xxxl, fontVariant: ["tabular-nums"], fontWeight: current ? "600" : undefined }}>
             {surah.id}
           </Text>
-          {/* The name over its meaning and length; the name in Arabic at the right, across both lines.
-              The juz is the Juz tab's. */}
+          {/* Two columns: the name over its meaning; at the right, the name in Arabic over how many
+              ayahs. Nothing cut short. The juz is the Juz tab's. */}
           <View style={{ flex: 1 }}>
-            <Text variant={current ? "bodyEmph" : "body"} numberOfLines={1}>
-              {surah.transliteration}
-            </Text>
-            <Text variant="footnote" color="textSecondary" numberOfLines={1}>
-              {`${surah.translation}, ${surah.totalVerses} ayahs`}
+            <Text variant={current ? "bodyEmph" : "body"}>{surah.transliteration}</Text>
+            <Text variant="footnote" color="textSecondary">
+              {surah.translation}
             </Text>
           </View>
-          <RNText style={{ ...arabicStyle("name"), color: t.c.text }} accessible={false}>
-            {surah.arabicName}
-          </RNText>
+          <View style={{ alignItems: "flex-end" }}>
+            <RNText style={{ ...arabicStyle("name"), color: t.c.text }} accessible={false}>
+              {surah.arabicName}
+            </RNText>
+            <Text variant="footnote" color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
+              {`${surah.totalVerses} ayahs`}
+            </Text>
+          </View>
         </View>
       )}
     </PressableScale>

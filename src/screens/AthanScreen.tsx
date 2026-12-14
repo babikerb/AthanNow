@@ -425,7 +425,8 @@ export default function AthanScreen() {
   const ink = { color: tone.text };
   const ink2 = { color: tone.secondary };
   // The buttons' ground: a veil of the sky, light on a bright sky, dark on a night one.
-  const glassScheme = toneName === 'dark' ? 'dark' : 'light';
+  // The tone is the ink's: light ink on a dark sky, so the glass is the dark one, as the app's others.
+  const glassScheme = toneName === 'light' ? 'dark' : 'light';
   const veil = toneName === 'dark' ? palette.sky.cardOnDark : palette.sky.cardOnLight;
   const ink3 = { color: tone.tertiary };
 

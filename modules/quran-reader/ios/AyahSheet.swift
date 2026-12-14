@@ -54,6 +54,7 @@ struct AyahSheet: View {
   @State private var copied = false
 
   private var meaning: String { MushafStore.shared.translation(word.surah, word.ayah) }
+  private var arabic: String { MushafStore.shared.ayahText[word.surah * 1000 + word.ayah] ?? "" }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -67,6 +68,19 @@ struct AyahSheet: View {
           }
           if !meaning.isEmpty {
             SheetSection(title: "Meaning", look: look) {
+              // The ayah itself first, in the mushaf's Hafs, set right; its meaning under it.
+              if !arabic.isEmpty {
+                Text(arabic)
+                  .font(.custom(Theme.Arabic.family, size: Theme.Arabic.ayah.size))
+                  .lineSpacing(Theme.Arabic.ayah.line - Theme.Arabic.ayah.size)
+                  .foregroundColor(look.text)
+                  .multilineTextAlignment(.trailing)
+                  .fixedSize(horizontal: false, vertical: true)
+                  .frame(maxWidth: .infinity, alignment: .trailing)
+                  .padding(.horizontal, Theme.Space.lg)
+                  .padding(.top, Theme.Space.md)
+                  .textSelection(.enabled)
+              }
               Text(meaning)
                 .font(.system(size: Theme.Size.body))
                 .foregroundColor(look.text)

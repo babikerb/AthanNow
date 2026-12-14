@@ -20,7 +20,7 @@ public class RecitationMicModule: Module {
   // The harakat model on a queue of its own: an ayah's second or more never holds up the follower.
   private var vowels: VowelHearing?
   private let vowelQueue = DispatchQueue(label: "recitation.vowels", qos: .utility)
-  // The test's cues: a short tone as it starts, and "hasbuk" spoken as it ends, as a teacher says it.
+  // The test's cues: a soft bell as it starts, and "hasbuk" as it ends, as a teacher says it.
   private var tone: AVAudioPlayer?
   private let voice = AVSpeechSynthesizer()
 
@@ -49,8 +49,8 @@ public class RecitationMicModule: Module {
       self?.stop(reason: nil)
     }
 
-    /// A cue for the test: "start", a short soft tone (in the session the microphone has open, so it
-    /// plays over the speaker while it listens); "end", حَسْبُك spoken in an Arabic voice.
+    /// A cue for the test: "start", a soft bell (in the session the microphone has open, so it plays
+    /// over the speaker while it listens); "end", حَسْبُك in an Arabic voice, recorded at the start.
     AsyncFunction("cue") { [weak self] (kind: String) in
       DispatchQueue.main.async { self?.cue(kind) }
     }
@@ -178,29 +178,94 @@ public class RecitationMicModule: Module {
 
   private func cue(_ kind: String) {
     if kind == "end" {
-      let u = AVSpeechUtterance(string: "حَسْبُك")
-      u.voice = AVSpeechSynthesisVoice(language: "ar-SA") ?? AVSpeechSynthesisVoice(language: "ar")
-      u.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
+      // Played from the recording made ahead of time: at once, in the microphone's own session.
+      if let wav = hasbuk, let player = try? AVAudioPlayer(data: wav) {
+        tone = player
+        player.volume = 1
+        player.play()
+        return
+      }
       voice.usesApplicationAudioSession = false
       voice.stopSpeaking(at: .immediate)
-      voice.speak(u)
+      voice.speak(RecitationMicModule.hasbukUtterance())
       return
     }
-    tone = try? AVAudioPlayer(data: RecitationMicModule.toneWav())
-    tone?.volume = 0.6
+    tone = try? AVAudioPlayer(data: RecitationMicModule.chimeWav())
+    tone?.volume = 0.5
     tone?.play()
+    // The test has begun: "hasbuk" recorded now, so the end plays it without the speech voice's
+    // delay in starting.
+    prepareHasbuk()
   }
 
-  /// 0.16 s of 880 Hz, faded in and out so it doesn't click, as a 16-bit mono WAV.
-  private static func toneWav() -> Data {
-    let rate = 44_100, count = Int(Double(rate) * 0.16)
-    var samples = Data(capacity: count * 2)
+  /// حَسْبُك in an Arabic voice, a touch slower than speech, as a teacher says it.
+  private static func hasbukUtterance() -> AVSpeechUtterance {
+    let u = AVSpeechUtterance(string: "حَسْبُك")
+    u.voice = AVSpeechSynthesisVoice(language: "ar-SA") ?? AVSpeechSynthesisVoice(language: "ar")
+    u.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
+    return u
+  }
+
+  /// "Hasbuk" spoken into memory once (the speech voice writes its audio out rather than playing it),
+  /// kept as a WAV to play the moment it's wanted.
+  private var hasbuk: Data?
+  private var preparing = false
+  private let writer = AVSpeechSynthesizer()
+  private func prepareHasbuk() {
+    guard hasbuk == nil, !preparing else { return }
+    preparing = true
+    let clip = Clip()
+    writer.write(RecitationMicModule.hasbukUtterance()) { [weak self] buffer in
+      guard let b = buffer as? AVAudioPCMBuffer else { return }
+      if b.frameLength == 0 {
+        // The end of the speech: what was written becomes the clip.
+        let wav = clip.pcm.isEmpty ? nil : RecitationMicModule.wav(clip.pcm, rate: clip.rate)
+        DispatchQueue.main.async {
+          self?.hasbuk = wav
+          self?.preparing = false
+        }
+        return
+      }
+      clip.rate = Int(b.format.sampleRate)
+      let n = Int(b.frameLength)
+      if let f = b.floatChannelData?[0] {
+        for i in 0..<n { clip.pcm.append(Int16(max(-1, min(1, f[i])) * Float(Int16.max))) }
+      } else if let x = b.int16ChannelData?[0] {
+        for i in 0..<n { clip.pcm.append(x[i]) }
+      }
+    }
+  }
+
+  /// The samples the speech voice writes, gathered as they come.
+  private final class Clip {
+    var pcm = [Int16]()
+    var rate = 22_050
+  }
+
+  /// A soft bell for the start: two notes a fifth apart (G5 then D6), each struck and left to ring
+  /// down, with a quiet overtone; no hard edge, nothing like a beep.
+  private static func chimeWav() -> Data {
+    let rate = 44_100, count = Int(Double(rate) * 0.9)
+    var pcm = [Int16](repeating: 0, count: count)
+    let notes: [(f: Double, at: Double)] = [(783.99, 0), (1174.66, 0.12)]
     for i in 0..<count {
       let t = Double(i) / Double(rate)
-      let edge = min(1, Double(i) / 400, Double(count - i) / 1200)
-      let v = Int16(sin(2 * .pi * 880 * t) * edge * 0.5 * Double(Int16.max))
-      withUnsafeBytes(of: v.littleEndian) { samples.append(contentsOf: $0) }
+      var v = 0.0
+      for n in notes where t >= n.at {
+        let u = t - n.at
+        let strike = min(1, u / 0.004)
+        let ring = exp(-u / 0.28)
+        v += strike * ring * (sin(2 * .pi * n.f * u) + 0.25 * sin(2 * .pi * n.f * 2.76 * u) * exp(-u / 0.08))
+      }
+      pcm[i] = Int16(max(-1, min(1, v * 0.32)) * Double(Int16.max))
     }
+    return wav(pcm, rate: rate)
+  }
+
+  /// 16-bit mono samples as a WAV file in memory.
+  private static func wav(_ pcm: [Int16], rate: Int) -> Data {
+    var samples = Data(capacity: pcm.count * 2)
+    for v in pcm { withUnsafeBytes(of: v.littleEndian) { samples.append(contentsOf: $0) } }
     var wav = Data()
     func u32(_ x: Int) { withUnsafeBytes(of: UInt32(x).littleEndian) { wav.append(contentsOf: $0) } }
     func u16(_ x: Int) { withUnsafeBytes(of: UInt16(x).littleEndian) { wav.append(contentsOf: $0) } }
@@ -219,7 +284,15 @@ public class RecitationMicModule: Module {
     RecitationMicLevel.current = 0
     engine.inputNode.removeTap(onBus: 0)
     engine.stop()
-    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    // A cue still sounding (hasbuk as the test stops) plays to its end before the audio session goes.
+    if let cue = tone, cue.isPlaying {
+      DispatchQueue.main.asyncAfter(deadline: .now() + max(0, cue.duration - cue.currentTime) + 0.1) { [weak self] in
+        guard self?.running == false else { return }
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      }
+    } else {
+      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
     if let reason { sendEvent("onStop", ["reason": reason]) }
   }
 

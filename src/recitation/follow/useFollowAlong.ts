@@ -405,12 +405,13 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
             // A passage with an end, recited to it: heard once more as final, then done.
             // Settled there (two hearings agree), not one hearing running ahead to it.
             if (endIdx >= 0 && (tr.cursor > endIdx || (tr.cursor >= endIdx && tr.lead > endIdx && got.level < QUIET))) {
+              // "Hasbuk" the moment the end is reached, not after the last hearing (a second or so).
+              if (memory && endCue) micCue('end');
               const last = await hear(WINDOW_SECONDS);
               await session.step(last, last.level, true);
               if (!live()) break;
               setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.cursor, at: endIdx, begun: tr.begun, letters: new Map(tr.letters), vowels: new Map(tr.harakat) });
               await stop();
-              if (memory && endCue) micCue('end');
               setPhase({ kind: 'done' });
               break;
             }
@@ -423,8 +424,8 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
                 const w = list[k];
                 const slip = tr.status[k] as 'missed' | 'wrong';
                 setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.lead, at: Math.max(reached, k), begun: tr.begun, letters: new Map(tr.letters), vowels: new Map(tr.harakat) });
-                await stop();
                 if (endCue) micCue('end');
+                await stop();
                 setPhase({ kind: 'held', slip, surah: w.surah ?? atSurah, ayah: w.ayah });
                 break;
               }
@@ -443,6 +444,7 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
             quietSince = got.level < QUIET ? quietSince || Date.now() : 0;
             const nearEnd = tr.cursor >= list.length || tr.lead >= list.length - 2;
             if (nearEnd && quietSince && Date.now() - quietSince >= END_QUIET_MS) {
+              if (memory && endCue) micCue('end');
               const last = await hear(WINDOW_SECONDS);
               await session.step(last, last.level, true);
               // The last words' harakat too, before the microphone (and the audio it keeps) goes.
@@ -451,7 +453,6 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
               if (!live()) break;
               setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.cursor, at: memory ? tr.cursor - 1 : tr.cursor, begun: tr.begun, letters: new Map(tr.letters), vowels: new Map(tr.harakat) });
               await stop();
-              if (memory && endCue) micCue('end');
               break;
             }
           } else if (__DEV__) {

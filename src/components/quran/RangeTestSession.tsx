@@ -9,7 +9,7 @@ import { haptic } from '../../design/haptics';
 import { ListGroup, ListRow } from '../../design/List';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
-import { nextInRange, pageOfAyah, pickRounds, rangeLabel, roundsFor, storeLast, TOTAL_PAGES, type AyahRef, type TestRange } from '../../quran/ranges';
+import { nextInRange, pageOfAyah, pickRounds, rangeLabel, roundsFor, TOTAL_PAGES, type AyahRef, type TestRange } from '../../quran/ranges';
 import { loadHistory } from '../../recitation/follow/history';
 import { useFollowAlong } from '../../recitation/follow/useFollowAlong';
 import { surahWords } from '../../recitation/follow/words';
@@ -182,7 +182,6 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
 
   useEffect(() => {
     if (!range) return;
-    void storeLast(range);
     void plan(range);
     return () => {
       // Closed: everything stops, the microphone first.
@@ -222,7 +221,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   // Each round listens from its first ayah to its last.
   useEffect(() => {
     if (!range || !round || finished || showing || ready !== index) return;
-    void follow.begin(round.start.surah, round.start.ayah, true, round.end.surah, { until: round.end, keepGoing: true, endCue: false });
+    void follow.begin(round.start.surah, round.start.ayah, true, round.end.surah, { until: round.end, keepGoing: true, endCue: true });
   }, [round, finished, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The round being listened to: until it is, the follower's words are the last round's.
@@ -258,8 +257,9 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       }
       const result: Result = skipped ? { kind: 'skipped', slips: 0, peeks: 0 } : { kind: wrong ? 'wrong' : missed ? 'missed' : 'clean', slips: missed + wrong, peeks };
       if (!skipped) (result.kind === 'clean' ? haptic.success : haptic.warning)();
-      // Every round ends as a teacher ends it: "hasbuk", then a pause before the next.
-      micCue('end');
+      // Every round ends as a teacher ends it: "hasbuk" (said by the follower the moment the round's
+      // end is reached; here for a round skipped), then a pause before the next.
+      if (skipped) micCue('end');
       setShowing(result);
       const id = open.current;
       setTimeout(() => {

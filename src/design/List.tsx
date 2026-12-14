@@ -102,7 +102,9 @@ export function ListRow({ title, subtitle, icon, tile, value, accessory, onPress
           <SymbolView name={icon} size={17} weight="medium" tintColor={palette.tiles.glyph} style={{ width: space.xl, height: space.xl }} />
         </View>
       ) : icon ? <SymbolView name={icon} size={20} type="hierarchical" tintColor={destructive ? t.c.danger : t.c.textSecondary} style={{ width: 24, height: 24 }} /> : null}
-      <View style={{ flex: 1 }}>
+      {/* With a value beside it, the title keeps its words whole and the value gives way (shortened at
+          its end), as the Settings app's rows do. */}
+      <View style={value && !accessory ? { flexShrink: 0, maxWidth: '65%' } : { flex: 1 }}>
         <Text variant="body" color={destructive ? 'danger' : 'text'}>
           {title}
         </Text>
@@ -115,7 +117,7 @@ export function ListRow({ title, subtitle, icon, tile, value, accessory, onPress
       {accessory ?? (
         <>
           {value ? (
-            <Text variant="body" color="textSecondary" numberOfLines={1} style={{ maxWidth: '45%' }}>
+            <Text variant="body" color="textSecondary" numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>
               {value}
             </Text>
           ) : null}

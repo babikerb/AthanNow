@@ -1,7 +1,7 @@
 import { Host, Picker, Text as SwiftText } from '@expo/ui/swift-ui';
 import { pickerStyle, tag } from '@expo/ui/swift-ui/modifiers';
-import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, ScrollView, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSurah } from '../../data/surahs';
 import { Button } from '../../design/Button';
@@ -13,18 +13,14 @@ import {
   countOf,
   EMPTY_RANGE,
   isEmpty,
-  loadLast,
-  loadSaved,
   partLabel,
   partsOf,
   rangeLabel,
   roundsFor,
-  storeSaved,
   withoutPart,
   withPart,
   type RangeKind,
   type RangePart,
-  type SavedRange,
   type TestRange,
 } from '../../quran/ranges';
 import { Sheet } from '../Sheet';
@@ -75,13 +71,7 @@ function RangeTestSheetBody({ visible, onClose, onStart }: { visible: boolean; o
   const [kind, setKind] = useState<RangeKind>('surah');
   const [span, setSpan] = useState<RangePart>(START.surah);
   const [range, setRange] = useState<TestRange>(EMPTY_RANGE);
-  const [saved, setSaved] = useState<SavedRange[]>([]);
-
-  useEffect(() => {
-    if (!visible) return;
-    void loadLast().then(setRange);
-    void loadSaved().then(setSaved);
-  }, [visible]);
+  // The range lasts while the app is open (closing the sheet keeps it), not past a restart.
 
   const chooseKind = (k: RangeKind) => {
     setKind(k);
@@ -95,30 +85,6 @@ function RangeTestSheetBody({ visible, onClose, onStart }: { visible: boolean; o
   // Nothing added yet: the wheels' choice is the range.
   const toTest = useMemo(() => (isEmpty(range) ? withPart(EMPTY_RANGE, span) : range), [range, span]);
   const rounds = useMemo(() => roundsFor(toTest), [toTest]);
-
-  const save = () =>
-    Alert.prompt(
-      'Save this range',
-      'A name to find it by.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Save',
-          onPress: (name?: string) => {
-            const next = [...saved, { ...toTest, id: `${Date.now()}`, name: name?.trim() || rangeLabel(toTest) }];
-            setSaved(next);
-            void storeSaved(next);
-          },
-        },
-      ],
-      'plain-text',
-      rangeLabel(toTest),
-    );
-  const removeSaved = (id: string) => {
-    const next = saved.filter((s) => s.id !== id);
-    setSaved(next);
-    void storeSaved(next);
-  };
 
   return (
     <Sheet visible={visible} onClose={onClose} title="Test a range" subtitle={`${rangeLabel(toTest)}, ${rounds} rounds`} size="large">
@@ -161,21 +127,12 @@ function RangeTestSheetBody({ visible, onClose, onStart }: { visible: boolean; o
           </View>
         ) : null}
 
-        {saved.length ? (
-          <View style={{ gap: t.spacing.xs }}>
-            <Text variant="footnote" color="textSecondary" style={{ paddingHorizontal: t.spacing.xs }}>
-              Saved ranges
-            </Text>
-            <SwipeList rows={saved.map((s) => ({ key: s.id, title: s.name, value: `${roundsFor(s)} rounds`, onPress: () => onStart(s) }))} onDelete={removeSaved} />
-          </View>
-        ) : null}
       </ScrollView>
 
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: t.spacing.sm, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: insets.bottom + t.spacing.sm, backgroundColor: t.c.bg }}>
         {parts.length ? <Button label="Clear" variant="secondary" onPress={() => setRange(EMPTY_RANGE)} /> : null}
-        <Button label="Save" variant="secondary" onPress={save} />
         <View style={{ flex: 1 }}>
-          <Button label={`Start ${rounds} rounds`} fullWidth onPress={() => onStart(toTest)} />
+          <Button label="Start" accessibilityHint={`${rounds} rounds`} fullWidth onPress={() => onStart(toTest)} />
         </View>
       </View>
     </Sheet>

@@ -259,7 +259,7 @@ export default function SettingsScreen() {
         <View style={{ height: dt.spacing.sm }} />
         <ListGroup dividerInset={rowInset}>
           <ListRow icon="location.fill" tile={palette.tiles.green} title="Location" value={cityName.split(',')[0]} onPress={() => setLocationSheetOpen(true)} />
-          <ListRow icon="sun.horizon.fill" tile={palette.tiles.amber} title="Calculation method" value={methodLabel} onPress={() => setMethodSheetOpen(true)} />
+          <ListRow icon="sun.horizon.fill" tile={palette.tiles.amber} title="Calculation" value={methodLabel.replace(/ \(.*\)$/, '')} onPress={() => setMethodSheetOpen(true)} />
           <ListRow icon="sun.max.fill" tile={palette.tiles.amber} title="Asr" value={ASR_OPTIONS.find((o) => o.value === settings.asrMadhab)?.label} onPress={() => setAsrSheetOpen(true)} />
           <ListRow
             icon="clock.fill"
