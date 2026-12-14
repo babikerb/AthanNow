@@ -36,7 +36,19 @@ export type FollowPhase =
   | { kind: 'denied' }
   /** From memory, stopped on the first word missed or said differently: shown on the page, to read and try again from its ayah. */
   | { kind: 'held'; slip: 'missed' | 'wrong'; surah: number; ayah: number }
+  /** A passage with an end (a round of a range test) recited to its end. */
+  | { kind: 'done' }
   | { kind: 'error'; message: string };
+
+/** How a recitation runs, beyond where it starts. */
+export type BeginOptions = {
+  /** The passage ends with this ayah: following stops once it's recited (a round of a range test). */
+  until?: { surah: number; ayah: number };
+  /** From memory, a slip is marked and the reciter goes on, rather than the test stopping on it. */
+  keepGoing?: boolean;
+  /** "Hasbuk" spoken as it ends (the start tone always plays from memory). */
+  endCue?: boolean;
+};
 
 /** What the follower is doing, for the readout in development builds. */
 export type FollowDebug = {
@@ -184,7 +196,10 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
    *  throughSurah: the words run on to the end of this surah, for a page holding the end of one surah
    *  and the start of the next (or several, as the last page), where the reciter may begin in any. */
   const begin = useCallback(
-    async (atSurah: number, atAyah: number, memory = false, throughSurah = atSurah) => {
+    async (atSurah: number, atAyah: number, memory = false, throughSurah = atSurah, opts: BeginOptions = {}) => {
+      const until = opts.until;
+      if (until) throughSurah = Math.max(throughSurah, until.surah);
+      const endCue = opts.endCue ?? true;
       const id = ++run.current;
       const live = () => run.current === id;
       try {
@@ -207,6 +222,9 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
         if (!live()) return void stopMic();
         const list: ExpectedWord[] = lists.flatMap((l, i) => l.map((w) => ({ ...w, surah: surahs[i] })));
         const first = Math.max(0, list.findIndex((w) => w.surah === atSurah && w.ayah >= atAyah));
+        // The passage's last word, for a passage with an end.
+        let endIdx = -1;
+        if (until) list.forEach((w, i) => w.surah === until.surah && w.ayah === until.ayah && (endIdx = i));
         setWords(list);
         setPeeked(new Set());
         setSurah(atSurah);
@@ -300,7 +318,7 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
         let extending = false;
         const keepAhead = () => {
           const tr = session.tracker;
-          if (extending || lastSurah >= 114 || (list[Math.min(tr.cursor, list.length - 1)]?.surah ?? lastSurah) < lastSurah) return;
+          if (until || extending || lastSurah >= 114 || (list[Math.min(tr.cursor, list.length - 1)]?.surah ?? lastSurah) < lastSurah) return;
           extending = true;
           const next = lastSurah + 1;
           surahWords(next)
@@ -370,7 +388,18 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
             // the reciter reads it and tries again from its ayah.
             // Only once it's sure: STOP_AFTER words after the slip said properly. A hearing that runs
             // ahead marks the words it jumped as missed, and the next hearings take that back.
-            if (memory) {
+            // A passage with an end, recited to it: heard once more as final, then done.
+            if (endIdx >= 0 && (tr.cursor > endIdx || (tr.lead > endIdx && got.level < QUIET))) {
+              const last = await hear(WINDOW_SECONDS);
+              await session.step(last, last.level, true);
+              if (!live()) break;
+              setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.cursor, at: endIdx, begun: tr.begun, letters: new Map(tr.letters), vowels: new Map(tr.harakat) });
+              await stop();
+              if (memory && endCue) micCue('end');
+              setPhase({ kind: 'done' });
+              break;
+            }
+            if (memory && !opts.keepGoing) {
               const k = tr.status.findIndex((x, i) => i >= first && (x === 'missed' || x === 'wrong') && !tr.harakat.has(i));
               let end = k;
               while (end >= 0 && end < tr.status.length && (tr.status[end] === 'missed' || tr.status[end] === 'wrong')) end++;
@@ -380,7 +409,7 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
                 const slip = tr.status[k] as 'missed' | 'wrong';
                 setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.lead, at: Math.max(reached, k), begun: tr.begun, letters: new Map(tr.letters), vowels: new Map(tr.harakat) });
                 await stop();
-                micCue('end');
+                if (endCue) micCue('end');
                 setPhase({ kind: 'held', slip, surah: w.surah ?? atSurah, ayah: w.ayah });
                 break;
               }
@@ -407,7 +436,7 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
               if (!live()) break;
               setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.cursor, at: memory ? tr.cursor - 1 : tr.cursor, begun: tr.begun, letters: new Map(tr.letters), vowels: new Map(tr.harakat) });
               await stop();
-              if (memory) micCue('end');
+              if (memory && endCue) micCue('end');
               break;
             }
           } else if (__DEV__) {
@@ -523,5 +552,9 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
     [words, progress, start, shown, peeked],
   );
 
-  return { phase, view, begin, stop, clear, peek, debug };
+  /** For a card that draws the words itself (a range test): the words, how far they show, each one's
+   *  status, and those peeked at. */
+  const card = useMemo(() => (words && progress ? { words, shown, status: progress.status, peeked } : null), [words, progress, shown, peeked]);
+
+  return { phase, view, begin, stop, clear, peek, debug, card };
 }

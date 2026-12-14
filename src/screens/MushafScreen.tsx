@@ -1,7 +1,6 @@
 import {
   Button as MenuButton,
   Divider as MenuDivider,
-  Toggle as MenuToggle,
 } from "@expo/ui/swift-ui";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
@@ -93,6 +92,10 @@ import { canFollow, useFollowAlong, type FollowPhase, type FollowView } from "..
 import { loadModel, loadVowelModel, modelDownloaded, vowelModelDownloaded } from "../recitation/follow/model";
 import { darkPalette, lightPalette } from "../theme/colors";
 import { juzForPage } from "../utils/mushaf";
+import { useHoldMenu } from "../components/quran/HoldMenu";
+import { RangeTestSheet } from "../components/quran/RangeTestSheet";
+import { RangeTestSession } from "../components/quran/RangeTestSession";
+import type { TestRange } from "../quran/ranges";
 import { palette, radius, space } from '../theme/theme';
 
 const LAST_PAGE_KEY = "athannow.quran.lastpage.v1";
@@ -461,6 +464,19 @@ function Reader({ display }: { display: Display }) {
     void follow.stop();
   };
   const followNote = followLabel(follow.phase, follow.view);
+  // A test on a range (surahs, juz or pages), a round at a time.
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [testing, setTesting] = useState<TestRange | null>(null);
+  const openRangeTest = () => {
+    if (r.isPlaying) r.pause();
+    void follow.stop();
+    setRangeOpen(true);
+  };
+  const micHold = useHoldMenu(() => startFollow(true), [
+    { label: "Test this page", symbol: "eye.slash", onSelect: () => startFollow(true) },
+    { label: "Test a range", symbol: "square.stack", onSelect: openRangeTest },
+    { label: "Your mistakes", symbol: "chart.line.downtrend.xyaxis", onSelect: () => setMistakesOpen(true) },
+  ]);
   // The mistakes: this recitation's, and where the reader keeps slipping over time.
   const [mistakesOpen, setMistakesOpen] = useState(false);
   const onFollowNote = () => {
@@ -927,25 +943,21 @@ function Reader({ display }: { display: Display }) {
                           <SymbolView name="stop.fill" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                         </GlassButton>
                       ) : RECITATION_ENABLED && canFollow ? (
-                        // Reciting is a test on a hidden page: each word shows as it's said, and it stops on a slip.
+                        // Reciting is a test on a hidden page: a tap starts it on this page, a hold offers a range too.
                         <Glass interactive style={{ width: 52, height: 52, borderRadius: radius.pill, overflow: "hidden" }}>
-                          <NativeMenu
-                            width={52}
-                            height={52}
-                            colorScheme={pagePalette.dark ? "dark" : "light"}
-                            items={
-                              <>
-                                <MenuButton label="Test yourself" systemImage="eye.slash" onPress={() => startFollow(true)} />
-                                <MenuButton label="Your mistakes" systemImage="chart.line.downtrend.xyaxis" onPress={() => setMistakesOpen(true)} />
-                                <MenuDivider />
-                                <MenuToggle label="Vibrate on mistakes" systemImage="iphone.radiowaves.left.and.right" isOn={display.mistakeHaptics} onIsOnChange={(on) => display.set({ mistakeHaptics: on })} />
-                              </>
-                            }
+                          <View
+                            ref={micHold.trigger.ref}
+                            {...micHold.trigger.handlers}
+                            style={{ width: 52, height: 52, alignItems: "center", justifyContent: "center" }}
+                            accessible
+                            accessibilityRole="button"
+                            accessibilityLabel="Recite"
+                            accessibilityHint="Recite this page from memory. Hold for more"
+                            accessibilityActions={[{ name: "activate" }, { name: "range", label: "Test a range" }, { name: "mistakes", label: "Your mistakes" }]}
+                            onAccessibilityAction={(e) => (e.nativeEvent.actionName === "range" ? openRangeTest() : e.nativeEvent.actionName === "mistakes" ? setMistakesOpen(true) : startFollow(true))}
                           >
-                            <View style={{ width: 52, height: 52, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Recite" accessibilityHint="Recite this page from memory: the words show as you say them">
-                              <SymbolView name="mic" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
-                            </View>
-                          </NativeMenu>
+                            <SymbolView name="mic" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                          </View>
                         </Glass>
                       ) : (
                         <View style={{ width: 52, height: 52 }} />
@@ -1024,6 +1036,17 @@ ${follow.debug.heard || "(nothing yet)"}`}
         }}
       />
       <PageColourPrompt visible={askColour} display={display} onDone={doneAskingColour} />
+      <RangeTestSheet
+        visible={rangeOpen}
+        onClose={() => setRangeOpen(false)}
+        onStart={(range) => {
+          setRangeOpen(false);
+          // The sheet goes before the test comes up, one at a time.
+          setTimeout(() => setTesting(range), 450);
+        }}
+      />
+      <RangeTestSession range={testing} onClose={() => setTesting(null)} />
+      {micHold.overlay}
     </View>
   );
 }

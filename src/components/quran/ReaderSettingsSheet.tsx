@@ -145,6 +145,7 @@ export function ReaderSettingsSheet({
 
             <Section>
               <Toggle label="Keep the screen on while reading" isOn={display.keepAwake} onIsOnChange={(v) => display.set({ keepAwake: v })} />
+              <Toggle label="Vibrate on mistakes" isOn={display.mistakeHaptics} onIsOnChange={(v) => display.set({ mistakeHaptics: v })} />
             </Section>
           </Form>
           </VStack>
