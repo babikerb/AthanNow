@@ -33,6 +33,8 @@ export type FollowPhase =
   | { kind: 'preparing' }
   | { kind: 'listening' }
   | { kind: 'denied' }
+  /** From memory, stopped on the first word missed or said differently: shown on the page, to read and try again from its ayah. */
+  | { kind: 'held'; slip: 'missed' | 'wrong'; surah: number; ayah: number }
   | { kind: 'error'; message: string };
 
 /** What the follower is doing, for the readout in development builds. */
@@ -333,6 +335,20 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
             const paused = got.level < QUIET ? (tr.lead > 0 && list[tr.lead]?.pos === 1 ? tr.lead - 1 : tr.lead) : tr.saying;
             const at = memory ? (reached = Math.max(reached, tr.lead - 1)) : paused;
             setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.lead, at, begun: tr.begun, letters: new Map(tr.letters), vowels: new Map(tr.harakat) });
+            // A test that stops: from memory, the first word missed or said differently (a word, not a
+            // haraka) stops it there. The word shows in its colour, the words after it stay hidden, and
+            // the reciter reads it and tries again from its ayah.
+            if (memory) {
+              const k = tr.status.findIndex((x, i) => i >= first && (x === 'missed' || x === 'wrong') && !tr.harakat.has(i));
+              if (k >= 0) {
+                const w = list[k];
+                const slip = tr.status[k] as 'missed' | 'wrong';
+                setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.lead, at: Math.max(reached, k), begun: tr.begun, letters: new Map(tr.letters), vowels: new Map(tr.harakat) });
+                await stop();
+                setPhase({ kind: 'held', slip, surah: w.surah ?? atSurah, ayah: w.ayah });
+                break;
+              }
+            }
             if (__DEV__) {
               const ms = session.hearings > before ? got.ms : 0;
               setDebug({ level: got.level, quiet: QUIET, seconds: got.total / SAMPLE_RATE, hearings: session.hearings, ms, heard: session.lastHeard, cursor: tr.cursor });

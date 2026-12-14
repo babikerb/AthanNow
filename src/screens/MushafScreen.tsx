@@ -145,7 +145,7 @@ function Reader({ display }: { display: Display }) {
   const follow = useFollowAlong({ vibrateOnMistakes: display.mistakeHaptics });
   const listening = follow.phase.kind === "listening" || follow.phase.kind === "preparing" || follow.phase.kind === "downloading";
   const insets = useSafeAreaInsets();
-  const { bookmarks, bookmarkForPage, bookmarksOnPage, setPageBookmark, clearPage } =
+  const { bookmarks, bookmarkForPage, bookmarksOnPage, setPageBookmark, renameBookmark, clearPage } =
     useBookmarks();
 
   const [page, setPage] = useState(1);
@@ -460,8 +460,17 @@ function Reader({ display }: { display: Display }) {
     // On a page with more than one surah, the reciter may begin in any of them.
     void follow.begin(first.surah, first.ayah, memory, Math.max(first.surah, ...surahsOnPage(pageRef.current)));
   };
+  const held = follow.phase.kind === "held" ? follow.phase : null;
+  /** Stopped on a slip: again from its ayah, its words hidden again. */
+  const tryAgain = () => {
+    if (!held) return;
+    haptic.light();
+    // Not cleared first: the page stays hidden while it starts again (its marks go as it does).
+    void follow.begin(held.surah, held.ayah, true, Math.max(held.surah, ...surahsOnPage(pageRef.current)));
+  };
   const toggleFollow = () => {
-    if (!listening) return startFollow(fromMemory);
+    if (held) return tryAgain();
+    if (!listening) return startFollow(true);
     haptic.light();
     void follow.stop();
   };
@@ -471,6 +480,7 @@ function Reader({ display }: { display: Display }) {
   const onFollowNote = () => {
     if (follow.phase.kind === "denied") Linking.openSettings().catch(() => {});
     else if (follow.phase.kind === "error") toggleFollow();
+    else if (held) tryAgain();
     else if (!listening) setMistakesOpen(true);
   };
   // The reciter starting to play (the player, or Play from here) ends reciting yourself: one voice at a time.
@@ -547,9 +557,9 @@ function Reader({ display }: { display: Display }) {
         // Following the reader's recitation from this ayah.
         haptic.light();
         if (r.isPlaying) r.pause();
-        setFromMemory(false);
+        setFromMemory(true);
         follow.clear();
-        void follow.begin(surah, ayah, false, Math.max(surah, ...surahsOnPage(onPage)));
+        void follow.begin(surah, ayah, true, Math.max(surah, ...surahsOnPage(onPage)));
       } else if (action === "bookmark") {
         markPage(onPage);
       } else if (action === "unbookmark") {
@@ -648,6 +658,7 @@ function Reader({ display }: { display: Display }) {
         bookmarks={bookmarks}
         onSelect={onSelectBookmark}
         onRemove={removeMark}
+        onRename={renameBookmark}
         palette={dark ? darkPalette : lightPalette}
       />
       <SurahPickerSheet
@@ -682,6 +693,7 @@ function Reader({ display }: { display: Display }) {
         bookmarks={bookmarks}
         onOpenBookmark={onSelectBookmark}
         onRemoveBookmark={removeMark}
+        onRenameBookmark={renameBookmark}
         onContinue={() => jumpTo(page)}
         onOpenPage={jumpTo}
         onOpenSurah={onSelectSurah}
@@ -720,7 +732,7 @@ function Reader({ display }: { display: Display }) {
                     nonce={target.nonce}
                     from={from}
                     followed={follow.view}
-                    hideAhead={fromMemory && listening}
+                    hideAhead={fromMemory && (listening || !!held)}
                     ended={!!follow.view && !listening}
                     follow={follow.view ? listening : !!playingPage && r.isPlaying && playingPage === page}
                     topInset={topInset}
@@ -928,7 +940,7 @@ function Reader({ display }: { display: Display }) {
                         ) : null}
                       </View>
                       )}
-                      {/* At the right: the mic (its menu: follow, from memory, mistakes); while reciting
+                      {/* At the right: the mic (its menu: the test, mistakes); while reciting
                           from memory, peek instead: a tap shows the next word, holding the rest of its ayah. */}
                       {listening && fromMemory ? (
                         <GlassButton
@@ -946,7 +958,7 @@ function Reader({ display }: { display: Display }) {
                           <SymbolView name="stop.fill" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                         </GlassButton>
                       ) : RECITATION_ENABLED && canFollow ? (
-                        // Two ways to recite: with the page, or from memory on a blank page.
+                        // Reciting is a test on a hidden page: each word shows as it's said, and it stops on a slip.
                         <Glass interactive style={{ width: 52, height: 52, borderRadius: radius.pill, overflow: "hidden" }}>
                           <NativeMenu
                             width={52}
@@ -954,15 +966,14 @@ function Reader({ display }: { display: Display }) {
                             colorScheme={pagePalette.dark ? "dark" : "light"}
                             items={
                               <>
-                                <MenuButton label="Follow my recitation" systemImage="text.book.closed" onPress={() => startFollow(false)} />
-                                <MenuButton label="Recite from memory" systemImage="eye.slash" onPress={() => startFollow(true)} />
+                                <MenuButton label="Test yourself" systemImage="eye.slash" onPress={() => startFollow(true)} />
                                 <MenuButton label="Your mistakes" systemImage="chart.line.downtrend.xyaxis" onPress={() => setMistakesOpen(true)} />
                                 <MenuDivider />
                                 <MenuToggle label="Vibrate on mistakes" systemImage="iphone.radiowaves.left.and.right" isOn={display.mistakeHaptics} onIsOnChange={(on) => display.set({ mistakeHaptics: on })} />
                               </>
                             }
                           >
-                            <View style={{ width: 52, height: 52, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Recite" accessibilityHint="Follow your recitation on the page, or recite from memory">
+                            <View style={{ width: 52, height: 52, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Recite" accessibilityHint="Recite this page from memory: the words show as you say them">
                               <SymbolView name="mic" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                             </View>
                           </NativeMenu>
@@ -1065,6 +1076,8 @@ function followLabel(phase: FollowPhase, view: FollowView | null): string | null
       return "Allow the microphone";
     case "error":
       return "Tap to try again";
+    case "held":
+      return phase.slip === "missed" ? "Missed a word. Try again" : "Not quite. Try again";
     default:
       return n ? toCheck : null;
   }

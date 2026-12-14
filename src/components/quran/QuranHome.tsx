@@ -41,6 +41,7 @@ export function QuranHome({
   bookmarks,
   onOpenBookmark,
   onRemoveBookmark,
+  onRenameBookmark,
   onContinue,
   onOpenPage,
   onOpenSurah,
@@ -59,6 +60,7 @@ export function QuranHome({
   /** Opens a bookmark's page. */
   onOpenBookmark: (b: Bookmark) => void;
   onRemoveBookmark: (b: Bookmark) => void;
+  onRenameBookmark: (b: Bookmark, name: string) => void;
   onContinue: () => void;
   onOpenPage: (page: number) => void;
   onOpenSurah: (surah: number) => void;
@@ -79,7 +81,7 @@ export function QuranHome({
   const [clearNonce, setClearNonce] = useState(0);
   const surahs = useMemo(() => (query ? SURAHS.filter((s) => surahMatches(s, query)) : SURAHS), [query]);
   const juzs = useMemo(() => (query ? JUZ.filter((j) => juzMatches(j, query)) : JUZ), [query]);
-  const marked = useMemo(() => (query ? bookmarks.filter((b) => fold(`${b.surahName} ${bookmarkTitle(b)}`).includes(fold(query)) || String(b.page) === query) : bookmarks), [bookmarks, query]);
+  const marked = useMemo(() => (query ? bookmarks.filter((b) => fold(`${b.surahName} ${b.name ?? ''} ${bookmarkTitle(b)}`).includes(fold(query)) || String(b.page) === query) : bookmarks), [bookmarks, query]);
   const searchAyahs = () => {
     onSearch(query);
     setClearNonce((n) => n + 1);
@@ -188,7 +190,7 @@ export function QuranHome({
           ) : marked.length ? (
             <ListGroup dividerInset={t.spacing.lg + space.xxl + t.spacing.md}>
               {marked.map((b) => (
-                <BookmarkRow key={`${b.page ?? 0}:${b.surahId}:${b.ayah}`} bookmark={b} onOpen={() => onOpenBookmark(b)} onRemove={() => onRemoveBookmark(b)} />
+                <BookmarkRow key={`${b.page ?? 0}:${b.surahId}:${b.ayah}`} bookmark={b} onOpen={() => onOpenBookmark(b)} onRemove={() => onRemoveBookmark(b)} onRename={(name) => onRenameBookmark(b, name)} />
               ))}
             </ListGroup>
           ) : query ? (

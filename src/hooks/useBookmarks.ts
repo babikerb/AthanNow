@@ -22,6 +22,8 @@ export interface Bookmark {
   surahName: string;
   /** Mushaf page: the unit the reader bookmarks. Older saves may lack it. */
   page?: number;
+  /** A name of the reader's own ("Where I stopped", "For Friday"); without one, the page names it. */
+  name?: string;
   /** Older saves have no colour; they show as red. */
   color?: BookmarkColor;
   createdAt: number;
@@ -71,6 +73,13 @@ export function useBookmarks() {
     [update],
   );
 
+  /** Names a bookmark, or takes its name off (an empty name). */
+  const renameBookmark = useCallback(
+    (target: { surahId: number; ayah: number; page?: number }, name: string) =>
+      update((prev) => prev.map((b) => ((target.page != null && b.page === target.page) || (target.page == null && sameAyah(b, target)) ? { ...b, name: name.trim() || undefined } : b))),
+    [update],
+  );
+
   const removeBookmark = useCallback((target: { surahId: number; ayah: number }) => update((prev) => prev.filter((b) => !sameAyah(b, target))), [update]);
 
   /** Takes off every bookmark on a page. */
@@ -80,5 +89,5 @@ export function useBookmarks() {
   const bookmarksOnPage = useCallback((page: number) => bookmarks.filter((b) => b.page === page), [bookmarks]);
   const bookmarkForAyah = useCallback((surahId: number, ayah: number) => bookmarks.find((b) => sameAyah(b, { surahId, ayah })), [bookmarks]);
 
-  return { bookmarks, ready, bookmarkForPage, bookmarksOnPage, bookmarkForAyah, setPageBookmark, removeBookmark, clearPage };
+  return { bookmarks, ready, bookmarkForPage, bookmarksOnPage, bookmarkForAyah, setPageBookmark, removeBookmark, renameBookmark, clearPage };
 }

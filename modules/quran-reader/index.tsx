@@ -19,7 +19,8 @@ export interface WordMark extends WordRef {
   kind: 'missed' | 'wrong' | 'unsure' | 'peeked';
 }
 
-const MARK_KIND = { missed: 1, wrong: 2, unsure: 3, peeked: 3 } as const;
+// A word said differently in red; a word left out (and one peeked at) in amber.
+const MARK_KIND = { missed: 3, wrong: 2, unsure: 3, peeked: 3 } as const;
 
 export interface QuranReaderProps {
   style?: StyleProp<ViewStyle>;

@@ -1,7 +1,7 @@
 import { Button as MenuButton } from '@expo/ui/swift-ui';
 import { SymbolView } from 'expo-symbols';
 import React from 'react';
-import { ScrollView, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
 
 import { getSurah } from '../data/surahs';
 import { ListGroup } from '../design/List';
@@ -21,26 +21,43 @@ interface BookmarkSheetProps {
   bookmarks: Bookmark[];
   onSelect: (bookmark: Bookmark) => void;
   onRemove: (bookmark: Bookmark) => void;
+  onRename?: (bookmark: Bookmark, name: string) => void;
   /** Unused: the sheet is in the app's colours, as every sheet. Kept for the older reader. */
   palette?: Palette;
 }
 
-/** Where a bookmark is: "Page 7", or the surah for an older save without a page. */
+/** A bookmark's title: its name, else where it is: "Page 7", or the surah for an older save without a page. */
 export function bookmarkTitle(b: Bookmark): string {
+  if (b.name) return b.name;
   return b.page ? `Page ${b.page}` : `${getSurah(b.surahId)?.transliteration ?? b.surahName} ${b.surahId}:${b.ayah}`;
 }
 
-/** What's on a bookmarked page: its surah (where the page begins), and its juz. */
+/** What's on a bookmarked page: its surah (where the page begins) and juz; a named one, its page first. */
 function bookmarkWhere(b: Bookmark): string {
   const name = getSurah(b.surahId)?.transliteration ?? b.surahName;
-  return b.page ? `${name}, Juz ${juzForPage(b.page)}` : name;
+  if (!b.page) return name;
+  return b.name ? `Page ${b.page}, ${name}` : `${name}, Juz ${juzForPage(b.page)}`;
+}
+
+/** The system's own prompt for a bookmark's name, filled with the one it has. */
+export function askBookmarkName(b: Bookmark, onName: (name: string) => void) {
+  Alert.prompt(
+    b.name ? 'Rename bookmark' : 'Name bookmark',
+    b.page ? `Page ${b.page}` : undefined,
+    [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Save', isPreferred: true, onPress: (text?: string) => onName((text ?? '').slice(0, 60)) },
+    ],
+    'plain-text',
+    b.name ?? '',
+  );
 }
 
 /**
  * One bookmark, as a list row: the ribbon, the page, its surah and juz and when it was saved; tapped,
  * it opens the page. At the right, a menu to take it off.
  */
-export function BookmarkRow({ bookmark: b, onOpen, onRemove }: { bookmark: Bookmark; onOpen: () => void; onRemove: () => void }) {
+export function BookmarkRow({ bookmark: b, onOpen, onRemove, onRename }: { bookmark: Bookmark; onOpen: () => void; onRemove: () => void; onRename?: (name: string) => void }) {
   const t = useTheme();
   const when = savedWhen(b);
   const saved = when === 'Today' || when === 'Yesterday' ? when.toLowerCase() : when;
@@ -62,7 +79,12 @@ export function BookmarkRow({ bookmark: b, onOpen, onRemove }: { bookmark: Bookm
           </View>
         )}
       </PressableScale>
-      <NativeMenu width={TOUCH_TARGET} height={TOUCH_TARGET} colorScheme={t.scheme} items={<MenuButton label="Remove bookmark" systemImage="bookmark.slash" role="destructive" onPress={onRemove} />} style={{ marginRight: space.xs }}>
+      <NativeMenu width={TOUCH_TARGET} height={TOUCH_TARGET} colorScheme={t.scheme} items={
+          <>
+            {onRename ? <MenuButton label={b.name ? 'Rename' : 'Name'} systemImage="pencil" onPress={() => askBookmarkName(b, onRename)} /> : null}
+            <MenuButton label="Remove bookmark" systemImage="bookmark.slash" role="destructive" onPress={onRemove} />
+          </>
+        } style={{ marginRight: space.xs }}>
         <View style={{ width: TOUCH_TARGET, height: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={`More for ${title}`}>
           <SymbolView name="ellipsis" size={17} weight="semibold" tintColor={t.c.glyphQuiet} style={{ width: space.xl, height: space.xl }} />
         </View>
@@ -72,7 +94,7 @@ export function BookmarkRow({ bookmark: b, onOpen, onRemove }: { bookmark: Bookm
 }
 
 /** Your bookmarks, most recent first, each opening its page. */
-export function BookmarkSheet({ visible, onClose, bookmarks, onSelect, onRemove }: BookmarkSheetProps) {
+export function BookmarkSheet({ visible, onClose, bookmarks, onSelect, onRemove, onRename }: BookmarkSheetProps) {
   const t = useTheme();
   return (
     <Sheet visible={visible} onClose={onClose} title="Bookmarks" subtitle={bookmarks.length ? `${bookmarks.length} saved` : undefined}>
@@ -96,6 +118,7 @@ export function BookmarkSheet({ visible, onClose, bookmarks, onSelect, onRemove 
                   onSelect(b);
                 }}
                 onRemove={() => onRemove(b)}
+                onRename={onRename ? (name) => onRename(b, name) : undefined}
               />
             ))}
           </ListGroup>
