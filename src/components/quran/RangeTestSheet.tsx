@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSurah } from '../../data/surahs';
 import { Button } from '../../design/Button';
 import { SegmentedControl } from '../../design/SegmentedControl';
-import { smooth } from '../../design/motion';
 import { SwipeList } from '../../design/SwipeList';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
@@ -139,10 +138,7 @@ function RangeTestSheetBody({ visible, onClose, onStart }: { visible: boolean; o
             </Text>
             <Wheel kind={kind} value={span.to} onChange={setTo} />
           </View>
-          <Button label={`Add ${partLabel(span)}`} variant="secondary" icon="plus" fullWidth onPress={() => {
-              smooth();
-              setRange((r) => withPart(r, span));
-            }} />
+          <Button label={`Add ${partLabel(span)}`} variant="secondary" icon="plus" fullWidth onPress={() => setRange((r) => withPart(r, span))} />
         </View>
 
         {parts.length ? (
@@ -176,10 +172,7 @@ function RangeTestSheetBody({ visible, onClose, onStart }: { visible: boolean; o
       </ScrollView>
 
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: t.spacing.sm, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: insets.bottom + t.spacing.sm, backgroundColor: t.c.bg }}>
-        {parts.length ? <Button label="Clear" variant="secondary" onPress={() => {
-          smooth();
-          setRange(EMPTY_RANGE);
-        }} /> : null}
+        {parts.length ? <Button label="Clear" variant="secondary" onPress={() => setRange(EMPTY_RANGE)} /> : null}
         <Button label="Save" variant="secondary" onPress={save} />
         <View style={{ flex: 1 }}>
           <Button label={`Start ${rounds} rounds`} fullWidth onPress={() => onStart(toTest)} />
