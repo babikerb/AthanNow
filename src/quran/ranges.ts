@@ -87,6 +87,51 @@ export function ayahsOf(r: TestRange): number[] {
 
 export const isEmpty = (r: TestRange) => !r.surahs.length && !r.juz.length && !r.pages.length;
 
+export const fieldOf = (k: RangeKind): keyof TestRange => (k === 'surah' ? 'surahs' : k === 'juz' ? 'juz' : 'pages');
+export const countOf = (k: RangeKind) => (k === 'surah' ? 114 : k === 'juz' ? 30 : TOTAL_PAGES);
+
+/** One run of a range: surahs, juz or pages, from one to another. */
+export interface RangePart {
+  kind: RangeKind;
+  from: number;
+  to: number;
+}
+
+/** "An-Naba", "An-Naba to An-Nas", "Juz 30", "Pages 582 to 590". */
+export function partLabel(p: RangePart): string {
+  const one = (n: number) => (p.kind === 'surah' ? getSurah(n)?.transliteration ?? `Surah ${n}` : p.kind === 'juz' ? `Juz ${n}` : `Page ${n}`);
+  if (p.from === p.to) return one(p.from);
+  if (p.kind === 'page') return `Pages ${p.from} to ${p.to}`;
+  if (p.kind === 'juz') return `Juz ${p.from} to ${p.to}`;
+  return `${one(p.from)} to ${one(p.to)}`;
+}
+
+/** The range as runs, each of surahs, juz or pages next to each other. */
+export function partsOf(r: TestRange): RangePart[] {
+  const out: RangePart[] = [];
+  for (const kind of ['surah', 'juz', 'page'] as RangeKind[]) {
+    const list = [...r[fieldOf(kind)]].sort((a, b) => a - b);
+    for (const n of list) {
+      const last = out[out.length - 1];
+      if (last && last.kind === kind && last.to === n - 1) last.to = n;
+      else out.push({ kind, from: n, to: n });
+    }
+  }
+  return out;
+}
+
+export function withPart(r: TestRange, p: RangePart): TestRange {
+  const f = fieldOf(p.kind);
+  const set = new Set(r[f]);
+  for (let n = p.from; n <= p.to; n++) set.add(n);
+  return { ...r, [f]: [...set].sort((a, b) => a - b) };
+}
+
+export function withoutPart(r: TestRange, p: RangePart): TestRange {
+  const f = fieldOf(p.kind);
+  return { ...r, [f]: r[f].filter((n) => n < p.from || n > p.to) };
+}
+
 /** Rounds by the size of the range: two a page, at least 3 and at most 20, never more than its ayahs. */
 export function roundsFor(r: TestRange): number {
   const ayahs = ayahsOf(r);
@@ -97,11 +142,7 @@ export function roundsFor(r: TestRange): number {
 
 /** "Al-Mulk, An-Naba", "Juz 30", "Page 582", "Al-Mulk and 3 more". */
 export function rangeLabel(r: TestRange): string {
-  const parts = [
-    ...r.surahs.map((s) => getSurah(s)?.transliteration ?? `Surah ${s}`),
-    ...r.juz.map((j) => `Juz ${j}`),
-    ...(r.pages.length > 1 ? [`${r.pages.length} pages`] : r.pages.map((p) => `Page ${p}`)),
-  ];
+  const parts = partsOf(r).map(partLabel);
   if (parts.length <= 2) return parts.join(', ');
   return `${parts[0]} and ${parts.length - 1} more`;
 }

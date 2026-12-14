@@ -21,8 +21,10 @@ import { Sheet } from '../Sheet';
 const HINT = 3;
 /** A round's first ayah shorter than this many words takes the next one too. */
 const SHORT_AYAH = 8;
-/** The pause after a round (its result shown, "hasbuk" said) before the next one comes. */
-const PAUSE_MS = 2200;
+/** How long a round's result shows ("hasbuk" said) before the next card comes. */
+const RESULT_MS = 1400;
+/** The count before each round, in seconds, as Tarteel counts in a question. */
+const COUNT_FROM = 3;
 /** Each card's glass has its own tint. */
 const tintOf = (i: number) => palette.testCards[i % palette.testCards.length];
 
@@ -52,6 +54,29 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
   const [results, setResults] = useState<Result[]>([]);
   const [placeHidden, setPlaceHidden] = useState(false);
   const [showing, setShowing] = useState<Result | null>(null);
+  // The count before a round (3, 2, 1), and the round it has counted in: listening starts only then.
+  const [count, setCount] = useState<number | null>(null);
+  const [ready, setReady] = useState(-1);
+  const counting = React.useRef<ReturnType<typeof setInterval> | null>(null);
+  const countIn = useCallback((round: number) => {
+    if (counting.current) clearInterval(counting.current);
+    setCount(COUNT_FROM);
+    haptic.select();
+    let n = COUNT_FROM;
+    counting.current = setInterval(() => {
+      n--;
+      if (n > 0) {
+        setCount(n);
+        haptic.select();
+        return;
+      }
+      if (counting.current) clearInterval(counting.current);
+      counting.current = null;
+      setCount(null);
+      setReady(round);
+    }, 1000);
+  }, []);
+  useEffect(() => () => void (counting.current && clearInterval(counting.current)), []);
   const finished = rounds.length > 0 && results.length >= rounds.length;
   const round = rounds[index];
 
@@ -70,8 +95,10 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
     setResults([]);
     setIndex(0);
     setShowing(null);
+    setReady(-1);
     setRounds(out);
-  }, []);
+    if (out.length) countIn(0);
+  }, [countIn]);
 
   useEffect(() => {
     if (!range) return;
@@ -82,9 +109,9 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
 
   // Each round listens from its first ayah to its last.
   useEffect(() => {
-    if (!round || finished || showing) return;
+    if (!round || finished || showing || ready !== index) return;
     void follow.begin(round.start.surah, round.start.ayah, true, round.end.surah, { until: round.end, keepGoing: true, endCue: false });
-  }, [round, finished]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [round, finished, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The round being listened to: until it is, the follower's words are the last round's.
   const [live, setLive] = useState(-1);
@@ -122,10 +149,12 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
       setTimeout(() => {
         setResults((rs) => [...rs, result]);
         setShowing(null);
-        setIndex((n) => n + 1);
-      }, PAUSE_MS);
+        // The next card comes up and counts in.
+        if (index + 1 < rounds.length) countIn(index + 1);
+        setIndex(index + 1);
+      }, skipped ? 0 : RESULT_MS);
     },
-    [round, card, passage],
+    [round, card, passage, index, rounds.length, countIn],
   );
 
   // A round recited to its end.
@@ -134,10 +163,10 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
   }, [follow.phase.kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const skip = useCallback(async () => {
-    if (showing) return;
+    if (showing || count != null) return;
     await follow.stop();
     settle(true);
-  }, [follow, settle, showing]);
+  }, [follow, settle, showing, count]);
 
   // The top card swipes away to skip.
   const pan = useMemo(
@@ -154,6 +183,7 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
 
   const status = (() => {
     if (showing) return resultLabel(showing);
+    if (count != null) return 'Get ready';
     switch (follow.phase.kind) {
       case 'downloading':
         return `Downloading ${Math.round(follow.phase.progress * 100)}%`;
@@ -234,9 +264,21 @@ export function RangeTestSession({ range, onClose }: { range: TestRange | null; 
                 style={StyleSheet.absoluteFill}
               >
                 <Glass tint={tintOf(index)} style={{ flex: 1, borderRadius: radius.card, padding: t.spacing.xl }}>
-                <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} showsVerticalScrollIndicator={false}>
-                  {words}
-                </ScrollView>
+                {count != null ? (
+                  // The count in: the round's number, then 3, 2, 1, and the words come.
+                  <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: t.spacing.xs }} accessible accessibilityLiveRegion="assertive" accessibilityLabel={`Round ${index + 1} in ${count}`}>
+                    <Text variant="footnote" color="textSecondary">
+                      {`Round ${index + 1}`}
+                    </Text>
+                    <Text variant="hero" style={{ fontVariant: ['tabular-nums'] }}>
+                      {String(count)}
+                    </Text>
+                  </View>
+                ) : (
+                  <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} showsVerticalScrollIndicator={false}>
+                    {words}
+                  </ScrollView>
+                )}
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: t.spacing.sm }}>
                   <Text variant="subhead" color="textSecondary">
                     {placeHidden ? '' : placeOf(round)}
