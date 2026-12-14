@@ -53,8 +53,10 @@ const Tab = createNativeBottomTabNavigator();
 // hit-testing outside its bounds, so a floating bar over the sky would shrink every screen and lose the glass bar.
 // Styling comes from design tokens: accent tint = the one active-state marker, secondary text for the rest. No
 // tabBarStyle background on purpose: a solid colour would replace the translucent glass/blur with a flat bar.
-const tabIcon = (name: 'moon.stars' | 'calendar' | 'book' | 'book.closed' | 'safari' | 'gearshape', fill: boolean) =>
-  ({ sfSymbol: name === 'calendar' ? name : `${name}.fill` }) as never;
+// Filled SF Symbols, solid and simple at tab size: the sun on the horizon for the day's prayers, a
+// closed book for the Quran, the compass needle for the Qibla, the gear for settings.
+const tabIcon = (name: 'sun.horizon' | 'book.closed' | 'location.north.circle' | 'gearshape', _focused: boolean) =>
+  ({ sfSymbol: `${name}.fill` }) as never;
 
 /**
  * A tap on the Ayah of the day notification opens that ayah in the Quran tab, also when the tap
@@ -98,7 +100,7 @@ function MainTabs() {
           component={AthanScreen}
           options={{
             title: 'Athan',
-            tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('moon.stars', focused)
+            tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('sun.horizon', focused)
           } as any}
         />
         {RECITATION_ENABLED && (
@@ -126,7 +128,7 @@ function MainTabs() {
           component={QiblaScreen}
           options={{
             title: 'Qibla',
-            tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('safari', focused)
+            tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('location.north.circle', focused)
           } as any}
         />
         <Tab.Screen
