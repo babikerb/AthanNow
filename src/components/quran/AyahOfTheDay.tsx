@@ -1,6 +1,6 @@
-import { ayahImageFile, ayahText } from 'quran-reader';
-import React, { useMemo } from 'react';
-import { ActionSheetIOS, ScrollView, Share, Text as RNText } from 'react-native';
+import { ayahImageFile, ayahText, copyText } from 'quran-reader';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ScrollView, Share, Text as RNText } from 'react-native';
 
 import { getSurah } from '../../data/surahs';
 import { hijriMonthDay } from '../../utils/islamicDates';
@@ -9,6 +9,7 @@ import { Text } from '../../design/Text';
 import { arabicStyle } from '../../theme/theme';
 import { Sheet } from '../Sheet';
 import { useTheme } from '../../design/theme';
+import { haptic } from '../../design/haptics';
 
 // The day's reading is a whole thought, never an ayah cut from the middle of one: it starts at an
 // ayah below and takes in the ayahs around it until the sentence is complete (read from the
@@ -205,7 +206,7 @@ export function todaysAyah(): DailyAyah {
   return ayahForDate(new Date());
 }
 
-/** Today's ayah: where it is, the Arabic and its meaning, and a share that asks as image or as text. */
+/** Today's ayah: where it is, the Arabic and its meaning, a copy of it as text and a share of it as the image card. */
 export function useAyahOfTheDay(dark: boolean) {
   const t = useTheme();
   const reading = useMemo(todaysAyah, []);
@@ -225,32 +226,32 @@ ${arabic}
 
 Shared from MyDeen
 Get it for free on the App Store`;
-  const share = () => {
-    // The picture is of one ayah: a passage goes as text.
-    if (to > ayah) {
-      Share.share({ message }).catch(() => {});
-      return;
-    }
-    ActionSheetIOS.showActionSheetWithOptions(
-      { options: ['As image', 'As text', 'Cancel'], cancelButtonIndex: 2, userInterfaceStyle: t.scheme },
-      async (i) => {
-        if (i === 2) return;
-        const url = i === 0 ? await ayahImageFile({ surah: surahId, ayah, title, colors: { bg: t.c.bg, text: t.c.text, accent: t.c.accent }, dark }) : null;
-        // A moment for the action sheet to finish closing before the share sheet opens.
-        setTimeout(() => Share.share(url ? { url } : { message }).catch(() => {}), 350);
-      },
-    );
+  /** The reading as text on the clipboard; false where this build can't. */
+  const copy = () => copyText(message);
+  /** The image card is of one ayah: a passage is shared as text. */
+  const shareImage = async () => {
+    const url = to === ayah ? await ayahImageFile({ surah: surahId, ayah, title, colors: { bg: t.c.bg, text: t.c.text, accent: t.c.accent }, dark }) : null;
+    Share.share(url ? { url } : { message }).catch(() => {});
   };
-  return { surahId, ayah, to, ref, occasion: reading.occasion, title, arabic, translation, share };
+  return { surahId, ayah, to, ref, occasion: reading.occasion, title, arabic, translation, copy, shareImage, passage: to > ayah };
 }
 
 /**
  * The ayah of the day in full, in a sheet as the app's others are: where it's from under the title, the
- * Arabic (set right, as on the page), its meaning, then Read it in its place in the mushaf, and Share.
+ * Arabic (set right, as on the page), its meaning, then Copy and Share as image, as when an ayah is held.
  */
-export function AyahOfTheDaySheet({ visible, onClose, dark, onRead }: { visible: boolean; onClose: () => void; dark: boolean; onRead: (surah: number, ayah: number) => void }) {
+export function AyahOfTheDaySheet({ visible, onClose, dark }: { visible: boolean; onClose: () => void; dark: boolean }) {
   const t = useTheme();
   const a = useAyahOfTheDay(dark);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const id = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(id);
+  }, [copied]);
+  useEffect(() => {
+    if (!visible) setCopied(false);
+  }, [visible]);
   return (
     <Sheet visible={visible} onClose={onClose} title="Ayah of the day" subtitle={a.occasion ? `${a.title} ${a.ref}, ${a.occasion.toLowerCase()}` : `${a.title} ${a.ref}`}>
       <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: t.spacing.huge, gap: t.spacing.lg }}>
@@ -260,15 +261,21 @@ export function AyahOfTheDaySheet({ visible, onClose, dark, onRead }: { visible:
         </Text>
         <ListGroup>
           <ListRow
-            title="Read in the mushaf"
-            icon="book.fill"
-            accessibilityHint="Opens it on its page in the Quran tab"
+            title={copied ? 'Copied' : 'Copy'}
+            icon={copied ? 'checkmark' : 'doc.on.doc.fill'}
+            accessory={<></>}
+            accessibilityHint="Copies the Arabic and its meaning"
             onPress={() => {
-              onClose();
-              setTimeout(() => onRead(a.surahId, a.ayah), 250);
+              if (a.copy()) {
+                haptic.success();
+                setCopied(true);
+              } else {
+                // A build without the clipboard: the share sheet has Copy.
+                a.shareImage();
+              }
             }}
           />
-          <ListRow title="Share" icon="square.and.arrow.up.fill" accessibilityHint="As an image or as text" onPress={a.share} />
+          <ListRow title={a.passage ? 'Share' : 'Share as image'} icon={a.passage ? 'square.and.arrow.up.fill' : 'photo.fill'} onPress={a.shareImage} />
         </ListGroup>
       </ScrollView>
     </Sheet>

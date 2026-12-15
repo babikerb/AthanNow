@@ -203,10 +203,10 @@ async function rescheduleNotificationsImpl(coords: Coords, settings: Settings): 
     day.setDate(now.getDate() + offset);
     const { listRows } = getPrayerTimes(coords, day, settings.calcMethod, settings.asrMadhab);
 
-    // The day's ayah, its meaning, at the time chosen. A tap opens it in the mushaf.
+    // The day's ayah, its meaning, half an hour after Fajr. A tap opens it in the mushaf.
     if (notifications.ayahEnabled) {
-      const at = new Date(day);
-      at.setHours(notifications.ayahTime.hour, notifications.ayahTime.minute, 0, 0);
+      const fajrAt = listRows.find((x) => x.id === 'fajr')!.time;
+      const at = new Date(fajrAt.getTime() + 30 * 60_000);
       try {
         const r = ayahForDate(at);
         const translation = Array.from({ length: r.to - r.from + 1 }, (_, k) => ayahText(r.surah, r.from + k).translation).join(' ');

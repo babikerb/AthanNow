@@ -44,8 +44,6 @@ export interface NotificationSettings {
   tahajjudEnabled: boolean;
   /** The ayah of the day, its meaning, once a day. */
   ayahEnabled: boolean;
-  /** When the ayah of the day comes, local time. */
-  ayahTime: { hour: number; minute: number };
 }
 
 /** The app's own accessibility options, on top of the ones it follows from iOS. */
@@ -89,7 +87,6 @@ export const DEFAULT_SETTINGS: Settings = {
     quranMorningEnabled: false,
     tahajjudEnabled: false,
     ayahEnabled: false,
-    ayahTime: { hour: 8, minute: 0 },
   },
   quranLineMode: '15',
   quranScrollDirection: 'horizontal',

@@ -29,8 +29,6 @@ import { getCelestialConfig, getHijriDate, getPrayerTimes, prayerLabel } from '.
 import { formatClock, formatLongDate, localDayAnchor, msToMidnight } from '../utils/time';
 import { refreshWidgetData } from '../utils/widgetData';
 import { AyahOfTheDaySheet, useAyahOfTheDay } from '../components/quran/AyahOfTheDay';
-import { requestOpenAyah } from '../navigation/openAyah';
-import { navigateToTab } from '../navigation/navigationRef';
 import { arabicStyle, colors, palette, radius, space, TOUCH_TARGET } from '../theme/theme';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -652,10 +650,6 @@ export default function AthanScreen() {
         visible={ayahOpen}
         onClose={() => setAyahOpen(false)}
         dark={t.scheme === 'dark'}
-        onRead={(s, a) => {
-          requestOpenAyah(s, a);
-          navigateToTab('Quran');
-        }}
       />
       {/* The month's times in a sheet, full height; it opens on today each time. */}
       <Sheet

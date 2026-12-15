@@ -39,10 +39,10 @@ export const colorTokens = {
     "textSecondary": "#5C5345",
     "textTertiary": "#655C4D",
     "glyphQuiet": "#8A8170",
-    "accent": "#8A6420",
-    "accentText": "#7A5718",
-    "onAccent": "#FAF5E9",
-    "accentSoft": "#8A642024",
+    "accent": "#C4952F",
+    "accentText": "#7E5C16",
+    "onAccent": "#2B251C",
+    "accentSoft": "#C4952F24",
     "success": "#2F7050",
     "warning": "#7E5410",
     "danger": "#A33F3F",
@@ -95,10 +95,10 @@ export const colorTokens = {
     "textSecondary": "#463E31",
     "textTertiary": "#50483A",
     "glyphQuiet": "#776E5E",
-    "accent": "#8A6420",
-    "accentText": "#7A5718",
-    "onAccent": "#FAF5E9",
-    "accentSoft": "#8A642024",
+    "accent": "#C4952F",
+    "accentText": "#7E5C16",
+    "onAccent": "#2B251C",
+    "accentSoft": "#C4952F24",
     "success": "#2F7050",
     "warning": "#7E5410",
     "danger": "#A33F3F",
@@ -293,7 +293,7 @@ export const paletteTokens = {
       "#A7AEBA"
     ],
     "light": [
-      "#8A6420",
+      "#C4952F",
       "#3B6584",
       "#A88A4E",
       "#7D8E9E"
@@ -312,7 +312,7 @@ export const paletteTokens = {
     "cream": {
       "bg": "#F4EDDC",
       "text": "#2B251C",
-      "accent": "#8A6420",
+      "accent": "#C4952F",
       "recited": "#3B6584",
       "dark": false
     },

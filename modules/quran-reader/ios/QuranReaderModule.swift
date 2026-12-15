@@ -22,6 +22,11 @@ public class QuranReaderModule: Module {
       ]
     }
 
+    /// Puts text on the clipboard (the ayah of the day's Copy).
+    Function("copyText") { (text: String) in
+      DispatchQueue.main.async { UIPasteboard.general.string = text }
+    }
+
     /// A whole page as a still picture (PNG in the caches folder), for the Quran home's Continue card.
     AsyncFunction("pageImageFile") { (page: Int, width: Double, height: Double, background: String, ink: String, accent: String, dark: Bool) async -> String? in
       let theme = ReaderTheme.app(background: background, ink: ink, accent: accent, recited: "", dark: dark)

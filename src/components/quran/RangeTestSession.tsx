@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Animated, AppState, Easing, PanResponder, Pressable, ScrollView, StyleSheet, Text as RNText, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Animated, AppState, Easing, Pressable, ScrollView, StyleSheet, Text as RNText, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { micCue } from 'recitation-mic';
 import { getSurah } from '../../data/surahs';
@@ -102,8 +102,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   // glass, on the native driver: the glass itself never moves or fades).
   const markIn = React.useRef(new Animated.Value(0)).current;
   // The cards are solid (glass can't be turned or thrown and still be drawn), so a card leaves as
-  // a whole, on the native driver: dragged and let go, or thrown when a count or a round is over.
-  const drag = React.useRef(new Animated.Value(0)).current;
+  // a whole, on the native driver: thrown when a count or a round is over.
   const fly = React.useRef(new Animated.Value(0)).current;
   const arrive = React.useRef(new Animated.Value(1)).current;
   const ring = React.useRef(new Animated.Value(0)).current;
@@ -338,28 +337,6 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     settle(true);
   }, [follow, settle, showing, count]);
 
-  // The top card swipes away to skip.
-  const pan = useMemo(
-    () =>
-      PanResponder.create({
-        // Only a clear sideways drag picks the card up: not a tap, a scroll, or a thumb resting on it.
-        onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 24 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
-        // The card follows the finger, turning as it goes; let go far enough and it's thrown.
-        onPanResponderMove: (_, g) => drag.setValue(g.dx),
-        // Once the card is in hand, nothing else takes the drag.
-        onPanResponderTerminationRequest: () => false,
-        onPanResponderRelease: (_, g) => {
-          // Most of the way across, or a firm flick well under way; anything less springs back.
-          if ((Math.abs(g.dx) > width * 0.4 || (Math.abs(g.vx) > 1.2 && Math.abs(g.dx) > width * 0.2)) && !showing && count == null) {
-            drag.setValue(0);
-            void skip(g.dx);
-          } else Animated.spring(drag, { toValue: 0, damping: 16, stiffness: 220, mass: 1, useNativeDriver: true }).start();
-        },
-        onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start(),
-      }),
-    [width, skip, drag, showing, count],
-  );
-
   const status = (() => {
     if (!rounds.length) return '';
     // A round's end is told on the card itself.
@@ -592,25 +569,13 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
               ) : null,
             )}
             {round ? (
-              <Animated.View
-                {...pan.panHandlers}
-                style={[
-                  StyleSheet.absoluteFill,
-                  {
-                    transform: [
-                      { translateX: drag },
-                      { rotate: drag.interpolate({ inputRange: [-width, width], outputRange: ['-14deg', '14deg'] }) },
-                    ],
-                  },
-                ]}
-              >
+              <View style={StyleSheet.absoluteFill}>
                 <CardFace tint={topTint}>
                   <Animated.View style={{ flex: 1, padding: t.spacing.xl, opacity: arrive, transform: [{ scale: arrive.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }] }}>
                     {topFace}
                   </Animated.View>
-                  <SkipFace opacity={drag.interpolate({ inputRange: [-width * 0.4, 0, width * 0.4], outputRange: [1, 0, 1], extrapolate: 'clamp' })} />
                 </CardFace>
-              </Animated.View>
+              </View>
             ) : (
               // While the rounds' pages come: the card already in place, quietly getting them ready.
               <View style={StyleSheet.absoluteFill}>

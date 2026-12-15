@@ -12,7 +12,7 @@ import { Appearance, AsrMadhab, PrayerKey, useSettings } from '../context/Settin
 import { LocationSheet } from '../components/LocationSheet';
 import { Sheet } from '../components/Sheet';
 import { haptic, withTap } from '../design/haptics';
-import { ListGroup, ListRow, SectionHeader, TimeRow } from '../design/List';
+import { ListGroup, ListRow, SectionHeader } from '../design/List';
 import { ScreenContainer } from '../design/ScreenContainer';
 import { Text } from '../design/Text';
 import { useTheme as useDesignTheme } from '../design/theme';
@@ -184,13 +184,6 @@ export default function SettingsScreen() {
   const onboarding = useOnboarding();
   const { location, cityName } = useLocation();
   useFocusedStatusBar(dt.scheme === 'dark' ? 'light' : 'dark');
-  // The ayah of the day's time as a date today, for the time picker.
-  const { hour: ayahHour, minute: ayahMinute } = settings.notifications.ayahTime;
-  const ayahAt = useMemo(() => {
-    const d = new Date();
-    d.setHours(ayahHour, ayahMinute, 0, 0);
-    return d;
-  }, [ayahHour, ayahMinute]);
   const [locationSheetOpen, setLocationSheetOpen] = useState(false);
   const [methodSheetOpen, setMethodSheetOpen] = useState(false);
   const [reminderSheetOpen, setReminderSheetOpen] = useState(false);
@@ -325,11 +318,9 @@ export default function SettingsScreen() {
               />
               <ListRow
                 title="Ayah of the day"
+                subtitle="Half an hour after Fajr"
                                 accessory={<Toggle label="Ayah of the day notification" value={settings.notifications.ayahEnabled} onValueChange={(v) => settings.updateNotifications({ ayahEnabled: v })} />}
               />
-              {settings.notifications.ayahEnabled ? (
-                <TimeRow title="Time" value={ayahAt} onChange={(d) => settings.updateNotifications({ ayahTime: { hour: d.getHours(), minute: d.getMinutes() } })} />
-              ) : null}
               {QURAN_ENABLED && (
                 <ListRow
                   title="Morning Quran reminder"

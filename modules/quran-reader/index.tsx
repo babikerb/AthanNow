@@ -114,6 +114,7 @@ const NativeModule =
   Platform.OS === 'ios'
     ? requireOptionalNativeModule<{
         ayah: (surah: number, ayah: number) => { arabic: string; translation: string };
+        copyText?: (text: string) => void;
         shareAyah?: (surah: number, ayah: number, title: string, asImage: boolean, background: string, ink: string, accent: string, dark: boolean) => void;
         ayahImageFile?: (surah: number, ayah: number, title: string, background: string, ink: string, accent: string, dark: boolean) => Promise<string | null>;
         pageImageFile?: (page: number, width: number, height: number, background: string, ink: string, accent: string, dark: boolean) => Promise<string | null>;
@@ -131,6 +132,17 @@ export function shareAyah(opts: { surah: number; ayah: number; title: string; as
   if (!NativeModule?.shareAyah) return false;
   try {
     NativeModule.shareAyah(opts.surah, opts.ayah, opts.title, opts.asImage, opts.colors.bg, opts.colors.text, opts.colors.accent, opts.dark);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Puts text on the clipboard. False in builds without it. */
+export function copyText(text: string): boolean {
+  if (!NativeModule?.copyText) return false;
+  try {
+    NativeModule.copyText(text);
     return true;
   } catch {
     return false;
