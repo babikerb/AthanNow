@@ -1,4 +1,4 @@
-import { ayahImageFile, ayahText, copyText } from 'quran-reader';
+import { ayahImageFile, ayahText, canSharePassageImage, copyText, passageImageFile } from 'quran-reader';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, Share, Text as RNText } from 'react-native';
 
@@ -228,12 +228,15 @@ Shared from MyDeen
 Get it for free on the App Store`;
   /** The reading as text on the clipboard; false where this build can't. */
   const copy = () => copyText(message);
-  /** The image card is of one ayah: a passage is shared as text. */
+  /** The image card, of the whole passage when it's a few ayahs; text where this build can't draw it. */
   const shareImage = async () => {
-    const url = to === ayah ? await ayahImageFile({ surah: surahId, ayah, title, colors: { bg: t.c.bg, text: t.c.text, accent: t.c.accent }, dark }) : null;
+    const colors = { bg: t.c.bg, text: t.c.text, accent: t.c.accent };
+    const url = to > ayah
+      ? await passageImageFile({ surah: surahId, from: ayah, to, title, colors, dark })
+      : await ayahImageFile({ surah: surahId, ayah, title, colors, dark });
     Share.share(url ? { url } : { message }).catch(() => {});
   };
-  return { surahId, ayah, to, ref, occasion: reading.occasion, title, arabic, translation, copy, shareImage, passage: to > ayah };
+  return { surahId, ayah, to, ref, occasion: reading.occasion, title, arabic, translation, copy, shareImage, passage: to > ayah && !canSharePassageImage };
 }
 
 /**

@@ -5,8 +5,9 @@ import UIKit
 /// through the iOS share sheet.
 enum AyahShare {
   /// "Ad-Duha 93:3".
-  static func reference(surah: Int, ayah: Int, title: String) -> String {
-    "\(title) \(surah):\(ayah)"
+  static func reference(surah: Int, ayah: Int, to: Int? = nil, title: String) -> String {
+    if let to, to > ayah { return "\(title) \(surah):\(ayah) to \(to)" }
+    return "\(title) \(surah):\(ayah)"
   }
 
   static func text(surah: Int, ayah: Int, title: String) -> String {
@@ -20,8 +21,8 @@ enum AyahShare {
   }
 
   @MainActor
-  static func image(surah: Int, ayah: Int, title: String, theme: ReaderTheme) -> UIImage? {
-    let renderer = ImageRenderer(content: ShareCard(surah: surah, ayah: ayah, title: title, theme: theme))
+  static func image(surah: Int, ayah: Int, to: Int? = nil, title: String, theme: ReaderTheme) -> UIImage? {
+    let renderer = ImageRenderer(content: ShareCard(surah: surah, ayah: ayah, to: to ?? ayah, title: title, theme: theme))
     renderer.scale = 3
     return renderer.uiImage
   }
@@ -58,19 +59,22 @@ enum AyahShare {
 struct ShareCard: View {
   let surah: Int
   let ayah: Int
+  /// The last ayah of a passage (the ayah of the day can be a few); `ayah` for one.
+  var to: Int
   let title: String
   let theme: ReaderTheme
 
   var body: some View {
-    let arabic = MushafStore.shared.ayahText[surah * 1000 + ayah] ?? ""
-    let meaning = MushafStore.shared.translation(surah, ayah)
+    let range = ayah...max(ayah, to)
+    let arabic = range.map { MushafStore.shared.ayahText[surah * 1000 + $0] ?? "" }.joined(separator: " ")
+    let meaning = range.map { MushafStore.shared.translation(surah, $0) }.joined(separator: " ")
     VStack(spacing: 0) {
-      Text(AyahShare.reference(surah: surah, ayah: ayah, title: title))
+      Text(AyahShare.reference(surah: surah, ayah: ayah, to: to, title: title))
         .font(.system(size: Theme.Size.subhead, weight: .semibold))
         .foregroundColor(theme.ink.opacity(0.8))
 
       Text(arabic)
-        .font(.custom(MushafFont.name, size: arabic.count > 220 ? 22 : arabic.count > 120 ? 26 : 30))
+        .font(.custom(MushafFont.name, size: arabic.count > 600 ? 18 : arabic.count > 220 ? 22 : arabic.count > 120 ? 26 : 30))
         .foregroundColor(theme.ink)
         .multilineTextAlignment(.center)
         .lineSpacing(10)
@@ -80,7 +84,7 @@ struct ShareCard: View {
 
       if !meaning.isEmpty {
         Text(meaning)
-          .font(.system(size: meaning.count > 400 ? 13 : 15))
+          .font(.system(size: meaning.count > 900 ? 12 : meaning.count > 400 ? 13 : 15))
           .foregroundColor(theme.ink.opacity(0.8))
           .multilineTextAlignment(.center)
           .lineSpacing(3)

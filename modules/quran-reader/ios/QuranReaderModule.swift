@@ -49,6 +49,21 @@ public class QuranReaderModule: Module {
       }
     }
 
+    /// A passage's image card (ayahs `from` to `to` of a surah) as a temporary PNG; its file URL, or nil.
+    AsyncFunction("passageImageFile") { (surah: Int, from: Int, to: Int, title: String, background: String, ink: String, accent: String, dark: Bool) async -> String? in
+      MushafStore.shared.load()
+      let theme = ReaderTheme.app(background: background, ink: ink, accent: accent, recited: "", dark: dark)
+      let png: Data? = await MainActor.run { AyahShare.image(surah: surah, ayah: from, to: to, title: title, theme: theme)?.pngData() }
+      guard let data = png else { return nil }
+      let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(title) \(surah)-\(from)-\(to).png")
+      do {
+        try data.write(to: url, options: .atomic)
+        return url.absoluteString
+      } catch {
+        return nil
+      }
+    }
+
     /// Shares an ayah through the share sheet: as the image card, or as text. `title` is the surah's
     /// English name; the colours are the app's, as #RRGGBB.
     Function("shareAyah") { (surah: Int, ayah: Int, title: String, asImage: Bool, background: String, ink: String, accent: String, dark: Bool) in

@@ -115,6 +115,7 @@ const NativeModule =
     ? requireOptionalNativeModule<{
         ayah: (surah: number, ayah: number) => { arabic: string; translation: string };
         copyText?: (text: string) => void;
+        passageImageFile?: (surah: number, from: number, to: number, title: string, background: string, ink: string, accent: string, dark: boolean) => Promise<string | null>;
         shareAyah?: (surah: number, ayah: number, title: string, asImage: boolean, background: string, ink: string, accent: string, dark: boolean) => void;
         ayahImageFile?: (surah: number, ayah: number, title: string, background: string, ink: string, accent: string, dark: boolean) => Promise<string | null>;
         pageImageFile?: (page: number, width: number, height: number, background: string, ink: string, accent: string, dark: boolean) => Promise<string | null>;
@@ -154,6 +155,19 @@ export async function ayahImageFile(opts: { surah: number; ayah: number; title: 
   if (!NativeModule?.ayahImageFile) return null;
   try {
     return await NativeModule.ayahImageFile(opts.surah, opts.ayah, opts.title, opts.colors.bg, opts.colors.text, opts.colors.accent, opts.dark);
+  } catch {
+    return null;
+  }
+}
+
+/** Whether this build can draw a passage of a few ayahs as one image card. */
+export const canSharePassageImage = !!NativeModule?.passageImageFile;
+
+/** A passage's image card (ayahs from to to), or null where this build can't draw one. */
+export async function passageImageFile(opts: { surah: number; from: number; to: number; title: string; colors: { bg: string; text: string; accent: string }; dark: boolean }): Promise<string | null> {
+  if (!NativeModule?.passageImageFile) return null;
+  try {
+    return await NativeModule.passageImageFile(opts.surah, opts.from, opts.to, opts.title, opts.colors.bg, opts.colors.text, opts.colors.accent, opts.dark);
   } catch {
     return null;
   }
