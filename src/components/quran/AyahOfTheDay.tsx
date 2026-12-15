@@ -11,12 +11,11 @@ import { Sheet } from '../Sheet';
 import { useTheme } from '../../design/theme';
 import { haptic } from '../../design/haptics';
 
-// The day's reading is a whole thought, never an ayah cut from the middle of one: it starts at an
-// ayah below and takes in the ayahs around it until the sentence is complete (read from the
-// translation's own sentences: an ayah that ends on a comma, a semicolon or a dash runs on into the
-// next). Days of the Islamic year and Fridays have their own (see OCCASIONS). Left out: words spoken to
-// the Prophet about his own task (Taha 20:2, "We have not sent down to you the Quran that you be
-// distressed"), which don't speak to a reader's day.
+// The day's ayah is one ayah that is a whole sentence on its own (read from the translation's own
+// sentences: the ayah before it ends its sentence, and so does it). Days of the Islamic year and
+// Fridays have their own (see OCCASIONS). Left out: words spoken to the Prophet about his own task
+// (Taha 20:2, "We have not sent down to you the Quran that you be distressed"), which don't speak to a
+// reader's day.
 const AYAHS: [number, number][] = [
   // Comfort in hardship
   [13, 28], [94, 5], [94, 6], [2, 286], [39, 36], [3, 139], [12, 86], [9, 51], [64, 11], [2, 156],
@@ -133,30 +132,12 @@ const TO_THE_PROPHET = /\[O Muḥammad\]|O you who wraps|O you who covers|sent d
 const OPENS_PARTWAY = /^(And |So |Then |But )?(\[[^\]]*\],? )?(those who|who |when |he |they |then |I |if they|none )/i;
 /** A story told: who said what, to whom. */
 const STORY = /\b(he|they|she) said\b|\[Remember\]|\[mention\]|\[Moses\]|\[Noah\]|hypocrites|\bmy sons?\b|O my father/i;
-/** Passages this long are a page to read, not a day's ayah. */
-const MOST = 5;
-
-/** The whole thought an ayah is part of: back to where its sentence begins, on to where it ends. A
- *  short surah is read whole. */
-export function passageOf(surah: number, ayah: number): { from: number; to: number } {
-  const total = getSurah(surah)?.totalVerses ?? ayah;
-  if (total <= 6) return { from: 1, to: total };
-  let from = ayah;
-  let to = ayah;
-  while (from > 1 && to - from < MOST && !ends(english(surah, from - 1))) from--;
-  while (to < total && to - from < MOST && !ends(english(surah, to))) to++;
-  return { from, to };
-}
-
 /** The reading of a given day (the notifications book the coming week's ahead). */
 export function ayahForDate(now: Date): DailyAyah {
   const { month, day: hd } = hijriMonthDay(now);
   const special = OCCASIONS.find((o) => o.month === month && (typeof o.day === 'number' ? o.day === hd : o.day(hd)));
   const pick = special?.at ?? (now.getDay() === 5 ? FRIDAY : null);
-  if (pick) {
-    const p = passageOf(pick[0], pick[1]);
-    return { surah: pick[0], ...p, occasion: special?.label ?? 'For Friday' };
-  }
+  if (pick) return { surah: pick[0], from: pick[1], to: pick[1], occasion: special?.label ?? 'For Friday' };
   const day = Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(2026, 0, 1)) / 86_400_000);
   const list = readings();
   if (!list.length) return { surah: 1, from: 1, to: 7 };
@@ -164,10 +145,9 @@ export function ayahForDate(now: Date): DailyAyah {
 }
 
 /**
- * The readings in the order the days take them: from each ayah in the shuffled list, its whole
- * passage, kept when it is of a fitting length, isn't spoken to the Prophet or taken back into a law
- * or a battle, and is the first of its passage in the list (so a passage comes round once). Worked
- * out once, the first time it's asked for.
+ * The ayahs in the order the days take them: each in the shuffled list kept when it stands alone,
+ * isn't spoken to the Prophet or taken up with a law or a battle. Worked out once, the first time
+ * it's asked for.
  */
 let cached: DailyAyah[] | null = null;
 function readings(): DailyAyah[] {
@@ -176,18 +156,17 @@ function readings(): DailyAyah[] {
   for (const i of ORDER) {
     const [s, a] = AYAHS[i];
     try {
-      const p = passageOf(s, a);
-      if (p.to - p.from >= MOST) continue;
-      if (AYAHS.some(([s2, a2], j) => j < i && s2 === s && a2 >= p.from && a2 <= p.to)) continue;
-      let text = '';
-      for (let x = p.from; x <= p.to; x++) text += english(s, x) + ' ';
+      const text = english(s, a);
       if (!text.trim()) return [];
+      // One ayah a day, and only one that is a whole sentence on its own: the ayah before it ends its
+      // sentence, and so does this one.
+      if (!ends(text) || (a > 1 && !ends(english(s, a - 1)))) continue;
       if (TO_THE_PROPHET.test(text) && !/[Ss]ay, "|My servants/.test(text)) continue;
       if (/divorc|waiting period|fight|kill|inherit|battle|enemy/i.test(text)) continue;
       // Nor one that opens partway (the middle of a list of who the believers are, a story's next
       // step), retells a story, or is too short to say anything alone.
       if (OPENS_PARTWAY.test(text) || STORY.test(text) || text.trim().length < 50) continue;
-      out.push({ surah: s, ...p });
+      out.push({ surah: s, from: a, to: a });
     } catch {
       // The text couldn't be read (no native reader): nothing kept, so it's tried again next time.
       return [];
