@@ -52,5 +52,5 @@ poc/recitation/.venv/
 __pycache__/
 
 # Downloaded production builds
-build-ipa/
+build-ipa*/
 *.ipa
