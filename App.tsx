@@ -44,6 +44,7 @@ import MushafScreen from './src/screens/MushafScreen';
 import { RecitationProvider } from './src/recitation/RecitationProvider';
 import { useImmersive } from './src/navigation/immersive';
 import SettingsScreen from './src/screens/SettingsScreen';
+import { noteAppOpened } from './src/utils/review';
 
 const Tab = createNativeBottomTabNavigator();
 
@@ -182,6 +183,8 @@ export default function App() {
   // Register the periodic background refresh once at startup (idempotent).
   useEffect(() => {
     registerBackgroundRefresh();
+    // Counts the day for the rating prompt, which only comes after steady use (utils/review).
+    noteAppOpened().catch(() => {});
   }, []);
 
   return (

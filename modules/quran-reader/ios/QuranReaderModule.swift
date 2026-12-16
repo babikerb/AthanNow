@@ -1,4 +1,5 @@
 import ExpoModulesCore
+import StoreKit
 import UIKit
 
 /// The Quran reader: the Madani mushaf set word by word in KFGQPC Hafs, as a native SwiftUI view.
@@ -25,6 +26,16 @@ public class QuranReaderModule: Module {
     /// Puts text on the clipboard (the ayah of the day's Copy).
     Function("copyText") { (text: String) in
       DispatchQueue.main.async { UIPasteboard.general.string = text }
+    }
+
+    /// Apple's own "Enjoying the app?" rating prompt, over the window in front. iOS decides whether it
+    /// actually shows (at most three times a year, never in TestFlight), so asking is always safe.
+    Function("requestReview") {
+      Task { @MainActor in
+        let scene = UIApplication.shared.connectedScenes
+          .first { $0.activationState == .foregroundActive } as? UIWindowScene
+        if let scene { AppStore.requestReview(in: scene) }
+      }
     }
 
     /// A whole page as a still picture (PNG in the caches folder), for the Quran home's Continue card.

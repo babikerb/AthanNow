@@ -115,6 +115,7 @@ const NativeModule =
     ? requireOptionalNativeModule<{
         ayah: (surah: number, ayah: number) => { arabic: string; translation: string };
         copyText?: (text: string) => void;
+        requestReview?: () => void;
         passageImageFile?: (surah: number, from: number, to: number, title: string, background: string, ink: string, accent: string, dark: boolean) => Promise<string | null>;
         shareAyah?: (surah: number, ayah: number, title: string, asImage: boolean, background: string, ink: string, accent: string, dark: boolean) => void;
         ayahImageFile?: (surah: number, ayah: number, title: string, background: string, ink: string, accent: string, dark: boolean) => Promise<string | null>;
@@ -133,6 +134,17 @@ export function shareAyah(opts: { surah: number; ayah: number; title: string; as
   if (!NativeModule?.shareAyah) return false;
   try {
     NativeModule.shareAyah(opts.surah, opts.ayah, opts.title, opts.asImage, opts.colors.bg, opts.colors.text, opts.colors.accent, opts.dark);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Asks iOS for its App Store rating prompt (it decides whether to show it). False in builds without it. */
+export function requestReview(): boolean {
+  if (!NativeModule?.requestReview) return false;
+  try {
+    NativeModule.requestReview();
     return true;
   } catch {
     return false;

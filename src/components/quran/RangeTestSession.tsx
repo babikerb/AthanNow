@@ -13,6 +13,7 @@ import { FadeIn, Skeleton, SkeletonGroup, SkeletonLines } from '../../design/Ske
 import { useTheme } from '../../design/theme';
 import { inRange, nextInRange, pageOfAyah, pickRounds, rangeLabel, roundsFor, TOTAL_PAGES, type AyahRef, type TestRange } from '../../quran/ranges';
 import { loadHistory } from '../../recitation/follow/history';
+import { noteGoodMoment } from '../../utils/review';
 import { useFollowAlong } from '../../recitation/follow/useFollowAlong';
 import { surahWords } from '../../recitation/follow/words';
 import { ensureFont, fetchMushafPage, glyph } from '../../utils/mushaf';
@@ -167,6 +168,10 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   }, [ring]);
   useEffect(() => () => void (counting.current && clearInterval(counting.current)), []);
   const finished = rounds.length > 0 && results.length >= rounds.length;
+  // A test gone well (at least half its rounds clean) is a good moment to ask for a rating.
+  useEffect(() => {
+    if (finished && results.filter((r) => r.kind === 'clean').length * 2 >= rounds.length) noteGoodMoment().catch(() => {});
+  }, [finished]); // eslint-disable-line react-hooks/exhaustive-deps
   // Where the test is, for the app coming back from the background: a round under way is begun again.
   const where = React.useRef({ index: 0, midRound: false });
   const paused = React.useRef(false);

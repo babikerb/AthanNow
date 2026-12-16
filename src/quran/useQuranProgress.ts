@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { setGoalReminders, type GoalReminderPlan } from '../utils/notifications';
+import { noteGoodMoment } from '../utils/review';
 import { dayKey, EMPTY_LOG, goalFromOld, pagesLabel, readOn, streakOf, type DailyGoal, type ReadingLog } from './goals';
 
 const GOAL_KEY = 'athannow.quran.dailyGoal.v1';
@@ -129,6 +130,13 @@ export function useQuranProgress(): QuranProgress {
   const readToday = readOn(log, today);
   const fraction = goal ? Math.min(1, readToday / goal.pages) : 0;
   const done = !!goal && readToday >= goal.pages;
+  // The day's reading just done (not already done when the app opened): a good moment to ask for a rating.
+  const wasDone = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    if (wasDone.current === false && done) noteGoodMoment().catch(() => {});
+    wasDone.current = done;
+  }, [ready, done]);
   const streak = useMemo(() => (goal ? streakOf(goal, log) : 0), [goal, log, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The reminder, booked again only when it changes: each day at its time, but not today once the
