@@ -54,7 +54,7 @@ const Tab = createNativeBottomTabNavigator();
 // tabBarStyle background on purpose: a solid colour would replace the translucent glass/blur with a flat bar.
 // Filled SF Symbols, solid and simple at tab size: the house for Home (the day's prayers), a
 // closed book for the Quran, the compass needle for the Qibla, the gear for settings.
-const tabIcon = (name: 'house' | 'sun.horizon' | 'book.closed' | 'location.north.circle' | 'gearshape', _focused: boolean) =>
+const tabIcon = (name: 'house' | 'sun.horizon' | 'book.closed' | 'gearshape', _focused: boolean) =>
   ({ sfSymbol: `${name}.fill` }) as never;
 
 /**
@@ -117,7 +117,8 @@ function MainTabs() {
           component={QiblaScreen}
           options={{
             title: 'Qibla',
-            tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('location.north.circle', focused)
+            // The Kaaba, drawn by scripts/draw-kaaba.py; tinted by the tab bar as the symbols are.
+            tabBarIcon: () => require('./assets/kaaba-tab.png')
           } as any}
         />
         <Tab.Screen
