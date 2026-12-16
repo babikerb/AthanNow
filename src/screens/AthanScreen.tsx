@@ -20,6 +20,7 @@ import { useLocation } from '../context/LocationContext';
 import { useSettings } from '../context/SettingsContext';
 import { haptic, withTap } from '../design/haptics';
 import { Text } from '../design/Text';
+import { Skeleton, SkeletonGroup } from '../design/Skeleton';
 import { SchemeOverride, useTheme } from '../design/theme';
 import { GlassButton } from '../design/Glass';
 import { useNotificationScheduler } from '../hooks/useNotificationScheduler';
@@ -346,6 +347,20 @@ export default function AthanScreen() {
     return (
       <View style={[styles.container, { backgroundColor: SCENES.night.full.sky[0][0] }]}>
         <SkyScene key={skyKey} period="night" width={winW} height={winH} layout="full" clearTop={chromeH} groundLift={groundLift} />
+        {/* The page's shape while the times are worked out: the place, the next prayer and its count, the day's times. */}
+        <SkeletonGroup label="Loading prayer times" style={{ position: 'absolute', left: 0, right: 0, top: insets.top + t.spacing.sm, paddingHorizontal: t.spacing.xl, gap: t.spacing.md }}>
+          <Skeleton on="sky" width="35%" height={t.spacing.lg} round />
+          <View style={{ height: t.spacing.xxl }} />
+          <Skeleton on="sky" width="55%" height={t.spacing.huge} />
+          <Skeleton on="sky" width="40%" height={t.spacing.lg} />
+          <View style={{ height: t.spacing.xxxl }} />
+          {Array.from({ length: 6 }, (_, i) => (
+            <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: t.spacing.sm }}>
+              <Skeleton on="sky" width="25%" height={t.spacing.lg} />
+              <Skeleton on="sky" width="20%" height={t.spacing.lg} />
+            </View>
+          ))}
+        </SkeletonGroup>
         {locationSheet}
       </View>
     );

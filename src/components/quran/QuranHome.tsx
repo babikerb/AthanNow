@@ -11,6 +11,7 @@ import { PressableScale } from "../../design/PressableScale";
 import { ScreenHeader, useHeaderScroll, type HeaderAction } from "../../design/ScreenHeader";
 import { SegmentedControl } from "../../design/SegmentedControl";
 import { Text } from "../../design/Text";
+import { Skeleton, SkeletonGroup } from "../../design/Skeleton";
 import { useTheme } from "../../design/theme";
 import { type Bookmark } from "../../hooks/useBookmarks";
 import { BookmarkList, bookmarkTitle } from "../BookmarkSheet";
@@ -372,7 +373,16 @@ function ContinueRow({ pageColors, lastPage, started, onContinue, onOpenPage }: 
     <PressableScale scaleTo={0.99} haptic="select" onPress={go} accessibilityRole="button" accessibilityLabel={`${caption}. ${names}. ${detail}`}>
       <Card feature padded={false} style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.md }}>
         <View style={{ width: pageW, height: pageH, borderRadius: radius.xs, borderCurve: "continuous", overflow: "hidden", backgroundColor: pageColors.bg, alignItems: "center", justifyContent: "center" }}>
-          {picture ? <Image source={{ uri: picture }} style={{ width: pageW, height: pageH }} /> : null}
+          {picture ? (
+            <Image source={{ uri: picture }} style={{ width: pageW, height: pageH }} />
+          ) : (
+            // The page's lines while its picture is drawn.
+            <SkeletonGroup label="Loading the page" style={{ width: pageW, height: pageH, padding: t.spacing.xs, gap: t.spacing.xs, justifyContent: "center" }}>
+              {Array.from({ length: 9 }, (_, i) => (
+                <Skeleton key={i} on="surface2" height={t.spacing.xxs} width={i === 8 ? "55%" : "100%"} style={{ alignSelf: "flex-end" }} />
+              ))}
+            </SkeletonGroup>
+          )}
         </View>
         <View style={{ flex: 1 }}>
           <Caption>{caption}</Caption>

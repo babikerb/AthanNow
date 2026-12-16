@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Animated, AppState, Easing, Pressable, ScrollView, StyleSheet, Text as RNText, useWindowDimensions, View } from 'react-native';
+import { Animated, AppState, Easing, Pressable, ScrollView, StyleSheet, Text as RNText, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { micCue } from 'recitation-mic';
 import { getSurah } from '../../data/surahs';
@@ -8,6 +8,7 @@ import { Button } from '../../design/Button';
 import { haptic } from '../../design/haptics';
 import { ListGroup, ListRow } from '../../design/List';
 import { Text } from '../../design/Text';
+import { Skeleton, SkeletonGroup, SkeletonLines } from '../../design/Skeleton';
 import { useTheme } from '../../design/theme';
 import { inRange, nextInRange, pageOfAyah, pickRounds, rangeLabel, roundsFor, TOTAL_PAGES, type AyahRef, type TestRange } from '../../quran/ranges';
 import { loadHistory } from '../../recitation/follow/history';
@@ -577,15 +578,14 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
                 </CardFace>
               </View>
             ) : (
-              // While the rounds' pages come: the card already in place, quietly getting them ready.
+              // While the rounds' pages come: the card already in place, the shape of its lines.
               <View style={StyleSheet.absoluteFill}>
                 <CardFace tint={tintOf(0)}>
-                  <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: t.spacing.md }}>
-                    <ActivityIndicator color={t.c.textSecondary} />
-                    <Text variant="subhead" color="textSecondary">
-                      Getting the pages ready
-                    </Text>
-                  </View>
+                  <SkeletonGroup label="Getting the pages ready" style={{ flex: 1, padding: t.spacing.xl, gap: t.spacing.xl }}>
+                    <SkeletonLines lines={5} height={t.spacing.lg} gap={t.spacing.lg} on="surface1" align="right" />
+                    <View style={{ flex: 1 }} />
+                    <Skeleton width="35%" height={t.spacing.md} on="surface1" />
+                  </SkeletonGroup>
                 </CardFace>
               </View>
             )}

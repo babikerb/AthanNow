@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SymbolView } from 'expo-symbols';
 import { ayahText } from 'quran-reader';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, Share, Text as RNText, View } from 'react-native';
+import { ScrollView, Share, Text as RNText, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { getSurah } from '../../data/surahs';
@@ -12,6 +12,7 @@ import { smooth } from '../../design/motion';
 import { Button } from '../../design/Button';
 import { PressableScale } from '../../design/PressableScale';
 import { Text } from '../../design/Text';
+import { Skeleton, SkeletonGroup, SkeletonLines } from '../../design/Skeleton';
 import { useTheme } from '../../design/theme';
 import { ayahAfter, ayahBefore, commentaryText, DEFAULT_MEANING_SOURCE, loadMeaning, MEANING_SOURCES, type AyahRef, type Meaning } from '../../quran/meaning';
 import { NativeMenu } from '../NativeMenu';
@@ -259,9 +260,11 @@ function SheetBody({
               <Button label="Try again" variant="secondary" onPress={onRetry} style={{ alignSelf: 'center' }} />
             </View>
           ) : !meaning ? (
-            <View style={{ paddingVertical: t.spacing.xl, alignItems: 'center' }}>
-              <ActivityIndicator color={t.c.textSecondary} />
-            </View>
+            <SkeletonGroup label="Loading the commentary" style={{ gap: t.spacing.xl }}>
+              <Skeleton width="45%" height={t.spacing.lg} />
+              <SkeletonLines lines={4} />
+              <SkeletonLines lines={3} />
+            </SkeletonGroup>
           ) : meaning.blocks.length ? (
             <>
             {meaning.blocks.slice(0, shown).map((b, i) => (

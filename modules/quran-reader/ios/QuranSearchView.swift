@@ -219,13 +219,19 @@ private struct SearchList: View {
         }
       }
       if content.busy == true {
-        HStack {
-          Spacer()
-          ProgressView()
-          Spacer()
+        // Results on their way: the shape of a few rows, a title over a line of text.
+        ForEach(0..<3, id: \.self) { i in
+          VStack(alignment: .leading, spacing: Theme.Space.sm) {
+            Capsule().fill(colors.secondary.opacity(0.16)).frame(width: 120, height: Theme.Space.md)
+            Capsule().fill(colors.secondary.opacity(0.12)).frame(maxWidth: i == 2 ? 200 : .infinity).frame(height: Theme.Space.sm)
+          }
+          .padding(.vertical, Theme.Space.xs)
+          .skeletonPulse()
+          .listRowBackground(rowBackground)
+          .listRowSeparator(.hidden)
         }
-        .listRowBackground(rowBackground)
-        .listRowSeparator(.hidden)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Searching")
       }
     }
     .listStyle(.plain)

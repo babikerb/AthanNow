@@ -493,19 +493,26 @@ struct PageView: View {
   }
 
   var body: some View {
-    // Never a spinner in the page's place: while the page's own printed font comes, its words are set
-    // in the mushaf's Hafs face on the same lines, and the printed page fades in over them when ready.
+    // While the page's own printed font comes, skeleton lines on the page's own lines (never the plain
+    // Hafs face first); the printed page fades in over them. Only a font that can't be had (offline, a
+    // failed download) leaves the words in the mushaf's Hafs face.
     ZStack {
-      VStack(spacing: 0) {
-        ForEach(Array(shown.enumerated()), id: \.offset) { _, row in
-          lineView(row.line, row.index)
-            .frame(width: width, height: rowHeight(row.line))
+      if qcf == nil && waiting {
+        PageSkeleton(page: page, width: width, rows: shown.map { (line: $0.line, height: rowHeight($0.line)) }, theme: ctx.theme)
+          .transition(.opacity)
+      } else {
+        VStack(spacing: 0) {
+          ForEach(Array(shown.enumerated()), id: \.offset) { _, row in
+            lineView(row.line, row.index)
+              .frame(width: width, height: rowHeight(row.line))
+          }
         }
+        .id(qcf != nil)
+        .transition(.opacity)
       }
-      .id(qcf != nil)
-      .transition(.opacity)
     }
     .animation(.easeInOut(duration: 0.25), value: qcf != nil)
+    .animation(.easeInOut(duration: 0.25), value: waiting)
   }
 
   @ViewBuilder
@@ -810,7 +817,9 @@ struct QuranReaderView: ExpoSwiftUI.View {
       ZStack {
         theme.background.ignoresSafeArea()
         if !ready {
-          ProgressView()
+          FlowSkeleton(width: geo.size.width - sidePadding * 2, lineHeight: area.height / 15, theme: theme, lines: 12)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .padding(.top, CGFloat(props.topInset))
         } else if props.preview && props.thumbnail {
           thumbnailPage(size: geo.size, theme: theme)
         } else if props.preview {
@@ -1190,7 +1199,11 @@ struct QuranReaderView: ExpoSwiftUI.View {
             let metrics = fonts.metrics(p.number)
             let qs = metrics.map { min(area.width * 0.99 / max($0.widest, 1) * 100, lineHeight * 0.95) * zoom } ?? 0
             Group {
-              if props.view == "translation" {
+              if metrics == nil && !fonts.failed.contains(p.number) {
+                // Its font still coming: skeleton lines, never the plain face first.
+                FlowSkeleton(width: area.width, lineHeight: lineHeight * zoom, theme: theme)
+                  .onAppear { fonts.prepare(around: p.number) }
+              } else if props.view == "translation" {
                 TranslationPage(page: p, size: size, width: area.width, zoom: zoom, ctx: ctx, qcf: metrics, qcfSize: qs)
               } else if props.view == "words" {
                 WordsPage(page: p, size: size, width: area.width, zoom: zoom, ctx: ctx, qcf: metrics, qcfSize: qs, translit: props.showTranslit)
