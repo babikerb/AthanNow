@@ -564,14 +564,17 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
   }, []);
 
   /**
-   * Stuck reciting from memory: show the next word still hidden, or the rest of its ayah. The words
+   * Stuck reciting from memory: show the next word still hidden, or the rest of its ayah from there. The words
    * shown are kept with the recitation's slips, as words to review.
    */
   const peek = useCallback(
-    (what: 'word' | 'ayah') => {
+    /** `after`: words up to this one already show (a test card's opening words), so the peek starts past them. */
+    (what: 'word' | 'ayah', after = -1) => {
       if (!words || !progress) return;
       const began = progress.begun != null && progress.begun >= 0 ? progress.begun : start;
-      let i = Math.max(shown, began);
+      // The first word still hidden: past the words shown (the word reached is on screen), past any
+      // the caller shows itself, never before where the recitation began.
+      let i = Math.max(shown + 1, began, after + 1);
       while (i < words.length && (peeked.has(i) || progress.status[i] === 'missed' || progress.status[i] === 'wrong')) i++;
       if (i >= words.length) return;
       const next = new Set(peeked);

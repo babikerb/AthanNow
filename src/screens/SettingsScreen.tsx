@@ -248,8 +248,8 @@ export default function SettingsScreen() {
   return (
     <>
       <ScreenContainer title="Settings" sticky>
-        {/* As the Settings app: few groups, each row led by its icon on a tile, the words short. */}
-        <View style={{ height: dt.spacing.sm }} />
+        {/* As the Settings app: few groups under their headers, each row led by its icon on a tile, the words short. */}
+        <SectionHeader title="Prayer times" />
         <ListGroup dividerInset={rowInset}>
           <ListRow icon="location.fill" tile={palette.tiles.green} title="Location" value={cityName.split(',')[0]} onPress={() => setLocationSheetOpen(true)} />
           <ListRow icon="sun.horizon.fill" tile={palette.tiles.amber} title="Calculation" value={methodLabel.replace(/ \(.*\)$/, '')} onPress={() => setMethodSheetOpen(true)} />
@@ -262,7 +262,7 @@ export default function SettingsScreen() {
           />
         </ListGroup>
 
-        <View style={{ height: dt.spacing.xxl }} />
+        <SectionHeader title="App" />
         <ListGroup dividerInset={rowInset}>
           <ListRow icon="bell.fill" tile={palette.tiles.red} title="Notifications" value={allOn ? 'On' : 'Off'} onPress={() => setNotificationsOpen(true)} />
           <ListRow icon="circle.lefthalf.filled" tile={palette.tiles.blue} title="Appearance" value={APPEARANCE_OPTIONS.find((o) => o.value === settings.appearance)?.label} onPress={() => setAppearanceSheetOpen(true)} />
@@ -276,7 +276,7 @@ export default function SettingsScreen() {
           </>
         )}
 
-        <View style={{ height: dt.spacing.xxl }} />
+        <SectionHeader title="About" />
         <ListGroup dividerInset={rowInset}>
           <ListRow icon="hand.raised.fill" tile={palette.tiles.teal} title="Privacy policy" onPress={() => Linking.openURL(PRIVACY_URL).catch(() => {})} />
           <ListRow icon="heart.fill" tile={palette.tiles.violet} title="Credits" onPress={() => setCreditsOpen(true)} />
@@ -284,7 +284,7 @@ export default function SettingsScreen() {
           {__DEV__ ? <ListRow icon="arrow.counterclockwise" tile={palette.tiles.grey} title="Set up again" onPress={() => onboarding.start('replay')} /> : null}
         </ListGroup>
 
-        <View style={{ height: dt.spacing.xxl }} />
+        <SectionHeader title="Data" />
         <ListGroup>
           <ListRow title="Reset all data" destructive onPress={confirmReset} />
         </ListGroup>
@@ -300,6 +300,7 @@ export default function SettingsScreen() {
       <LocationSheet visible={locationSheetOpen} onClose={() => setLocationSheetOpen(false)} />
       <Sheet visible={notificationsOpen} onClose={() => setNotificationsOpen(false)} title="Notifications" size="large">
         <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.xl, paddingBottom: dt.spacing.xxxl }}>
+            <SectionHeader title="Prayers" />
             <ListGroup>
               <NotificationStatus />
               <ListRow
@@ -312,14 +313,17 @@ export default function SettingsScreen() {
                 value={settings.notifications.athanSound ? athanVoice(settings.notifications.athanVoice).name : 'Silent'}
                 onPress={() => setSoundSheetOpen(true)}
               />
+            </ListGroup>
+            <SectionHeader title="Reminders" />
+            <ListGroup>
               <ListRow
                 title="Tahajjud reminder"
-                                accessory={<Toggle label="Tahajjud reminder, when the last third of the night begins" value={settings.notifications.tahajjudEnabled} onValueChange={(v) => settings.updateNotifications({ tahajjudEnabled: v })} />}
+                accessory={<Toggle label="Tahajjud reminder, when the last third of the night begins" value={settings.notifications.tahajjudEnabled} onValueChange={(v) => settings.updateNotifications({ tahajjudEnabled: v })} />}
               />
               <ListRow
                 title="Ayah of the day"
                 subtitle="Half an hour after Fajr"
-                                accessory={<Toggle label="Ayah of the day notification" value={settings.notifications.ayahEnabled} onValueChange={(v) => settings.updateNotifications({ ayahEnabled: v })} />}
+                accessory={<Toggle label="Ayah of the day notification" value={settings.notifications.ayahEnabled} onValueChange={(v) => settings.updateNotifications({ ayahEnabled: v })} />}
               />
               {QURAN_ENABLED && (
                 <ListRow

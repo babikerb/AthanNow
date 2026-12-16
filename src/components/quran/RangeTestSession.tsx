@@ -8,7 +8,7 @@ import { Button } from '../../design/Button';
 import { haptic } from '../../design/haptics';
 import { ListGroup, ListRow } from '../../design/List';
 import { Text } from '../../design/Text';
-import { Skeleton, SkeletonGroup, SkeletonLines } from '../../design/Skeleton';
+import { FadeIn, Skeleton, SkeletonGroup, SkeletonLines } from '../../design/Skeleton';
 import { useTheme } from '../../design/theme';
 import { inRange, nextInRange, pageOfAyah, pickRounds, rangeLabel, roundsFor, TOTAL_PAGES, type AyahRef, type TestRange } from '../../quran/ranges';
 import { loadHistory } from '../../recitation/follow/history';
@@ -166,9 +166,15 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     const out: Round[] = [];
     // Rounds that would overlap one already in: used only if the range is too small for the rounds.
     const spare: Round[] = [];
+    // The surahs' words all at once (kept on the device after the first time), not one after another.
+    const bySurah = new Map<number, Awaited<ReturnType<typeof surahWords>>>();
+    await Promise.all(
+      [...new Set(starts.map((x) => x.surah))].map(async (n) => bySurah.set(n, await surahWords(n).catch(() => []))),
+    );
+    if (open.current !== id) return;
     for (const picked of starts) {
       if (out.length >= want) break;
-      const words = await surahWords(picked.surah).catch(() => []);
+      const words = bySurah.get(picked.surah) ?? [];
       // A round never opens on words that open another ayah of the surah too (Ar-Rahman's "Which of
       // the favours", Al-Mursalat's "Woe that day"): the words shown can't tell which one it is, so
       // it opens on the ayah before, back until it is one of a kind. Where the range allows none, it
@@ -214,16 +220,21 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       out.push(round);
     }
     while (out.length < want && spare.length) out.push(spare.shift()!);
-    // The rounds' pages all at once, not one after another.
-    const filled = await Promise.all(out.map(async (x) => ({ ...x, words: await mushafWords(x.start, x.end) })));
-    out.splice(0, out.length, ...filled);
     if (open.current !== id) return;
+    // The test starts now: the count runs while the first round's page comes. The rest follow in the
+    // background, in order, each well before its round (a round reached before its words shows their
+    // shape until they come).
     setResults([]);
     setIndex(0);
     setShowing(null);
     setReady(-1);
     setRounds(out);
     if (out.length) countIn(0);
+    for (let k = 0; k < out.length; k++) {
+      const got = await mushafWords(out[k].start, out[k].end).catch(() => [] as CardWord[]);
+      if (open.current !== id) return;
+      setRounds((rs) => (rs[k] && rs[k].start === out[k].start ? rs.map((x, j) => (j === k ? { ...x, words: got } : x)) : rs));
+    }
   }, [countIn]);
 
   useEffect(() => {
@@ -372,12 +383,25 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     return m;
   }, [passage, round]);
 
+  // The last of the opening words given (the follower's index), so a peek starts after them.
+  const hintEnd = passage.filter(({ w }) => w.pos > 0).slice(0, HINT).pop()?.i ?? -1;
+
   // The passage as the mushaf prints it, laid out whole from the start, right to left, every word in
   // its place: the words given and the words said show; each word still to come sits under a bar, the
   // bars of an ayah's words run together, and each ayah's end marker shows. Nothing moves as words come.
   const size = arabicStyle('ayah').fontSize ?? 24;
   const words = (() => {
     const list = round?.words ?? [];
+    // The round's page still coming: its lines' shape, the words fading in over it when they arrive.
+    if (round && !list.length)
+      return {
+        laid: (
+          <SkeletonGroup label="Getting the page ready" style={{ gap: t.spacing.lg }}>
+            <SkeletonLines lines={5} height={t.spacing.lg} gap={t.spacing.lg} on="surface1" align="right" />
+          </SkeletonGroup>
+        ),
+        here: -1,
+      };
     let given = 0;
     const isShown = list.map((w) => {
       if (w.end) return true;
@@ -498,7 +522,8 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     } else {
       body = (
         <ScrollView ref={scroller} onLayout={(e) => (layout.current.view = e.nativeEvent.layout.height)} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} showsVerticalScrollIndicator={false}>
-          {words.laid}
+          {/* The words fade in over their skeleton when the page comes (the card thrown away keeps them still). */}
+          {round?.words.length ? <FadeIn>{words.laid}</FadeIn> : words.laid}
         </ScrollView>
       );
     }
@@ -647,8 +672,9 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: t.spacing.lg }}>
             {/* The reader's own round glass buttons: peek (hold for the ayah), and skip. */}
             <GlassButton
-              onPress={() => follow.peek('word')}
-              onLongPress={() => follow.peek('ayah')}
+              // From the word after those already showing (the opening words given), never from the ayah's first.
+              onPress={() => follow.peek('word', hintEnd)}
+              onLongPress={() => follow.peek('ayah', hintEnd)}
               label="Peek at the next word"
               longPressLabel="Peek at the rest of the ayah"
               style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}
