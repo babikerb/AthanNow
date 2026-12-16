@@ -89,7 +89,7 @@ import {
 import { RECITATION_ENABLED } from "../config/features";
 import { hasListeningOrb, ListeningOrb } from "recitation-mic";
 import { canFollow, useFollowAlong, type FollowPhase, type FollowView } from "../recitation/follow/useFollowAlong";
-import { loadModel, loadVowelModel, modelDownloaded, vowelModelDownloaded } from "../recitation/follow/model";
+import { prepareModelInBackground } from "../recitation/follow/model";
 import { darkPalette, lightPalette } from "../theme/colors";
 import { juzForPage } from "../utils/mushaf";
 import { RangeTestSheet } from "../components/quran/RangeTestSheet";
@@ -164,13 +164,6 @@ function Reader({ display }: { display: Display }) {
   // tab bar hidden until the reader goes back.
   const [reading, setReading] = useState(false);
   const [testing, setTesting] = useState<TestRange | null>(null);
-  // The speech model loaded as soon as the mushaf opens (once downloaded), so following starts at once.
-  useEffect(() => {
-    if (RECITATION_ENABLED && canFollow && reading && modelDownloaded()) {
-      loadModel().catch(() => {});
-      if (vowelModelDownloaded()) loadVowelModel().catch(() => {});
-    }
-  }, [reading]);
   // Opened to point out an ayah: the page and its bars, without the player, until it's used.
   const [playerAway, setPlayerAway] = useState(false);
   // The foot bar's height, for what floats above it.
@@ -343,6 +336,11 @@ function Reader({ display }: { display: Display }) {
   // Tapping the Quran tab while reading goes back to its home.
   const navigation = useNavigation();
   const focused = useIsFocused();
+  // The speech model made ready in the background as soon as the Quran tab is opened (downloaded the
+  // first time, then loaded), so reciting or a test starts at once, with nothing to wait on.
+  useEffect(() => {
+    if (RECITATION_ENABLED && canFollow && focused) prepareModelInBackground();
+  }, [focused]);
   useEffect(() => {
     const off = (
       navigation as unknown as {
@@ -1099,7 +1097,6 @@ function followLabel(phase: FollowPhase, view: FollowView | null): string | null
   const toCheck = n === 1 ? "1 mistake" : `${n} mistakes`;
   switch (phase.kind) {
     case "downloading":
-      return `Getting ready ${Math.round(phase.progress * 100)}%`;
     case "preparing":
       return "Getting ready";
     case "listening":

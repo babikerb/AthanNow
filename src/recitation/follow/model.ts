@@ -54,8 +54,35 @@ export function vowelModelDownloaded(): boolean {
   return vowelHearingAvailable && VOWEL_FILES.every((f) => whole(vowelFileOf(f.name), f));
 }
 
-/** Downloads the model if it isn't already here. onProgress gets 0 to 1. */
-export async function downloadModel(onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<void> {
+/** The download under way, shared: a recitation started while it runs waits on it, never a second one. */
+let downloading: Promise<void> | null = null;
+
+/**
+ * Downloads the model if it isn't already here, once however many ask. onProgress gets 0 to 1 (only
+ * for the one that started it).
+ */
+export function downloadModel(onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<void> {
+  if (modelDownloaded()) return Promise.resolve();
+  if (!downloading) {
+    downloading = fetchModel(onProgress, signal).finally(() => {
+      downloading = null;
+    });
+  }
+  return downloading;
+}
+
+/**
+ * Made ready ahead, quietly, as soon as the Quran tab is opened: downloaded if it isn't here, then
+ * loaded, so a recitation or a test starts at once. Never throws; a recitation started later tries again.
+ */
+export function prepareModelInBackground(): void {
+  downloadModel()
+    .then(() => loadModel())
+    .then(() => (vowelModelDownloaded() ? loadVowelModel() : undefined))
+    .catch(() => {});
+}
+
+async function fetchModel(onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<void> {
   if (modelDownloaded()) return;
   // The Whisper model an earlier build downloaded (82 MB) is no longer used.
   for (const old of ['ggml-tarteel-base-ar-quran-q8_0.bin', 'model.part']) {

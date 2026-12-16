@@ -356,7 +356,6 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     if (count != null) return 'Get ready';
     switch (follow.phase.kind) {
       case 'downloading':
-        return `Getting ready ${Math.round(follow.phase.progress * 100)}%`;
       case 'preparing':
         return 'Getting ready';
       case 'listening':
