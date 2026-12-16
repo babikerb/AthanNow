@@ -743,6 +743,7 @@ function Reader({ display }: { display: Display }) {
         dark={appDark}
         lastPage={page}
         started={!restored || hasRead}
+        ready={restored}
         progress={progress}
         bookmarks={bookmarks}
         onOpenBookmark={onSelectBookmark}

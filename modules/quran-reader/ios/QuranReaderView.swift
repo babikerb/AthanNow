@@ -1211,6 +1211,9 @@ struct QuranReaderView: ExpoSwiftUI.View {
                 FlowPage(page: p, size: size, width: area.width, ctx: ctx, qcf: metrics, qcfSize: qs)
               }
             }
+              // The page's text fades in over its skeleton as its font arrives.
+              .transition(.opacity)
+              .animation(.easeInOut(duration: 0.25), value: metrics == nil)
               .focusBands(dark: theme.dark, highlight: theme.highlight.opacity(theme.dark ? 0.26 : 0.16), ink: theme.ink, accent: theme.highlight)
               .onAppear {
                 if p.number == recitedPage { recitedBuilt = true }

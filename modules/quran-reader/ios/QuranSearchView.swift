@@ -237,6 +237,8 @@ private struct SearchList: View {
     .listStyle(.plain)
     .scrollContentBackground(.hidden)
     .scrollDismissesKeyboard(.immediately)
+    // Results come in over their skeleton rows with a short fade, not all at once.
+    .animation(.easeOut(duration: 0.2), value: content.busy == true)
   }
 }
 

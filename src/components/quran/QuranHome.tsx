@@ -11,7 +11,7 @@ import { PressableScale } from "../../design/PressableScale";
 import { ScreenHeader, useHeaderScroll, type HeaderAction } from "../../design/ScreenHeader";
 import { SegmentedControl } from "../../design/SegmentedControl";
 import { Text } from "../../design/Text";
-import { Skeleton, SkeletonGroup } from "../../design/Skeleton";
+import { FadeIn, Skeleton, SkeletonGroup } from "../../design/Skeleton";
 import { useTheme } from "../../design/theme";
 import { type Bookmark } from "../../hooks/useBookmarks";
 import { BookmarkList, bookmarkTitle } from "../BookmarkSheet";
@@ -37,6 +37,7 @@ function QuranHomeBody({
   dark,
   lastPage,
   started,
+  ready = true,
   progress,
   bookmarks,
   onOpenBookmark,
@@ -55,6 +56,8 @@ function QuranHomeBody({
   lastPage: number;
   /** False until the reader has first been opened: the row then offers to start, from Al-Fatihah. */
   started: boolean;
+  /** False until the last page read is known: the Continue row waits, as a skeleton, rather than show page 1 first. */
+  ready?: boolean;
   progress: QuranProgress;
   bookmarks: Bookmark[];
   /** Opens a bookmark's page. */
@@ -116,7 +119,7 @@ function QuranHomeBody({
         contentInsetAdjustmentBehavior="never"
       >
         <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.xs, gap: t.spacing.md }}>
-          <ContinueRow pageColors={pageColors} lastPage={lastPage} started={started} onContinue={onContinue} onOpenPage={onOpenPage} />
+          <ContinueRow pageColors={pageColors} lastPage={lastPage} started={started} ready={ready} onContinue={onContinue} onOpenPage={onOpenPage} />
         </View>
 
         {/* Stays at the top as the list scrolls under it: the tabs, then the system's search bar (its
@@ -335,7 +338,7 @@ function IndexRow({ number, title, subtitle, value, detail, current, onPress }: 
  * Where you left off, in a row: the page as a little picture, the surahs on it and where it is; tap to
  * go back to it. While a recitation plays it is Listening now, the page being recited.
  */
-function ContinueRow({ pageColors, lastPage, started, onContinue, onOpenPage }: { pageColors: { bg: string; text: string; dark: boolean }; lastPage: number; started: boolean; onContinue: () => void; onOpenPage: (page: number) => void }) {
+function ContinueRow({ pageColors, lastPage, started, ready, onContinue, onOpenPage }: { pageColors: { bg: string; text: string; dark: boolean }; lastPage: number; started: boolean; ready: boolean; onContinue: () => void; onOpenPage: (page: number) => void }) {
   const t = useTheme();
   const r = useRecitation();
   const listening = !!r.surahId && r.isPlaying;
@@ -353,16 +356,19 @@ function ContinueRow({ pageColors, lastPage, started, onContinue, onOpenPage }: 
   const pageW = space.huge;
   const pageH = Math.round(pageW * 1.48);
   const [picture, setPicture] = useState<string | null>(null);
+  // The picture fades in once it has decoded, not before.
+  const [shownPicture, setShownPicture] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
     setPicture(null);
+    if (!ready) return;
     pageImageFile({ page, width: pageW * 2, height: pageH * 2, colors: { bg: pageColors.bg, text: pageColors.text, accent: t.c.accent }, dark: pageColors.dark })
       .then((uri) => alive && setPicture(uri))
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [page, pageW, pageH, pageColors.bg, pageColors.text, pageColors.dark, t.c.accent]);
+  }, [ready, page, pageW, pageH, pageColors.bg, pageColors.text, pageColors.dark, t.c.accent]);
 
   const caption = listening ? "Listening now" : fresh ? "Start reading" : "Continue reading";
   // Under the name, one line: where in the surah, and the page (the juz is for VoiceOver only).
@@ -373,26 +379,35 @@ function ContinueRow({ pageColors, lastPage, started, onContinue, onOpenPage }: 
     <PressableScale scaleTo={0.99} haptic="select" onPress={go} accessibilityRole="button" accessibilityLabel={`${caption}. ${names}. ${detail}`}>
       <Card feature padded={false} style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.md }}>
         <View style={{ width: pageW, height: pageH, borderRadius: radius.xs, borderCurve: "continuous", overflow: "hidden", backgroundColor: pageColors.bg, alignItems: "center", justifyContent: "center" }}>
+          {/* The page's lines while its picture is drawn; the picture fades in over them. */}
+          <SkeletonGroup label="Loading the page" style={{ position: "absolute", width: pageW, height: pageH, padding: t.spacing.xs, gap: t.spacing.xs, justifyContent: "center" }}>
+            {Array.from({ length: 9 }, (_, i) => (
+              <Skeleton key={i} on="surface2" height={t.spacing.xxs} width={i === 8 ? "55%" : "100%"} style={{ alignSelf: "flex-end" }} />
+            ))}
+          </SkeletonGroup>
           {picture ? (
-            <Image source={{ uri: picture }} style={{ width: pageW, height: pageH }} />
-          ) : (
-            // The page's lines while its picture is drawn.
-            <SkeletonGroup label="Loading the page" style={{ width: pageW, height: pageH, padding: t.spacing.xs, gap: t.spacing.xs, justifyContent: "center" }}>
-              {Array.from({ length: 9 }, (_, i) => (
-                <Skeleton key={i} on="surface2" height={t.spacing.xxs} width={i === 8 ? "55%" : "100%"} style={{ alignSelf: "flex-end" }} />
-              ))}
-            </SkeletonGroup>
-          )}
+            <FadeIn key={picture} when={shownPicture === picture} style={{ position: "absolute", width: pageW, height: pageH, backgroundColor: pageColors.bg }}>
+              <Image source={{ uri: picture }} style={{ width: pageW, height: pageH }} onLoad={() => setShownPicture(picture)} />
+            </FadeIn>
+          ) : null}
         </View>
-        <View style={{ flex: 1 }}>
-          <Caption>{caption}</Caption>
-          <Text variant="title2" style={{ marginTop: t.spacing.xxs }}>
-            {names}
-          </Text>
-          <Text variant="subhead" color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
-            {line}
-          </Text>
-        </View>
+        {ready ? (
+          <FadeIn style={{ flex: 1 }}>
+            <Caption>{caption}</Caption>
+            <Text variant="title2" style={{ marginTop: t.spacing.xxs }}>
+              {names}
+            </Text>
+            <Text variant="subhead" color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
+              {line}
+            </Text>
+          </FadeIn>
+        ) : (
+          <SkeletonGroup style={{ flex: 1, gap: t.spacing.sm }}>
+            <Skeleton on="surface1" width="40%" height={t.spacing.sm} />
+            <Skeleton on="surface1" width="65%" height={t.spacing.xl} />
+            <Skeleton on="surface1" width="50%" height={t.spacing.md} />
+          </SkeletonGroup>
+        )}
         <SymbolView name="chevron.right" size={14} weight="semibold" tintColor={t.c.glyphQuiet} style={{ width: space.lg, height: space.lg }} />
       </Card>
     </PressableScale>

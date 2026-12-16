@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef } from 'react';
 import { Animated, type DimensionValue, Easing, type StyleProp, View, type ViewStyle } from 'react-native';
 
-import { radius, space } from '../theme/theme';
+import { motion, radius, space } from '../theme/theme';
 import { useTheme } from './theme';
 
 /** One pulse shared by every bar inside a `SkeletonGroup`, so they breathe together. */
@@ -87,4 +87,22 @@ export function SkeletonLines({ lines = 3, height = space.md, gap = space.sm, on
       ))}
     </View>
   );
+}
+
+/**
+ * Content arriving (in a skeleton's place, a picture drawn, a page measured): faded in over
+ * `motion.duration.standard` instead of appearing at once. Never wrap glass in it: glass can't fade.
+ * `when` false keeps it unseen (in place, already laid out) until it turns true.
+ */
+export function FadeIn({ children, when = true, style, duration = motion.duration.standard }: { children: React.ReactNode; when?: boolean; style?: StyleProp<ViewStyle>; duration?: number }) {
+  const t = useTheme();
+  const opacity = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!when) {
+      opacity.setValue(0);
+      return;
+    }
+    Animated.timing(opacity, { toValue: 1, duration: t.reduceMotion ? motion.duration.micro : duration, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+  }, [when, duration, opacity, t.reduceMotion]);
+  return <Animated.View style={[style, { opacity }]}>{children}</Animated.View>;
 }

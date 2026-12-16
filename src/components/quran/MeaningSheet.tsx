@@ -12,7 +12,7 @@ import { smooth } from '../../design/motion';
 import { Button } from '../../design/Button';
 import { PressableScale } from '../../design/PressableScale';
 import { Text } from '../../design/Text';
-import { Skeleton, SkeletonGroup, SkeletonLines } from '../../design/Skeleton';
+import { FadeIn, Skeleton, SkeletonGroup, SkeletonLines } from '../../design/Skeleton';
 import { useTheme } from '../../design/theme';
 import { ayahAfter, ayahBefore, commentaryText, DEFAULT_MEANING_SOURCE, loadMeaning, MEANING_SOURCES, type AyahRef, type Meaning } from '../../quran/meaning';
 import { NativeMenu } from '../NativeMenu';
@@ -266,7 +266,7 @@ function SheetBody({
               <SkeletonLines lines={3} />
             </SkeletonGroup>
           ) : meaning.blocks.length ? (
-            <>
+            <FadeIn>
             {meaning.blocks.slice(0, shown).map((b, i) => (
               <Text
                 key={i}
@@ -294,7 +294,7 @@ function SheetBody({
                 </View>
               </PressableScale>
             ) : null}
-            </>
+            </FadeIn>
           ) : (
             <Text variant="subhead" color="textSecondary">
               No commentary on this passage in {MEANING_SOURCES.find((s) => s.id === meaning.source)?.name}.
