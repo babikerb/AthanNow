@@ -20,9 +20,8 @@ public class RecitationMicModule: Module {
   // The harakat model on a queue of its own: an ayah's second or more never holds up the follower.
   private var vowels: VowelHearing?
   private let vowelQueue = DispatchQueue(label: "recitation.vowels", qos: .utility)
-  // The test's cues: two soft rising notes as it starts, and "hasbuk" as it ends, as a teacher says it.
+  // The test's cues: two soft notes rising as it starts, falling as it ends.
   private var tone: AVAudioPlayer?
-  private let voice = AVSpeechSynthesizer()
 
   public func definition() -> ModuleDefinition {
     Name("RecitationMic")
@@ -49,8 +48,8 @@ public class RecitationMicModule: Module {
       self?.stop(reason: nil)
     }
 
-    /// A cue for the test: "start", two soft rising notes (in the session the microphone has open, so it plays
-    /// over the speaker while it listens); "end", حَسْبُك in an Arabic voice, recorded at the start.
+    /// A cue for the test: "start", two soft rising notes; "end", the same two falling (in the session the
+    /// microphone has open, so they play over the speaker while it listens).
     AsyncFunction("cue") { [weak self] (kind: String) in
       DispatchQueue.main.async { self?.cue(kind) }
     }
@@ -179,77 +178,19 @@ public class RecitationMicModule: Module {
   }
 
   private func cue(_ kind: String) {
-    if kind == "end" {
-      // Played from the recording made ahead of time: at once, in the microphone's own session.
-      if let wav = hasbuk, let player = try? AVAudioPlayer(data: wav) {
-        tone = player
-        player.volume = 1
-        player.play()
-        return
-      }
-      voice.usesApplicationAudioSession = false
-      voice.stopSpeaking(at: .immediate)
-      voice.speak(RecitationMicModule.hasbukUtterance())
-      return
-    }
-    tone = try? AVAudioPlayer(data: RecitationMicModule.chimeWav())
+    // "start": two round notes rising; "end": the same two falling, as the test or a round ends (in
+    // place of a spoken hasbuk). In the session the microphone has open, so they play over the speaker.
+    let notes: [(f: Double, at: Double)] = kind == "end" ? [(1396.91, 0), (1046.50, 0.12)] : [(523.25, 0), (698.46, 0.12)]
+    tone = try? AVAudioPlayer(data: RecitationMicModule.chimeWav(notes))
     tone?.volume = 0.8
     tone?.play()
-    // The test has begun: "hasbuk" recorded now, so the end plays it without the speech voice's
-    // delay in starting.
-    prepareHasbuk()
   }
 
-  /// حَسْبُك in an Arabic voice, a touch slower than speech, as a teacher says it.
-  private static func hasbukUtterance() -> AVSpeechUtterance {
-    let u = AVSpeechUtterance(string: "حَسْبُك")
-    u.voice = AVSpeechSynthesisVoice(language: "ar-SA") ?? AVSpeechSynthesisVoice(language: "ar")
-    u.rate = AVSpeechUtteranceDefaultSpeechRate * 0.9
-    return u
-  }
-
-  /// "Hasbuk" spoken into memory once (the speech voice writes its audio out rather than playing it),
-  /// kept as a WAV to play the moment it's wanted.
-  private var hasbuk: Data?
-  private var preparing = false
-  private let writer = AVSpeechSynthesizer()
-  private func prepareHasbuk() {
-    guard hasbuk == nil, !preparing else { return }
-    preparing = true
-    let clip = Clip()
-    writer.write(RecitationMicModule.hasbukUtterance()) { [weak self] buffer in
-      guard let b = buffer as? AVAudioPCMBuffer else { return }
-      if b.frameLength == 0 {
-        // The end of the speech: what was written becomes the clip.
-        let wav = clip.pcm.isEmpty ? nil : RecitationMicModule.wav(clip.pcm, rate: clip.rate)
-        DispatchQueue.main.async {
-          self?.hasbuk = wav
-          self?.preparing = false
-        }
-        return
-      }
-      clip.rate = Int(b.format.sampleRate)
-      let n = Int(b.frameLength)
-      if let f = b.floatChannelData?[0] {
-        for i in 0..<n { clip.pcm.append(Int16(max(-1, min(1, f[i])) * Float(Int16.max))) }
-      } else if let x = b.int16ChannelData?[0] {
-        for i in 0..<n { clip.pcm.append(x[i]) }
-      }
-    }
-  }
-
-  /// The samples the speech voice writes, gathered as they come.
-  private final class Clip {
-    var pcm = [Int16]()
-    var rate = 22_050
-  }
-
-  /// The start: two quick, round notes stepping up a fourth (C6 then F6), each struck and gone in a
-  /// moment, with a quiet octave above it.
-  private static func chimeWav() -> Data {
+  /// Two quick, round notes a fourth apart, each struck and gone in a moment, with a quiet octave
+  /// above it: rising for the start, falling for the end.
+  private static func chimeWav(_ notes: [(f: Double, at: Double)]) -> Data {
     let rate = 44_100, count = Int(Double(rate) * 0.45)
     var out = [Double](repeating: 0, count: count)
-    let notes: [(f: Double, at: Double)] = [(523.25, 0), (698.46, 0.12)]
     for i in 0..<count {
       let t = Double(i) / Double(rate)
       for n in notes where t >= n.at {
@@ -285,7 +226,7 @@ public class RecitationMicModule: Module {
     RecitationMicLevel.current = 0
     engine.inputNode.removeTap(onBus: 0)
     engine.stop()
-    // A cue still sounding (hasbuk as the test stops) plays to its end before the audio session goes.
+    // A cue still sounding (the end chime as the test stops) plays to its end before the audio session goes.
     if let cue = tone, cue.isPlaying {
       DispatchQueue.main.asyncAfter(deadline: .now() + max(0, cue.duration - cue.currentTime) + 0.1) { [weak self] in
         guard self?.running == false else { return }
