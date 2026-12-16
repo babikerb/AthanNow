@@ -151,24 +151,49 @@ export function rangeLabel(r: TestRange): string {
 }
 
 /**
- * Where each round starts: ayahs of the range at random, none twice and none right after another
- * round's, each as likely again for every recitation that slipped in it before. A round recites from
- * its ayah on: that ayah, and the next too when the first is short, so there is something to recite.
+ * Where each round starts, as a teacher would choose: spread over the whole range (it's cut into as
+ * many stretches as rounds, one start from each, so no part is left out and none is asked twice), in
+ * each stretch a little more often where the reciter has slipped before (gently), never on a
+ * surah's last ayah (nothing would follow its first words), and asked in no set order.
  */
 export function pickRounds(r: TestRange, count: number, history: Recitation[] = []): AyahRef[] {
   const ayahs = ayahsOf(r);
+  if (!ayahs.length || count <= 0) return [];
+  // Slips weigh more the more recent the recitation (history is newest first): a slip from today
+  // counts fully, one from long ago barely.
   const weak = new Map<number, number>();
-  for (const rec of history) for (const s of rec.slips) weak.set(indexOf(s.surah, s.ayah), (weak.get(indexOf(s.surah, s.ayah)) ?? 0) + 1);
-  const pool = ayahs.map((i) => ({ i, w: 1 + Math.min(4, weak.get(i) ?? 0) }));
+  history.forEach((rec, n) => {
+    const fade = 1 / (1 + n / 5);
+    for (const sl of rec.slips) weak.set(indexOf(sl.surah, sl.ayah), (weak.get(indexOf(sl.surah, sl.ayah)) ?? 0) + fade);
+  });
+  const lastOfSurah = (i: number) => {
+    const { surah, ayah } = refOf(i);
+    return ayah >= (getSurah(surah)?.totalVerses ?? 0);
+  };
+  // A surah's last ayah only where the range is nothing but last ayahs.
+  const startable = ayahs.filter((i) => !lastOfSurah(i));
+  const pool = startable.length ? startable : ayahs;
+  // Only a nudge: a place slipped before comes up at most half as often again, never so much that the
+  // test keeps returning to it.
+  const weight = (i: number) => 1 + Math.min(0.5, (weak.get(i) ?? 0) * 0.25);
+  const take = (from: number[]) => {
+    let k = Math.random() * from.reduce((n, i) => n + weight(i), 0);
+    for (const i of from) if ((k -= weight(i)) <= 0) return i;
+    return from[from.length - 1];
+  };
+  const stretches = Math.min(count, pool.length);
   const chosen: number[] = [];
-  while (chosen.length < count && pool.length) {
-    const free = pool.filter((x) => !chosen.some((c) => Math.abs(c - x.i) <= 1));
-    const from = free.length ? free : pool;
-    let k = Math.random() * from.reduce((n, x) => n + x.w, 0);
-    let pick = from[0];
-    for (const x of from) if ((k -= x.w) <= 0) { pick = x; break; }
-    chosen.push(pick.i);
-    pool.splice(pool.indexOf(pick), 1);
+  for (let k = 0; k < stretches; k++) {
+    const part = pool.slice(Math.floor((k * pool.length) / stretches), Math.floor(((k + 1) * pool.length) / stretches));
+    // Not next to a start already chosen (the stretches' edges meet).
+    const free = part.filter((i) => !chosen.some((c) => Math.abs(c - i) <= 1));
+    const from = free.length ? free : part;
+    if (from.length) chosen.push(take(from));
+  }
+  // In no set order: the reciter can't tell what comes next from where the last one was.
+  for (let i = chosen.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [chosen[i], chosen[j]] = [chosen[j], chosen[i]];
   }
   return chosen.map(refOf);
 }

@@ -2,6 +2,7 @@ import { SymbolView } from 'expo-symbols';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Animated, AppState, Easing, Pressable, ScrollView, StyleSheet, Text as RNText, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ayahText } from 'quran-reader';
 import { micCue } from 'recitation-mic';
 import { getSurah } from '../../data/surahs';
 import { Button } from '../../design/Button';
@@ -29,6 +30,19 @@ const ROUND_MAX = 55;
 const ROUND_MIN = 15;
 /** So few words left to the surah's end are recited with the round: it ends with the surah. */
 const SURAH_TAIL = 12;
+/** How many ayahs back a round may open to start at the beginning of a thought. */
+const THOUGHT_BACK = 3;
+
+/** Whether an ayah ends its sentence (its translation ends on a full stop, a question or an
+ *  exclamation, maybe closing a quote), so the next one begins a thought. Unknown: taken as ending. */
+function endsThought(surah: number, ayah: number): boolean {
+  try {
+    const t = ayahText(surah, ayah).translation.trim();
+    return !t || /[.!?]["”’\])]*\s*$/.test(t);
+  } catch {
+    return true;
+  }
+}
 /** How long a round's result shows ("hasbuk" said) before the next card comes. */
 const RESULT_MS = 2000;
 // A card thrown off the stack (a count, a round done, a round skipped).
@@ -54,6 +68,11 @@ const placeOf = (r: Round) => {
   if (r.end.surah !== r.start.surah) return `${name} ${r.start.ayah} on`;
   return r.end.ayah > r.start.ayah ? `${name} ${r.start.ayah} to ${r.end.ayah}` : `${name} ${r.start.ayah}`;
 };
+/** A round's end in a word or two, and what's worth knowing beside it. */
+const resultTitle = (r: Result) =>
+  r.kind === 'clean' ? 'Clean' : r.kind === 'skipped' ? 'Skipped' : r.slips > 1 ? `${r.slips} slips` : r.kind === 'wrong' ? 'A word said differently' : 'A word missed';
+const resultDetail = (r: Result) =>
+  r.peeks ? (r.peeks === 1 ? 'One word peeked' : `${r.peeks} words peeked`) : r.kind === 'clean' ? 'All from memory' : 'Marked on the page';
 const resultLabel = (r: Result) =>
   r.kind === 'clean' ? (r.peeks ? `Clean, ${r.peeks} peeked` : 'Clean') : r.kind === 'skipped' ? 'Skipped' : r.kind === 'wrong' ? (r.slips > 1 ? `${r.slips} slips` : 'A word said differently') : r.slips > 1 ? `${r.slips} slips` : 'A word missed';
 
@@ -159,8 +178,9 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     const id = open.current;
     const history = await loadHistory().catch(() => []);
     const want = only ? only.length : Math.max(1, roundsFor(r));
-    // More starts than rounds: one whose passage would overlap an earlier round's is passed over.
-    const starts = only ?? pickRounds(r, want * 3, history);
+    // One start from each stretch of the range first; more after them, only to stand in for a start
+    // that can't be used (it would overlap another round, or give too little to recite).
+    const starts = only ?? [...pickRounds(r, want, history), ...pickRounds(r, want * 2, history)];
     const within = (a: AyahRef, x: Round) => a.surah === x.start.surah && a.ayah >= x.start.ayah && a.ayah <= x.end.ayah;
     const overlaps = (x: Round) => out.some((o) => within(x.start, o) || within(x.end, o) || within(o.start, x));
     const out: Round[] = [];
@@ -184,6 +204,13 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       for (const w of words) if (w.pos === 1) openings.set(opening(w.ayah), (openings.get(opening(w.ayah)) ?? 0) + 1);
       const shared = (a: number) => (openings.get(opening(a)) ?? 0) > 1;
       let start = picked;
+      // At the start of a thought: back (a few ayahs at most, within the range) while the ayah before
+      // runs on into it, so a round never opens in the middle of a sentence.
+      for (let k = 0; k < THOUGHT_BACK && start.ayah > 1 && !endsThought(start.surah, start.ayah - 1); k++) {
+        const before: AyahRef = { surah: start.surah, ayah: start.ayah - 1 };
+        if (!inRange(r, before)) break;
+        start = before;
+      }
       let clear = !words.length || !shared(start.ayah);
       while (!clear && start.ayah > 1) {
         const before: AyahRef = { surah: start.surah, ayah: start.ayah - 1 };
@@ -200,7 +227,10 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
         const next = nextInRange(r, end);
         if (!next || next.surah !== start.surah) break;
         const n = len(next.ayah);
-        if (total >= ROUND_WORDS || (total + n > ROUND_MAX && total >= ROUND_MIN)) break;
+        // Enough words, and the thought ends here: a stop that makes sense. Past enough, on to the end of
+        // the thought, but never so far it runs on for a page.
+        if (total >= ROUND_WORDS && endsThought(end.surah, end.ayah)) break;
+        if (total + n > ROUND_MAX && total >= ROUND_MIN) break;
         end = next;
         total += n;
       }
@@ -212,8 +242,28 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
         for (let next = nextInRange(r, e); next && next.surah === start.surah; next = nextInRange(r, e)) e = next;
         if (e.ayah === lastAyah) end = e;
       }
+      // Too little left to recite (a start at the surah's last ayah or two, or at the range's end): the
+      // round opens earlier instead, back until there's a passage to go on from memory, its opening one
+      // of a kind. A round can't open on the last ayah and have nothing after its first words.
+      total = words.filter((w) => w.ayah >= start.ayah && w.ayah <= end.ayah).length;
+      while (total < ROUND_MIN || (start.ayah === end.ayah && start.ayah === lastAyah)) {
+        const before: AyahRef = { surah: start.surah, ayah: start.ayah - 1 };
+        if (before.ayah < 1 || !inRange(r, before)) break;
+        start = before;
+        total += len(start.ayah);
+      }
+      while (words.length && shared(start.ayah)) {
+        const before: AyahRef = { surah: start.surah, ayah: start.ayah - 1 };
+        if (before.ayah < 1 || !inRange(r, before)) break;
+        start = before;
+        total += len(start.ayah);
+      }
+      clear = !words.length || !shared(start.ayah);
+      // Still nothing much to recite (the range itself is a short surah's end): kept only if the range
+      // is too small for the rounds.
+      const thin = total < ROUND_MIN && total - Math.min(HINT, len(start.ayah)) < HINT * 2;
       const round: Round = { start, end, words: [] };
-      if (!only && (overlaps(round) || !clear)) {
+      if (!only && (overlaps(round) || !clear || thin)) {
         spare.push(round);
         continue;
       }
@@ -468,22 +518,52 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     if (!round) return null;
     let body: React.ReactNode;
     if (showing && showing.kind !== 'skipped') {
-      // The round's end: a tick or a cross, and hasbuk, as the teacher says it.
+      // The round's end, in the count's own shape: its ring drawn round in the result's colour with a
+      // tick or a cross inside, what happened in the display face, and hasbuk quietly beneath.
+      const good = showing.kind === 'clean';
+      const tone = good ? t.c.success : t.c.danger;
       body = (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: t.spacing.sm }} accessible accessibilityLiveRegion="assertive" accessibilityLabel={`Hasbuk. ${resultLabel(showing)}`}>
-          <Animated.View style={{ opacity: markIn, transform: [{ scale: markIn.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }] }}>
-            <SymbolView
-              name={showing.kind === 'clean' ? 'checkmark.circle.fill' : 'xmark.circle.fill'}
-              size={space.giant}
-              tintColor={showing.kind === 'clean' ? t.c.success : t.c.danger}
-              animationSpec={frozen ? undefined : { effect: { type: 'bounce', wholeSymbol: true }, repeatCount: 1 }}
-              style={{ width: space.giant, height: space.giant }}
-            />
-          </Animated.View>
-          <RNText style={{ ...arabicStyle('ayahLarge'), color: t.c.text }}>حَسْبُك</RNText>
-          <Text variant="subhead" color="textSecondary">
-            {resultLabel(showing)}
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: t.spacing.md }} accessible accessibilityLiveRegion="assertive" accessibilityLabel={`Hasbuk. ${resultLabel(showing)}`}>
+          <Text variant="footnote" color="textSecondary">
+            {`Round ${index + 1}`}
           </Text>
+          <View style={{ width: RING, height: RING, alignItems: 'center', justifyContent: 'center' }}>
+            <Svg width={RING} height={RING} style={StyleSheet.absoluteFill}>
+              <Circle cx={RING / 2} cy={RING / 2} r={RING_R} stroke={t.c.text} strokeOpacity={0.12} strokeWidth={space.xs} fill="none" />
+              <AnimatedCircle
+                cx={RING / 2}
+                cy={RING / 2}
+                r={RING_R}
+                stroke={tone}
+                strokeWidth={space.xs}
+                strokeLinecap="round"
+                fill="none"
+                strokeDasharray={`${RING_C} ${RING_C}`}
+                strokeDashoffset={frozen ? 0 : markIn.interpolate({ inputRange: [0, 1], outputRange: [RING_C, 0] })}
+                rotation={-90}
+                origin={`${RING / 2}, ${RING / 2}`}
+              />
+            </Svg>
+            <Animated.View style={{ opacity: frozen ? 1 : markIn, transform: [{ scale: frozen ? 1 : markIn.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }] }}>
+              <SymbolView
+                name={good ? 'checkmark' : 'xmark'}
+                weight="semibold"
+                size={space.xxxl}
+                tintColor={tone}
+                animationSpec={frozen ? undefined : { effect: { type: 'bounce', wholeSymbol: true }, repeatCount: 1 }}
+                style={{ width: space.huge, height: space.huge }}
+              />
+            </Animated.View>
+          </View>
+          <View style={{ alignItems: 'center', gap: t.spacing.xxs }}>
+            <Text variant="title2" style={{ fontFamily: t.type('display').fontFamily }}>
+              {resultTitle(showing)}
+            </Text>
+            <Text variant="subhead" color="textSecondary">
+              {resultDetail(showing)}
+            </Text>
+          </View>
+          <RNText style={{ ...arabicStyle('name'), color: t.c.textSecondary }}>حَسْبُك</RNText>
         </View>
       );
     } else if (count != null) {
@@ -707,13 +787,17 @@ function CardFace({ tint, children }: { tint: string; children?: React.ReactNode
 /** The card turning red as it's pushed away: skipped. */
 function SkipFace({ opacity }: { opacity: Animated.AnimatedInterpolation<number> | number }) {
   const t = useTheme();
+  // A skipped card, calm as it goes: the count's ring, empty, with the skip glyph, on the screen's own surface.
   return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity, backgroundColor: t.c.danger, padding: t.spacing.xl, gap: t.spacing.sm }]}>
-      <View style={{ width: space.huge, height: space.huge, borderRadius: radius.pill, backgroundColor: palette.tiles.glyph, alignItems: 'center', justifyContent: 'center' }}>
-        <SymbolView name="forward.fill" size={20} tintColor={t.c.danger} style={{ width: space.xxl, height: space.xxl }} />
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity, backgroundColor: t.c.surface2, alignItems: 'center', justifyContent: 'center', gap: t.spacing.md }]}>
+      <View style={{ width: RING, height: RING, alignItems: 'center', justifyContent: 'center' }}>
+        <Svg width={RING} height={RING} style={StyleSheet.absoluteFill}>
+          <Circle cx={RING / 2} cy={RING / 2} r={RING_R} stroke={t.c.text} strokeOpacity={0.12} strokeWidth={space.xs} fill="none" />
+        </Svg>
+        <SymbolView name="forward.end.fill" size={space.xxl} tintColor={t.c.glyphQuiet} style={{ width: space.xxxl, height: space.xxxl }} />
       </View>
-      <Text variant="title2" style={{ color: palette.tiles.glyph }}>
-        Skip
+      <Text variant="title2" style={{ fontFamily: t.type('display').fontFamily }}>
+        Skipped
       </Text>
     </Animated.View>
   );
