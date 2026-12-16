@@ -163,6 +163,7 @@ function Reader({ display }: { display: Display }) {
   // The tab is its home (Continue, goals). The mushaf is a page of its own pushed over it, with the
   // tab bar hidden until the reader goes back.
   const [reading, setReading] = useState(false);
+  const [testing, setTesting] = useState<TestRange | null>(null);
   // The speech model loaded as soon as the mushaf opens (once downloaded), so following starts at once.
   useEffect(() => {
     if (RECITATION_ENABLED && canFollow && reading && modelDownloaded()) {
@@ -375,8 +376,8 @@ function Reader({ display }: { display: Display }) {
   // In the reader the status bar sits over the page itself (its head floats as glass), so its text
   // follows the page colour; on the Quran home, the app's light or dark.
   useEffect(() => {
-    if (focused) applyStatusBarStyle((reading ? pagePalette.dark : appDark) ? "light" : "dark");
-  }, [focused, appDark, reading, pagePalette.dark]);
+    if (focused) applyStatusBarStyle((reading && !testing ? pagePalette.dark : appDark) ? "light" : "dark");
+  }, [focused, appDark, reading, pagePalette.dark, testing]);
   // Only the open mushaf turns to landscape; everywhere else stays upright.
   useEffect(() => {
     if (!Orientation) return;
@@ -385,8 +386,8 @@ function Reader({ display }: { display: Display }) {
   }, [focused, reading]);
   // With the page alone, the status bar goes too, as on a printed page.
   useEffect(() => {
-    setStatusBarHidden(focused && reading && hidden, "fade");
-  }, [focused, reading, hidden]);
+    setStatusBarHidden(focused && reading && hidden && !testing, "fade");
+  }, [focused, reading, hidden, testing]);
 
   // ---- Playback on the page ----
   const playingPage = r.surahId
@@ -485,7 +486,6 @@ function Reader({ display }: { display: Display }) {
   const followNote = followLabel(follow.phase, follow.view);
   // A test on a range (surahs, juz or pages), a round at a time.
   const [rangeOpen, setRangeOpen] = useState(false);
-  const [testing, setTesting] = useState<TestRange | null>(null);
   const openRangeTest = () => {
     if (r.isPlaying) r.pause();
     void follow.stop();
@@ -689,6 +689,13 @@ function Reader({ display }: { display: Display }) {
     setTimeout(() => setTesting(range), 450);
   });
   const closeTest = useEvent(() => setTesting(null));
+  // The test is a screen of its own over the tab, as the reader is: the tab bar goes while it's open,
+  // and comes back after it unless the reader is open under it.
+  useEffect(() => {
+    if (!focused) return;
+    setImmersive(!!testing || readingRef.current);
+    if (testing) setStatusBarHidden(false, "fade");
+  }, [testing, focused]);
 
   const sheets = (
     <>

@@ -18,7 +18,7 @@ import { ensureFont, fetchMushafPage, glyph } from '../../utils/mushaf';
 import { arabicStyle, palette, radius, space, TOUCH_TARGET } from '../../theme/theme';
 import { GlassButton } from '../../design/Glass';
 import Svg, { Circle } from 'react-native-svg';
-import { Sheet } from '../Sheet';
+import { SheetHeader } from '../Sheet';
 
 /** The words given at the start of each round, to recite on from. */
 const HINT = 3;
@@ -535,11 +535,25 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     Animated.timing(arrive, { toValue: 1, duration: 260, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
   }, [index, count == null]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The screen coming up, and going: the cover fades away from over it, and back before it closes.
+  const cover = React.useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (!range) return;
+    cover.setValue(1);
+    Animated.timing(cover, { toValue: 0, duration: t.reduceMotion ? 0 : 240, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+  }, [range]); // eslint-disable-line react-hooks/exhaustive-deps
+  const leave = useCallback(() => {
+    Animated.timing(cover, { toValue: 1, duration: t.reduceMotion ? 0 : 180, easing: Easing.in(Easing.quad), useNativeDriver: true }).start(() => onClose());
+  }, [cover, onClose, t.reduceMotion]);
+
   const weak = rounds.filter((_, i) => results[i] && results[i].kind !== 'clean').map((r) => r.start);
   const clean = results.filter((r) => r.kind === 'clean').length;
+  if (!range) return null;
 
   return (
-    <Sheet visible={!!range} onClose={onClose} title={finished ? 'How it went' : 'Test'} subtitle={range ? rangeLabel(range) : undefined} size="large" fixed={!finished}>
+    // A screen of its own over the tab, as the reader is: its header at the top, the cards filling the rest.
+    <View style={[StyleSheet.absoluteFill, { zIndex: 30, backgroundColor: t.c.bg }]}>
+      <SheetHeader title={finished ? 'How it went' : 'Test'} subtitle={rangeLabel(range)} onClose={leave} closeLabel="End the test" top={insets.top + t.spacing.sm} />
       {finished ? (
         <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: insets.bottom + t.spacing.xxl, gap: t.spacing.lg }}>
           <View style={{ alignItems: 'center', paddingVertical: t.spacing.lg, gap: t.spacing.xs }}>
@@ -555,7 +569,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
           </ListGroup>
           <View style={{ gap: t.spacing.sm }}>
             {weak.length ? <Button label="Test the weak ones again" fullWidth onPress={() => range && void plan(range, weak)} /> : null}
-            <Button label="Done" variant="secondary" fullWidth onPress={onClose} />
+            <Button label="Done" variant="secondary" fullWidth onPress={leave} />
           </View>
         </ScrollView>
       ) : (
@@ -647,7 +661,10 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
           </View>
         </View>
       )}
-    </Sheet>
+      {/* Comes and goes through the page's own colour: a solid cover over it fades (the glass buttons
+          themselves never fade or move). */}
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: t.c.bg, opacity: cover }]} />
+    </View>
   );
 }
 
