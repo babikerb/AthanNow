@@ -16,6 +16,8 @@ export type Heard = {
   text: string;
   /** Loudness (RMS) of the last second. */
   level: number;
+  /** Loudness of the last 0.3 s: the voice still going this moment (a builds before it leaves it out). */
+  tail?: number;
   /** Samples heard since start. */
   total: number;
   /** How long the hearing took, in ms. */

@@ -84,19 +84,21 @@ public class RecitationMicModule: Module {
       }
     }
 
-    /// What the last `seconds` of audio say, with the loudness (RMS) of its last second, how many
+    /// What the last `seconds` of audio say, with the loudness (RMS) of its last second and of its last
+    /// 0.3 s (`tail`: whether the voice has stopped this moment, as a held madd ends), how many
     /// samples have been heard since start, and how long the hearing took in ms.
     AsyncFunction("hear") { [weak self] (seconds: Double, promise: Promise) in
       guard let self else { return }
       self.hearingQueue.async {
         let (clip, total) = self.clip(seconds)
         let level = RecitationMicModule.level(clip)
+        let tail = RecitationMicModule.level(clip, last: 0.3)
         guard let hearing = self.hearing else {
           return promise.reject("HearingLoad", "The speech model isn't loaded")
         }
         let t = Date()
         let text = hearing.hear(clip)
-        let heard: [String: Any] = ["text": text, "level": level, "total": total, "ms": Date().timeIntervalSince(t) * 1000]
+        let heard: [String: Any] = ["text": text, "level": level, "tail": tail, "total": total, "ms": Date().timeIntervalSince(t) * 1000]
         promise.resolve(heard)
       }
     }
@@ -349,8 +351,8 @@ public class RecitationMicModule: Module {
   }
 
   /// The loudness (RMS) of a clip's last second.
-  private static func level(_ clip: [Float]) -> Double {
-    let last = clip.suffix(Int(rate))
+  private static func level(_ clip: [Float], last seconds: Double = 1) -> Double {
+    let last = clip.suffix(Int(rate * seconds))
     return last.isEmpty ? 0 : (last.reduce(0) { $0 + Double($1 * $1) } / Double(last.count)).squareRoot()
   }
 

@@ -120,6 +120,8 @@ const OFF_AFTER = 5;
 
 /** How long the reciter is quiet at the end of the surah before following stops. */
 const END_QUIET_MS = 2000;
+/** The end reached but the voice never quiet (a noisy room): ended after this long. */
+const END_HOLD_MS = 4000;
 /** From memory, the words said properly after a slip before the test stops on it. */
 const STOP_AFTER = 3;
 /** How long the marker takes per word when it catches up over several: it walks, never leaps. */
@@ -318,6 +320,7 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
 
         let seen = 0;
         let quietSince = 0;
+        let endSince = 0;
         // From memory, a word once shown stays shown: a hearing that takes the marker back a word would
         // otherwise blank the words after it again, and the page would flicker. And only words heard:
         // never the next one while the reciter pauses before it (that would give it away).
@@ -404,8 +407,14 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
             // ahead marks the words it jumped as missed, and the next hearings take that back.
             // A passage with an end, recited to it: heard once more as final, then done.
             // Settled there (two hearings agree), not one hearing running ahead to it.
-            if (endIdx >= 0 && (tr.cursor > endIdx || (tr.cursor >= endIdx && tr.lead > endIdx && got.level < QUIET))) {
-              // "Hasbuk" the moment the end is reached, not after the last hearing (a second or so).
+            // The last word heard, but its voice maybe still going (a madd held long): the end waits for
+            // the voice to stop (its last 0.3 s quiet), never cutting in mid-stretch; noise that never
+            // stops ends it after END_HOLD_MS.
+            const atEnd = endIdx >= 0 && (tr.cursor > endIdx || (tr.cursor >= endIdx && tr.lead > endIdx));
+            endSince = atEnd ? endSince || Date.now() : 0;
+            const stillSaying = (got.tail ?? got.level) >= QUIET;
+            if (atEnd && (!stillSaying || Date.now() - endSince >= END_HOLD_MS)) {
+              // "Hasbuk" the moment the voice stops, not after the last hearing (a second or so).
               if (memory && endCue) micCue('end');
               const last = await hear(WINDOW_SECONDS);
               await session.step(last, last.level, true);
