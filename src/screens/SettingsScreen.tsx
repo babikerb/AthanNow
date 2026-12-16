@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import { SymbolView } from 'expo-symbols';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { smooth } from '../design/motion';
-import { Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, AppState, Linking, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 
 import { Swatch } from '../design/Swatch';
 import { colorTokens } from '../design/tokens.generated';
@@ -29,7 +29,11 @@ import {
 import { ATHAN_VOICES, AthanVoice, athanVoice } from '../config/athanVoices';
 import { playAthanPreview, stopAthanPreview } from '../utils/athanPreview';
 import { classifyPermission, type PermissionUIState } from '../utils/permissionState';
+
 import { palette, space } from '../theme/theme';
+
+/** MyDeen on the App Store (App Store Connect's Apple ID for the app, as in eas.json). */
+const APP_STORE_ID = '6778671171';
 
 const PRIVACY_URL = 'https://mydeen.bbabiker.com/privacy';
 
@@ -229,6 +233,14 @@ export default function SettingsScreen() {
 
         <SectionHeader title="About" />
         <ListGroup dividerInset={rowInset}>
+          {/* Straight to the App Store's write-a-review page: unlike iOS's own prompt, always there. */}
+          <ListRow icon="star.fill" tile={palette.tiles.amber} title="Rate MyDeen" onPress={() => Linking.openURL(`https://apps.apple.com/app/id${APP_STORE_ID}?action=write-review`).catch(() => {})} />
+          <ListRow
+            icon="square.and.arrow.up.fill"
+            tile={palette.tiles.green}
+            title="Share MyDeen"
+            onPress={() => Share.share({ message: 'MyDeen: prayer times, the athan, Qibla and the Quran.', url: `https://apps.apple.com/app/id${APP_STORE_ID}` }).catch(() => {})}
+          />
           <ListRow icon="hand.raised.fill" tile={palette.tiles.teal} title="Privacy policy" onPress={() => Linking.openURL(PRIVACY_URL).catch(() => {})} />
           <ListRow icon="heart.fill" tile={palette.tiles.violet} title="Credits" onPress={() => setCreditsOpen(true)} />
           {/* Development builds only: replays first-run setup. */}
