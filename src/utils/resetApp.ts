@@ -1,5 +1,4 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Image } from 'expo-image';
 import { Directory, Paths } from 'expo-file-system';
 import * as Notifications from 'expo-notifications';
 import * as Updates from 'expo-updates';
@@ -49,8 +48,6 @@ export async function resetApp(): Promise<void> {
   await AsyncStorage.clear().catch(() => {});
   // An empty value reads as no data, as before the app first ran.
   await SharedGroupPreferences.setItem(WIDGET_KEY, '', APP_GROUP).catch(() => {});
-  await Image.clearDiskCache().catch(() => {});
-  await Image.clearMemoryCache().catch(() => {});
   emptyDirectory(Paths.document);
   emptyDirectory(Paths.cache);
 

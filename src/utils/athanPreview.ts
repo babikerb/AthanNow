@@ -8,7 +8,7 @@ let sub: { remove: () => void } | null = null;
 /**
  * Plays an athan recording in the app (Settings preview), stopping any preview already playing. The
  * recording is the copy expo-notifications puts in the app bundle for notifications (`file`, e.g.
- * "adhan.wav"), so it isn't shipped a second time inside the JavaScript bundle.
+ * "adhan.caf"), so it isn't shipped a second time inside the JavaScript bundle.
  * expo-audio is loaded on first use, so a build without it simply reports that previews are unavailable.
  * Plays even with the ring/silent switch on silent, since the user asked to hear it.
  */

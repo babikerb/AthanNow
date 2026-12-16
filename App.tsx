@@ -39,8 +39,7 @@ configureNotificationHandler();
 // Screens
 import AthanScreen from './src/screens/AthanScreen';
 import QiblaScreen from './src/screens/QiblaScreen';
-import { QURAN_ENABLED, RECITATION_ENABLED } from './src/config/features';
-import QuranScreen from './src/screens/QuranScreen';
+import { RECITATION_ENABLED } from './src/config/features';
 import MushafScreen from './src/screens/MushafScreen';
 import { RecitationProvider } from './src/recitation/RecitationProvider';
 import { useImmersive } from './src/navigation/immersive';
@@ -109,16 +108,6 @@ function MainTabs() {
             component={MushafScreen}
             options={{
               title: 'Quran',
-              tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('book.closed', focused)
-            } as any}
-          />
-        )}
-        {QURAN_ENABLED && (
-          <Tab.Screen
-            name="Mushaf"
-            component={QuranScreen}
-            options={{
-              title: 'Read',
               tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('book.closed', focused)
             } as any}
           />

@@ -44,11 +44,11 @@
         "expo-notifications",
         {
           "sounds": [
-            "./assets/sounds/adhan.wav",
-            "./assets/sounds/athan-medina.wav",
-            "./assets/sounds/athan-egypt.wav",
-            "./assets/sounds/athan-sudan.wav",
-            "./assets/sounds/athan-almajd.wav"
+            "./assets/sounds/adhan.caf",
+            "./assets/sounds/athan-medina.caf",
+            "./assets/sounds/athan-egypt.caf",
+            "./assets/sounds/athan-sudan.caf",
+            "./assets/sounds/athan-almajd.caf"
           ]
         }
       ],
@@ -78,7 +78,6 @@
           "backgroundColor": "#121316"
         }
       ],
-      "expo-image",
       [
         "expo-audio",
         {

@@ -6,7 +6,6 @@ import { Alert, AppState, Linking, Pressable, ScrollView, StyleSheet, View } fro
 
 import { Swatch } from '../design/Swatch';
 import { colorTokens } from '../design/tokens.generated';
-import { QURAN_ENABLED } from '../config/features';
 import { useOnboarding } from '../context/OnboardingContext';
 import { Appearance, AsrMadhab, PrayerKey, useSettings } from '../context/SettingsContext';
 import { LocationSheet } from '../components/LocationSheet';
@@ -29,7 +28,6 @@ import {
 } from '../utils/notifications';
 import { ATHAN_VOICES, AthanVoice, athanVoice } from '../config/athanVoices';
 import { playAthanPreview, stopAthanPreview } from '../utils/athanPreview';
-import { downloadAllPages, isOfflineDownloaded } from '../utils/mushafCache';
 import { classifyPermission, type PermissionUIState } from '../utils/permissionState';
 import { palette, space } from '../theme/theme';
 
@@ -136,47 +134,6 @@ function NotificationStatus() {
   );
 }
 
-function OfflineQuranRow() {
-  const [state, setState] = useState<'unknown' | 'none' | 'done' | 'failed' | { done: number; total: number }>('unknown');
-  const cancel = useRef({ cancelled: false });
-  useEffect(() => {
-    isOfflineDownloaded().then((d) => setState(d ? 'done' : 'none'));
-    return () => {
-      cancel.current.cancelled = true;
-    };
-  }, []);
-  const start = async () => {
-    haptic.light();
-    cancel.current = { cancelled: false };
-    setState({ done: 0, total: 604 });
-    const ok = await downloadAllPages((done, total) => setState({ done, total }), cancel.current);
-    if (!cancel.current.cancelled) {
-      if (ok) haptic.success();
-      setState(ok ? 'done' : 'failed');
-    }
-  };
-  const footer = 'About 60 MB.';
-  if (typeof state === 'object') {
-    return (
-      <ListGroup footer={footer}>
-        <ListRow title="Downloading pages" value={`${Math.round((state.done / state.total) * 100)}%`} />
-      </ListGroup>
-    );
-  }
-  return (
-    <ListGroup footer={footer}>
-      {state === 'done' ? (
-        <ListRow title="All pages downloaded" />
-      ) : (
-        <ListRow
-          title={state === 'failed' ? 'Some pages didn’t download' : 'Download all pages'}
-          value={state === 'failed' ? 'Try again' : undefined}
-          onPress={state === 'unknown' ? undefined : start}
-        />
-      )}
-    </ListGroup>
-  );
-}
 
 export default function SettingsScreen() {
   const dt = useDesignTheme();
@@ -269,12 +226,6 @@ export default function SettingsScreen() {
           <ListRow icon="accessibility" tile={palette.tiles.blue} title="Accessibility" onPress={() => setAccessibilityOpen(true)} />
         </ListGroup>
 
-        {QURAN_ENABLED && (
-          <>
-            <View style={{ height: dt.spacing.xxl }} />
-            <OfflineQuranRow />
-          </>
-        )}
 
         <SectionHeader title="About" />
         <ListGroup dividerInset={rowInset}>
@@ -325,14 +276,6 @@ export default function SettingsScreen() {
                 subtitle="Half an hour after Fajr"
                 accessory={<Toggle label="Ayah of the day notification" value={settings.notifications.ayahEnabled} onValueChange={(v) => settings.updateNotifications({ ayahEnabled: v })} />}
               />
-              {QURAN_ENABLED && (
-                <ListRow
-                  title="Morning Quran reminder"
-                  accessory={
-                    <Toggle label="Morning Quran reminder" value={settings.notifications.quranMorningEnabled} onValueChange={(v) => settings.updateNotifications({ quranMorningEnabled: v })} />
-                  }
-                />
-              )}
             </ListGroup>
         </ScrollView>
         {/* Its own choices open over it (a sheet presents from the sheet it's in). */}
@@ -530,8 +473,9 @@ function AthanSoundSheet({ visible, onClose }: { visible: boolean; onClose: () =
       setPlaying(null);
       return;
     }
-    if (!v.file) return;
-    const ok = playAthanPreview(v.file, () => setPlaying(null));
+    const file = v.file && athanVoice(v.id).file;
+    if (!file) return;
+    const ok = playAthanPreview(file, () => setPlaying(null));
     setPreviewsUnavailable(!ok);
     setPlaying(ok ? v.id : null);
   };

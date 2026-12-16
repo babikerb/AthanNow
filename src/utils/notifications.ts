@@ -1,11 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { athanVoice } from '../config/athanVoices';
-import { QURAN_ENABLED } from '../config/features';
-
-// Morning Quran is retired (goals have reminders of their own); only the old reader would bring it back.
-const QURAN_TAB = QURAN_ENABLED;
-
 import { PrayerKey, Settings } from '../context/SettingsContext';
 import { getPrayerTimes, lastThirdStart, prayerLabel } from './prayerEngine';
 import { ayahText } from 'quran-reader';
@@ -28,7 +23,7 @@ export const MAX_PENDING = 60;
 /** Whether anything at all should be scheduled. */
 export function anyNotificationEnabled(s: Settings): boolean {
   const n = s.notifications;
-  return Object.values(n.athanEnabled).some(Boolean) || (QURAN_TAB && n.quranMorningEnabled) || n.tahajjudEnabled || n.ayahEnabled;
+  return Object.values(n.athanEnabled).some(Boolean) || n.tahajjudEnabled || n.ayahEnabled;
 }
 
 export function configureNotificationHandler() {
@@ -174,7 +169,7 @@ export function setGoalReminders(plans: GoalReminderPlan[]): Promise<void> {
 
 /**
  * Cancels everything and re-schedules the next `DAYS_AHEAD` days of athan,
- * Tahajjud and morning-Quran notifications based on current settings + location.
+ * Tahajjud notifications based on current settings + location.
  */
 async function rescheduleNotificationsImpl(coords: Coords, settings: Settings): Promise<void> {
   await Notifications.cancelAllScheduledNotificationsAsync();
@@ -273,11 +268,6 @@ async function rescheduleNotificationsImpl(coords: Coords, settings: Settings): 
             { title: `Sunrise at ${clock}`, body: 'Fajr time has ended.', sound: 'default', interruptionLevel: 'timeSensitive' },
             time,
           );
-        }
-
-        // Morning Quran reminder around sunrise.
-        if (QURAN_TAB && notifications.quranMorningEnabled) {
-          await schedule({ title: 'Morning Quran', body: 'A few minutes with the Quran before the day begins.' }, time);
         }
       }
     }
