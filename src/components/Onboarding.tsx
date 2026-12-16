@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLocation } from '../context/LocationContext';
@@ -12,6 +12,7 @@ import { ListGroup, ListRow } from '../design/List';
 import { PressableScale } from '../design/PressableScale';
 import { Swatch } from '../design/Swatch';
 import { Text } from '../design/Text';
+import { Skeleton, SkeletonGroup } from '../design/Skeleton';
 import { SchemeOverride, useTheme } from '../design/theme';
 import { Toggle } from '../design/Toggle';
 import { colorTokens } from '../design/tokens.generated';
@@ -75,6 +76,9 @@ export function Onboarding() {
   const [now, setNow] = useState(new Date());
   const [contentH, setContentH] = useState(260);
   const fade = useRef(new Animated.Value(1)).current;
+  // Leaving: the whole of onboarding fades away over Home, never cut.
+  const leave = useRef(new Animated.Value(1)).current;
+  const leaving = useRef(false);
   const asked = useRef(false);
 
   useEffect(() => {
@@ -142,9 +146,22 @@ export function Onboarding() {
   const next = () => go(index + 1);
 
   const done = () => {
+    if (leaving.current) return;
+    leaving.current = true;
     haptic.success();
     settings.update({ onboardingComplete: true });
-    finish();
+    // The step and its buttons go first, then the sky fades to show Home under it.
+    const end = () => {
+      finish();
+      leaving.current = false;
+      fade.setValue(1);
+      leave.setValue(1);
+    };
+    if (t.reduceMotion) return end();
+    Animated.sequence([
+      Animated.timing(fade, { toValue: 0, duration: 160, useNativeDriver: true }),
+      Animated.timing(leave, { toValue: 0, duration: 420, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+    ]).start(end);
   };
 
   // ---- Layout: the open sky, the step's content, the hills, the buttons on the ink ground ----
@@ -187,7 +204,18 @@ export function Onboarding() {
         { paddingVertical: space.xs },
       )
     ) : (
-      <ActivityIndicator color={tone.text} />
+      // The six times' shape while they're worked out.
+      card(
+        <SkeletonGroup label="Working out today's times" style={{ flex: 1 }}>
+          {Array.from({ length: 6 }, (_, i) => (
+            <View key={i} style={[styles.timeRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: tone.hairline }]}>
+              <Skeleton on="sky" width="30%" height={space.lg} />
+              <Skeleton on="sky" width="22%" height={space.lg} />
+            </View>
+          ))}
+        </SkeletonGroup>,
+        { paddingVertical: space.xs },
+      )
     );
 
   let title = '';
@@ -279,7 +307,7 @@ export function Onboarding() {
   }
 
   return (
-    <View style={[StyleSheet.absoluteFill, styles.root, { backgroundColor: ground }]} accessibilityViewIsModal>
+    <Animated.View style={[StyleSheet.absoluteFill, styles.root, { backgroundColor: ground, opacity: leave }]} accessibilityViewIsModal>
       <View style={StyleSheet.absoluteFill}>
         <SkyScene period={period} width={width} height={height} layout="full" clearTop={topBar} zone={zone} arc={ARC[step]} groundLift={footerH} fadeMs={900} windowsLit />
       </View>
@@ -332,7 +360,7 @@ export function Onboarding() {
       </Animated.View>
 
       <LocationSheet visible={citySheet} onClose={() => setCitySheet(false)} />
-    </View>
+    </Animated.View>
   );
 }
 

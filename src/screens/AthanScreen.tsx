@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Linking, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, Easing, Linking, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -30,7 +30,7 @@ import { getCelestialConfig, getHijriDate, getPrayerTimes, prayerLabel } from '.
 import { formatClock, formatLongDate, localDayAnchor, msToMidnight } from '../utils/time';
 import { refreshWidgetData } from '../utils/widgetData';
 import { AyahOfTheDaySheet, useAyahOfTheDay } from '../components/quran/AyahOfTheDay';
-import { arabicStyle, colors, palette, radius, space, TOUCH_TARGET } from '../theme/theme';
+import { arabicStyle, colors, motion, palette, radius, space, TOUCH_TARGET } from '../theme/theme';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const DEBUG_PERIODS: ScenePeriod[] = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha', 'night'];
@@ -343,24 +343,55 @@ export default function AthanScreen() {
     if (hasRestored && prayerData && zone) publishHomeSky({ period, arc, lights, weather, zone, clearTop: chromeH, groundLift, blend, moon });
   }, [hasRestored, !!prayerData, zone, period, arc, lights, weather, chromeH, groundLift, blend, moon]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The first time, the page comes in under the loading layer, and the layer (sky and skeleton
+  // together) fades away from over it once the page is measured: nothing appears at once, and the
+  // glass on the page never fades itself.
+  const pageReady = topH > 0 && ayahH > 0;
+  const [cover, setCover] = useState(!prayerData);
+  const coverOpacity = useRef(new Animated.Value(1)).current;
+  const [coverLate, setCoverLate] = useState(false);
+  useEffect(() => {
+    if (!prayerData) {
+      coverOpacity.setValue(1);
+      setCover(true);
+      return;
+    }
+    if (!cover) return;
+    // Never kept over the page for long: measured or not, it goes after a moment.
+    if (!pageReady && !coverLate) {
+      const id = setTimeout(() => setCoverLate(true), 1500);
+      return () => clearTimeout(id);
+    }
+    Animated.timing(coverOpacity, { toValue: 0, duration: t.reduceMotion ? motion.duration.micro : motion.duration.emphasis, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(({ finished }) => {
+      if (finished) setCover(false);
+    });
+  }, [!!prayerData, pageReady, cover, coverLate]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // While the times are worked out: the night sky with the page's shape over it (the place, the next
+  // prayer and its count, the day's times).
+  const loadingLayer = (
+    <>
+      <SkyScene period="night" width={winW} height={winH} layout="full" clearTop={chromeH} groundLift={groundLift} />
+      <SkeletonGroup label="Loading prayer times" style={{ position: 'absolute', left: 0, right: 0, top: insets.top + t.spacing.sm, paddingHorizontal: t.spacing.xl, gap: t.spacing.md }}>
+        <Skeleton on="sky" width="35%" height={t.spacing.lg} round />
+        <View style={{ height: t.spacing.xxl }} />
+        <Skeleton on="sky" width="55%" height={t.spacing.huge} />
+        <Skeleton on="sky" width="40%" height={t.spacing.lg} />
+        <View style={{ height: t.spacing.xxxl }} />
+        {Array.from({ length: 6 }, (_, i) => (
+          <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: t.spacing.sm }}>
+            <Skeleton on="sky" width="25%" height={t.spacing.lg} />
+            <Skeleton on="sky" width="20%" height={t.spacing.lg} />
+          </View>
+        ))}
+      </SkeletonGroup>
+    </>
+  );
+
   if (!prayerData) {
     return (
       <View style={[styles.container, { backgroundColor: SCENES.night.full.sky[0][0] }]}>
-        <SkyScene key={skyKey} period="night" width={winW} height={winH} layout="full" clearTop={chromeH} groundLift={groundLift} />
-        {/* The page's shape while the times are worked out: the place, the next prayer and its count, the day's times. */}
-        <SkeletonGroup label="Loading prayer times" style={{ position: 'absolute', left: 0, right: 0, top: insets.top + t.spacing.sm, paddingHorizontal: t.spacing.xl, gap: t.spacing.md }}>
-          <Skeleton on="sky" width="35%" height={t.spacing.lg} round />
-          <View style={{ height: t.spacing.xxl }} />
-          <Skeleton on="sky" width="55%" height={t.spacing.huge} />
-          <Skeleton on="sky" width="40%" height={t.spacing.lg} />
-          <View style={{ height: t.spacing.xxxl }} />
-          {Array.from({ length: 6 }, (_, i) => (
-            <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: t.spacing.sm }}>
-              <Skeleton on="sky" width="25%" height={t.spacing.lg} />
-              <Skeleton on="sky" width="20%" height={t.spacing.lg} />
-            </View>
-          ))}
-        </SkeletonGroup>
+        {loadingLayer}
         {locationSheet}
       </View>
     );
@@ -660,6 +691,11 @@ export default function AthanScreen() {
         <View style={{ height: large ? groundLift + t.spacing.xxl : bottomReserve }} />
       </HomePage>
 
+      {cover ? (
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: coverOpacity, backgroundColor: SCENES.night.full.sky[0][0] }]}>
+          {loadingLayer}
+        </Animated.View>
+      ) : null}
       {locationSheet}
       <AyahOfTheDaySheet
         visible={ayahOpen}
