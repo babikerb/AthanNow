@@ -678,13 +678,14 @@ export default function AthanScreen() {
             style={styles.ayahCard}
           >
           <View style={[styles.ayahTeaser, quiet && styles.quiet]}>
-            <View style={styles.flex}>
+            <View style={[styles.flex, { gap: space.xxs }]}>
               <Text variant="caption" numberOfLines={1} style={[ink2, { fontWeight: '600', fontVariant: ['tabular-nums'] }]}>
-                {`Ayah of the day: ${ayahToday.ref}`}
+                {`Ayah of the day: ${ayahToday.title} ${ayahToday.ref}`}
               </Text>
               {/* The start of its meaning, to draw a tap. */}
               <Text variant="footnote" numberOfLines={2} style={ink}>
-                {ayahToday.translation}
+                {/* The translator's added words read without their brackets in a preview. */}
+                {ayahToday.translation.replace(/[\[\]]/g, '')}
               </Text>
             </View>
             <SymbolView name="chevron.right" size={12} weight="semibold" tintColor={tone.secondary} style={{ width: space.md, height: space.md }} />
@@ -812,7 +813,7 @@ const styles = StyleSheet.create({
   dates: { alignItems: 'flex-end', flexShrink: 0, maxWidth: '50%' },
   quiet: { opacity: 0.72 },
   ayahTeaser: { flexDirection: 'row', alignItems: 'center', gap: space.sm, alignSelf: 'stretch' },
-  ayahCard: { minHeight: TOUCH_TARGET + space.md, paddingHorizontal: space.lg, paddingVertical: space.sm, borderRadius: radius.card, borderCurve: 'continuous' },
+  ayahCard: { minHeight: TOUCH_TARGET + space.md, paddingHorizontal: space.lg, paddingVertical: space.md, borderRadius: radius.card, borderCurve: 'continuous' },
   listHead: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: space.md },
   devClock: { position: 'absolute', bottom: 4, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.sm, borderRadius: radius.sm, backgroundColor: colors.dark.scrim },
   devTrack: { width: 170, height: 28, justifyContent: 'center' },
