@@ -311,7 +311,9 @@ export default function AthanScreen() {
   // The whole illustration sits above the tab bar; under the bar is solid ground in the skyline's ink.
   const groundLift = tabBarHeight;
   // The page runs down over the hills to just above the tab bar: no band of empty sky left at the foot.
-  const bottomReserve = groundLift + t.spacing.lg;
+  // Clear of the floating tab bar by about as much as the ayah card sits under the list (the bar
+  // stands a little taller than its reported height, so a plain gap looked almost touching).
+  const bottomReserve = groundLift + t.spacing.xxxl;
   const thirdsH = t.spacing.sm + 20 * fs;
   // Hero (name + countdown).
   const heroText = 68 * Math.min(fs, 1.3) + 30 * fs;
