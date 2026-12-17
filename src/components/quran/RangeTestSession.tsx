@@ -581,19 +581,11 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
           {skipped ? null : <RNText style={{ ...arabicStyle('name'), color: t.c.textSecondary }}>حَسْبُك</RNText>}
         </View>
       );
-    } else if (count != null) {
-      // The lead-in: the round's words, its opening ones written in one at a time, under the round's number.
-      body = (
-        <View style={{ flex: 1, justifyContent: 'center', gap: t.spacing.lg }} accessible accessibilityLiveRegion="assertive" accessibilityLabel={`Round ${index + 1} of ${rounds.length}. Get ready`}>
-          <Text variant="footnote" color="textSecondary" style={{ textAlign: 'center' }}>
-            {`Round ${index + 1} of ${rounds.length}`}
-          </Text>
-          {words.laid}
-        </View>
-      );
     } else if (frozen) {
       body = <View style={{ flex: 1, justifyContent: 'center' }}>{words.laid}</View>;
     } else {
+      // The round's words: the same card through its lead-in (the opening words written in at its top)
+      // and its listening, so nothing is laid out again or fades as listening starts.
       body = (
         <ScrollView ref={scroller} onLayout={(e) => (layout.current.view = e.nativeEvent.layout.height)} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} showsVerticalScrollIndicator={false}>
           {/* The words fade in over their skeleton when the page comes (the card thrown away keeps them still). */}
