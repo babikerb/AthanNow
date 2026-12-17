@@ -45,7 +45,9 @@ function endsThought(surah: number, ayah: number): boolean {
   }
 }
 /** How long a round's result shows ("hasbuk" said) before the next card comes. */
-const RESULT_MS = 2000;
+const RESULT_MS = 3200;
+/** How long a skipped round's card stays before it goes. */
+const SKIP_MS = 1500;
 // A card thrown off the stack (a count, a round done, a round skipped).
 const THROW_MS = 420;
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
@@ -73,7 +75,7 @@ const placeOf = (r: Round) => {
 const resultTitle = (r: Result) =>
   r.kind === 'clean' ? 'Clean' : r.kind === 'skipped' ? 'Skipped' : r.slips > 1 ? `${r.slips} slips` : r.kind === 'wrong' ? 'A word said differently' : 'A word missed';
 const resultDetail = (r: Result) =>
-  r.peeks ? (r.peeks === 1 ? 'One word peeked' : `${r.peeks} words peeked`) : r.kind === 'clean' ? 'All from memory' : 'Marked on the page';
+  r.kind === 'skipped' ? 'In the ones to test again' : r.peeks ? (r.peeks === 1 ? 'One word peeked' : `${r.peeks} words peeked`) : r.kind === 'clean' ? 'All from memory' : 'Marked on the page';
 const resultLabel = (r: Result) =>
   r.kind === 'clean' ? (r.peeks ? `Clean, ${r.peeks} peeked` : 'Clean') : r.kind === 'skipped' ? 'Skipped' : r.kind === 'wrong' ? (r.slips > 1 ? `${r.slips} slips` : 'A word said differently') : r.slips > 1 ? `${r.slips} slips` : 'A word missed';
 
@@ -122,6 +124,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   // A round's end on the card: its mark comes in, then what's on the card slides away (inside the
   // glass, on the native driver: the glass itself never moves or fades).
   const markIn = React.useRef(new Animated.Value(0)).current;
+  const skipDir = React.useRef<1 | -1>(1);
   // The cards are solid (glass can't be turned or thrown and still be drawn), so a card leaves as
   // a whole, on the native driver: thrown when a count or a round is over.
   const fly = React.useRef(new Animated.Value(0)).current;
@@ -374,22 +377,21 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       if (skipped) micCue('end');
       setShowing(result);
       const id = open.current;
-      if (!skipped) {
-        markIn.setValue(0);
-        Animated.spring(markIn, { toValue: 1, damping: 14, stiffness: 180, mass: 1, useNativeDriver: true }).start();
-      }
+      // The ring draws round once, smoothly (a spring overshoots and the ring wraps past its end).
+      markIn.setValue(t.reduceMotion ? 1 : 0);
+      Animated.timing(markIn, { toValue: 1, duration: t.reduceMotion ? 0 : 560, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
       setTimeout(() => {
         if (open.current !== id) return;
-        // The round's card, with its tick or cross, thrown off the stack; the next is under it.
-        if (!skipped) throwCard.current(-1, 0, false);
+        // The round's card, with what happened on it, thrown off the stack; the next is under it.
+        throwCard.current(skipped ? skipDir.current : -1, 0, false);
         setResults((rs) => [...rs, result]);
         setShowing(null);
         // The next card comes up and counts in.
         if (index + 1 < rounds.length) countIn(index + 1);
         setIndex(index + 1);
-      }, skipped ? 0 : RESULT_MS);
+      }, skipped ? SKIP_MS : RESULT_MS);
     },
-    [round, card, passage, index, rounds.length, countIn, markIn],
+    [round, card, passage, index, rounds.length, countIn, markIn, t.reduceMotion],
   );
 
   // A round recited to its end.
@@ -399,7 +401,8 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
 
   const skip = useCallback(async (from = 0) => {
     if (showing || count != null) return;
-    throwCard.current(from < 0 ? -1 : 1, from, true);
+    // The card says Skipped for a moment, then goes the way it was sent.
+    skipDir.current = from < 0 ? -1 : 1;
     await follow.stop();
     settle(true);
   }, [follow, settle, showing, count]);
@@ -407,7 +410,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   const status = (() => {
     if (!rounds.length) return '';
     // A round's end is told on the card itself.
-    if (showing) return showing.kind === 'skipped' ? resultLabel(showing) : '';
+    if (showing) return '';
     if (count != null) return 'Get ready';
     switch (follow.phase.kind) {
       case 'downloading':
@@ -522,13 +525,14 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   const faceFor = (frozen: boolean): React.ReactNode => {
     if (!round) return null;
     let body: React.ReactNode;
-    if (showing && showing.kind !== 'skipped') {
+    if (showing) {
       // The round's end, in the count's own shape: its ring drawn round in the result's colour with a
       // tick or a cross inside, what happened in the display face, and hasbuk quietly beneath.
       const good = showing.kind === 'clean';
-      const tone = good ? t.c.success : t.c.danger;
+      const skipped = showing.kind === 'skipped';
+      const tone = skipped ? t.c.glyphQuiet : good ? t.c.success : t.c.danger;
       body = (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: t.spacing.md }} accessible accessibilityLiveRegion="assertive" accessibilityLabel={`Hasbuk. ${resultLabel(showing)}`}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: t.spacing.md }} accessible accessibilityLiveRegion="assertive" accessibilityLabel={skipped ? 'Skipped' : `Hasbuk. ${resultLabel(showing)}`}>
           <Text variant="footnote" color="textSecondary">
             {`Round ${index + 1}`}
           </Text>
@@ -551,7 +555,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
             </Svg>
             <Animated.View style={{ opacity: frozen ? 1 : markIn, transform: [{ scale: frozen ? 1 : markIn.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }] }}>
               <SymbolView
-                name={good ? 'checkmark' : 'xmark'}
+                name={skipped ? 'forward.end.fill' : good ? 'checkmark' : 'xmark'}
                 weight="semibold"
                 size={space.xxxl}
                 tintColor={tone}
@@ -568,7 +572,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
               {resultDetail(showing)}
             </Text>
           </View>
-          <RNText style={{ ...arabicStyle('name'), color: t.c.textSecondary }}>حَسْبُك</RNText>
+          {skipped ? null : <RNText style={{ ...arabicStyle('name'), color: t.c.textSecondary }}>حَسْبُك</RNText>}
         </View>
       );
     } else if (count != null) {
@@ -730,7 +734,6 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
               >
                 <CardFace tint={leaving.tint}>
                   <View style={{ flex: 1, padding: t.spacing.xl }}>{leaving.face}</View>
-                  {leaving.skip ? <SkipFace opacity={1} /> : null}
                 </CardFace>
               </Animated.View>
             ) : null}
@@ -790,23 +793,5 @@ function CardFace({ tint, children }: { tint: string; children?: React.ReactNode
 }
 
 /** The card turning red as it's pushed away: skipped. */
-function SkipFace({ opacity }: { opacity: Animated.AnimatedInterpolation<number> | number }) {
-  const t = useTheme();
-  // A skipped card, calm as it goes: the count's ring, empty, with the skip glyph, on the screen's own surface.
-  return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity, backgroundColor: t.c.surface2, alignItems: 'center', justifyContent: 'center', gap: t.spacing.md }]}>
-      <View style={{ width: RING, height: RING, alignItems: 'center', justifyContent: 'center' }}>
-        <Svg width={RING} height={RING} style={StyleSheet.absoluteFill}>
-          <Circle cx={RING / 2} cy={RING / 2} r={RING_R} stroke={t.c.text} strokeOpacity={0.12} strokeWidth={space.xs} fill="none" />
-        </Svg>
-        <SymbolView name="forward.end.fill" size={space.xxl} tintColor={t.c.glyphQuiet} style={{ width: space.xxxl, height: space.xxxl }} />
-      </View>
-      <Text variant="title2" style={{ fontFamily: t.type('display').fontFamily }}>
-        Skipped
-      </Text>
-    </Animated.View>
-  );
-}
-
 /** Redrawn only when what it's given changes (the reader redraws often while a recitation is followed). */
 export const RangeTestSession = React.memo(RangeTestSessionBody);

@@ -20,7 +20,8 @@ import { space } from '../theme/theme';
 // The Qibla instrument is always night, in either app appearance (BRAND.md), so it reads the dark tokens directly.
 const c = colorTokens.dark;
 
-const KAABA = require('../../assets/kaaba.png');
+// The tab bar's Kaaba (scripts/draw-kaaba.py): one design everywhere.
+const KAABA = require('../../assets/kaaba-tab.png');
 const KAABA_SIZE = 22;
 
 const DIAL = 300;

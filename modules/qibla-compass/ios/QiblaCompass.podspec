@@ -18,6 +18,6 @@ Pod::Spec.new do |s|
   s.dependency 'ExpoModulesCore'
 
   s.source_files = '*.{h,m,mm,swift}'
-  # The Kaaba glyph the marker on the rim uses (the same image as assets/kaaba.png).
+  # The Kaaba glyph the marker on the rim uses (drawn by scripts/draw-kaaba.py, the same design as the tab bar's).
   s.resource_bundles = { 'QiblaCompassAssets' => ['Assets/*.png'] }
 end

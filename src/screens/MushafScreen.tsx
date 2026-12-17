@@ -206,6 +206,9 @@ function Reader({ display }: { display: Display }) {
   const pageOpacity = useMemo(() => push.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), [push]);
   // The page fading in: the bars wait for it (glass never drawn while its page is still fading).
   const fadingIn = useRef(false);
+  // The bars' glass is only made once the page is fully in: glass first drawn inside a view below full
+  // opacity (the page fading in) can come up flat, without its glass, and stay so.
+  const [barsIn, setBarsIn] = useState(false);
   useEffect(() => {
     if (fadingIn.current) return;
     Animated.spring(chrome, {
@@ -263,7 +266,11 @@ function Reader({ display }: { display: Display }) {
       useNativeDriver: true,
     }).start(() => {
       fadingIn.current = false;
-      Animated.spring(chrome, { toValue: 0, stiffness: 320, damping: 34, mass: 1, useNativeDriver: true }).start();
+      setBarsIn(true);
+      // A frame for the glass to be made where it waits (away), then in.
+      requestAnimationFrame(() =>
+        Animated.spring(chrome, { toValue: 0, stiffness: 320, damping: 34, mass: 1, useNativeDriver: true }).start(),
+      );
     });
   }, [push, chrome, t.reduceMotion]);
 
@@ -279,6 +286,7 @@ function Reader({ display }: { display: Display }) {
     ]).start(() => {
       setHidden(false);
       readingRef.current = false;
+      setBarsIn(false);
       setReading(false);
     });
   }, [push, chrome, t.reduceMotion]);
@@ -840,6 +848,7 @@ function Reader({ display }: { display: Display }) {
                     </Text>
                   </Animated.View>
                 )}
+                {barsIn ? (
                 <Animated.View
                   pointerEvents={hidden ? "none" : "box-none"}
                   accessibilityElementsHidden={hidden}
@@ -902,10 +911,12 @@ function Reader({ display }: { display: Display }) {
                 </View>
                 </SchemeOverride>
                 </Animated.View>
+                ) : null}
 
                 <SchemeOverride scheme={pagePalette.dark ? "dark" : "light"}>
                 {/* The foot: the player as a card of glass floating over the page, and under it round
                     glass buttons, the page's options and, away from the recitation, the way back. */}
+                {barsIn ? (
                 <Animated.View
                     pointerEvents={hidden ? "none" : "box-none"}
                     accessibilityElementsHidden={hidden}
@@ -1032,6 +1043,7 @@ ${follow.debug.heard || "(nothing yet)"}`}
                       </Glass>
                     ) : null}
                   </Animated.View>
+                ) : null}
                 {landscape || pageDrawsOwn ? null : (
                   // Flowing text alone: its number at the foot: on the right of odd pages
                   // (Al-Fatihah) and the left of even ones (Al-Baqarah), as the pages of a book face.
