@@ -22,7 +22,7 @@ import { haptic, withTap } from '../design/haptics';
 import { Text } from '../design/Text';
 import { Skeleton, SkeletonGroup } from '../design/Skeleton';
 import { SchemeOverride, useTheme } from '../design/theme';
-import { GlassButton } from '../design/Glass';
+import { Glass, GlassButton } from '../design/Glass';
 import { useNotificationScheduler } from '../hooks/useNotificationScheduler';
 import { useFocusedStatusBar } from '../hooks/useStatusBar';
 import { useTabBarHeight } from '../hooks/useTabBarHeight';
@@ -312,16 +312,13 @@ export default function AthanScreen() {
   const groundLift = tabBarHeight;
   // The page runs down over the hills to just above the tab bar: no band of empty sky left at the foot.
   const bottomReserve = groundLift + t.spacing.lg;
-  const unresolvedNow = !location.isManual && hasRestored;
-  const hasNotice = !!movedTo || (unresolvedNow ? status === 'denied' || status === 'error' || status === 'idle' : !!travelMismatch);
   const thirdsH = t.spacing.sm + 20 * fs;
-  const noticeH = hasNotice ? t.spacing.md + 18 * fs * 2 + 4 + 44 : 0;
   // Hero (name + countdown).
   const heroText = 68 * Math.min(fs, 1.3) + 30 * fs;
   const rowFull = Math.max(44, 24 * fs + 16);
   const rowTight = Math.max(36, 24 * fs + 8);
   const needs = (row: number, rule: boolean, zoneMin: number, night = true) =>
-    topBlock + zoneMin + heroText + (rule ? t.spacing.sm + 2 : 0) + t.spacing.md + 6 * row + (night ? thirdsH : 0) + ayahBlock + noticeH + bottomReserve;
+    topBlock + zoneMin + heroText + (rule ? t.spacing.sm + 2 : 0) + t.spacing.md + 6 * row + (night ? thirdsH : 0) + ayahBlock + bottomReserve;
   const fits = (row: number, rule: boolean, zoneMin: number, night = true) => needs(row, rule, zoneMin, night) <= winH;
   const rowSnug = Math.max(32, 22 * fs + 6);
   const level = fits(rowFull, true, 72) ? 0 : fits(rowTight, true, 72) ? 1 : fits(rowTight, false, 72) ? 2 : fits(rowTight, false, 36) ? 3 : fits(rowSnug, false, 24) ? 4 : 5;
@@ -447,7 +444,7 @@ export default function AthanScreen() {
             }
           : null;
   const notice: Notice | null = movedTo
-    ? { text: `Times are now for ${movedTo}.`, actions: [{ label: 'Got it', onPress: () => setMovedTo(null) }] }
+    ? { text: `Times are now for ${movedTo}.`, actions: [] }
     : stateNotice;
 
   const monthName = now.toLocaleDateString('en-US', { month: 'long', timeZone: tz });
@@ -636,20 +633,6 @@ export default function AthanScreen() {
             )}
           </View>
 
-          {notice && (
-            <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.md }}>
-              <Text variant="footnote" style={ink2}>
-                {notice.text}
-              </Text>
-              <View style={styles.noticeActions}>
-                <SchemeOverride scheme={glassScheme}>
-                  {notice.actions.map((a) => (
-                    <Button key={a.label} variant="secondary" label={a.label} onPress={a.onPress} />
-                  ))}
-                </SchemeOverride>
-              </View>
-            </View>
-          )}
         </View>
 
         {/* Room left over is shared out evenly: as much here, above the ayah of the day, as in the
@@ -696,6 +679,9 @@ export default function AthanScreen() {
           {loadingLayer}
         </Animated.View>
       ) : null}
+      {/* What Home has to say (a new city, location off), floating over the top for a moment: it
+          never moves the page. */}
+      <HomeToast notice={notice} top={insets.top + t.spacing.sm} gutter={gutter} scheme={glassScheme} onGone={() => setMovedTo(null)} />
       {locationSheet}
       <AyahOfTheDaySheet
         visible={ayahOpen}
@@ -712,6 +698,68 @@ export default function AthanScreen() {
       >
         <CalendarScreen ref={calendarRef} inSheet />
       </Sheet>
+    </View>
+  );
+}
+
+type HomeNotice = { text: string; actions: { label: string; onPress: () => void }[] };
+
+/**
+ * A notice as a toast: glass over the top of the page for a few seconds, each notice once a launch.
+ * It shows and goes without a fade or slide (nothing may move or fade the glass), and is read out to
+ * VoiceOver. A tap on it, or on one of its actions, puts it away.
+ */
+function HomeToast({ notice, top, gutter, scheme, onGone }: { notice: HomeNotice | null; top: number; gutter: number; scheme: 'light' | 'dark'; onGone: () => void }) {
+  const t = useTheme();
+  const seen = useRef(new Set<string>());
+  const [shown, setShown] = useState<HomeNotice | null>(null);
+  const goneRef = useRef(onGone);
+  goneRef.current = onGone;
+  const key = notice?.text ?? null;
+  useEffect(() => {
+    if (!notice || !key || seen.current.has(key)) return;
+    seen.current.add(key);
+    setShown(notice);
+    AccessibilityInfo.announceForAccessibility(notice.text);
+    // Long enough to read it and reach an action.
+    const id = setTimeout(() => {
+      setShown(null);
+      goneRef.current();
+    }, notice.actions.length > 1 ? 8000 : 4500);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  if (!shown) return null;
+  const away = () => {
+    setShown(null);
+    goneRef.current();
+  };
+  return (
+    <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { paddingTop: top, paddingHorizontal: gutter }]}>
+      <SchemeOverride scheme={scheme}>
+        <Glass style={{ borderRadius: radius.card, borderCurve: 'continuous', padding: t.spacing.lg, gap: t.spacing.md }}>
+          <Pressable onPress={away} accessibilityRole="button" accessibilityLabel={shown.text} accessibilityHint="Puts this away">
+            <Text variant="subhead" style={{ fontWeight: '600' }}>
+              {shown.text}
+            </Text>
+          </Pressable>
+          {shown.actions.length ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.sm }}>
+              {shown.actions.map((a) => (
+                <Button
+                  key={a.label}
+                  variant="secondary"
+                  label={a.label}
+                  onPress={() => {
+                    away();
+                    a.onPress();
+                  }}
+                />
+              ))}
+            </View>
+          ) : null}
+        </Glass>
+      </SchemeOverride>
     </View>
   );
 }
@@ -816,6 +864,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   prayerBox: { position: 'absolute', top: 0, borderRadius: radius.control, borderCurve: 'continuous' },
   rowLabel: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm, flexShrink: 1 },
-  noticeActions: { flexDirection: 'row', gap: space.xl, marginTop: space.xs },
   debug: { position: 'absolute', bottom: 4, paddingHorizontal: space.sm, paddingVertical: space.xs, borderRadius: radius.sm, backgroundColor: colors.dark.scrim },
 });
