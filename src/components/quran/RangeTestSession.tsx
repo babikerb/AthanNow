@@ -51,12 +51,13 @@ const SKIP_MS = 1500;
 // A card thrown off the stack (a count, a round done, a round skipped).
 const THROW_MS = 420;
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-// The count's ring.
+// The ring a round's result is drawn in.
 const RING = space.giant * 2 + space.xxxl;
 const RING_R = RING / 2 - space.xs;
 const RING_C = 2 * Math.PI * RING_R;
-/** The count before each round, in seconds, as Tarteel counts in a question. */
-const COUNT_FROM = 3;
+/** The lead-in before each round: a moon waxing from new to full, a phase at a time, then the words. */
+const MOON = ['moonphase.new.moon', 'moonphase.waxing.crescent', 'moonphase.first.quarter', 'moonphase.waxing.gibbous', 'moonphase.full.moon'] as const;
+const MOON_STEP_MS = 480;
 /** Each card's glass has its own tint. */
 const tintOf = (i: number) => palette.testCards[i % palette.testCards.length];
 
@@ -129,7 +130,6 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   // a whole, on the native driver: thrown when a count or a round is over.
   const fly = React.useRef(new Animated.Value(0)).current;
   const arrive = React.useRef(new Animated.Value(1)).current;
-  const ring = React.useRef(new Animated.Value(0)).current;
   const [leaving, setLeaving] = useState<{ id: number; tint: string; face: React.ReactNode; dir: number; from: number; skip: boolean } | null>(null);
   // The card on top as it is now, and the way to throw it: read from the count's timer and the
   // round's end, which outlive the render they were made in.
@@ -145,30 +145,23 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   const countIn = useCallback((round: number) => {
     if (counting.current) clearInterval(counting.current);
     const id = open.current;
-    setCount(COUNT_FROM);
+    // One card for the round from the start: its place, and a moon waxing to full; then its words.
+    let n = 0;
+    setCount(0);
     haptic.select();
-    const fill = () => {
-      ring.setValue(0);
-      Animated.timing(ring, { toValue: 1, duration: 1000, easing: Easing.linear, useNativeDriver: false }).start();
-    };
-    fill();
-    let n = COUNT_FROM;
     counting.current = setInterval(() => {
-      n--;
-      // Each number on a card of its own, thrown as the next comes.
-      throwCard.current(1, 0, false);
-      if (n > 0) {
+      n++;
+      if (n < MOON.length) {
         setCount(n);
-        haptic.select();
-        fill();
+        if (n === MOON.length - 1) haptic.select();
         return;
       }
       if (counting.current) clearInterval(counting.current);
       counting.current = null;
       setCount(null);
       if (open.current === id) setReady(round);
-    }, 1000);
-  }, [ring]);
+    }, MOON_STEP_MS);
+  }, []);
   useEffect(() => () => void (counting.current && clearInterval(counting.current)), []);
   const finished = rounds.length > 0 && results.length >= rounds.length;
   // A test gone well (at least half its rounds clean) is a good moment to ask for a rating.
@@ -576,31 +569,21 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
         </View>
       );
     } else if (count != null) {
-      // The count in: a card for each number, its ring filling over the second.
+      // The lead-in: the round and where it is, and a moon waxing to full; the words come when it's full.
       body = (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: t.spacing.md }} accessible accessibilityLiveRegion="assertive" accessibilityLabel={`Round ${index + 1} in ${count}`}>
-          <Text variant="footnote" color="textSecondary">
-            {`Round ${index + 1}`}
-          </Text>
-          <View style={{ width: RING, height: RING, alignItems: 'center', justifyContent: 'center' }}>
-            <Svg width={RING} height={RING} style={StyleSheet.absoluteFill}>
-              <Circle cx={RING / 2} cy={RING / 2} r={RING_R} stroke={t.c.text} strokeOpacity={0.12} strokeWidth={space.xs} fill="none" />
-              <AnimatedCircle
-                cx={RING / 2}
-                cy={RING / 2}
-                r={RING_R}
-                stroke={t.c.text}
-                strokeWidth={space.xs}
-                strokeLinecap="round"
-                fill="none"
-                strokeDasharray={`${RING_C} ${RING_C}`}
-                strokeDashoffset={frozen ? 0 : ring.interpolate({ inputRange: [0, 1], outputRange: [RING_C, 0] })}
-                rotation={-90}
-                origin={`${RING / 2}, ${RING / 2}`}
-              />
-            </Svg>
-            <Text variant="hero" style={{ fontVariant: ['tabular-nums'] }}>
-              {String(count)}
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: t.spacing.lg }} accessible accessibilityLiveRegion="assertive" accessibilityLabel={`Round ${index + 1} of ${rounds.length}${placeHidden ? '' : `, ${placeOf(round)}`}. Get ready`}>
+          <SymbolView
+            name={MOON[Math.min(count, MOON.length - 1)]}
+            size={space.giant + space.xxl}
+            tintColor={t.c.accent}
+            style={{ width: space.giant + space.xxl, height: space.giant + space.xxl }}
+          />
+          <View style={{ alignItems: 'center', gap: t.spacing.xxs }}>
+            <Text variant="footnote" color="textSecondary">
+              {`Round ${index + 1} of ${rounds.length}`}
+            </Text>
+            <Text variant="title2" style={{ fontFamily: t.type('display').fontFamily, textAlign: 'center' }}>
+              {placeHidden ? 'From memory' : placeOf(round)}
             </Text>
           </View>
         </View>
@@ -629,8 +612,8 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       </>
     );
   };
-  // Each number of the count on a card of its own colour; then the round's.
-  const topTint = tintOf(count != null ? index + count : index);
+  // Each round's card in a colour of its own, from its lead-in to its end.
+  const topTint = tintOf(index);
   const topFace = faceFor(false);
   faceNow.current = round ? { face: faceFor(true), tint: topTint } : null;
   throwCard.current = (dir, from, skip) => {
@@ -646,7 +629,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   useEffect(() => {
     arrive.setValue(t.reduceMotion ? 1 : 0);
     Animated.timing(arrive, { toValue: 1, duration: 260, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
-  }, [index, count == null]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [index]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The screen coming up, and going: the cover fades away from over it, and back before it closes.
   const cover = React.useRef(new Animated.Value(1)).current;
