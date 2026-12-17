@@ -7,13 +7,13 @@ import React from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { getSurah } from '../../data/surahs';
-import { PressableScale } from '../../design/PressableScale';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
 import { clock } from '../../recitation/format';
 import { RECITERS } from '../../recitation/reciters';
 import { PLAYBACK_RATES, useRecitation, useRecitationProgress, useRecitationWord } from '../../recitation/RecitationProvider';
 import { NativeMenu } from '../NativeMenu';
+import { Button } from '../../design/Button';
 import { IconButton } from '../../design/IconButton';
 import { Scrubber } from '../recitation/Scrubber';
 import { TapTarget } from '../recitation/TapTarget';
@@ -152,11 +152,7 @@ function PagePlayerBody({ onPlayPage, onBackToRecitation, flush, leading }: { on
 
       {/* Away from the page being recited: a way back, quietly. */}
       {onBackToRecitation ? (
-        <PressableScale haptic="select" onPress={onBackToRecitation} accessibilityRole="button" accessibilityHint="Turns to the page being recited" hitSlop={{ top: 8, bottom: 8 }}>
-          <Text variant="footnote" style={{ textAlign: 'center', color: t.c.accentText, fontWeight: '600', paddingVertical: space.xs }}>
-            Back to the recitation
-          </Text>
-        </PressableScale>
+        <Button variant="secondary" label="Back to the recitation" accessibilityHint="Turns to the page being recited" onPress={onBackToRecitation} style={{ alignSelf: 'center' }} />
       ) : null}
     </View>
   );

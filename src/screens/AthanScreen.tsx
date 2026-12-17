@@ -642,13 +642,11 @@ export default function AthanScreen() {
                 {notice.text}
               </Text>
               <View style={styles.noticeActions}>
-                {notice.actions.map((a) => (
-                  <Pressable key={a.label} onPress={withTap(a.onPress)} hitSlop={8} accessibilityRole="button" style={({ pressed }) => [styles.noticeAction, { opacity: pressed ? 0.6 : 1 }]}>
-                    <Text variant="subhead" style={[ink, { fontWeight: '600' }]}>
-                      {a.label}
-                    </Text>
-                  </Pressable>
-                ))}
+                <SchemeOverride scheme={glassScheme}>
+                  {notice.actions.map((a) => (
+                    <Button key={a.label} variant="secondary" label={a.label} onPress={a.onPress} />
+                  ))}
+                </SchemeOverride>
               </View>
             </View>
           )}
@@ -819,6 +817,5 @@ const styles = StyleSheet.create({
   prayerBox: { position: 'absolute', top: 0, borderRadius: radius.control, borderCurve: 'continuous' },
   rowLabel: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm, flexShrink: 1 },
   noticeActions: { flexDirection: 'row', gap: space.xl, marginTop: space.xs },
-  noticeAction: { minHeight: 44, justifyContent: 'center' },
   debug: { position: 'absolute', bottom: 4, paddingHorizontal: space.sm, paddingVertical: space.xs, borderRadius: radius.sm, backgroundColor: colors.dark.scrim },
 });

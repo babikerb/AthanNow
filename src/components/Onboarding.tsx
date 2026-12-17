@@ -1,13 +1,13 @@
-import { SymbolView } from 'expo-symbols';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Linking, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useLocation } from '../context/LocationContext';
 import { useOnboarding } from '../context/OnboardingContext';
 import { Appearance, AsrMadhab, PrayerKey, useSettings } from '../context/SettingsContext';
 import { Button } from '../design/Button';
-import { haptic, withTap } from '../design/haptics';
+import { IconButton } from '../design/IconButton';
+import { haptic } from '../design/haptics';
 import { ListGroup, ListRow } from '../design/List';
 import { PressableScale } from '../design/PressableScale';
 import { Swatch } from '../design/Swatch';
@@ -315,9 +315,7 @@ export function Onboarding() {
       {/* Back on the left, how far along on the right ("1 of 7" from the first screen). */}
       <View style={[styles.topBar, { paddingTop: insets.top, height: topBar, paddingHorizontal: gutter - space.sm }]}>
         {index > 0 ? (
-          <Pressable onPress={() => go(index - 1)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back" style={styles.back}>
-            <SymbolView name="chevron.left" size={18} tintColor={tone.text} />
-          </Pressable>
+          <IconButton name="chevron.left" label="Back" onPress={() => go(index - 1)} />
         ) : (
           <View style={styles.back} />
         )}
@@ -349,11 +347,9 @@ export function Onboarding() {
           <Button label={primary.label} onPress={primary.onPress} loading={primary.loading} fullWidth />
         </SchemeOverride>
         {secondary ? (
-          <Pressable onPress={withTap(secondary.onPress)} hitSlop={6} accessibilityRole="button" style={({ pressed }) => [styles.secondary, { opacity: pressed ? 0.6 : 1 }]}>
-            <Text variant="subhead" maxFontSizeMultiplier={MAX_SCALE} style={{ color: SKY_TONES.light.text }}>
-              {secondary.label}
-            </Text>
-          </Pressable>
+          <SchemeOverride scheme="dark">
+            <Button variant="secondary" label={secondary.label} onPress={secondary.onPress} style={{ alignSelf: 'center' }} />
+          </SchemeOverride>
         ) : (
           <View style={styles.secondary} />
         )}

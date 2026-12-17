@@ -81,7 +81,7 @@ export function Button({ label, onPress, variant = 'primary', icon, leading, loa
         accessibilityLabel={label}
         accessibilityHint={accessibilityHint}
         accessibilityState={{ disabled: !!inactive, busy: !!loading }}
-        style={[inner, { flex: 1, minHeight: variant === 'primary' ? 50 : 44 }]}
+        style={[inner, { flexGrow: 1, minHeight: variant === 'primary' ? 50 : 44 }]}
       >
         {content}
       </Pressable>

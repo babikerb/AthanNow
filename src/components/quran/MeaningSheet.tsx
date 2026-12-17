@@ -1,7 +1,6 @@
 import { BottomSheet, Button as MenuButton, Group, Host, RNHostView, Section as MenuSection } from '@expo/ui/swift-ui';
 import { ignoreSafeArea, presentationBackground, presentationDetents, presentationDragIndicator } from '@expo/ui/swift-ui/modifiers';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { SymbolView } from 'expo-symbols';
 import { ayahText } from 'quran-reader';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, Share, Text as RNText, View } from 'react-native';
@@ -10,7 +9,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSurah } from '../../data/surahs';
 import { smooth } from '../../design/motion';
 import { Button } from '../../design/Button';
-import { PressableScale } from '../../design/PressableScale';
 import { Text } from '../../design/Text';
 import { FadeIn, Skeleton, SkeletonGroup, SkeletonLines } from '../../design/Skeleton';
 import { useTheme } from '../../design/theme';
@@ -286,13 +284,7 @@ function SheetBody({
               </Text>
             ))}
             {more ? (
-              <PressableScale haptic="select" onPress={() => setFull(true)} accessibilityRole="button" accessibilityLabel="Read the rest of the commentary">
-                <View style={{ minHeight: 44, justifyContent: 'center', marginTop: t.spacing.sm }}>
-                  <Text variant="subhead" style={{ fontWeight: '600', color: t.c.accentText }}>
-                    Read more
-                  </Text>
-                </View>
-              </PressableScale>
+              <Button variant="secondary" label="Read more" accessibilityHint="Shows the rest of the commentary" onPress={() => setFull(true)} style={{ marginTop: t.spacing.md }} />
             ) : null}
             </FadeIn>
           ) : (
@@ -311,18 +303,8 @@ function SheetBody({
   );
 }
 
-function NavButton({ label, icon, trailing, disabled, onPress }: { label: string; icon: 'chevron.left' | 'chevron.right'; trailing?: boolean; disabled: boolean; onPress: () => void }) {
-  const t = useTheme();
-  const color = disabled ? t.c.glyphQuiet : t.c.text;
-  return (
-    <PressableScale haptic="select" onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={`${label} passage`} style={{ flex: 1 }}>
-      <View style={{ height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: trailing ? 'flex-end' : 'flex-start', gap: space.sm }}>
-        <Text variant="subhead" style={{ fontWeight: '600', color }}>
-          {label}
-        </Text>
-      </View>
-    </PressableScale>
-  );
+function NavButton({ label, icon, disabled, onPress }: { label: string; icon: 'chevron.left' | 'chevron.right'; trailing?: boolean; disabled: boolean; onPress: () => void }) {
+  return <Button variant="secondary" label={label} icon={icon} disabled={disabled} accessibilityHint={`Shows the ${label.toLowerCase()} passage`} onPress={onPress} />;
 }
 
 /** Redrawn only when what it's given changes (the reader redraws often while a recitation is followed). */

@@ -3,7 +3,8 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useLocation } from '../context/LocationContext';
-import { haptic, withTap } from '../design/haptics';
+import { Button } from '../design/Button';
+import { haptic } from '../design/haptics';
 import { smooth } from '../design/motion';
 import { SwipeList } from '../design/SwipeList';
 import { Text } from '../design/Text';
@@ -112,11 +113,7 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
               <Text variant="subhead" color="textSecondary" style={styles.center}>
                 You're offline. Recent cities still work.
               </Text>
-              <Pressable onPress={withTap(() => setAttempt((a) => a + 1))} hitSlop={8} accessibilityRole="button" style={styles.textButton}>
-                <Text variant="subhead" color="accentText">
-                  Try again
-                </Text>
-              </Pressable>
+              <Button variant="secondary" label="Try again" onPress={() => setAttempt((a) => a + 1)} style={{ alignSelf: 'center' }} />
             </View>
           ) : search.places.length === 0 ? (
             <View style={styles.state}>
@@ -233,5 +230,4 @@ const styles = StyleSheet.create({
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: space.lg, paddingTop: space.xxl, paddingBottom: space.sm },
   state: { alignItems: 'center', paddingTop: space.huge, paddingHorizontal: space.xxl, gap: space.sm },
   center: { textAlign: 'center' },
-  textButton: { minHeight: 44, justifyContent: 'center' },
 });
