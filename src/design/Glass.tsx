@@ -69,7 +69,9 @@ export function GlassButton({
         accessibilityHint={hint}
         accessibilityActions={onLongPress ? [{ name: 'longpress', label: longPressLabel ?? label }] : undefined}
         onAccessibilityAction={onLongPress ? (e) => e.nativeEvent.actionName === 'longpress' && onLongPress() : undefined}
-        style={{ flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' }}
+        // Grows to fill a glass of set size, but from its content's own height (not `flex: 1`, whose zero
+        // basis let a glass sized by its content shrink to its minimum and its lines spill over the edges).
+        style={{ flexGrow: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' }}
       >
         {children}
       </Pressable>
