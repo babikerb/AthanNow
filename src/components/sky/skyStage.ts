@@ -79,6 +79,9 @@ export function skyStage(
 export interface SkyLight {
   x: number;
   h: number;
+  /** Where it really is: altitude and azimuth (from north, clockwise), in degrees. */
+  alt?: number;
+  az?: number;
 }
 export interface SkyLights {
   sun: SkyLight;
@@ -99,7 +102,7 @@ function placeOf(ra: number, dec: number, date: Date, lat: number, lon: number):
   const x = Math.min(1, Math.max(0, 0.5 + (lat >= 0 ? rel : -rel) / 240));
   const peak = Math.max(10, 90 - Math.abs(lat - dec / RAD));
   const step = (v: number) => Math.round(v * 400) / 400;
-  return { x: step(x), h: step(alt / peak) };
+  return { x: step(x), h: step(alt / peak), alt: Math.round(alt), az: Math.round(az) };
 }
 
 /** The real sun and moon for this moment and place (low precision: about a degree, plenty for a drawing). */

@@ -36,13 +36,13 @@ def quad(top_a, top_b, bot_a, bot_b, u0, u1, v0, v1):
     return [on_face(top_a, top_b, bot_a, bot_b, u, v) for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
 
 
-def draw(size, band=(0.13, 0.23), seam=1.6, panels=4, margin=0.04):
+def draw(size, band=(0.13, 0.23), seam=1.6, panels=4, margin=0.04, light=1.0):
     k = 8  # drawn large, then scaled down for smooth edges
     s = size * k / 100
     img = Image.new('L', (size * k, size * k), 0)
     d = ImageDraw.Draw(img)
     P = lambda pts: [(x * s, y * s) for x, y in pts]
-    a = lambda o: int(round(255 * o))
+    a = lambda o: int(round(255 * o * light))
 
     left = (LT, CT, LB, CB)
     right = (RT, CT, RB, CB)
@@ -77,11 +77,14 @@ def draw(size, band=(0.13, 0.23), seam=1.6, panels=4, margin=0.04):
 
 # One design everywhere: the tab bar's (the band whole and heavy, heavier seams, so it reads small).
 TAB = dict(band=(0.12, 0.27), seam=2.6, panels=0, margin=0.02)
+# In the tab bar, beside the flat symbols: a little smaller (more room round it) and lighter, so it
+# weighs the same as the house and the book.
+TAB_ICON = dict(TAB, margin=0.1, light=0.86)
 
 if __name__ == '__main__':
     # The tab bar, 28 points (and the Qibla screen's marker in React Native).
     for scale, name in ((1, 'kaaba-tab.png'), (2, 'kaaba-tab@2x.png'), (3, 'kaaba-tab@3x.png')):
-        draw(28 * scale, **TAB).save(f'assets/{name}')
+        draw(28 * scale, **TAB_ICON).save(f'assets/{name}')
     # The native compass's marker on the rim (its own copy, in the module's resource bundle).
     for scale, suffix in ((1, ''), (2, '@2x'), (3, '@3x')):
         draw(40 * scale, **TAB).save(f'modules/qibla-compass/ios/Assets/kaaba{suffix}.png')

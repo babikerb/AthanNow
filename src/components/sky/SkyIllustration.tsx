@@ -2,7 +2,7 @@ import React, { memo, useId } from 'react';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 import { lerp, mix, mixStops, smooth, type SkyBlend } from './blend';
-import { moonPath, type MoonPhase } from './moon';
+import { litAngle, moonPath, type MoonPhase } from './moon';
 import { INK, SCENES, ScenePeriod, STAR_FIELD } from './palettes';
 import type { SkyLight, SkyLights } from './skyStage';
 import type { SkyWeather } from './weather';
@@ -250,6 +250,9 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
   const phase = moon ?? { fraction: 0.18, litRight: !(scene.body.kind === 'crescent' && scene.body.waning) };
   const starY = (y: number) => y;
 
+  // The real tilt of the moon's lit side from here, where the sun and moon are known (else a set tilt).
+  const sunAt = lights?.sun, moonAt = lights?.moon;
+  const tilt = sunAt?.alt != null && sunAt.az != null && moonAt?.alt != null && moonAt.az != null ? litAngle({ alt: sunAt.alt, az: sunAt.az }, { alt: moonAt.alt, az: moonAt.az }) : null;
   return (
     <Svg width={width + 2 * b * s} height={height + 2 * b * s} viewBox={`${-b} ${-b} ${390 + 2 * b} ${vbH + 2 * b}`} preserveAspectRatio={full ? 'xMidYMax meet' : 'xMidYMax slice'} style={b ? { position: 'absolute', left: -b * s, top: -b * s } : undefined}>
       <Defs>
@@ -283,8 +286,8 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
         ) : (
           <Path
             key="moon"
-            d={moonPath(b.r, phase.fraction, phase.litRight)}
-            transform={`translate(${b.x} ${b.y}) rotate(${phase.litRight ? -18 : 18})`}
+            d={moonPath(b.r, phase.fraction, tilt != null ? true : phase.litRight)}
+            transform={`translate(${b.x} ${b.y}) rotate(${tilt ?? (phase.litRight ? -18 : 18)})`}
             fill={b.color}
             opacity={b.opacity}
           />

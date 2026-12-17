@@ -27,7 +27,7 @@ import { useNotificationScheduler } from '../hooks/useNotificationScheduler';
 import { useFocusedStatusBar } from '../hooks/useStatusBar';
 import { useTabBarHeight } from '../hooks/useTabBarHeight';
 import { getCelestialConfig, getHijriDate, getPrayerTimes, prayerLabel } from '../utils/prayerEngine';
-import { formatClock, formatLongDate, localDayAnchor, msToMidnight } from '../utils/time';
+import { formatClock, localDayAnchor, msToMidnight } from '../utils/time';
 import { refreshWidgetData } from '../utils/widgetData';
 import { AyahOfTheDaySheet, useAyahOfTheDay } from '../components/quran/AyahOfTheDay';
 import { arabicStyle, colors, motion, palette, radius, space, TOUCH_TARGET } from '../theme/theme';
@@ -450,6 +450,8 @@ export default function AthanScreen() {
     : stateNotice;
 
   const monthName = now.toLocaleDateString('en-US', { month: 'long', timeZone: tz });
+  // "Wednesday, December 16": the weekday too (Jumu'ah), in the place's own time zone.
+  const dayLine = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: tz });
   // After Isha the list is tomorrow's, and before Fajr the prayer in its time is last night's Isha:
   // neither is on the list, so no box.
   const boxedId = !showTomorrow && !overnight ? currentPrayer : null;
@@ -508,15 +510,18 @@ export default function AthanScreen() {
                 <View style={styles.skyButton} />
               )}
               <GlassButton onPress={() => setCalendarOpen(true)} label={`${monthName} prayer times`} hint="Shows the prayer times for every day of the month" style={styles.skyButton}>
-                <Text variant="subhead" numberOfLines={1} style={[ink, { fontWeight: '600' }]}>
-                  {monthName} times
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+                  <SymbolView name="calendar" size={15} weight="semibold" tintColor={tone.text} style={{ width: space.lg, height: space.lg }} />
+                  <Text variant="subhead" numberOfLines={1} style={[ink, { fontWeight: '600' }]}>
+                    {monthName}
+                  </Text>
+                </View>
               </GlassButton>
             </SchemeOverride>
           </View>
-          <View style={[styles.dateLine, quiet && styles.quiet]} accessible accessibilityLabel={`${formatLongDate(now)}, ${getHijriDate(now)}`}>
+          <View style={[styles.dateLine, quiet && styles.quiet]} accessible accessibilityLabel={`${dayLine}, ${getHijriDate(now)}`}>
             <Text variant="footnote" numberOfLines={1} style={[ink, styles.flexShrink]}>
-              {formatLongDate(now)}
+              {dayLine}
             </Text>
             <Text variant="footnote" numberOfLines={1} style={[ink2, styles.flexShrink]}>
               {getHijriDate(now)}
@@ -575,7 +580,7 @@ export default function AthanScreen() {
         </View>
 
         <View>
-          {/* Today's prayers (tomorrow's after Isha). The one whose time it is sits in a soft box, the next is bold, passed ones fade back. */}
+          {/* Today's prayers (tomorrow's after Isha). The one whose time it is sits in a soft box (the next is named above), passed ones fade back. */}
           <View style={[{ paddingHorizontal: gutter, paddingTop: t.spacing.lg }, panel]}>
             {/* The box behind the prayer whose time it is, gliding on to the next as it comes in. */}
             <PrayerBox spot={boxSpot} color={veil} inset={gutter - space.sm} still={t.reduceMotion} />
@@ -610,14 +615,14 @@ export default function AthanScreen() {
                   ]}
                 >
                   <View style={styles.rowLabel}>
-                    <Text maxFontSizeMultiplier={maxScale} variant={roomy ? 'title3' : isNext ? 'bodyEmph' : 'body'} style={[strength, roomy && (isNext ? styles.bold : styles.regular)]}>
+                    <Text maxFontSizeMultiplier={maxScale} variant={roomy ? 'title3' : 'body'} style={[strength, roomy && styles.regular]}>
                       {name}
                     </Text>
                     <Text variant="footnote" maxFontSizeMultiplier={maxScale} numberOfLines={1} style={[ink3, arabicStyle('caption'), { lineHeight: Math.round(20 * fs) }]}>
                       {getCelestialConfig(row.id).arabicName}
                     </Text>
                   </View>
-                  <Text maxFontSizeMultiplier={maxScale} variant={roomy ? 'title3' : isNext ? 'bodyEmph' : 'body'} style={[strength, roomy && (isNext ? styles.bold : styles.regular), styles.figures]}>
+                  <Text maxFontSizeMultiplier={maxScale} variant={roomy ? 'title3' : 'body'} style={[strength, roomy && styles.regular, styles.figures]}>
                     {time}
                   </Text>
                 </View>
@@ -674,11 +679,17 @@ export default function AthanScreen() {
           >
           <View style={[styles.ayahTeaser, quiet && styles.quiet]}>
             <View style={styles.flex}>
-              <Text variant="caption" numberOfLines={1} style={[ink2, { fontWeight: '600' }]}>
-                Ayah of the day
-              </Text>
-              <Text variant="footnote" numberOfLines={1} style={[ink, { fontVariant: ['tabular-nums'] }]}>
-                {ayahToday.title} {ayahToday.ref}
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space.sm }}>
+                <Text variant="caption" numberOfLines={1} style={[ink2, { fontWeight: '600' }]}>
+                  Ayah of the day
+                </Text>
+                <Text variant="caption" numberOfLines={1} style={[ink2, { fontVariant: ['tabular-nums'] }]}>
+                  {ayahToday.title} {ayahToday.ref}
+                </Text>
+              </View>
+              {/* The start of its meaning, to draw a tap. */}
+              <Text variant="footnote" numberOfLines={2} style={ink}>
+                {ayahToday.translation}
               </Text>
             </View>
             <SymbolView name="chevron.right" size={12} weight="semibold" tintColor={tone.secondary} style={{ width: space.md, height: space.md }} />

@@ -36,3 +36,18 @@ export function moonPath(r: number, fraction: number, litRight: boolean): string
   const back = fraction < 0.5 ? 1 - limb : limb;
   return `M0 ${-r} A${r} ${r} 0 0 ${limb} 0 ${r} A${rx} ${r} 0 0 ${back} 0 ${-r} Z`;
 }
+
+/**
+ * Which way the moon's lit side faces on screen, in degrees clockwise from pointing right: toward the
+ * sun along the sky, as it does from this place at this hour (the crescent tilts with latitude and
+ * through the night). Both bodies by altitude and azimuth; the sky is drawn facing the equator, with
+ * azimuth growing to the right either way.
+ */
+export function litAngle(sun: { alt: number; az: number }, moon: { alt: number; az: number }): number {
+  const r = Math.PI / 180;
+  const [as, am, dz] = [sun.alt * r, moon.alt * r, (sun.az - moon.az) * r];
+  // The bearing from the moon to the sun across the sky, from straight up, toward growing azimuth.
+  const bearing = Math.atan2(Math.sin(dz) * Math.cos(as), Math.cos(am) * Math.sin(as) - Math.sin(am) * Math.cos(as) * Math.cos(dz));
+  // On screen: up is -y, growing azimuth is +x.
+  return Math.atan2(-Math.cos(bearing), Math.sin(bearing)) / r;
+}
