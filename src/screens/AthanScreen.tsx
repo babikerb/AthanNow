@@ -679,14 +679,9 @@ export default function AthanScreen() {
           >
           <View style={[styles.ayahTeaser, quiet && styles.quiet]}>
             <View style={styles.flex}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space.sm }}>
-                <Text variant="caption" numberOfLines={1} style={[ink2, { fontWeight: '600' }]}>
-                  Ayah of the day
-                </Text>
-                <Text variant="caption" numberOfLines={1} style={[ink2, { fontVariant: ['tabular-nums'] }]}>
-                  {ayahToday.title} {ayahToday.ref}
-                </Text>
-              </View>
+              <Text variant="caption" numberOfLines={1} style={[ink2, { fontWeight: '600', fontVariant: ['tabular-nums'] }]}>
+                {`Ayah of the day: ${ayahToday.ref}`}
+              </Text>
               {/* The start of its meaning, to draw a tap. */}
               <Text variant="footnote" numberOfLines={2} style={ink}>
                 {ayahToday.translation}
