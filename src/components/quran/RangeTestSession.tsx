@@ -19,7 +19,7 @@ import { surahWords } from '../../recitation/follow/words';
 import { ensureFont, fetchMushafPage, glyph } from '../../utils/mushaf';
 import { arabicStyle, palette, radius, space, TOUCH_TARGET } from '../../theme/theme';
 import { GlassButton } from '../../design/Glass';
-import Svg, { Circle, Defs, Mask } from 'react-native-svg';
+import Svg, { Circle } from 'react-native-svg';
 import { SheetHeader } from '../Sheet';
 
 /** The words given at the start of each round, to recite on from. */
@@ -55,10 +55,11 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const RING = space.giant * 2 + space.xxxl;
 const RING_R = RING / 2 - space.xs;
 const RING_C = 2 * Math.PI * RING_R;
-/** The lead-in before each round: a moon waxing in one motion from a thin crescent to full, then the words. */
-const LEAD_MS = 2400;
-const MOON = space.giant + space.xxl;
-const MOON_R = MOON / 2;
+/** The lead-in before each round: the opening words given, written in one at a time as a teacher
+ *  reads a student in, then a breath before listening starts. */
+const LEAD_FIRST_MS = 500;
+const LEAD_WORD_MS = 380;
+const LEAD_HOLD_MS = 550;
 /** Each card's glass has its own tint. */
 const tintOf = (i: number) => palette.testCards[i % palette.testCards.length];
 
@@ -136,32 +137,42 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   // round's end, which outlive the render they were made in.
   const faceNow = React.useRef<{ face: React.ReactNode; tint: string } | null>(null);
   const throwCard = React.useRef<(dir: number, from: number, skip: boolean) => void>(() => {});
-  // The count before a round (3, 2, 1), and the round it has counted in: listening starts only then.
+  // The lead-in before a round (how many of its opening words are written in so far), and the round it
+  // has led in: listening starts only then.
   const [count, setCount] = useState<number | null>(null);
   const [ready, setReady] = useState(-1);
   const counting = React.useRef<ReturnType<typeof setInterval> | null>(null);
   // This test, while it's open: bumped when it closes, so nothing left waiting (the count, the pause
   // after a round, rounds still loading) starts listening again after it.
   const open = React.useRef(0);
-  // How far the moon has waxed (0 a thin crescent, 1 full), drawn by its shadow sliding off it.
-  const moon = React.useRef(new Animated.Value(0)).current;
+  // Whether the round's words have come (a lead-in waits for them before writing any in).
+  const wordsHere = React.useRef<(round: number) => boolean>(() => false);
   const countIn = useCallback((round: number) => {
-    if (counting.current) clearInterval(counting.current);
+    if (counting.current) clearTimeout(counting.current as ReturnType<typeof setTimeout>);
     const id = open.current;
-    // One card for the round from the start: its place, and the moon waxing to full; then its words.
     setCount(0);
-    haptic.select();
-    moon.setValue(0);
-    Animated.timing(moon, { toValue: 1, duration: t.reduceMotion ? 0 : LEAD_MS - 200, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start();
-    counting.current = setInterval(() => {
-      if (counting.current) clearInterval(counting.current);
+    let n = 0;
+    const step = () => {
+      if (open.current !== id) return;
+      if (!wordsHere.current(round)) {
+        counting.current = setTimeout(step, 120);
+        return;
+      }
+      if (n < HINT) {
+        // The next opening word written in.
+        n++;
+        setCount(n);
+        haptic.select();
+        counting.current = setTimeout(step, n < HINT ? LEAD_WORD_MS : LEAD_HOLD_MS);
+        return;
+      }
       counting.current = null;
-      haptic.select();
       setCount(null);
-      if (open.current === id) setReady(round);
-    }, LEAD_MS);
-  }, [moon, t.reduceMotion]);
-  useEffect(() => () => void (counting.current && clearInterval(counting.current)), []);
+      setReady(round);
+    };
+    counting.current = setTimeout(step, t.reduceMotion ? 0 : LEAD_FIRST_MS);
+  }, [t.reduceMotion]);
+  useEffect(() => () => void (counting.current && clearTimeout(counting.current as ReturnType<typeof setTimeout>)), []);
   const finished = rounds.length > 0 && results.length >= rounds.length;
   // A test gone well (at least half its rounds clean) is a good moment to ask for a rating.
   useEffect(() => {
@@ -293,7 +304,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     return () => {
       // Closed: everything stops, the microphone first.
       open.current++;
-      if (counting.current) clearInterval(counting.current);
+      if (counting.current) clearTimeout(counting.current as ReturnType<typeof setTimeout>);
       counting.current = null;
       void follow.stop();
       setCount(null);
@@ -312,7 +323,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     const sub = AppState.addEventListener('change', (state) => {
       const at = where.current;
       if (state === 'background') {
-        if (counting.current) clearInterval(counting.current);
+        if (counting.current) clearTimeout(counting.current as ReturnType<typeof setTimeout>);
         counting.current = null;
         setCount(null);
         setReady(-1);
@@ -459,7 +470,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       const peeked = i != null && !!card?.peeked.has(i);
       // A round ended: the whole passage shows, to read over before the next card.
       // Only up to the word reached: a slip past it is a hearing running ahead, not yet the reciter's.
-      return given++ < HINT || showing != null || (i != null && card != null && i <= card.shown) || peeked;
+      return given++ < (count ?? HINT) || showing != null || (i != null && card != null && i <= card.shown) || peeked;
     });
     let here = -1;
     const laid = (
@@ -488,9 +499,12 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
                 borderBottomLeftRadius: runEnd ? radius.sm : 0,
               }}
             >
-              <RNText allowFontScaling={false} style={{ fontFamily: w.font, fontSize: size, lineHeight: size * 1.9, color: shown ? color : 'transparent' }}>
-                {w.glyph}
-              </RNText>
+              {/* An opening word just written in fades up over its bar. */}
+              <FadeIn when={shown} duration={count != null ? 320 : 0}>
+                <RNText allowFontScaling={false} style={{ fontFamily: w.font, fontSize: size, lineHeight: size * 1.9, color: shown ? color : 'transparent' }}>
+                  {w.glyph}
+                </RNText>
+              </FadeIn>
             </View>
           );
         })}
@@ -568,27 +582,13 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
         </View>
       );
     } else if (count != null) {
-      // The lead-in: the round and where it is, and a moon waxing to full; the words come when it's full.
+      // The lead-in: the round's words, its opening ones written in one at a time, under the round's number.
       body = (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: t.spacing.lg }} accessible accessibilityLiveRegion="assertive" accessibilityLabel={`Round ${index + 1} of ${rounds.length}${placeHidden ? '' : `, ${placeOf(round)}`}. Get ready`}>
-          {/* Only the lit part, no outline: the disc under a mask whose shadow slides away to the left. */}
-          <Svg width={MOON} height={MOON}>
-            <Defs>
-              <Mask id="moon-lit" x="0" y="0" width={MOON} height={MOON}>
-                <Circle cx={MOON_R} cy={MOON_R} r={MOON_R} fill="white" />
-                <AnimatedCircle cx={moon.interpolate({ inputRange: [0, 1], outputRange: [MOON_R * 0.72, -MOON_R * 1.1] })} cy={MOON_R} r={MOON_R * 1.02} fill="black" />
-              </Mask>
-            </Defs>
-            <Circle cx={MOON_R} cy={MOON_R} r={MOON_R} fill={t.c.accent} mask="url(#moon-lit)" />
-          </Svg>
-          <View style={{ alignItems: 'center', gap: t.spacing.xxs }}>
-            <Text variant="footnote" color="textSecondary">
-              {`Round ${index + 1} of ${rounds.length}`}
-            </Text>
-            <Text variant="title2" style={{ fontFamily: t.type('display').fontFamily, textAlign: 'center' }}>
-              {placeHidden ? 'From memory' : placeOf(round)}
-            </Text>
-          </View>
+        <View style={{ flex: 1, justifyContent: 'center', gap: t.spacing.lg }} accessible accessibilityLiveRegion="assertive" accessibilityLabel={`Round ${index + 1} of ${rounds.length}. Get ready`}>
+          <Text variant="footnote" color="textSecondary" style={{ textAlign: 'center' }}>
+            {`Round ${index + 1} of ${rounds.length}`}
+          </Text>
+          {words.laid}
         </View>
       );
     } else if (frozen) {
@@ -615,6 +615,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       </>
     );
   };
+  wordsHere.current = (r) => !!rounds[r]?.words.length;
   // Each round's card in a colour of its own, from its lead-in to its end.
   const topTint = tintOf(index);
   const topFace = faceFor(false);
