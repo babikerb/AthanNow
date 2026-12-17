@@ -19,7 +19,7 @@ import { surahWords } from '../../recitation/follow/words';
 import { ensureFont, fetchMushafPage, glyph } from '../../utils/mushaf';
 import { arabicStyle, palette, radius, space, TOUCH_TARGET } from '../../theme/theme';
 import { GlassButton } from '../../design/Glass';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Defs, Mask } from 'react-native-svg';
 import { SheetHeader } from '../Sheet';
 
 /** The words given at the start of each round, to recite on from. */
@@ -55,9 +55,10 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const RING = space.giant * 2 + space.xxxl;
 const RING_R = RING / 2 - space.xs;
 const RING_C = 2 * Math.PI * RING_R;
-/** The lead-in before each round: a moon waxing from new to full, a phase at a time, then the words. */
-const MOON = ['moonphase.new.moon', 'moonphase.waxing.crescent', 'moonphase.first.quarter', 'moonphase.waxing.gibbous', 'moonphase.full.moon'] as const;
-const MOON_STEP_MS = 480;
+/** The lead-in before each round: a moon waxing in one motion from a thin crescent to full, then the words. */
+const LEAD_MS = 2400;
+const MOON = space.giant + space.xxl;
+const MOON_R = MOON / 2;
 /** Each card's glass has its own tint. */
 const tintOf = (i: number) => palette.testCards[i % palette.testCards.length];
 
@@ -142,26 +143,24 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   // This test, while it's open: bumped when it closes, so nothing left waiting (the count, the pause
   // after a round, rounds still loading) starts listening again after it.
   const open = React.useRef(0);
+  // How far the moon has waxed (0 a thin crescent, 1 full), drawn by its shadow sliding off it.
+  const moon = React.useRef(new Animated.Value(0)).current;
   const countIn = useCallback((round: number) => {
     if (counting.current) clearInterval(counting.current);
     const id = open.current;
-    // One card for the round from the start: its place, and a moon waxing to full; then its words.
-    let n = 0;
+    // One card for the round from the start: its place, and the moon waxing to full; then its words.
     setCount(0);
     haptic.select();
+    moon.setValue(0);
+    Animated.timing(moon, { toValue: 1, duration: t.reduceMotion ? 0 : LEAD_MS - 200, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start();
     counting.current = setInterval(() => {
-      n++;
-      if (n < MOON.length) {
-        setCount(n);
-        if (n === MOON.length - 1) haptic.select();
-        return;
-      }
       if (counting.current) clearInterval(counting.current);
       counting.current = null;
+      haptic.select();
       setCount(null);
       if (open.current === id) setReady(round);
-    }, MOON_STEP_MS);
-  }, []);
+    }, LEAD_MS);
+  }, [moon, t.reduceMotion]);
   useEffect(() => () => void (counting.current && clearInterval(counting.current)), []);
   const finished = rounds.length > 0 && results.length >= rounds.length;
   // A test gone well (at least half its rounds clean) is a good moment to ask for a rating.
@@ -572,12 +571,16 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       // The lead-in: the round and where it is, and a moon waxing to full; the words come when it's full.
       body = (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: t.spacing.lg }} accessible accessibilityLiveRegion="assertive" accessibilityLabel={`Round ${index + 1} of ${rounds.length}${placeHidden ? '' : `, ${placeOf(round)}`}. Get ready`}>
-          <SymbolView
-            name={MOON[Math.min(count, MOON.length - 1)]}
-            size={space.giant + space.xxl}
-            tintColor={t.c.accent}
-            style={{ width: space.giant + space.xxl, height: space.giant + space.xxl }}
-          />
+          {/* Only the lit part, no outline: the disc under a mask whose shadow slides away to the left. */}
+          <Svg width={MOON} height={MOON}>
+            <Defs>
+              <Mask id="moon-lit" x="0" y="0" width={MOON} height={MOON}>
+                <Circle cx={MOON_R} cy={MOON_R} r={MOON_R} fill="white" />
+                <AnimatedCircle cx={moon.interpolate({ inputRange: [0, 1], outputRange: [MOON_R * 0.72, -MOON_R * 1.1] })} cy={MOON_R} r={MOON_R * 1.02} fill="black" />
+              </Mask>
+            </Defs>
+            <Circle cx={MOON_R} cy={MOON_R} r={MOON_R} fill={t.c.accent} mask="url(#moon-lit)" />
+          </Svg>
           <View style={{ alignItems: 'center', gap: t.spacing.xxs }}>
             <Text variant="footnote" color="textSecondary">
               {`Round ${index + 1} of ${rounds.length}`}
