@@ -128,10 +128,16 @@ export function lastThirdStart(maghrib: Date, fajr: Date): Date {
   return new Date(fajr.getTime() - (fajr.getTime() - maghrib.getTime()) / 3);
 }
 
-export function getHijriDate(date: Date): string {
-  return new Intl.DateTimeFormat('en-TN-u-ca-islamic-umalqura', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric'
-  }).format(date);
+/**
+ * The Hijri date, in the place's time zone. The Islamic day begins at Maghrib, so from `maghrib`
+ * on it is already the next day's date.
+ */
+export function getHijriDate(date: Date, timeZone?: string, maghrib?: Date): string {
+  const at = maghrib && date >= maghrib ? new Date(date.getTime() + 86_400_000) : date;
+  const opts = { day: 'numeric', month: 'long', year: 'numeric' } as const;
+  try {
+    return new Intl.DateTimeFormat('en-TN-u-ca-islamic-umalqura', { ...opts, timeZone }).format(at);
+  } catch {
+    return new Intl.DateTimeFormat('en-TN-u-ca-islamic-umalqura', opts).format(at);
+  }
 }

@@ -280,7 +280,12 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       }
       out.push(round);
     }
-    while (out.length < want && spare.length) out.push(spare.shift()!);
+    // Stand-ins for a range too small for its rounds: never one that repeats a passage already in
+    // (fewer rounds rather than the same one twice), and one at least so there is a test.
+    for (const s of spare) {
+      if (out.length >= want) break;
+      if (!out.length || !overlaps(s)) out.push(s);
+    }
     if (open.current !== id) return;
     // The test starts now: the count runs while the first round's page comes. The rest follow in the
     // background, in order, each well before its round (a round reached before its words shows their

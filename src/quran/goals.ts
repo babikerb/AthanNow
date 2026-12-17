@@ -16,6 +16,22 @@ export interface DailyGoal {
   streakReminder?: boolean;
   /** yyyy-mm-dd: the streak counts from this day. */
   startedOn: string;
+  /** Goals before a change of pages, oldest first: days before `until` were read toward `pages`. */
+  earlier?: { until: string; pages: number }[];
+}
+
+/** The pages the goal asked of a day: the goal of that day, not today's. */
+export function pagesOn(goal: DailyGoal, key: string): number {
+  return goal.earlier?.find((e) => key < e.until)?.pages ?? goal.pages;
+}
+
+/** The goal with its pages changed from today, the days before still judged by what they asked. */
+export function withPages(goal: DailyGoal, pages: number, today = dayKey()): DailyGoal {
+  if (pages === goal.pages) return goal;
+  const earlier = goal.earlier ?? [];
+  // Changed again the same day: the days before keep the goal they had.
+  const kept = earlier[earlier.length - 1]?.until === today ? earlier : [...earlier, { until: today, pages: goal.pages }];
+  return { ...goal, pages, earlier: kept.slice(-50) };
 }
 
 /** The goals to choose from: a page, a few, half a juz, a juz. */
@@ -76,7 +92,7 @@ export function streakOf(goal: DailyGoal, log: ReadingLog, now = new Date()): nu
   for (let i = 0; i < 400; i++, d.setDate(d.getDate() - 1)) {
     const key = dayKey(d);
     if (key < goal.startedOn && key !== today) break;
-    if (readOn(log, key) >= goal.pages) n++;
+    if (readOn(log, key) >= pagesOn(goal, key)) n++;
     else if (key !== today) break;
   }
   return n;

@@ -316,8 +316,8 @@ export default function AthanScreen() {
   const hasNotice = !!movedTo || (unresolvedNow ? status === 'denied' || status === 'error' || status === 'idle' : !!travelMismatch);
   const thirdsH = t.spacing.sm + 20 * fs;
   const noticeH = hasNotice ? t.spacing.md + 18 * fs * 2 + 4 + 44 : 0;
-  // Hero (name + countdown), plus room for the "Tomorrow" label the list shows after Isha.
-  const heroText = 68 * Math.min(fs, 1.3) + 30 * fs + 22 * fs;
+  // Hero (name + countdown).
+  const heroText = 68 * Math.min(fs, 1.3) + 30 * fs;
   const rowFull = Math.max(44, 24 * fs + 16);
   const rowTight = Math.max(36, 24 * fs + 8);
   const needs = (row: number, rule: boolean, zoneMin: number, night = true) =>
@@ -399,9 +399,10 @@ export default function AthanScreen() {
 
   const { nextPrayer, nextPrayerTime, listRows, currentPrayer } = prayerData;
   const nextIdx = listRows.findIndex((r) => r.id === nextPrayer.toLowerCase() && r.time > now);
-  const showTomorrow = nextIdx === -1 && !!tomorrowData;
-  const rows = showTomorrow ? tomorrowData!.listRows : listRows;
-  const nextRowIdx = showTomorrow ? rows.findIndex((r) => r.id === nextPrayer.toLowerCase()) : nextIdx;
+  // Today's list until midnight here: after Isha, Isha is still the prayer in its time (in its box)
+  // and Fajr is named above. The day's own list takes over at midnight.
+  const rows = listRows;
+  const nextRowIdx = nextIdx;
   const isNow = nextPrayerTime.getTime() <= now.getTime();
   const heroName = prayerLabel(nextPrayer.toLowerCase(), nextPrayerTime, tz);
   const quiet = !isNow && !t.highContrast && nextPrayerTime.getTime() - now.getTime() <= QUIET_MS;
@@ -451,10 +452,11 @@ export default function AthanScreen() {
 
   const monthName = now.toLocaleDateString('en-US', { month: 'long', timeZone: tz });
   // "Wednesday, December 16": the weekday too (Jumu'ah), in the place's own time zone.
+  // The Hijri date turns at Maghrib, as the Islamic day does.
+  const hijri = getHijriDate(now, tz, listRows.find((r) => r.id === 'maghrib')?.time);
   const dayLine = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: tz });
-  // After Isha the list is tomorrow's, and before Fajr the prayer in its time is last night's Isha:
-  // neither is on the list, so no box.
-  const boxedId = !showTomorrow && !overnight ? currentPrayer : null;
+  // Before Fajr the prayer in its time is last night's Isha, which isn't on today's list: no box.
+  const boxedId = !overnight ? currentPrayer : null;
   const boxSpot = boxedId ? rowSpots[boxedId] ?? null : null;
   // Tonight runs from Maghrib to the next Fajr; before Fajr, it's the night we're in.
   const thirds = (() => {
@@ -519,12 +521,12 @@ export default function AthanScreen() {
               </GlassButton>
             </SchemeOverride>
           </View>
-          <View style={[styles.dateLine, quiet && styles.quiet]} accessible accessibilityLabel={`${dayLine}, ${getHijriDate(now)}`}>
+          <View style={[styles.dateLine, quiet && styles.quiet]} accessible accessibilityLabel={`${dayLine}, ${hijri}`}>
             <Text variant="footnote" numberOfLines={1} style={[ink, styles.flexShrink]}>
               {dayLine}
             </Text>
             <Text variant="footnote" numberOfLines={1} style={[ink2, styles.flexShrink]}>
-              {getHijriDate(now)}
+              {hijri}
             </Text>
           </View>
         </View>
@@ -580,22 +582,15 @@ export default function AthanScreen() {
         </View>
 
         <View>
-          {/* Today's prayers (tomorrow's after Isha). The one whose time it is sits in a soft box (the next is named above), passed ones fade back. */}
+          {/* Today's prayers. The one whose time it is sits in a soft box (the next is named above), passed ones fade back. */}
           <View style={[{ paddingHorizontal: gutter, paddingTop: t.spacing.lg }, panel]}>
             {/* The box behind the prayer whose time it is, gliding on to the next as it comes in. */}
             <PrayerBox spot={boxSpot} color={veil} inset={gutter - space.sm} still={t.reduceMotion} />
-            {showTomorrow && (
-              <View style={[styles.listHead, { paddingBottom: t.spacing.xs }]}>
-                <Text variant="footnote" maxFontSizeMultiplier={maxScale} style={ink2} accessibilityRole="header">
-                  {showTomorrow ? 'Tomorrow' : 'Today'}
-                </Text>
-              </View>
-            )}
             {rows.map((row, i) => {
               const isNext = i === nextRowIdx;
-              const isPast = !showTomorrow && row.time <= now;
+              const isPast = row.time <= now;
               const time = formatClock(row.time, use24Hour, tz);
-              const isCurrent = !showTomorrow && row.id === currentPrayer && !overnight;
+              const isCurrent = row.id === currentPrayer && !overnight;
               const name = prayerLabel(row.id, row.time, tz);
               const strength = isCurrent ? ink : isPast ? ink3 : quiet && !isNext ? ink2 : ink;
               return (
@@ -815,7 +810,6 @@ const styles = StyleSheet.create({
   // The room above and below goes on the content: the glass doesn't keep vertical padding of its own.
   ayahTeaser: { flexDirection: 'row', alignItems: 'center', gap: space.sm, alignSelf: 'stretch', paddingVertical: space.md },
   ayahCard: { minHeight: TOUCH_TARGET + space.md, paddingHorizontal: space.lg, borderRadius: radius.card, borderCurve: 'continuous' },
-  listHead: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: space.md },
   devClock: { position: 'absolute', bottom: 4, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.sm, borderRadius: radius.sm, backgroundColor: colors.dark.scrim },
   devTrack: { width: 170, height: 28, justifyContent: 'center' },
   devThumb: { position: 'absolute', width: 4, height: 18, marginLeft: -2, borderRadius: radius.pill, backgroundColor: colors.dark.accent },

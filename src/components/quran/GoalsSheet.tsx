@@ -8,7 +8,7 @@ import { Text } from '../../design/Text';
 import { Toggle } from '../../design/Toggle';
 import { haptic } from '../../design/haptics';
 import { useTheme } from '../../design/theme';
-import { dayKey, GOAL_CHOICES, khatmLabel, pagesLabel } from '../../quran/goals';
+import { dayKey, GOAL_CHOICES, khatmLabel, pagesLabel, withPages } from '../../quran/goals';
 import type { QuranProgress } from '../../quran/useQuranProgress';
 import { space } from '../../theme/theme';
 import { getNotificationPermissionState, requestNotificationPermissionState } from '../../utils/notifications';
@@ -29,7 +29,7 @@ function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean
     if (visible && goal?.reminder) getNotificationPermissionState().then((p) => setBlocked(p.status !== 'granted')).catch(() => {});
   }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const choose = (pages: number) => setGoal(goal ? { ...goal, pages } : { pages, startedOn: dayKey() });
+  const choose = (pages: number) => setGoal(goal ? withPages(goal, pages) : { pages, startedOn: dayKey() });
 
   const turnReminder = async (on: boolean) => {
     if (!goal) return;

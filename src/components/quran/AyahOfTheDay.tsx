@@ -188,7 +188,13 @@ export function todaysAyah(): DailyAyah {
 /** Today's ayah: where it is, the Arabic and its meaning, a copy of it as text and a share of it as the image card. */
 export function useAyahOfTheDay(dark: boolean) {
   const t = useTheme();
-  const reading = useMemo(todaysAyah, []);
+  // Picked again when the date changes (the app can stay open past midnight for days).
+  const [day, setDay] = useState(() => new Date().toDateString());
+  useEffect(() => {
+    const id = setInterval(() => setDay((d) => (d === new Date().toDateString() ? d : new Date().toDateString())), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  const reading = useMemo(todaysAyah, [day]); // eslint-disable-line react-hooks/exhaustive-deps
   const { surah: surahId, from: ayah, to } = reading;
   const surah = getSurah(surahId)!;
   const { arabic, translation } = useMemo(() => {

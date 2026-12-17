@@ -6,6 +6,7 @@ import { getPrayerTimes, lastThirdStart, prayerLabel } from './prayerEngine';
 import { ayahText } from 'quran-reader';
 import { ayahForDate, readingRef } from '../components/quran/AyahOfTheDay';
 import { getSurah } from '../data/surahs';
+import { localDayAnchor } from './time';
 
 /** How many days ahead to schedule. Prayer times shift daily, so we use exact
  *  DATE triggers and refresh this window whenever the app opens or settings change.
@@ -180,22 +181,19 @@ async function rescheduleNotificationsImpl(coords: Coords, settings: Settings): 
   const now = new Date();
   const mins = notifications.reminderMinutesBefore || 0;
 
-  // Two independent things per prayer:
-  //   • the athan, fires at the prayer time (the per-prayer toggle), and
-  //   • the reminder, an optional heads-up `mins` before (0 = off).
-  // Both fire when both are on. Scheduled chronologically; we stop at the iOS cap.
-  let count = goalCount;
-  const schedule = async (content: Notifications.NotificationContentInput, date: Date): Promise<boolean> => {
-    if (count >= MAX_PENDING) return false;
-    if (date <= now) return true; // skip past times, but keep going
-    count++;
-    await Notifications.scheduleNotificationAsync({ content, trigger: dateTrigger(date) });
-    return true;
+  // Everything for the coming days is gathered first, then booked by importance: iOS keeps only 64,
+  // so the athans come first, then the reminders and the rest with the room left. If anything is
+  // left out, one last notification at the end asks for the app to be opened to book more.
+  type Item = { content: Notifications.NotificationContentInput; date: Date; athan: boolean };
+  const items: Item[] = [];
+  const add = (content: Notifications.NotificationContentInput, date: Date, athan = false) => {
+    if (date > now) items.push({ content, date, athan });
   };
+  const DAY_MS = 86_400_000;
 
-  for (let offset = 0; offset < DAYS_AHEAD && count < MAX_PENDING; offset++) {
-    const day = new Date();
-    day.setDate(now.getDate() + offset);
+  for (let offset = 0; offset < DAYS_AHEAD; offset++) {
+    // The day as the place itself counts it (its own time zone), as Home and the widget do.
+    const day = localDayAnchor(new Date(now.getTime() + offset * DAY_MS), coords.timezone);
     const { listRows } = getPrayerTimes(coords, day, settings.calcMethod, settings.asrMadhab);
 
     // The day's ayah, its meaning, half an hour after Fajr. A tap opens it in the mushaf.
@@ -205,72 +203,73 @@ async function rescheduleNotificationsImpl(coords: Coords, settings: Settings): 
       try {
         const r = ayahForDate(at);
         const translation = Array.from({ length: r.to - r.from + 1 }, (_, k) => ayahText(r.surah, r.from + k).translation).join(' ');
-        await schedule(
+        add(
           { title: `Ayah of the day, ${getSurah(r.surah)?.transliteration ?? ''} ${readingRef(r)}`, body: translation, sound: 'default', data: { openAyah: { surah: r.surah, ayah: r.from } } },
           at,
         );
       } catch {
-        // The ayah's text couldn't be read: no notification today rather than none at all.
+        // The ayah's text couldn't be read: no notification that day rather than none at all.
       }
     }
 
     // The night that ends at this day's Fajr.
     if (notifications.tahajjudEnabled) {
-      const before = new Date(day);
-      before.setDate(day.getDate() - 1);
+      const before = localDayAnchor(new Date(day.getTime() - DAY_MS), coords.timezone);
       const maghrib = getPrayerTimes(coords, before, settings.calcMethod, settings.asrMadhab).listRows.find((x) => x.id === 'maghrib')!.time;
       const fajr = listRows.find((x) => x.id === 'fajr')!.time;
       const fajrClock = formatClock(fajr, settings.use24Hour, coords.timezone);
-      await schedule(
+      add(
         { title: 'Time for Tahajjud', body: `The last third of the night has begun. Fajr is at ${fajrClock}.`, sound: 'default', interruptionLevel: 'timeSensitive' },
         lastThirdStart(maghrib, fajr),
       );
     }
 
+    // Two things per prayer: the athan at its time (the per-prayer toggle), and an optional
+    // reminder `mins` before (0 = off).
     for (const row of listRows) {
-      if (count >= MAX_PENDING) break;
       const key = row.id as PrayerKey;
       const time = row.time;
-      if (time <= now) continue;
+      if (!notifications.athanEnabled[key]) continue;
       const reminderAt = new Date(time.getTime() - mins * 60_000);
-      // Copy only: clock times are shown in the user's 12/24-hour preference, in the location's timezone.
+      // Clock times in the user's 12/24-hour preference, in the place's time zone.
       const clock = formatClock(time, settings.use24Hour, coords.timezone);
       const label = prayerLabel(key, time, coords.timezone);
       if (key !== 'sunrise') {
-        if (notifications.athanEnabled[key]) {
-          if (mins > 0) {
-            await schedule(
-              { title: `${label} in ${mins} min`, body: `${label} is at ${clock}.`, interruptionLevel: 'timeSensitive' },
-              reminderAt,
-            );
-          }
-          // The athan itself, exactly at prayer time (with the adhan sound if enabled).
-          await schedule(
-            {
-              title: `${label} at ${clock}`,
-              body: `Time to offer ${label} prayer.`,
-              sound: notifications.athanSound ? athanVoice(notifications.athanVoice).file : undefined,
-              interruptionLevel: 'timeSensitive',
-            },
-            time,
-          );
-        }
+        if (mins > 0) add({ title: `${label} in ${mins} min`, body: `${label} is at ${clock}.`, interruptionLevel: 'timeSensitive' }, reminderAt);
+        add(
+          {
+            title: `${label} at ${clock}`,
+            body: `Time to offer ${label} prayer.`,
+            sound: notifications.athanSound ? athanVoice(notifications.athanVoice).file : undefined,
+            interruptionLevel: 'timeSensitive',
+          },
+          time,
+          true,
+        );
       } else {
-        // Sunrise (marks the end of Fajr time). Default tone, not the adhan.
-        if (notifications.athanEnabled.sunrise) {
-          if (mins > 0) {
-            await schedule(
-              { title: `Sunrise in ${mins} min`, body: `Fajr time ends at ${clock}.`, sound: 'default', interruptionLevel: 'timeSensitive' },
-              reminderAt,
-            );
-          }
-          await schedule(
-            { title: `Sunrise at ${clock}`, body: 'Fajr time has ended.', sound: 'default', interruptionLevel: 'timeSensitive' },
-            time,
-          );
-        }
+        // Sunrise (the end of Fajr's time): the default tone, not the adhan.
+        if (mins > 0) add({ title: `Sunrise in ${mins} min`, body: `Fajr time ends at ${clock}.`, sound: 'default', interruptionLevel: 'timeSensitive' }, reminderAt);
+        add({ title: `Sunrise at ${clock}`, body: 'Fajr time has ended.', sound: 'default', interruptionLevel: 'timeSensitive' }, time, true);
       }
     }
+  }
+
+  // Room for the athans first (one place kept for the last word), soonest first, then the rest.
+  const room = Math.max(0, MAX_PENDING - goalCount - 1);
+  const byTime = (a: Item, b: Item) => a.date.getTime() - b.date.getTime();
+  const athans = items.filter((x) => x.athan).sort(byTime).slice(0, room);
+  const rest = items.filter((x) => !x.athan).sort(byTime).slice(0, room - athans.length);
+  const booked = [...athans, ...rest].sort(byTime);
+  for (const x of booked) await Notifications.scheduleNotificationAsync({ content: x.content, trigger: dateTrigger(x.date) });
+
+  // Something was left out: the last athan booked is followed by a note to open the app, which
+  // books the days after it.
+  if (booked.length < items.length && athans.length) {
+    const lastAthan = athans[athans.length - 1].date;
+    await Notifications.scheduleNotificationAsync({
+      content: { title: 'Keep your athan times coming', body: 'Open MyDeen so the next days of prayer times can be set.', sound: 'default' },
+      trigger: dateTrigger(new Date(lastAthan.getTime() + 10 * 60_000)),
+    });
   }
 }
 
