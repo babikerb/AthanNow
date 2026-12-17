@@ -25,7 +25,7 @@ import { SchemeOverride, useTheme } from '../design/theme';
 import { Glass, GlassButton } from '../design/Glass';
 import { useNotificationScheduler } from '../hooks/useNotificationScheduler';
 import { useFocusedStatusBar } from '../hooks/useStatusBar';
-import { useTabBarHeight } from '../hooks/useTabBarHeight';
+import { useTabBarClearance, useTabBarHeight } from '../hooks/useTabBarHeight';
 import { getCelestialConfig, getHijriDate, getPrayerTimes, prayerLabel } from '../utils/prayerEngine';
 import { formatClock, localDayAnchor, msToMidnight } from '../utils/time';
 import { refreshWidgetData } from '../utils/widgetData';
@@ -311,9 +311,8 @@ export default function AthanScreen() {
   // The whole illustration sits above the tab bar; under the bar is solid ground in the skyline's ink.
   const groundLift = tabBarHeight;
   // The page runs down over the hills to just above the tab bar: no band of empty sky left at the foot.
-  // Clear of the floating tab bar by about as much as the ayah card sits under the list (the bar
-  // stands a little taller than its reported height, so a plain gap looked almost touching).
-  const bottomReserve = groundLift + t.spacing.xxxl;
+  // Clear of the tab bar by the same gap as every tab.
+  const bottomReserve = useTabBarClearance();
   const thirdsH = t.spacing.sm + 20 * fs;
   // Hero (name + countdown).
   const heroText = 68 * Math.min(fs, 1.3) + 30 * fs;

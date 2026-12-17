@@ -2,7 +2,7 @@ import React from 'react';
 import { Animated, RefreshControl, ScrollView, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useTabBarHeight } from '../hooks/useTabBarHeight';
+import { useTabBarClearance } from '../hooks/useTabBarHeight';
 import { ScreenHeader, useHeaderScroll, type HeaderAction } from './ScreenHeader';
 import { Text } from './Text';
 import { useTheme } from './theme';
@@ -31,10 +31,10 @@ export interface ScreenContainerProps {
 export function ScreenContainer({ title, subtitle, right, actions, scroll = true, sticky, refreshing, onRefresh, tabBarInset = true, contentStyle, children }: ScreenContainerProps) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const tabBar = useTabBarHeight();
+  const tabBarClear = useTabBarClearance();
   const { width } = useWindowDimensions();
   const gutter = width <= 375 ? t.spacing.lg : t.spacing.xl; // 16 on SE-width, 20 otherwise
-  const bottom = (tabBarInset ? tabBar : insets.bottom) + t.spacing.xxl;
+  const bottom = tabBarInset ? tabBarClear : insets.bottom + t.spacing.xxl;
   const header_ = useHeaderScroll();
 
   const header =

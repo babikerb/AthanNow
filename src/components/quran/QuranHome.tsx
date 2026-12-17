@@ -15,7 +15,7 @@ import { FadeIn, Skeleton, SkeletonGroup } from "../../design/Skeleton";
 import { useTheme } from "../../design/theme";
 import { type Bookmark } from "../../hooks/useBookmarks";
 import { BookmarkList, bookmarkTitle } from "../BookmarkSheet";
-import { useTabBarHeight } from "../../hooks/useTabBarHeight";
+import { useTabBarClearance } from "../../hooks/useTabBarHeight";
 import { firstAyahOnPage, pageForAyah, surahsOnPage } from "../../quran/pageLayout";
 import type { QuranProgress } from "../../quran/useQuranProgress";
 import { useRecitation } from "../../recitation/RecitationProvider";
@@ -72,7 +72,7 @@ function QuranHomeBody({
   onOpenGoals: () => void;
 }) {
   const t = useTheme();
-  const tabBar = useTabBarHeight();
+  const tabBarClear = useTabBarClearance();
   const { onScroll, scrolled } = useHeaderScroll();
   const { width } = useWindowDimensions();
   const gutter = width <= 375 ? t.spacing.lg : t.spacing.xl;
@@ -115,7 +115,7 @@ function QuranHomeBody({
         onScroll={onScroll}
         scrollEventThrottle={16}
         stickyHeaderIndices={[1]}
-        contentContainerStyle={{ paddingBottom: tabBar + t.spacing.lg }}
+        contentContainerStyle={{ paddingBottom: tabBarClear }}
         contentInsetAdjustmentBehavior="never"
       >
         <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.xs, gap: t.spacing.md }}>

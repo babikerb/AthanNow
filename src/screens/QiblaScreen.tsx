@@ -14,6 +14,7 @@ import { useLocation } from '../context/LocationContext';
 import { useSettings } from '../context/SettingsContext';
 import { useQibla } from '../hooks/useQibla';
 import { useFocusedStatusBar } from '../hooks/useStatusBar';
+import { useTabBarClearance } from '../hooks/useTabBarHeight';
 import { formatDistance } from '../utils/units';
 import { space } from '../theme/theme';
 
@@ -353,9 +354,11 @@ export default function QiblaScreen() {
 
   // No header on this screen: the compass is the entire point, so it gets the space.
   const insets = useSafeAreaInsets();
+  // Clear of the tab bar by the same gap as every tab.
+  const tabBarClear = useTabBarClearance();
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]}>
+    <View style={[styles.container, { paddingTop: insets.top + 12, paddingBottom: tabBarClear }]}>
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false} bounces={false}>
         <>
             {hasNativeCompass ? (
