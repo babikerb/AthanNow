@@ -5,7 +5,8 @@ import { useStatusBarOverride } from '../hooks/useStatusBar';
 import React, { useEffect, useState } from 'react';
 
 import { Glass } from '../design/Glass';
-import { TextInput, View, type TextInputProps } from 'react-native';
+import { ScrollView, TextInput, useWindowDimensions, View, type TextInputProps } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 
 import { IconButton as SheetIconButton } from '../design/IconButton';
@@ -13,7 +14,7 @@ import { Text } from '../design/Text';
 import { useTheme } from '../design/theme';
 import { textStyle } from '../design/tokens';
 import type { Palette } from '../theme/colors';
-import { radius } from '../theme/theme';
+import { radius, TOUCH_TARGET } from '../theme/theme';
 
 /**
  * Every sheet in the app looks the same: a grabber, the title at the left (with an optional line
@@ -136,8 +137,10 @@ interface SheetProps {
   children: React.ReactNode;
   /** The height it opens at: half the screen (the page still in view above it), or full. It can be
    *  dragged between the two either way. Lists and anything typed into open full. `small` is a
-   *  short sheet of its own height (a few choices), not dragged taller. */
-  size?: 'small' | 'medium' | 'large';
+   *  short sheet of its own height (a few choices), not dragged taller. `fit` opens exactly as tall as
+   *  its header and content (measured before it opens, so it fits whatever it holds that day), and
+   *  can be dragged to full; the content scrolls if it's taller than the screen. */
+  size?: 'small' | 'medium' | 'large' | 'fit';
   /** Held still at full height: not dragged smaller or away (only its close button closes it), for
    *  content that is dragged itself (the test's cards). */
   fixed?: boolean;
@@ -153,18 +156,45 @@ interface SheetProps {
 export function Sheet({ visible, onClose, title, subtitle, headerRight, children, size = 'medium', fixed }: SheetProps) {
   const t = useTheme();
   const small: PresentationDetent = { fraction: 0.3 };
-  const [detent, setDetent] = useState<PresentationDetent>(size === 'small' ? small : size);
+  const win = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  // `fit`: the header and content measured off screen (a copy, never seen), then the sheet's height:
+  // that and the room under it, kept short of the screen's top.
+  const [measured, setMeasured] = useState(0);
+  const fitTo: PresentationDetent | null =
+    size === 'fit' && measured > 0 ? { height: Math.round(Math.min(measured + insets.bottom, win.height - insets.top - t.spacing.huge)) } : null;
+  const opening: PresentationDetent = size === 'small' ? small : size === 'fit' ? fitTo ?? 'medium' : size;
+  const [detent, setDetent] = useState<PresentationDetent>(opening);
   useEffect(() => {
-    if (visible) setDetent(size === 'small' ? small : size);
-  }, [visible, size]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (visible) setDetent(opening);
+  }, [visible, size, fitTo && (fitTo as { height: number }).height]); // eslint-disable-line react-hooks/exhaustive-deps
   // Full height pushes the screen back over black: the status bar's text goes light while it's so.
   useStatusBarOverride(visible && detent === 'large', 'light');
+  const detents = fixed
+    ? presentationDetents(['large'])
+    : size === 'small'
+      ? presentationDetents([small])
+      : presentationDetents([size === 'fit' ? opening : 'medium', 'large'], { selection: detent, onSelectionChange: setDetent });
   return (
+    <>
+    {size === 'fit' ? (
+      // The copy that's measured: the same header (an empty space where its close button sits) and content.
+      <View
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={{ position: 'absolute', top: 0, left: 0, width: win.width, opacity: 0 }}
+        onLayout={(e) => setMeasured(e.nativeEvent.layout.height)}
+      >
+        <SheetHeader title={title} subtitle={subtitle} right={<View style={{ width: TOUCH_TARGET, height: TOUCH_TARGET }} />} top={t.spacing.xl} />
+        {children}
+      </View>
+    ) : null}
     <Host style={{ position: 'absolute', width: 0, height: 0 }}>
       <BottomSheet isPresented={visible} onIsPresentedChange={(open) => !open && onClose()}>
         <Group
           modifiers={[
-            fixed ? presentationDetents(['large']) : size === 'small' ? presentationDetents([small]) : presentationDetents(['medium', 'large'], { selection: detent, onSelectionChange: setDetent }),
+            detents,
             ...(fixed ? [interactiveDismissDisabled(true)] : []),
             presentationDragIndicator('visible'),
             presentationBackground(t.c.bg),
@@ -176,11 +206,18 @@ export function Sheet({ visible, onClose, title, subtitle, headerRight, children
           <RNHostView>
             <View style={{ flex: 1, backgroundColor: t.c.bg }}>
               <SheetHeader title={title} subtitle={subtitle} right={headerRight} onClose={onClose} top={t.spacing.xl} />
-              <View style={{ flex: 1 }}>{children}</View>
+              {size === 'fit' ? (
+                <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+                  {children}
+                </ScrollView>
+              ) : (
+                <View style={{ flex: 1 }}>{children}</View>
+              )}
             </View>
           </RNHostView>
         </Group>
       </BottomSheet>
     </Host>
+    </>
   );
 }

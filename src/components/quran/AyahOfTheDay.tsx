@@ -1,6 +1,6 @@
 import { ayahImageFile, ayahText, canSharePassageImage, copyText, passageImageFile } from 'quran-reader';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, Share, Text as RNText } from 'react-native';
+import { Share, Text as RNText, View } from 'react-native';
 
 import { getSurah } from '../../data/surahs';
 import { hijriMonthDay } from '../../utils/islamicDates';
@@ -235,8 +235,9 @@ export function AyahOfTheDaySheet({ visible, onClose, dark }: { visible: boolean
     if (!visible) setCopied(false);
   }, [visible]);
   return (
-    <Sheet visible={visible} onClose={onClose} title="Ayah of the day" subtitle={a.occasion ? `${a.title} ${a.ref}, ${a.occasion.toLowerCase()}` : `${a.title} ${a.ref}`}>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: t.spacing.huge, gap: t.spacing.lg }}>
+    // Opens as tall as the day's ayah needs: its Arabic, meaning and buttons, all in view.
+    <Sheet size="fit" visible={visible} onClose={onClose} title="Ayah of the day" subtitle={a.occasion ? `${a.title} ${a.ref}, ${a.occasion.toLowerCase()}` : `${a.title} ${a.ref}`}>
+      <View style={{ paddingHorizontal: t.spacing.xl, paddingTop: t.spacing.xs, paddingBottom: t.spacing.xxl, gap: t.spacing.lg }}>
         <RNText style={{ ...arabicStyle('ayahLarge'), color: t.c.text, textAlign: 'right', writingDirection: 'rtl' }}>{a.arabic}</RNText>
         <Text variant="body" color="textSecondary">
           {a.translation}
@@ -259,7 +260,7 @@ export function AyahOfTheDaySheet({ visible, onClose, dark }: { visible: boolean
           />
           <ListRow title={a.passage ? 'Share' : 'Share as image'} icon={a.passage ? 'square.and.arrow.up.fill' : 'photo.fill'} onPress={a.shareImage} />
         </ListGroup>
-      </ScrollView>
+      </View>
     </Sheet>
   );
 }
