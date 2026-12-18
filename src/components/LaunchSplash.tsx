@@ -17,10 +17,12 @@ const MAX_WAIT_MS = 1200;
  * sun or moon on its arc, same layout). The overlay then fades away, so the hand-off only reveals
  * Home's text. Native-driver animations; with Reduce Motion it is a plain fade.
  */
-export function LaunchSplash() {
+export function LaunchSplash({ onDone }: { onDone: () => void }) {
   const { width, height } = useWindowDimensions();
   const sky = useHomeSky();
   const [done, setDone] = useState(false);
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
   const reveal = useRef(new Animated.Value(0)).current;
   const fade = useRef(new Animated.Value(1)).current;
   const started = useRef(false);
@@ -44,7 +46,10 @@ export function LaunchSplash() {
               Animated.delay(250),
               out,
             ]);
-      anim.start(() => setDone(true));
+      anim.start(() => {
+        setDone(true);
+        onDoneRef.current();
+      });
     };
     if (sky) run(true);
     const t = setTimeout(() => run(false), MAX_WAIT_MS);

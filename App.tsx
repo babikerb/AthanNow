@@ -81,13 +81,30 @@ function useOpenAyahFromNotification(ready: boolean) {
   }, [ready, response]);
 }
 
-function MainTabs() {
+/**
+ * How many of the other tabs are built ahead: none while the launch plays, then one at a time once
+ * it's done. Opened for the first time, a tab is already drawn rather than an empty screen while it's
+ * built. Nothing in a tab runs (compass, speech model, status bar) until it's the one on screen.
+ */
+function useTabsAhead(launched: boolean) {
+  const [ahead, setAhead] = useState(0);
+  useEffect(() => {
+    if (!launched) return;
+    const ids = [1, 2, 3].map((n) => setTimeout(() => setAhead(n), n * 400));
+    return () => ids.forEach(clearTimeout);
+  }, [launched]);
+  return ahead;
+}
+
+function MainTabs({ launched }: { launched: boolean }) {
   const { c } = useDesignTheme();
   const immersive = useImmersive();
   const [navReady, setNavReady] = useState(false);
   useOpenAyahFromNotification(navReady);
+  const ahead = useTabsAhead(launched);
   return (
-    <View style={{ flex: 1 }}>
+    // The app's ground behind the tabs, so one still being built is never black.
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
       <NavigationContainer ref={navigationRef} onReady={() => setNavReady(true)}>
         <Tab.Navigator
           tabBarActiveTintColor={c.accent}
@@ -109,6 +126,7 @@ function MainTabs() {
             component={MushafScreen}
             options={{
               title: 'Quran',
+              lazy: ahead < 1,
               tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('book.closed', focused)
             } as any}
           />
@@ -118,6 +136,7 @@ function MainTabs() {
           component={QiblaScreen}
           options={{
             title: 'Qibla',
+            lazy: ahead < 2,
             // The Kaaba, drawn by scripts/draw-kaaba.py; tinted by the tab bar as the symbols are.
             tabBarIcon: () => require('./assets/kaaba-tab.png')
           } as any}
@@ -127,6 +146,7 @@ function MainTabs() {
           component={SettingsScreen}
           options={{
             title: 'Settings',
+            lazy: ahead < 3,
             // Set apart at the tab bar's end, the icon alone in its own glass circle (iOS 26), as the
             // system's own apps set apart Search. VoiceOver still reads its title.
             role: 'search',
@@ -142,6 +162,7 @@ function MainTabs() {
 
 function Root() {
   const { ready } = useSettings();
+  const [launched, setLaunched] = useState(false);
   const [fontsLoaded] = useFonts({
     // Display face (BRAND.md): static SemiBold, family name matches design/tokens.json.
     'Fraunces-SemiBold': Fraunces_600SemiBold,
@@ -155,8 +176,8 @@ function Root() {
   // Onboarding renders inside MainTabs, over the tabs, so choices made there reach every screen at once.
   return (
     <View style={{ flex: 1 }}>
-      <MainTabs />
-      <LaunchSplash />
+      <MainTabs launched={launched} />
+      <LaunchSplash onDone={() => setLaunched(true)} />
     </View>
   );
 }

@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '../design/Button';
 import { haptic } from '../design/haptics';
+import { FadeIn } from '../design/Skeleton';
 import { useTheme as useDesignTheme } from '../design/theme';
 import { colorTokens, textStyle, typeTokens } from '../design/tokens';
 import { LocationSheet } from '../components/LocationSheet';
@@ -24,6 +25,9 @@ const c = colorTokens.dark;
 // The tab bar's Kaaba (scripts/draw-kaaba.py): one design everywhere.
 const KAABA = require('../../assets/kaaba-tab.png');
 const KAABA_SIZE = 22;
+
+/** How long the compass may take before the screen says how to help it. */
+const SLOW_MS = 2500;
 
 const DIAL = 300;
 const R = DIAL / 2;
@@ -285,6 +289,17 @@ export default function QiblaScreen() {
   const calibrating = !compassUnavailable && (!settled || (accuracy >= 0 && accuracy <= 1));
   const settling = !compassUnavailable && !settled && accuracy !== 0 && accuracy !== 1;
   const lowAccuracy = accuracy === 2;
+  // The compass is usually ready in a blink: where you are shows from the start, and how to help it
+  // only if it's still not sure after a while.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!focused || !(calibrating || lowAccuracy)) {
+      setSlow(false);
+      return;
+    }
+    const id = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(id);
+  }, [focused, calibrating, lowAccuracy]);
 
   // Only count a lock when the compass is real, calibrated, and this tab is on screen (no buzzing from another tab,
   // no false lock from the static 0 heading when there is no compass).
@@ -344,13 +359,18 @@ export default function QiblaScreen() {
 
   const warned = useRef(false);
   useEffect(() => {
+    // Only once it's seen: the tab is built before it's opened.
+    if (!focused) return;
     if (error && !warned.current) haptic.warning();
     warned.current = error;
-  }, [error]);
+  }, [error, focused]);
 
   // Scale the 324pt dial down on narrow phones instead of letting it overflow.
   const { width } = useWindowDimensions();
   const dialScale = Math.min(1, (width - 16) / (DIAL + 24));
+
+  // Which note is under the dial.
+  const note = error ? 'error' : compassUnavailable ? 'none' : stalled ? 'stalled' : slow && settling ? 'settling' : slow && calibrating ? 'calibrating' : slow && lowAccuracy ? 'unsure' : 'place';
 
   // No header on this screen: the compass is the entire point, so it gets the space.
   const insets = useSafeAreaInsets();
@@ -399,7 +419,8 @@ export default function QiblaScreen() {
               </View>
             )}
 
-            <View style={styles.infoBlock}>
+            {/* Each note fades in as it takes the last one's place. */}
+            <FadeIn key={note} style={styles.infoBlock}>
               {error ? (
                 <View style={styles.errorState}>
                   <Text style={styles.infoText}>The Qibla depends on where you are. Choose your city to see it.</Text>
@@ -418,11 +439,11 @@ export default function QiblaScreen() {
                   <Text style={styles.infoText}>The compass isn’t answering. Check it in Apple’s Compass app, then try again.</Text>
                   <Button label="Try again" variant="secondary" onPress={tryAgain} />
                 </View>
-              ) : settling ? (
+              ) : slow && settling ? (
                 <Text style={styles.infoText}>Finding your direction. Hold your phone flat, away from magnets and metal.</Text>
-              ) : calibrating ? (
+              ) : slow && calibrating ? (
                 <Text style={styles.infoText}>Move your phone in a figure 8 a few times to calibrate the compass. Keep away from magnets and metal.</Text>
-              ) : lowAccuracy ? (
+              ) : slow && lowAccuracy ? (
                 <Text style={styles.infoText}>The compass is a little unsure. Move your phone in a figure 8 to sharpen it.</Text>
               ) : qibla.toleranceDeg >= 30 ? (
                 <Text style={styles.infoText}>Every direction faces the Qibla here.</Text>
@@ -436,7 +457,7 @@ export default function QiblaScreen() {
                   </>
                 )
               )}
-            </View>
+            </FadeIn>
         </>
       </ScrollView>
       <LocationSheet visible={locationSheetOpen} onClose={() => setLocationSheetOpen(false)} />

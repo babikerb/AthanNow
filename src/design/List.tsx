@@ -153,7 +153,8 @@ export function TimeRow({ title, value, onChange }: { title: string; value: Date
       <Text variant="body" style={{ flex: 1 }}>
         {title}
       </Text>
-      <Host matchContents colorScheme={t.scheme}>
+      {/* The picker's height held from the first frame, before SwiftUI reports it: the row never grows. */}
+      <Host matchContents colorScheme={t.scheme} style={{ minHeight: space.xxxl + space.xs }}>
         <DatePicker title={title} selection={value} displayedComponents={['hourAndMinute']} onDateChange={onChange} modifiers={[labelsHidden()]} />
       </Host>
     </View>

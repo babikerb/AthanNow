@@ -37,8 +37,12 @@ final class QiblaCompassProps: ExpoSwiftUI.ViewProps {
 /// Core Location's heading, settled and unwrapped for the dial. Lives on the main thread.
 final class CompassHeading: NSObject, ObservableObject, CLLocationManagerDelegate {
   /// The heading to show, in degrees from true north, unwrapped (it can run past 360 so the dial
-  /// always turns the short way). Nil until the readings have settled.
+  /// always turns the short way). Kept when the compass stops, so it starts again from where it was.
   @Published private(set) var target: Double?
+  /// A reading taken since this start has come in: `target` is where the phone points now.
+  @Published private(set) var live = false
+  /// The readings have settled: only then can facing the Qibla be called.
+  @Published private(set) var steady = false
   /// Calibration, as levels: 3 within 20 degrees, 2 within 35, 1 within 50, 0 worse; -1 before any.
   @Published private(set) var level = -1
   /// No reading arrived a few seconds after starting (the sensor is there but silent).
@@ -47,8 +51,9 @@ final class CompassHeading: NSObject, ObservableObject, CLLocationManagerDelegat
   let available = CLLocationManager.headingAvailable()
   var declination: Double = 0
 
-  // Each time the compass starts, iOS first hands back its last cached heading, and the sensor takes a
-  // moment to settle after that: wait for this many readings, at least this long, that agree.
+  // Each time the compass starts, iOS first hands back its last cached heading (passed over by its
+  // time), and the sensor takes a moment to settle after that. The dial follows from the first fresh
+  // reading; `steady` waits for this many readings, at least this long, that agree.
   private static let settleReadings = 5
   private static let settleSeconds = 0.6
   private static let settleSpread = 6.0
@@ -80,7 +85,8 @@ final class CompassHeading: NSObject, ObservableObject, CLLocationManagerDelegat
     heard = false
     recent = []
     startedAt = Date()
-    target = nil
+    live = false
+    steady = false
     level = -1
     stalled = false
     manager.startUpdatingHeading()
@@ -100,7 +106,7 @@ final class CompassHeading: NSObject, ObservableObject, CLLocationManagerDelegat
   }
 
   func locationManager(_ manager: CLLocationManager, didUpdateHeading heading: CLHeading) {
-    guard running else { return }
+    guard running, heading.timestamp >= startedAt else { return }
     heard = true
     if stalled { stalled = false }
     let accuracy = heading.headingAccuracy
@@ -111,18 +117,23 @@ final class CompassHeading: NSObject, ObservableObject, CLLocationManagerDelegat
     // fix on this manager, and switching between the two would make the dial jump.
     let raw = Self.wrap(heading.magneticHeading + declination)
 
-    guard let current = target else {
+    if !steady {
       recent.append(raw)
       if recent.count > Self.settleReadings { recent.removeFirst() }
-      guard recent.count == Self.settleReadings,
-            Date().timeIntervalSince(startedAt) >= Self.settleSeconds,
-            next >= 2,
-            recent.allSatisfy({ abs(Self.turn(from: raw, to: $0)) <= Self.settleSpread })
-      else { return }
+      if recent.count == Self.settleReadings,
+         Date().timeIntervalSince(startedAt) >= Self.settleSeconds,
+         next >= 2,
+         recent.allSatisfy({ abs(Self.turn(from: raw, to: $0)) <= Self.settleSpread }) {
+        steady = true
+      }
+    }
+    guard let current = target else {
       // The short way from north, so the first sweep is never more than half a turn.
       target = raw > 180 ? raw - 360 : raw
+      live = true
       return
     }
+    if !live { live = true }
     let d = Self.turn(from: current, to: raw)
     if abs(d) < Self.noise { return }
     target = current + d
@@ -182,7 +193,7 @@ struct QiblaCompassView: ExpoSwiftUI.View {
   }
 
   private var heading: Double { compass.target ?? 0 }
-  private var settled: Bool { compass.target != nil }
+  private var settled: Bool { compass.live }
   private var calibrating: Bool { !settled || (compass.level >= 0 && compass.level <= 1) }
 
   var body: some View {
@@ -210,6 +221,8 @@ struct QiblaCompassView: ExpoSwiftUI.View {
     }
     .onChange(of: props.declination) { compass.declination = $0 }
     .onChange(of: compass.target) { _ in update() }
+    .onChange(of: compass.live) { _ in update() }
+    .onChange(of: compass.steady) { _ in update() }
     .onChange(of: compass.level) { _ in update() }
     .onChange(of: compass.stalled) { _ in report() }
     .onChange(of: props.qiblaBearing) { _ in update() }
@@ -242,7 +255,9 @@ struct QiblaCompassView: ExpoSwiftUI.View {
       Circle().strokeBorder(Color(hexString: props.rimHex), lineWidth: 1)
       Circle().strokeBorder(accent, lineWidth: 2).opacity(aligned ? 1 : 0)
 
-      readout(k: k)
+      // The reading fades in with the first heading, and out when it's lost.
+      ZStack { readout(k: k) }
+        .animation(fade, value: calibrating)
     }
     .frame(width: size, height: size)
     .overlay(alignment: .top) {
@@ -371,7 +386,7 @@ struct QiblaCompassView: ExpoSwiftUI.View {
   /// Facing the Qibla: only at the compass's best accuracy, with a little give on the way out so it
   /// doesn't flicker at the edge. One firm tap on arriving, at most every second and a half.
   private func update() {
-    let ok = props.active && compass.available && settled && compass.level == 3 && props.hasLocation
+    let ok = props.active && compass.available && compass.steady && compass.level == 3 && props.hasLocation
     let off = abs(CompassHeading.turn(from: heading, to: props.qiblaBearing))
     let now = ok && off < (aligned ? props.tolerance + 1.5 : props.tolerance)
     if now != aligned {
