@@ -137,7 +137,7 @@ export function ayahForDate(now: Date): DailyAyah {
   const { month, day: hd } = hijriMonthDay(now);
   const special = OCCASIONS.find((o) => o.month === month && (typeof o.day === 'number' ? o.day === hd : o.day(hd)));
   const pick = special?.at ?? (now.getDay() === 5 ? FRIDAY : null);
-  if (pick) return { surah: pick[0], from: pick[1], to: pick[1], occasion: special?.label ?? 'For Friday' };
+  if (pick) return { surah: pick[0], from: pick[1], to: pick[1], occasion: special?.label };
   const day = Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(2026, 0, 1)) / 86_400_000);
   const list = readings();
   if (!list.length) return { surah: 1, from: 1, to: 7 };
