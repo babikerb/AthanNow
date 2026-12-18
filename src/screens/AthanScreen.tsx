@@ -752,6 +752,7 @@ function HomeToast({ notice, top, gutter, scheme, onGone }: { notice: HomeNotice
                 <Button
                   key={a.label}
                   variant="secondary"
+                  compact
                   label={a.label}
                   onPress={() => {
                     away();

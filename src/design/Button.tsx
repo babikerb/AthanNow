@@ -23,23 +23,25 @@ export interface ButtonProps {
   disabled?: boolean;
   fullWidth?: boolean;
   accessibilityHint?: string;
+  /** Smaller words and less room at the sides: buttons sharing a narrow row (a toast's choices). */
+  compact?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
-export function Button({ label, onPress, variant = 'primary', icon, leading, loading, disabled, fullWidth, accessibilityHint, style }: ButtonProps) {
+export function Button({ label, onPress, variant = 'primary', icon, leading, loading, disabled, fullWidth, accessibilityHint, compact, style }: ButtonProps) {
   const t = useTheme();
   const inactive = disabled || loading;
   const fg: TextColor = variant === 'primary' ? 'onAccent' : variant === 'destructive' ? 'danger' : variant === 'ghost' ? 'accentText' : 'text';
   const content = (
     <>
       {leading && !loading ? leading : icon && !loading ? <SymbolView name={icon} size={18} tintColor={t.c[fg]} /> : null}
-      <Text variant="headline" color={inactive && !loading ? 'textTertiary' : fg} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ opacity: loading ? 0 : 1, textAlign: 'center', flexShrink: 1 }}>
+      <Text variant={compact ? 'subhead' : 'headline'} color={inactive && !loading ? 'textTertiary' : fg} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ opacity: loading ? 0 : 1, textAlign: 'center', flexShrink: 1, fontWeight: compact ? '600' : undefined }}>
         {label}
       </Text>
       {loading ? <ActivityIndicator color={t.c[fg]} style={StyleSheet.absoluteFill} /> : null}
     </>
   );
-  const inner = { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: t.spacing.sm, paddingHorizontal: t.spacing.xl } as const;
+  const inner = { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: t.spacing.sm, paddingHorizontal: compact ? t.spacing.md : t.spacing.xl } as const;
 
   // A word alone, no surface: the quiet action beside another.
   if (variant === 'ghost') {
