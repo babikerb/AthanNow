@@ -51,6 +51,7 @@ import { NativeMenu } from "../components/NativeMenu";
 import { ChoiceBar } from "../components/quran/ChoiceBar";
 import { ContentsItems } from "../components/quran/ContentsMenu";
 import { CondensedPlayer, PagePlayer } from "../components/quran/PagePlayer";
+import { loadReciterPictures } from "../recitation/reciterPictures";
 import { ReciterSheet } from "../components/quran/ReciterSheet";
 import { PageScroller } from "../components/quran/PageScroller";
 import { TapTarget } from "../components/recitation/TapTarget";
@@ -698,6 +699,8 @@ function Reader({ display }: { display: Display }) {
   const closeHomeSearch = useEvent(() => setHomeSearchOpen(false));
   const closeGoals = useEvent(() => setGoalsOpen(false));
   const [recitersOpen, setRecitersOpen] = useState(false);
+  // Their pictures got ahead of time, so they're there as the reader opens.
+  useEffect(() => void loadReciterPictures(), []);
   const openReciters = useEvent(() => setRecitersOpen(true));
   const closeReciters = useEvent(() => setRecitersOpen(false));
   const openGoals = useEvent(() => setGoalsOpen(true));

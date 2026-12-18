@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
+import { Image } from 'react-native';
 
-import type { Reciter } from './reciters';
+import { RECITERS } from './reciters';
 
 // The reciters' pictures: from Quran Foundation's API (the recitations' own source), looked up there
 // and shown from its servers, never built into the app; its terms have anything kept for a week at
@@ -21,7 +22,6 @@ interface Found {
 }
 
 let found: Found | null = null;
-let asking: Promise<Found | null> | null = null;
 
 const fresh = (f: Found | null): f is Found => !!f && Date.now() - f.at < KEEP_MS && f.at <= Date.now();
 
@@ -55,26 +55,41 @@ async function look(): Promise<Found | null> {
   }
 }
 
-/** One lookup for everyone asking; a failed one is tried again the next time a picture is shown. */
-function pictures(): Promise<Found | null> {
-  if (fresh(found)) return Promise.resolve(found);
-  asking ??= look().finally(() => (asking = null));
-  return asking;
+/** Every reciter's picture by their id, once all of them are on the phone; null until then. */
+let ready: Record<string, string> | null = null;
+let loading: Promise<void> | null = null;
+const listeners = new Set<() => void>();
+
+/**
+ * Looks the pictures up and loads them all. They show together or not at all: with no connection, or
+ * one that can't be had, the reciters are their names alone, with nothing standing in for a face.
+ * Called ahead of time (the Quran tab, built before it's opened) and again as the reciters are opened.
+ */
+export function loadReciterPictures(): Promise<void> {
+  if (ready && fresh(found)) return Promise.resolve();
+  loading ??= (async () => {
+    const f = fresh(found) ? found : await look();
+    if (!f) return;
+    const all: Record<string, string> = {};
+    for (const r of RECITERS) {
+      const url = r.picture?.url ?? (r.qdc != null ? f.byId[r.qdc] : undefined);
+      if (!url) return;
+      all[r.id] = url;
+    }
+    const got = await Promise.all(Object.values(all).map((url) => Image.prefetch(url).catch(() => false)));
+    if (!got.every(Boolean)) return;
+    ready = all;
+    listeners.forEach((l) => l());
+  })()
+    .catch(() => {})
+    .finally(() => (loading = null));
+  return loading;
 }
 
-const pick = (r: Reciter, f: Found | null) => r.picture?.url ?? (r.qdc != null && fresh(f) ? f.byId[r.qdc] : undefined);
+const listen = (l: () => void) => {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+};
 
-/** The address of a reciter's picture, once known; undefined while it's looked up or if there's none. */
-export function useReciterPicture(reciter: Reciter): string | undefined {
-  const [, redraw] = useState(0);
-  const url = pick(reciter, found);
-  useEffect(() => {
-    if (url) return;
-    let alive = true;
-    pictures().then((f) => alive && f && redraw((n) => n + 1));
-    return () => {
-      alive = false;
-    };
-  }, [url, reciter]);
-  return url;
-}
+/** The reciters' pictures by their id, or null while there are none to show. */
+export const useReciterPictures = () => useSyncExternalStore(listen, () => ready);

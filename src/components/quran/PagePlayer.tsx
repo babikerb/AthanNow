@@ -10,6 +10,7 @@ import { useTheme } from '../../design/theme';
 import { clock } from '../../recitation/format';
 import { PLAYBACK_RATES, useRecitation, useRecitationProgress, useRecitationWord } from '../../recitation/RecitationProvider';
 import { PressableScale } from '../../design/PressableScale';
+import { useReciterPictures } from '../../recitation/reciterPictures';
 import { ReciterPicture } from './ReciterPicture';
 import { Button } from '../../design/Button';
 import { IconButton } from '../../design/IconButton';
@@ -36,6 +37,7 @@ function Control({ name, label, onPress, size = 20, active, disabled }: { name: 
 function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation, flush, leading }: { onPlayPage: () => void; /** Opens the reciters. */ onChooseReciter: () => void; /** Shown when the reader is away from the page being recited. */ onBackToRecitation?: () => void; /** Laid into a bar: no card of its own. */ flush?: boolean; /** A control before AirPlay (the page's options); the right side is kept as wide, so the reciter stays centred. */ leading?: React.ReactNode }) {
   const t = useTheme();
   const r = useRecitation();
+  const pictured = !!useReciterPictures();
   const p = useRecitationProgress();
   const { buffering } = useRecitationWord();
   const surah = r.surahId ? getSurah(r.surahId) : undefined;
@@ -68,7 +70,7 @@ function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation, flush
         <PressableScale onPress={onChooseReciter} style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel={`Reciter, ${r.reciter.name}`} accessibilityHint="Choose another reciter">
           <View style={{ height: space.huge, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: t.spacing.sm, paddingHorizontal: t.spacing.xs }}>
             <ReciterPicture reciter={r.reciter} size={space.xxxl + space.xs} />
-            <View style={{ flexShrink: 1 }}>
+            <View style={{ flexShrink: 1, alignItems: pictured ? 'flex-start' : 'center' }}>
               <Text variant="headline" numberOfLines={1} maxFontSizeMultiplier={1.3}>
                 {r.reciter.name}
               </Text>
@@ -147,8 +149,9 @@ function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation, flush
 function CondensedPlayerBody({ onPlayPage, onChooseReciter }: { onPlayPage: () => void; onChooseReciter: () => void }) {
   const t = useTheme();
   const r = useRecitation();
+  const pictured = !!useReciterPictures();
   return (
-    <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', paddingLeft: t.spacing.sm }}>
+    <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', paddingLeft: pictured ? t.spacing.sm : t.spacing.lg }}>
       <PressableScale onPress={onChooseReciter} style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel={`Reciter, ${r.reciter.name}`} accessibilityHint="Choose another reciter">
         <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md }}>
           <ReciterPicture reciter={r.reciter} size={space.xxxl + space.sm} />
