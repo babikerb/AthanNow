@@ -141,6 +141,9 @@ function Reader({ display }: { display: Display }) {
     display.pageColor === "system"
       ? { bg: t.c.bg, text: t.c.text, accent: t.c.accent, recited: t.c.info, dark: appDark }
       : PAGE_PALETTES[display.pageColor];
+  // The mic (and its stop) in red, as a recorder's is: the app's own muted red for a light or dark
+  // page, so it sits with every page colour without shouting.
+  const micRed = (pagePalette.dark ? darkPalette : lightPalette).danger;
   const pageBg = pagePalette.bg;
   const r = useRecitation();
   // Following the reader's own recitation from the microphone.
@@ -968,7 +971,7 @@ function Reader({ display }: { display: Display }) {
                             {/* The last recitation's marks off the page (an eraser: it stays in the history). */}
                             {follow.view && !listening ? (
                               <GlassButton onPress={follow.clear} label="Clear the page" hint="Takes the marks off the page. Your mistakes history keeps them." style={{ flexShrink: 0, width: 44, height: 44, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
-                                <SymbolView name="eraser.fill" size={17} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                                <SymbolView name="eraser.fill" size={17} weight="semibold" tintColor={micRed} style={{ width: 22, height: 22 }} />
                               </GlassButton>
                             ) : null}
                           </View>
@@ -997,7 +1000,7 @@ function Reader({ display }: { display: Display }) {
                         </GlassButton>
                       ) : RECITATION_ENABLED && listening && hasListeningOrb ? null : RECITATION_ENABLED && canFollow && listening ? (
                         <GlassButton onPress={toggleFollow} label="Stop listening" style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
-                          <SymbolView name="stop.fill" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                          <SymbolView name="stop.fill" size={18} weight="semibold" tintColor={micRed} style={{ width: 22, height: 22 }} />
                         </GlassButton>
                       ) : RECITATION_ENABLED && canFollow ? (
                         // Reciting is a test from memory: on this page, or on a range a round at a time.
@@ -1014,7 +1017,7 @@ function Reader({ display }: { display: Display }) {
                             }
                           >
                             <View style={{ width: 52, height: 52, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Recite" accessibilityHint="Test yourself on this page or a range">
-                              <SymbolView name="mic.fill" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                              <SymbolView name="mic.fill" size={18} weight="semibold" tintColor={micRed} style={{ width: 22, height: 22 }} />
                             </View>
                           </NativeMenu>
                         </Glass>

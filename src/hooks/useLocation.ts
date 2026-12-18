@@ -179,34 +179,73 @@ export interface PlaceSuggestion {
 
 export type SearchResult = { ok: true; places: PlaceSuggestion[] } | { ok: false };
 
+async function openMeteo(q: string, signal?: AbortSignal): Promise<PlaceSuggestion[] | null> {
+  try {
+    const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=${deviceLanguage()}&format=json`;
+    const res = await fetch(url, { signal });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return (json.results ?? []).map((r: any) => ({
+      id: r.id,
+      name: r.name,
+      admin1: r.admin1,
+      country: r.country,
+      countryCode: r.country_code,
+      latitude: r.latitude,
+      longitude: r.longitude,
+      timezone: r.timezone,
+    }));
+  } catch {
+    return null;
+  }
+}
+
+/** Photon (OpenStreetMap data, no key): forgiving of typos ("fulerton", "chicgo"). No time zone,
+ *  so it's worked out on the device. */
+async function photon(q: string, signal?: AbortSignal): Promise<PlaceSuggestion[] | null> {
+  try {
+    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8&lang=en&layer=city`;
+    const res = await fetch(url, { signal });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return (json.features ?? [])
+      .filter((f: any) => f?.properties?.name && Array.isArray(f?.geometry?.coordinates))
+      .map((f: any) => {
+        const [longitude, latitude] = f.geometry.coordinates as [number, number];
+        const p = f.properties;
+        return {
+          // Kept apart from Open-Meteo's ids.
+          id: -Number(p.osm_id ?? Math.round((latitude + 90) * 1e5 + longitude)),
+          name: p.name,
+          admin1: p.state,
+          country: p.country,
+          countryCode: p.countrycode,
+          latitude,
+          longitude,
+          timezone: timeZoneFor(latitude, longitude),
+        };
+      });
+  } catch {
+    return null;
+  }
+}
+
 /**
- * City autocomplete via the Open-Meteo geocoding API (no key; population-ranked; returns the
- * timezone, so a pick needs no second request). Distinguishes "no matches" from "couldn't search".
+ * City autocomplete, forgiving of typos: Open-Meteo (population-ranked, with the time zone) for
+ * names spelled right, Photon for the rest, asked together and merged (the same place once).
+ * Distinguishes "no matches" from "couldn't search".
  */
 export async function searchPlaces(query: string, signal?: AbortSignal): Promise<SearchResult> {
   const q = query.trim();
   if (q.length < 2) return { ok: true, places: [] };
-  try {
-    const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=${deviceLanguage()}&format=json`;
-    const res = await fetch(url, { signal });
-    if (!res.ok) return { ok: false };
-    const json = await res.json();
-    return {
-      ok: true,
-      places: (json.results ?? []).map((r: any) => ({
-        id: r.id,
-        name: r.name,
-        admin1: r.admin1,
-        country: r.country,
-        countryCode: r.country_code,
-        latitude: r.latitude,
-        longitude: r.longitude,
-        timezone: r.timezone,
-      })),
-    };
-  } catch {
-    return { ok: false };
+  const [exact, fuzzy] = await Promise.all([openMeteo(q, signal), photon(q, signal)]);
+  if (!exact && !fuzzy) return { ok: false };
+  const places: PlaceSuggestion[] = [...(exact ?? [])];
+  for (const f of fuzzy ?? []) {
+    const same = places.some((p) => Math.abs(p.latitude - f.latitude) < 0.15 && Math.abs(p.longitude - f.longitude) < 0.15);
+    if (!same) places.push(f);
   }
+  return { ok: true, places: places.slice(0, 8) };
 }
 
 /** Whether two zones currently show the same wall-clock time (London and Lisbon do). */

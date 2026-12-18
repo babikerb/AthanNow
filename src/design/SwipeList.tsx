@@ -14,6 +14,7 @@ import {
   backgroundOverlay,
   scrollContentBackground,
   scrollDisabled,
+  tint,
 } from '@expo/ui/swift-ui/modifiers';
 import type { SFSymbol } from 'expo-symbols';
 import React from 'react';
@@ -76,7 +77,7 @@ export function SwipeList({ rows, onDelete, deleteLabel = 'Delete', corner = rad
                 </HStack>
               </Button>
               <SwipeActions.Actions edge="trailing">
-                <Button label={deleteLabel} systemImage="trash.fill" role="destructive" onPress={() => {
+                <Button label={deleteLabel} systemImage="trash.fill" role="destructive" modifiers={[tint(t.c.danger)]} onPress={() => {
                     // The rows under it close up, and the group shrinks with them, together.
                     smooth();
                     onDelete(r.key);

@@ -128,7 +128,7 @@ function RangeTestSheetBody({ visible, onClose, onStart }: { visible: boolean; o
       </ScrollView>
 
       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: t.spacing.sm, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: insets.bottom + t.spacing.sm, backgroundColor: t.c.bg }}>
-        {parts.length ? <Button label="Clear" variant="secondary" onPress={() => setRange(EMPTY_RANGE)} /> : null}
+        {parts.length ? <Button label="Clear" variant="destructive" onPress={() => setRange(EMPTY_RANGE)} /> : null}
         <View style={{ flex: 1 }}>
           <Button label="Start" fullWidth onPress={() => onStart(toTest)} />
         </View>

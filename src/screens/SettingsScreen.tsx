@@ -385,6 +385,21 @@ export default function SettingsScreen() {
               onPress={() => Linking.openURL('https://huggingface.co/datasets/tarteel-ai/tlog').catch(() => {})}
             />
           </ListGroup>
+          <SectionHeader title="City search" />
+          <ListGroup>
+            <ListRow
+              title="Open-Meteo"
+              subtitle="City search, from GeoNames. CC BY 4.0."
+              accessibilityHint="Opens the service and its terms"
+              onPress={() => Linking.openURL('https://open-meteo.com/en/license').catch(() => {})}
+            />
+            <ListRow
+              title="Photon and OpenStreetMap"
+              subtitle="City search that forgives typos. Map data © OpenStreetMap contributors, ODbL."
+              accessibilityHint="Opens the map data's copyright"
+              onPress={() => Linking.openURL('https://www.openstreetmap.org/copyright').catch(() => {})}
+            />
+          </ListGroup>
           <SectionHeader title="The sky" />
           <ListGroup>
             <ListRow
