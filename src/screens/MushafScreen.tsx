@@ -52,7 +52,7 @@ import { CondensedPlayer, PagePlayer } from "../components/quran/PagePlayer";
 import { PageScroller } from "../components/quran/PageScroller";
 import { TapTarget } from "../components/recitation/TapTarget";
 import { IconButton } from "../design/IconButton";
-import { Glass, GlassButton } from "../design/Glass";
+import { Glass, GLASS_FORM_MS, GlassButton, GlassFade, GlassPresence } from '../design/Glass';
 import { SchemeOverride } from "../design/theme";
 import { EdgeFade } from "../components/quran/EdgeFade";
 import { MistakesSheet } from "../components/quran/MistakesSheet";
@@ -191,34 +191,26 @@ function Reader({ display }: { display: Display }) {
   // Tapping the page focuses it: the tab bar's already away, so the top bar widens and the player
   // becomes a small capsule (and back). The page stays put.
   const [hidden, setHidden] = useState(false);
-  // The bars slide away and back (0 shown, 1 away) rather than vanishing: never faded, as glass drawn
-  // below full opacity can come up without its glass. The foot's height, for how far it goes down.
+  // The bars fade away and back in place (0 shown, 1 away): what they hold fades, and the glass itself
+  // forms and dissolves with the system's own animation (glass drawn below full opacity can come up
+  // without its glass, so it is never faded).
   const chrome = useRef(new Animated.Value(0)).current;
-  // How far the foot goes down: its height, as an animated value, so the foot changing size (the player
-  // coming and going, the note, the listening capsule) never rebuilds the slide. Rebuilt mid-slide, a
-  // native animation can start again from where it was when it began, and leave the bars half away.
-  const footTravel = useRef(new Animated.Value(400)).current;
-  const headShift = useMemo(
-    () => chrome.interpolate({ inputRange: [0, 1], outputRange: [0, -(insets.top + 72)], extrapolate: "clamp" }),
-    [chrome, insets.top],
-  );
-  const footShift = useMemo(
-    () => Animated.multiply(chrome.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: "clamp" }), footTravel),
-    [chrome, footTravel],
-  );
+  const barsOpacity = useMemo(() => chrome.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), [chrome]);
   const pageOpacity = useMemo(() => push.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), [push]);
   // The page fading in: the bars wait for it (glass never drawn while its page is still fading).
   const fadingIn = useRef(false);
   // The bars' glass is only made once the page is fully in: glass first drawn inside a view below full
   // opacity (the page fading in) can come up flat, without its glass, and stay so.
   const [barsIn, setBarsIn] = useState(false);
+  // Made with no glass, then formed a frame later; dissolved as the reader closes.
+  const [barsFormed, setBarsFormed] = useState(false);
+  const barsPresence = useMemo(() => ({ shown: barsFormed && !hidden, opacity: barsOpacity }), [barsFormed, hidden, barsOpacity]);
   useEffect(() => {
     if (fadingIn.current) return;
-    Animated.spring(chrome, {
+    Animated.timing(chrome, {
       toValue: hidden ? 1 : 0,
-      stiffness: 320,
-      damping: 34,
-      mass: 1,
+      duration: GLASS_FORM_MS,
+      easing: Easing.out(Easing.quad),
       useNativeDriver: true,
     }).start();
   }, [hidden, chrome]);
@@ -257,6 +249,7 @@ function Reader({ display }: { display: Display }) {
     setHasRead(true);
     setReading(true);
     setHidden(false);
+    setBarsFormed(false);
     setImmersive(true);
     push.setValue(1);
     // The page fades in with its bars away, then they come in: glass never fades in from nothing.
@@ -270,10 +263,12 @@ function Reader({ display }: { display: Display }) {
     }).start(() => {
       fadingIn.current = false;
       setBarsIn(true);
-      // A frame for the glass to be made where it waits (away), then in.
-      requestAnimationFrame(() =>
-        Animated.spring(chrome, { toValue: 0, stiffness: 320, damping: 34, mass: 1, useNativeDriver: true }).start(),
-      );
+      // A frame for the bars to be made with no glass, then it forms and they fade in.
+      requestAnimationFrame(() => {
+        if (!readingRef.current) return;
+        setBarsFormed(true);
+        Animated.timing(chrome, { toValue: 0, duration: GLASS_FORM_MS, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+      });
     });
   }, [push, chrome, t.reduceMotion]);
 
@@ -283,6 +278,7 @@ function Reader({ display }: { display: Display }) {
     void follow.stop();
     setPlayerAway(false);
     setImmersive(false);
+    setBarsFormed(false);
     Animated.parallel([
       Animated.timing(chrome, { toValue: 1, duration: t.reduceMotion ? 0 : 160, easing: Easing.in(Easing.quad), useNativeDriver: true }),
       Animated.timing(push, { toValue: 1, duration: t.reduceMotion ? 120 : 220, easing: Easing.in(Easing.quad), useNativeDriver: true }),
@@ -816,8 +812,15 @@ function Reader({ display }: { display: Display }) {
                     {/* In landscape the page's own head and number scroll with it: a soft fade at each edge.
                         With the bars hidden, the running head and the page number sit on solid page colour,
                         so the text never shows through behind them. */}
-                    <EdgeFade edge="top" color={pageBg} height={landscape && hidden ? 44 : hidden ? topInset + 40 : insets.top + TOP_BAR + 36} solid={landscape && hidden ? 4 : hidden ? topInset + 4 : insets.top + TOP_BAR - 4} />
-                    <EdgeFade edge="bottom" color={pageBg} height={landscape && hidden ? insets.bottom + 44 : hidden ? bottomInset + 40 : insets.bottom + 170} solid={landscape && hidden ? insets.bottom + 4 : hidden ? bottomInset + 4 : insets.bottom + 128} />
+                    {/* Deep behind the bars, shallow without them: one fades into the other with the bars. */}
+                    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: barsOpacity }]}>
+                      <EdgeFade edge="top" color={pageBg} height={insets.top + TOP_BAR + 36} solid={insets.top + TOP_BAR - 4} />
+                      <EdgeFade edge="bottom" color={pageBg} height={insets.bottom + 170} solid={insets.bottom + 128} />
+                    </Animated.View>
+                    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: chrome }]}>
+                      <EdgeFade edge="top" color={pageBg} height={landscape ? 44 : topInset + 40} solid={landscape ? 4 : topInset + 4} />
+                      <EdgeFade edge="bottom" color={pageBg} height={landscape ? insets.bottom + 44 : bottomInset + 40} solid={landscape ? insets.bottom + 4 : bottomInset + 4} />
+                    </Animated.View>
                   </>
                 ) : null}
 
@@ -852,11 +855,12 @@ function Reader({ display }: { display: Display }) {
                   </Animated.View>
                 )}
                 {barsIn ? (
-                <Animated.View
+                <GlassPresence value={barsPresence}>
+                <View
                   pointerEvents={hidden ? "none" : "box-none"}
                   accessibilityElementsHidden={hidden}
                   importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
-                  style={[StyleSheet.absoluteFill, { transform: [{ translateY: headShift }] }]}
+                  style={StyleSheet.absoluteFill}
                 >
                 <SchemeOverride scheme={pagePalette.dark ? "dark" : "light"}>
                 {/* The head, as the foot: glass floating over the page. A round button back, the surahs
@@ -883,6 +887,7 @@ function Reader({ display }: { display: Display }) {
                   </View>
                   {/* The contents: the system's pull-down menu from the title, as the reciters are. */}
                   <Glass interactive style={{ flex: 1, height: 52, borderRadius: radius.pill, overflow: "hidden" }}>
+                    <GlassFade>
                     <NativeMenu
                       height={52}
                       colorScheme={pagePalette.dark ? "dark" : "light"}
@@ -906,6 +911,7 @@ function Reader({ display }: { display: Display }) {
                         </Text>
                       </View>
                     </NativeMenu>
+                    </GlassFade>
                   </Glass>
                   {/* Reading settings at the top right, as wide as back, so the title sits in the middle. */}
                   <GlassButton onPress={() => setDisplayOpen(true)} label="Reading settings" style={{ width: 48, height: 48, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
@@ -913,20 +919,20 @@ function Reader({ display }: { display: Display }) {
                   </GlassButton>
                 </View>
                 </SchemeOverride>
-                </Animated.View>
+                </View>
+                </GlassPresence>
                 ) : null}
 
                 <SchemeOverride scheme={pagePalette.dark ? "dark" : "light"}>
                 {/* The foot: the player as a card of glass floating over the page, and under it round
                     glass buttons, the page's options and, away from the recitation, the way back. */}
                 {barsIn ? (
-                <Animated.View
+                <GlassPresence value={barsPresence}>
+                <View
                     pointerEvents={hidden ? "none" : "box-none"}
                     accessibilityElementsHidden={hidden}
                     importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
-                    onLayout={(e) => footTravel.setValue(e.nativeEvent.layout.height + t.spacing.lg)}
                     style={{
-                      transform: [{ translateY: footShift }],
                       position: "absolute",
                       left: 0,
                       right: 0,
@@ -942,7 +948,10 @@ function Reader({ display }: { display: Display }) {
                       {/* While listening: the glass capsule, stop at its start, the note over colour that
                           moves with the voice. Otherwise the mic, balancing the search button. */}
                       {RECITATION_ENABLED && listening && hasListeningOrb ? (
-                        <ListeningOrb style={{ flex: 1, height: ORB_HEIGHT }} label={followNote ?? "Listening"} ink={pagePalette.text} accent={pagePalette.accent} dark={pagePalette.dark} onStop={toggleFollow} />
+                        // The system draws this capsule itself, so it can only fade as a whole.
+                        <GlassFade style={{ flex: 1 }}>
+                          <ListeningOrb style={{ height: ORB_HEIGHT }} label={followNote ?? "Listening"} ink={pagePalette.text} accent={pagePalette.accent} dark={pagePalette.dark} onStop={toggleFollow} />
+                        </GlassFade>
                       ) : null}
                       {/* At the left: this page's bookmark. A tap marks it or takes the mark off; holding
                           opens the bookmarks. */}
@@ -1005,6 +1014,7 @@ function Reader({ display }: { display: Display }) {
                       ) : RECITATION_ENABLED && canFollow ? (
                         // Reciting is a test from memory: on this page, or on a range a round at a time.
                         <Glass interactive tint={micRed} style={{ width: 52, height: 52, borderRadius: radius.pill, overflow: "hidden" }}>
+                          <GlassFade>
                           <NativeMenu
                             width={52}
                             height={52}
@@ -1020,6 +1030,7 @@ function Reader({ display }: { display: Display }) {
                               <SymbolView name="mic.fill" size={18} weight="semibold" tintColor={onMicRed} style={{ width: 22, height: 22 }} />
                             </View>
                           </NativeMenu>
+                          </GlassFade>
                         </Glass>
                       ) : (
                         <View style={{ width: 52, height: 52 }} />
@@ -1036,16 +1047,17 @@ ${follow.debug.heard || "(nothing yet)"}`}
                         reciter's name shows in full. */}
                     {!playerAway && !r.surahId ? (
                       <Glass interactive style={{ borderRadius: radius.pill, overflow: "hidden" }}>
-                        <CondensedPlayer onPlayPage={playPage} />
+                        <GlassFade><CondensedPlayer onPlayPage={playPage} /></GlassFade>
                       </Glass>
                     ) : null}
                     {/* The full player while a recitation is on. */}
                     {!playerAway && r.surahId ? (
                       <Glass style={{ borderRadius: t.radii.feature, borderCurve: "continuous", paddingHorizontal: t.spacing.md, paddingTop: t.spacing.sm, paddingBottom: t.spacing.xs }}>
-                        <PagePlayer flush onPlayPage={playPage} />
+                        <GlassFade><PagePlayer flush onPlayPage={playPage} /></GlassFade>
                       </Glass>
                     ) : null}
-                  </Animated.View>
+                </View>
+                </GlassPresence>
                 ) : null}
                 {landscape || pageDrawsOwn ? null : (
                   // Flowing text alone: its number at the foot: on the right of odd pages

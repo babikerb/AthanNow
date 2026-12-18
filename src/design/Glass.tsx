@@ -1,6 +1,6 @@
 import { isLiquidGlassSupported, LiquidGlassView } from '@callstack/liquid-glass';
-import React from 'react';
-import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import React, { createContext, useContext } from 'react';
+import { Animated, Pressable, type StyleProp, type ViewStyle } from 'react-native';
 
 import { haptic } from './haptics';
 
@@ -8,6 +8,23 @@ import { useTheme } from './theme';
 
 /** How long glass takes to form or dissolve. */
 export const GLASS_FORM_MS = 320;
+
+/**
+ * Controls on glass that come and go together, in place (the reader's bars). `shown` forms or
+ * dissolves every Glass inside; `opacity` (0 to 1, native driver) fades what the glass holds. A
+ * GlassButton fades its own content; anything else put in a Glass goes in a `GlassFade`.
+ */
+type Presence = { shown: boolean; opacity: Animated.Value | Animated.AnimatedInterpolation<number> };
+const GlassPresenceContext = createContext<Presence | null>(null);
+export const GlassPresence = GlassPresenceContext.Provider;
+
+/** What a Glass holds, fading with the GlassPresence round it (inside the glass, never round it). */
+export function GlassFade({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  const presence = useContext(GlassPresenceContext);
+  return <Animated.View style={[style, presence && { opacity: presence.opacity }]}>{children}</Animated.View>;
+}
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 /**
  * A surface of the system's glass (iOS 26 Liquid Glass) in the app's light or dark, for controls that
@@ -32,9 +49,17 @@ export function Glass({
 }) {
   // In the scheme of what it's over (a SchemeOverride round it says which).
   const t = useTheme();
-  if (!isLiquidGlassSupported) return <View style={[{ backgroundColor: tint ?? t.c.surface1, overflow: 'hidden', opacity: shown ? 1 : 0 }, style]}>{children}</View>;
+  const presence = useContext(GlassPresenceContext);
+  const on = shown && (presence?.shown ?? true);
+  // No glass to lose before iOS 26: the plain surface fades as a whole.
+  if (!isLiquidGlassSupported)
+    return (
+      <Animated.View style={[{ backgroundColor: tint ?? t.c.surface1, overflow: 'hidden', opacity: presence ? presence.opacity : shown ? 1 : 0 }, style]}>
+        {children}
+      </Animated.View>
+    );
   return (
-    <LiquidGlassView effect={shown ? 'regular' : 'none'} animationDuration={GLASS_FORM_MS} colorScheme={t.scheme} interactive={interactive} tintColor={tint} style={style}>
+    <LiquidGlassView effect={on ? 'regular' : 'none'} animationDuration={GLASS_FORM_MS} colorScheme={t.scheme} interactive={interactive} tintColor={tint} style={style}>
       {children}
     </LiquidGlassView>
   );
@@ -66,9 +91,10 @@ export function GlassButton({
   disabled?: boolean;
   tint?: string;
 }) {
+  const presence = useContext(GlassPresenceContext);
   return (
     <Glass interactive={!disabled} tint={tint} style={style}>
-      <Pressable
+      <AnimatedPressable
         disabled={disabled}
         accessibilityState={{ disabled }}
         onPress={() => {
@@ -90,10 +116,10 @@ export function GlassButton({
         onAccessibilityAction={onLongPress ? (e) => e.nativeEvent.actionName === 'longpress' && onLongPress() : undefined}
         // Grows to fill a glass of set size, but from its content's own height (not `flex: 1`, whose zero
         // basis let a glass sized by its content shrink to its minimum and its lines spill over the edges).
-        style={{ flexGrow: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' }}
+        style={[{ flexGrow: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' }, presence && { opacity: presence.opacity }]}
       >
         {children}
-      </Pressable>
+      </AnimatedPressable>
     </Glass>
   );
 }
