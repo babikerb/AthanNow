@@ -23,12 +23,13 @@ export const RECITERS: Reciter[] = [
   { id: 'minshawi', qdc: 9, name: 'Al-Minshawi', arabic: 'محمد صديق المنشاوي', origin: 'Egypt', style: 'Murattal' },
   { id: 'husary', qdc: 6, name: 'Mahmoud Al-Husary', arabic: 'محمود خليل الحصري', origin: 'Egypt', style: 'Murattal' },
   { id: 'abdulbasit', qdc: 2, name: 'Abdul Basit', arabic: 'عبد الباسط عبد الصمد', origin: 'Egypt', style: 'Murattal' },
-  { id: 'abdulbasitmujawwad', qdc: 1, name: 'Abdul Basit (Mujawwad)', arabic: 'عبد الباسط عبد الصمد', origin: 'Egypt', style: 'Mujawwad' },
   { id: 'hanirifai', qdc: 5, name: 'Hani Ar-Rifai', arabic: 'هاني الرفاعي', origin: 'Syria', style: 'Murattal' },
 ];
 
 export const DEFAULT_RECITER = RECITERS[0];
 
 export function getReciter(id: string): Reciter {
-  return RECITERS.find((r) => r.id === id) ?? DEFAULT_RECITER;
+  // Abdul Basit's Mujawwad recording is no longer listed: whoever had it chosen keeps his voice.
+  const kept = id === 'abdulbasitmujawwad' ? 'abdulbasit' : id;
+  return RECITERS.find((r) => r.id === kept) ?? DEFAULT_RECITER;
 }
