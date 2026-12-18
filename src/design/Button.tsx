@@ -1,9 +1,9 @@
 import { SymbolView } from 'expo-symbols';
-import React from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
-import { Glass } from './Glass';
+import { Glass, GLASS_FORM_MS } from './Glass';
 import { haptic } from './haptics';
 import { PressableScale } from './PressableScale';
 import { radiiTokens as radius } from './tokens.generated';
@@ -25,21 +25,29 @@ export interface ButtonProps {
   accessibilityHint?: string;
   /** Smaller words and less room at the sides: buttons sharing a narrow row (a toast's choices). */
   compact?: boolean;
+  /** Off, the button's glass dissolves and its words fade (for a button that comes and goes). */
+  shown?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
-export function Button({ label, onPress, variant = 'primary', icon, leading, loading, disabled, fullWidth, accessibilityHint, compact, style }: ButtonProps) {
+export function Button({ label, onPress, variant = 'primary', icon, leading, loading, disabled, fullWidth, accessibilityHint, compact, shown = true, style }: ButtonProps) {
   const t = useTheme();
   const inactive = disabled || loading;
   const fg: TextColor = variant === 'primary' ? 'onAccent' : variant === 'destructive' ? 'danger' : variant === 'ghost' ? 'accentText' : 'text';
+  // The words fade with the glass forming or dissolving round them (inside the glass, so the glass
+  // itself never fades).
+  const words = useRef(new Animated.Value(shown ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.timing(words, { toValue: shown ? 1 : 0, duration: GLASS_FORM_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [shown, words]);
   const content = (
-    <>
+    <Animated.View style={{ opacity: words, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: t.spacing.sm, flexShrink: 1 }}>
       {leading && !loading ? leading : icon && !loading ? <SymbolView name={icon} size={18} tintColor={t.c[fg]} /> : null}
       <Text variant={compact ? 'subhead' : 'headline'} color={inactive && !loading ? 'textTertiary' : fg} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ opacity: loading ? 0 : 1, textAlign: 'center', flexShrink: 1, fontWeight: compact ? '600' : undefined }}>
         {label}
       </Text>
       {loading ? <ActivityIndicator color={t.c[fg]} style={StyleSheet.absoluteFill} /> : null}
-    </>
+    </Animated.View>
   );
   const inner = { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: t.spacing.sm, paddingHorizontal: compact ? t.spacing.md : t.spacing.xl } as const;
 
@@ -65,6 +73,7 @@ export function Button({ label, onPress, variant = 'primary', icon, leading, loa
   // the accent, the others clear. The glass is outermost and answers the touch itself.
   return (
     <Glass
+      shown={shown}
       interactive={!inactive}
       tint={variant === 'primary' && !inactive ? t.c.accent : undefined}
       style={[

@@ -22,7 +22,7 @@ import { haptic, withTap } from '../design/haptics';
 import { Text } from '../design/Text';
 import { Skeleton, SkeletonGroup } from '../design/Skeleton';
 import { SchemeOverride, useTheme } from '../design/theme';
-import { Glass, GlassButton } from '../design/Glass';
+import { Glass, GLASS_FORM_MS, GlassButton } from '../design/Glass';
 import { useNotificationScheduler } from '../hooks/useNotificationScheduler';
 import { useFocusedStatusBar } from '../hooks/useStatusBar';
 import { useTabBarClearance, useTabBarHeight } from '../hooks/useTabBarHeight';
@@ -707,42 +707,68 @@ type HomeNotice = { text: string; actions: { label: string; onPress: () => void 
 
 /**
  * A notice as a toast: glass over the top of the page for a few seconds, each notice once a launch.
- * It shows and goes without a fade or slide (nothing may move or fade the glass), and is read out to
- * VoiceOver. A tap on it, or on one of its actions, puts it away.
+ * Its glass forms and dissolves (the system's own animation; the glass is never faded or moved), its
+ * words fade and settle in with it, and it is read out to VoiceOver. A tap on it, or on one of its
+ * actions, puts it away.
  */
 function HomeToast({ notice, top, gutter, scheme, onGone }: { notice: HomeNotice | null; top: number; gutter: number; scheme: 'light' | 'dark'; onGone: () => void }) {
   const t = useTheme();
   const seen = useRef(new Set<string>());
   const [shown, setShown] = useState<HomeNotice | null>(null);
+  // Mounted with no glass, then the glass forms; away, it dissolves before it's taken off.
+  const [formed, setFormed] = useState(false);
+  const words = useRef(new Animated.Value(0)).current;
   const goneRef = useRef(onGone);
   goneRef.current = onGone;
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const later = (fn: () => void, ms: number) => timers.current.push(setTimeout(fn, ms));
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+
+  const settle = (on: boolean) =>
+    Animated.timing(words, { toValue: on ? 1 : 0, duration: on ? GLASS_FORM_MS + 80 : GLASS_FORM_MS - 80, easing: on ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic), useNativeDriver: true }).start();
+
+  const away = () => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+    setFormed(false);
+    settle(false);
+    later(() => {
+      setShown(null);
+      goneRef.current();
+    }, GLASS_FORM_MS + 60);
+  };
+
   const key = notice?.text ?? null;
   useEffect(() => {
     if (!notice || !key || seen.current.has(key)) return;
     seen.current.add(key);
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
     setShown(notice);
+    setFormed(false);
+    words.setValue(0);
+    // A frame with no glass first, so the glass forms rather than being there at once.
+    requestAnimationFrame(() => {
+      setFormed(true);
+      settle(true);
+    });
     AccessibilityInfo.announceForAccessibility(notice.text);
     // Long enough to read it and reach an action.
-    const id = setTimeout(() => {
-      setShown(null);
-      goneRef.current();
-    }, notice.actions.length > 1 ? 8000 : 4500);
-    return () => clearTimeout(id);
+    later(away, notice.actions.length > 1 ? 8000 : 4500);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   if (!shown) return null;
-  const away = () => {
-    setShown(null);
-    goneRef.current();
-  };
+  const rise = words.interpolate({ inputRange: [0, 1], outputRange: [-space.sm, 0] });
   return (
     <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { paddingTop: top, paddingHorizontal: gutter }]}>
       <SchemeOverride scheme={scheme}>
-        <Glass style={{ borderRadius: radius.card, borderCurve: 'continuous', paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.md, gap: t.spacing.md }}>
+        <Glass shown={formed} style={{ borderRadius: radius.card, borderCurve: 'continuous', paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.md, gap: t.spacing.md }}>
           <Pressable onPress={away} accessibilityRole="button" accessibilityLabel={shown.text} accessibilityHint="Puts this away">
-            <Text variant="subhead" style={{ fontWeight: '600' }}>
-              {shown.text}
-            </Text>
+            <Animated.View style={{ opacity: words, transform: [{ translateY: rise }] }}>
+              <Text variant="subhead" style={{ fontWeight: '600' }}>
+                {shown.text}
+              </Text>
+            </Animated.View>
           </Pressable>
           {shown.actions.length ? (
             // Side by side, each a set height: sized by their content, buttons in a glass of glass
@@ -753,6 +779,7 @@ function HomeToast({ notice, top, gutter, scheme, onGone }: { notice: HomeNotice
                   key={a.label}
                   variant="secondary"
                   compact
+                  shown={formed}
                   label={a.label}
                   onPress={() => {
                     away();

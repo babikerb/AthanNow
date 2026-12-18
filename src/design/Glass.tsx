@@ -6,16 +6,35 @@ import { haptic } from './haptics';
 
 import { useTheme } from './theme';
 
+/** How long glass takes to form or dissolve. */
+export const GLASS_FORM_MS = 320;
+
 /**
  * A surface of the system's glass (iOS 26 Liquid Glass) in the app's light or dark, for controls that
  * float over content (the reader's player). Before iOS 26, the raised surface colour instead.
  */
-export function Glass({ style, children, interactive, tint }: { style?: StyleProp<ViewStyle>; children?: React.ReactNode; interactive?: boolean; /** Glass tinted with this colour (a main action). */ tint?: string }) {
+export function Glass({
+  style,
+  children,
+  interactive,
+  tint,
+  shown = true,
+}: {
+  style?: StyleProp<ViewStyle>;
+  children?: React.ReactNode;
+  interactive?: boolean;
+  /** Glass tinted with this colour (a main action). */
+  tint?: string;
+  /** Off, the glass dissolves away; on again, it forms (the system's own animation, never a fade of
+   *  the view: glass drawn below full opacity can come up without its glass). Mount it off, then turn
+   *  it on, for glass that appears. */
+  shown?: boolean;
+}) {
   // In the scheme of what it's over (a SchemeOverride round it says which).
   const t = useTheme();
-  if (!isLiquidGlassSupported) return <View style={[{ backgroundColor: tint ?? t.c.surface1, overflow: 'hidden' }, style]}>{children}</View>;
+  if (!isLiquidGlassSupported) return <View style={[{ backgroundColor: tint ?? t.c.surface1, overflow: 'hidden', opacity: shown ? 1 : 0 }, style]}>{children}</View>;
   return (
-    <LiquidGlassView effect="regular" colorScheme={t.scheme} interactive={interactive} tintColor={tint} style={style}>
+    <LiquidGlassView effect={shown ? 'regular' : 'none'} animationDuration={GLASS_FORM_MS} colorScheme={t.scheme} interactive={interactive} tintColor={tint} style={style}>
       {children}
     </LiquidGlassView>
   );
