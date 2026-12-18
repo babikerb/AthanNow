@@ -1,5 +1,3 @@
-import { Picker, Section, Text as SwiftText } from '@expo/ui/swift-ui';
-import { pickerStyle, tag } from '@expo/ui/swift-ui/modifiers';
 import { SymbolView } from 'expo-symbols';
 import { AirPlayButton } from 'quran-reader';
 import type { SFSymbol } from 'sf-symbols-typescript';
@@ -10,30 +8,14 @@ import { getSurah } from '../../data/surahs';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
 import { clock } from '../../recitation/format';
-import { RECITERS } from '../../recitation/reciters';
 import { PLAYBACK_RATES, useRecitation, useRecitationProgress, useRecitationWord } from '../../recitation/RecitationProvider';
-import { NativeMenu } from '../NativeMenu';
+import { PressableScale } from '../../design/PressableScale';
+import { ReciterPicture } from './ReciterPicture';
 import { Button } from '../../design/Button';
 import { IconButton } from '../../design/IconButton';
 import { Scrubber } from '../recitation/Scrubber';
 import { TapTarget } from '../recitation/TapTarget';
 import { radius, space } from '../../theme/theme';
-
-/** The reciters as a native picker, the chosen one ticked. */
-export function ReciterItems() {
-  const r = useRecitation();
-  return (
-    <Section title="Reciter">
-      <Picker selection={r.reciter.id} onSelectionChange={(id: string) => r.setReciter(id)} modifiers={[pickerStyle('inline')]}>
-        {RECITERS.map((x) => (
-          <SwiftText key={x.id} modifiers={[tag(x.id)]}>
-            {x.name}
-          </SwiftText>
-        ))}
-      </Picker>
-    </Section>
-  );
-}
 
 /** A plain control: the glyph alone, in a 44 point target. */
 function Control({ name, label, onPress, size = 20, active, disabled }: { name: SFSymbol; label: string; onPress: () => void; size?: number; active?: boolean; disabled?: boolean }) {
@@ -51,7 +33,7 @@ function Control({ name, label, onPress, size = 20, active, disabled }: { name: 
  * and repeat. Away from the page being recited, a way back to it. Before anything plays, play starts
  * at the top of the page.
  */
-function PagePlayerBody({ onPlayPage, onBackToRecitation, flush, leading }: { onPlayPage: () => void; /** Shown when the reader is away from the page being recited. */ onBackToRecitation?: () => void; /** Laid into a bar: no card of its own. */ flush?: boolean; /** A control before AirPlay (the page's options); the right side is kept as wide, so the reciter stays centred. */ leading?: React.ReactNode }) {
+function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation, flush, leading }: { onPlayPage: () => void; /** Opens the reciters. */ onChooseReciter: () => void; /** Shown when the reader is away from the page being recited. */ onBackToRecitation?: () => void; /** Laid into a bar: no card of its own. */ flush?: boolean; /** A control before AirPlay (the page's options); the right side is kept as wide, so the reciter stays centred. */ leading?: React.ReactNode }) {
   const t = useTheme();
   const r = useRecitation();
   const p = useRecitationProgress();
@@ -83,10 +65,10 @@ function PagePlayerBody({ onPlayPage, onBackToRecitation, flush, leading }: { on
         <View style={{ width: 44, height: 44 }}>
           <AirPlayButton tint={t.c.textSecondary} />
         </View>
-        <NativeMenu height={48} colorScheme={t.scheme} items={<ReciterItems />}>
-          {/* On a raised ground, as the surah's name in the top bar: plainly a control, no arrow. */}
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={`Reciter, ${r.reciter.name}`} accessibilityHint="Choose another reciter">
-            <View style={{ maxWidth: '100%', alignItems: 'center', paddingHorizontal: t.spacing.md, paddingVertical: space.xxs, borderRadius: t.radii.control, borderCurve: 'continuous', backgroundColor: flush ? 'transparent' : t.c.surface1 }}>
+        <PressableScale onPress={onChooseReciter} style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel={`Reciter, ${r.reciter.name}`} accessibilityHint="Choose another reciter">
+          <View style={{ height: space.huge, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: t.spacing.sm, paddingHorizontal: t.spacing.xs }}>
+            <ReciterPicture reciter={r.reciter} size={space.xxxl + space.xs} />
+            <View style={{ flexShrink: 1 }}>
               <Text variant="headline" numberOfLines={1} maxFontSizeMultiplier={1.3}>
                 {r.reciter.name}
               </Text>
@@ -95,7 +77,7 @@ function PagePlayerBody({ onPlayPage, onBackToRecitation, flush, leading }: { on
               </Text>
             </View>
           </View>
-        </NativeMenu>
+        </PressableScale>
         {leading ? <View style={{ width: 44 }} /> : null}
         <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
           {surah ? <IconButton name="xmark" label="Stop the recitation" onPress={r.stop} plain /> : null}
@@ -162,18 +144,19 @@ function PagePlayerBody({ onPlayPage, onBackToRecitation, flush, leading }: { on
  * The player with nothing playing (or after stop): one line, the reciter (tap to choose another) and
  * play, which starts the page.
  */
-function CondensedPlayerBody({ onPlayPage }: { onPlayPage: () => void }) {
+function CondensedPlayerBody({ onPlayPage, onChooseReciter }: { onPlayPage: () => void; onChooseReciter: () => void }) {
   const t = useTheme();
   const r = useRecitation();
   return (
-    <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', paddingLeft: t.spacing.lg }}>
-      <NativeMenu height={56} colorScheme={t.scheme} items={<ReciterItems />}>
-        <View style={{ flex: 1, justifyContent: 'center' }} accessibilityLabel={`Reciter, ${r.reciter.name}`} accessibilityHint="Choose another reciter">
-          <Text variant="headline" numberOfLines={1} maxFontSizeMultiplier={1.3}>
+    <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', paddingLeft: t.spacing.sm }}>
+      <PressableScale onPress={onChooseReciter} style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel={`Reciter, ${r.reciter.name}`} accessibilityHint="Choose another reciter">
+        <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md }}>
+          <ReciterPicture reciter={r.reciter} size={space.xxxl + space.sm} />
+          <Text variant="headline" numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ flexShrink: 1 }}>
             {r.reciter.name}
           </Text>
         </View>
-      </NativeMenu>
+      </PressableScale>
       <TapTarget size={56} haptic="light" onPress={onPlayPage} accessibilityRole="button" accessibilityLabel="Listen from this page">
         {r.loading ? (
           <ActivityIndicator color={t.c.text} />

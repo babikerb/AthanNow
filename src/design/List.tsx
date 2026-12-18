@@ -69,6 +69,8 @@ export interface ListRowProps {
   icon?: SFSymbol;
   /** The icon on a solid tile of this colour, white on top (the Settings app's rows). */
   tile?: string;
+  /** Before the title, in place of an icon (a picture). */
+  leading?: React.ReactNode;
   /** Right-aligned value text (e.g. the current setting). */
   value?: string;
   /** Replaces the value/chevron, e.g. a Toggle. */
@@ -83,7 +85,7 @@ export interface ListRowProps {
 }
 
 /** 44pt minimum row: optional leading SF Symbol, title/subtitle, value and chevron. */
-export function ListRow({ title, subtitle, icon, tile, value, accessory, onPress, destructive, selected, expanded, accessibilityHint }: ListRowProps) {
+export function ListRow({ title, subtitle, icon, tile, leading, value, accessory, onPress, destructive, selected, expanded, accessibilityHint }: ListRowProps) {
   const t = useTheme();
   const body = (pressed: boolean) => (
     <View
@@ -97,6 +99,7 @@ export function ListRow({ title, subtitle, icon, tile, value, accessory, onPress
         backgroundColor: pressed ? t.c.surface2 : 'transparent',
       }}
     >
+      {leading}
       {icon && tile ? (
         <View style={{ width: TILE, height: TILE, borderRadius: radius.sm, borderCurve: 'continuous', backgroundColor: tile, alignItems: 'center', justifyContent: 'center' }}>
           <SymbolView name={icon} size={17} weight="medium" tintColor={palette.tiles.glyph} style={{ width: space.xl, height: space.xl }} />

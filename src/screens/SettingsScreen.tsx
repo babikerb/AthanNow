@@ -17,6 +17,7 @@ import { Text } from '../design/Text';
 import { useTheme as useDesignTheme } from '../design/theme';
 import { Toggle } from '../design/Toggle';
 import { useLocation } from '../context/LocationContext';
+import { RECITERS } from '../recitation/reciters';
 import { useFocusedStatusBar } from '../hooks/useStatusBar';
 import { CALC_METHODS, calcMethodForCountry, localeCountryCode } from '../utils/calcMethodDefaults';
 import { resetApp } from '../utils/resetApp';
@@ -367,6 +368,24 @@ export default function SettingsScreen() {
                 subtitle={v.credit ? `${v.credit.title}, by ${v.credit.author}. ${v.credit.license}.` : v.region ? `Athan, ${v.region}` : 'Athan'}
                 accessibilityHint={v.credit ? 'Opens the original recording and its license' : undefined}
                 onPress={v.credit ? () => Linking.openURL(v.credit!.sourceUrl).catch(() => {}) : undefined}
+              />
+            ))}
+          </ListGroup>
+          <SectionHeader title="Recitations and reciters" />
+          <ListGroup>
+            <ListRow
+              title="Quran Foundation"
+              subtitle="Recitations, and pictures of the reciters, from Quran.com."
+              accessibilityHint="Opens Quran.com"
+              onPress={() => Linking.openURL('https://quran.com').catch(() => {})}
+            />
+            {RECITERS.filter((r) => r.picture).map((r) => (
+              <ListRow
+                key={r.id}
+                title={`Picture of ${r.name}`}
+                subtitle={`By ${r.picture!.author}, on Wikimedia Commons. Cropped. ${r.picture!.license}.`}
+                accessibilityHint="Opens the picture and its license"
+                onPress={() => Linking.openURL(r.picture!.page).catch(() => {})}
               />
             ))}
           </ListGroup>

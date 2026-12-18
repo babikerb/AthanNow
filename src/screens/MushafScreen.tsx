@@ -51,6 +51,7 @@ import { NativeMenu } from "../components/NativeMenu";
 import { ChoiceBar } from "../components/quran/ChoiceBar";
 import { ContentsItems } from "../components/quran/ContentsMenu";
 import { CondensedPlayer, PagePlayer } from "../components/quran/PagePlayer";
+import { ReciterSheet } from "../components/quran/ReciterSheet";
 import { PageScroller } from "../components/quran/PageScroller";
 import { TapTarget } from "../components/recitation/TapTarget";
 import { IconButton } from "../design/IconButton";
@@ -696,6 +697,9 @@ function Reader({ display }: { display: Display }) {
   const closeBookmarks = useEvent(() => setBookmarksOpen(false));
   const closeHomeSearch = useEvent(() => setHomeSearchOpen(false));
   const closeGoals = useEvent(() => setGoalsOpen(false));
+  const [recitersOpen, setRecitersOpen] = useState(false);
+  const openReciters = useEvent(() => setRecitersOpen(true));
+  const closeReciters = useEvent(() => setRecitersOpen(false));
   const openGoals = useEvent(() => setGoalsOpen(true));
   const continueReading = useEvent(() => jumpTo(page));
   const searchFromHome = useEvent((q: string) => {
@@ -752,6 +756,7 @@ function Reader({ display }: { display: Display }) {
         onSelectVerse={onSelectVerse}
         onSelectPage={leapTo}
       />
+      <ReciterSheet visible={recitersOpen} onClose={closeReciters} />
       <GoalsSheet
         visible={goalsOpen}
         onClose={closeGoals}
@@ -1082,13 +1087,13 @@ ${follow.debug.heard || "(nothing yet)"}`}
                         reciter's name shows in full. */}
                     {!playerAway && !r.surahId ? (
                       <Glass interactive style={{ borderRadius: radius.pill, overflow: "hidden" }}>
-                        <GlassFade><CondensedPlayer onPlayPage={playPage} /></GlassFade>
+                        <GlassFade><CondensedPlayer onPlayPage={playPage} onChooseReciter={openReciters} /></GlassFade>
                       </Glass>
                     ) : null}
                     {/* The full player while a recitation is on. */}
                     {!playerAway && r.surahId ? (
                       <Glass style={{ borderRadius: t.radii.feature, borderCurve: "continuous", paddingHorizontal: t.spacing.md, paddingTop: t.spacing.sm, paddingBottom: t.spacing.xs }}>
-                        <GlassFade><PagePlayer flush onPlayPage={playPage} /></GlassFade>
+                        <GlassFade><PagePlayer flush onPlayPage={playPage} onChooseReciter={openReciters} /></GlassFade>
                       </Glass>
                     ) : null}
                 </View>
