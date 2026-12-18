@@ -96,7 +96,7 @@ import { RangeTestSheet } from "../components/quran/RangeTestSheet";
 import { RangeTestSession } from "../components/quran/RangeTestSession";
 import type { TestRange } from "../quran/ranges";
 import { useEvent } from "../hooks/useEvent";
-import { palette, radius, space } from '../theme/theme';
+import { colors, palette, radius, space } from '../theme/theme';
 
 const LAST_PAGE_KEY = "athannow.quran.lastpage.v1";
 const LAST_COLOR_KEY = "athannow.quran.lastcolor.v1";
@@ -141,9 +141,9 @@ function Reader({ display }: { display: Display }) {
     display.pageColor === "system"
       ? { bg: t.c.bg, text: t.c.text, accent: t.c.accent, recited: t.c.info, dark: appDark }
       : PAGE_PALETTES[display.pageColor];
-  // The mic (and its stop) in red, as a recorder's is: the app's own muted red for a light or dark
-  // page, so it sits with every page colour without shouting.
-  const micRed = (pagePalette.dark ? darkPalette : lightPalette).danger;
+  // The mic (and its stop) is a red button, as a recorder's is: glass tinted in the app's own muted
+  // red for a light or dark page, with the glyph colour made to be read on it.
+  const { danger: micRed, onDanger: onMicRed } = colors[pagePalette.dark ? "dark" : "light"];
   const pageBg = pagePalette.bg;
   const r = useRecitation();
   // Following the reader's own recitation from the microphone.
@@ -999,12 +999,12 @@ function Reader({ display }: { display: Display }) {
                           <SymbolView name="eye.fill" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                         </GlassButton>
                       ) : RECITATION_ENABLED && listening && hasListeningOrb ? null : RECITATION_ENABLED && canFollow && listening ? (
-                        <GlassButton onPress={toggleFollow} label="Stop listening" style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
-                          <SymbolView name="stop.fill" size={18} weight="semibold" tintColor={micRed} style={{ width: 22, height: 22 }} />
+                        <GlassButton onPress={toggleFollow} label="Stop listening" tint={micRed} style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+                          <SymbolView name="stop.fill" size={18} weight="semibold" tintColor={onMicRed} style={{ width: 22, height: 22 }} />
                         </GlassButton>
                       ) : RECITATION_ENABLED && canFollow ? (
                         // Reciting is a test from memory: on this page, or on a range a round at a time.
-                        <Glass interactive style={{ width: 52, height: 52, borderRadius: radius.pill, overflow: "hidden" }}>
+                        <Glass interactive tint={micRed} style={{ width: 52, height: 52, borderRadius: radius.pill, overflow: "hidden" }}>
                           <NativeMenu
                             width={52}
                             height={52}
@@ -1017,7 +1017,7 @@ function Reader({ display }: { display: Display }) {
                             }
                           >
                             <View style={{ width: 52, height: 52, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Recite" accessibilityHint="Test yourself on this page or a range">
-                              <SymbolView name="mic.fill" size={18} weight="semibold" tintColor={micRed} style={{ width: 22, height: 22 }} />
+                              <SymbolView name="mic.fill" size={18} weight="semibold" tintColor={onMicRed} style={{ width: 22, height: 22 }} />
                             </View>
                           </NativeMenu>
                         </Glass>
