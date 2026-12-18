@@ -48,7 +48,7 @@ import { QuranHome } from "../components/quran/QuranHome";
 import { SurahPickerSheet } from "../components/SurahPickerSheet";
 import { listenForOpenAyah, listenForOpenGoals } from "../navigation/openAyah";
 import { NativeMenu } from "../components/NativeMenu";
-import { MicBar } from "../components/quran/MicBar";
+import { ChoiceBar } from "../components/quran/ChoiceBar";
 import { ContentsItems } from "../components/quran/ContentsMenu";
 import { CondensedPlayer, PagePlayer } from "../components/quran/PagePlayer";
 import { PageScroller } from "../components/quran/PageScroller";
@@ -117,6 +117,8 @@ const PAGE_GAP = 4;
 /** The listening capsule's height (ListeningOrbView frames itself 52 points tall, as the round buttons
  *  beside it): set on its view too, so it centres in the row instead of hanging from the top. */
 const ORB_HEIGHT = 52;
+/** A row narrower than this (a small phone, or Display Zoom) has its longest choice in fewer words. */
+const NARROW_ROW = 330;
 
 /**
  * The Quran tab: the mushaf set word by word (modules/quran-reader), pinch to zoom from the printed
@@ -207,18 +209,21 @@ function Reader({ display }: { display: Display }) {
   // Made with no glass, then formed a frame later; dissolved as the reader closes.
   const [barsFormed, setBarsFormed] = useState(false);
   const barsPresence = useMemo(() => ({ shown: barsFormed && !hidden, opacity: barsOpacity }), [barsFormed, hidden, barsOpacity]);
-  // The mic opened out along its row: what else is in the row goes while it is.
-  const [micOpen, setMicOpen] = useState(false);
+  // The mic or the bookmark opened out along their row: what else is in the row goes while one is.
+  const [rowOpen, setRowOpen] = useState<"mic" | "mark" | null>(null);
   const micOpened = useRef(new Animated.Value(0)).current;
-  const besideMic = useMemo(
-    () => ({
-      shown: barsPresence.shown && !micOpen,
-      opacity: Animated.multiply(barsOpacity, micOpened.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })),
-    }),
-    [barsPresence.shown, micOpen, barsOpacity, micOpened],
-  );
+  const markOpened = useRef(new Animated.Value(0)).current;
+  const row = useMemo(() => {
+    const without = (v: Animated.Value) => v.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
+    const besideMic = Animated.multiply(barsOpacity, without(micOpened));
+    return { besideMic, besideMark: Animated.multiply(barsOpacity, without(markOpened)), between: Animated.multiply(besideMic, without(markOpened)) };
+  }, [barsOpacity, micOpened, markOpened]);
+  const barsShown = barsPresence.shown;
+  const markPresence = useMemo(() => ({ shown: barsShown && rowOpen !== "mic", opacity: row.besideMic }), [barsShown, rowOpen, row]);
+  const micPresence = useMemo(() => ({ shown: barsShown && rowOpen !== "mark", opacity: row.besideMark }), [barsShown, rowOpen, row]);
+  const betweenPresence = useMemo(() => ({ shown: barsShown && !rowOpen, opacity: row.between }), [barsShown, rowOpen, row]);
   useEffect(() => {
-    if (hidden || !reading) setMicOpen(false);
+    if (hidden || !reading) setRowOpen(null);
   }, [hidden, reading]);
   useEffect(() => {
     if (fadingIn.current) return;
@@ -617,6 +622,8 @@ function Reader({ display }: { display: Display }) {
   const topInset = Math.max(insets.top - 6, 12) + HEAD + PAGE_GAP;
   // Clear of the notch and rounded corners at the sides in landscape.
   const sideInset = Math.max(insets.left, insets.right);
+  // The row over the player, from gutter to gutter.
+  const rowWidth = width - 2 * Math.max(sideInset, t.spacing.md);
   const gutter = Math.max(t.spacing.md, sideInset);
   const bottomInset = Math.max(insets.bottom - 6, 6) + FOOT + PAGE_GAP;
   // The printed page draws its own running head and number (they turn with it).
@@ -939,8 +946,8 @@ function Reader({ display }: { display: Display }) {
                 ) : null}
 
                 <SchemeOverride scheme={pagePalette.dark ? "dark" : "light"}>
-                {/* A touch anywhere else closes the mic's choices. */}
-                {micOpen ? <Pressable onPressIn={() => setMicOpen(false)} accessible={false} style={StyleSheet.absoluteFill} /> : null}
+                {/* A touch anywhere else closes the mic's or the bookmark's choices. */}
+                {rowOpen ? <Pressable onPressIn={() => setRowOpen(null)} accessible={false} style={StyleSheet.absoluteFill} /> : null}
                 {/* The foot: the player as a card of glass floating over the page, and under it round
                     glass buttons, the page's options and, away from the recitation, the way back. */}
                 {barsIn ? (
@@ -959,7 +966,7 @@ function Reader({ display }: { display: Display }) {
                       gap: t.spacing.sm,
                     }}
                   >
-                    {micOpen ? <Pressable onPressIn={() => setMicOpen(false)} accessible={false} style={[StyleSheet.absoluteFill, { zIndex: 1 }]} /> : null}
+                    {rowOpen ? <Pressable onPressIn={() => setRowOpen(null)} accessible={false} style={[StyleSheet.absoluteFill, { zIndex: 1 }]} /> : null}
                     {/* Above the player, one row: the page's settings and search, round, at either end;
                         between them, away from the page being recited, the way back to it. */}
                     <View pointerEvents="box-none" style={{ zIndex: 2, flexDirection: "row", alignItems: "center", gap: t.spacing.sm }}>
@@ -971,21 +978,30 @@ function Reader({ display }: { display: Display }) {
                           <ListeningOrb style={{ height: ORB_HEIGHT }} label={followNote ?? "Listening"} ink={pagePalette.text} accent={pagePalette.accent} dark={pagePalette.dark} onStop={toggleFollow} />
                         </GlassFade>
                       ) : null}
-                      <GlassPresence value={besideMic}>
-                      {/* At the left: this page's bookmark. A tap marks it or takes the mark off; holding
-                          opens the bookmarks. */}
+                      {/* At the left: the bookmark, which opens out: this page's on or off, or all of them. */}
                       {RECITATION_ENABLED && listening && hasListeningOrb ? null : (
-                        <GlassButton
-                          onPress={() => togglePage(page)}
-                          onLongPress={() => setBookmarksOpen(true)}
-                          label={pageMark ? `Page ${page} bookmarked` : `Bookmark page ${page}`}
-                          hint={pageMark ? "Takes the bookmark off. Hold for all your bookmarks" : "Hold for all your bookmarks"}
-                          longPressLabel="Your bookmarks"
-                          style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}
-                        >
-                          <SymbolView name={pageMark ? "bookmark.fill" : "bookmark"} size={18} weight="semibold" tintColor={pageMark ? bookmarkColor(pageMark) : pagePalette.text} style={{ width: 22, height: 22 }} />
-                        </GlassButton>
+                        <GlassPresence value={markPresence}>
+                          <ChoiceBar
+                            side="left"
+                            icon={pageMark ? "bookmark.fill" : "bookmark"}
+                            iconColor={pageMark ? bookmarkColor(pageMark) : undefined}
+                            label={pageMark ? `Bookmarks, page ${page} bookmarked` : "Bookmarks"}
+                            hint="Bookmark this page, or see your bookmarks"
+                            open={rowOpen === "mark"}
+                            onOpenChange={(open) => setRowOpen(open ? "mark" : null)}
+                            opened={markOpened}
+                            width={rowWidth}
+                            ink={pagePalette.text}
+                            choices={[
+                              pageMark
+                                ? { label: "Remove bookmark", hint: `Takes the bookmark off page ${page}`, onPress: () => togglePage(page) }
+                                : { label: rowWidth < NARROW_ROW ? "Bookmark page" : "Bookmark this page", hint: `Saves your place at page ${page}`, onPress: () => togglePage(page) },
+                              { label: "View bookmarks", hint: "Opens all your bookmarks", onPress: () => setBookmarksOpen(true) },
+                            ]}
+                          />
+                        </GlassPresence>
                       )}
+                      <GlassPresence value={betweenPresence}>
                       {RECITATION_ENABLED && listening && hasListeningOrb ? null : (
                       <View pointerEvents="box-none" style={{ flex: 1, alignItems: "center" }}>
                         {followNote ? (
@@ -1033,18 +1049,24 @@ function Reader({ display }: { display: Display }) {
                         </GlassButton>
                       ) : RECITATION_ENABLED && canFollow ? (
                         // Reciting is a test from memory: on this page, or on a range a round at a time.
-                        <MicBar
-                          open={micOpen}
-                          onOpenChange={setMicOpen}
-                          opened={micOpened}
-                          width={width - 2 * Math.max(sideInset, t.spacing.md)}
-                          tint={micRed}
-                          ink={onMicRed}
-                          choices={[
-                            { label: "Test this page", hint: "Recite it from memory, each word shown as you say it", onPress: () => startFollow(true) },
-                            { label: "Test a range", hint: "Choose surahs, juz or pages", onPress: openRangeTest },
-                          ]}
-                        />
+                        <GlassPresence value={micPresence}>
+                          <ChoiceBar
+                            side="right"
+                            icon="mic.fill"
+                            label="Recite"
+                            hint="Test yourself on this page or a range"
+                            open={rowOpen === "mic"}
+                            onOpenChange={(open) => setRowOpen(open ? "mic" : null)}
+                            opened={micOpened}
+                            width={rowWidth}
+                            tint={micRed}
+                            ink={onMicRed}
+                            choices={[
+                              { label: "Test this page", hint: "Recite it from memory, each word shown as you say it", onPress: () => startFollow(true) },
+                              { label: "Test a range", hint: "Choose surahs, juz or pages", onPress: openRangeTest },
+                            ]}
+                          />
+                        </GlassPresence>
                       ) : (
                         <View style={{ width: 52, height: 52 }} />
                       )}

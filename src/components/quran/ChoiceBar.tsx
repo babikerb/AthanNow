@@ -8,18 +8,28 @@ import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
 import { radius, space } from '../../theme/theme';
 
-/** The round button's size, as the bookmark's across from it. */
+/** The round button's size. */
 const SIZE = 52;
+/** How far the choices reach into the close button's own margin, so the gap beside its cross looks the
+ *  same as the others. */
+const TUCK = space.md;
+/** Choices with less room than this are set a size smaller, so their words stay whole. */
+const ROOMY = 280;
 
 /**
- * The reader's mic. A tap and its red glass stretches along the row to offer its choices, each in
- * words; the mic turns to a close, and it draws back into the round button. Only the glass's width
- * moves (it is laid out, never scaled or faded, which can lose the system's glass): the choices stay
- * where they are and are uncovered.
+ * A round button in the reader's row that opens out (the mic, the bookmark). A tap and its glass
+ * stretches along the row to offer its choices, each in words; its symbol turns to a close, and it
+ * draws back into the round button. Only the glass's width moves (it is laid out, never scaled or
+ * faded, which can lose the system's glass): the choices stay where they are and are uncovered.
  *
- * It takes a round button's room in the row and stands over the rest of it while open.
+ * It takes a round button's room at its end of the row and stands over the rest of it while open.
  */
-export function MicBar({
+export function ChoiceBar({
+  side,
+  icon,
+  iconColor,
+  label,
+  hint,
   open,
   onOpenChange,
   opened,
@@ -28,13 +38,21 @@ export function MicBar({
   ink,
   choices,
 }: {
+  /** The end of the row it sits at; it opens towards the other. */
+  side: 'left' | 'right';
+  icon: SFSymbol;
+  /** The symbol's colour, when not the ink. */
+  iconColor?: string;
+  /** Read by VoiceOver. */
+  label: string;
+  hint: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** 0 closed, 1 open, on the native driver: what's in the glass, and the row it stands over, fade by it. */
   opened: Animated.Value;
   /** The row's width, the bar's when open. */
   width: number;
-  tint: string;
+  tint?: string;
   ink: string;
   choices: { label: string; hint: string; onPress: () => void }[];
 }) {
@@ -54,22 +72,23 @@ export function MicBar({
   useEffect(() => () => opened.setValue(0), [opened]);
 
   const closed = opened.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
-  const glyph = (name: SFSymbol, opacity: Animated.Value | Animated.AnimatedInterpolation<number>) => (
+  const end = side === 'right' ? { right: 0 } : { left: 0 };
+  const glyph = (name: SFSymbol, color: string, opacity: Animated.Value | Animated.AnimatedInterpolation<number>) => (
     <Animated.View style={[StyleSheet.absoluteFill, styles.center, { opacity }]}>
-      <SymbolView name={name} size={18} weight="semibold" tintColor={ink} style={styles.glyph} />
+      <SymbolView name={name} size={18} weight="semibold" tintColor={color} style={styles.glyph} />
     </Animated.View>
   );
 
   return (
-    <View pointerEvents="box-none" style={styles.slot}>
-      <Animated.View style={[styles.bar, { width: stretch.interpolate({ inputRange: [0, 1], outputRange: [SIZE, width] }) }]}>
+    <View pointerEvents="box-none" style={[styles.slot, { zIndex: open ? 1 : 0 }]}>
+      <Animated.View style={[styles.bar, end, { width: stretch.interpolate({ inputRange: [0, 1], outputRange: [SIZE, width] }) }]}>
         <Glass interactive tint={tint} style={styles.glass}>
           <GlassFade style={StyleSheet.absoluteFill}>
             <Animated.View
               pointerEvents={open ? 'auto' : 'none'}
               accessibilityElementsHidden={!open}
               importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
-              style={[styles.choices, { width: width - SIZE, opacity: opened }]}
+              style={[styles.choices, side === 'right' ? { right: SIZE - TUCK } : { left: SIZE - TUCK }, { width: width - SIZE + TUCK, opacity: opened }]}
             >
               {choices.map((c, i) => (
                 <React.Fragment key={c.label}>
@@ -84,7 +103,7 @@ export function MicBar({
                     accessibilityHint={c.hint}
                     style={({ pressed }) => [styles.choice, { opacity: pressed ? 0.6 : 1 }]}
                   >
-                    <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3} style={{ color: ink, fontWeight: '600' }}>
+                    <Text variant={width - SIZE < ROOMY ? 'footnote' : 'subhead'} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3} style={{ color: ink, fontWeight: '600' }}>
                       {c.label}
                     </Text>
                   </Pressable>
@@ -97,13 +116,13 @@ export function MicBar({
                 onOpenChange(!open);
               }}
               accessibilityRole="button"
-              accessibilityLabel={open ? 'Close' : 'Recite'}
-              accessibilityHint={open ? undefined : 'Test yourself on this page or a range'}
+              accessibilityLabel={open ? 'Close' : label}
+              accessibilityHint={open ? undefined : hint}
               accessibilityState={{ expanded: open }}
-              style={styles.button}
+              style={[styles.button, end]}
             >
-              {glyph('mic.fill', closed)}
-              {glyph('xmark', opened)}
+              {glyph(icon, iconColor ?? ink, closed)}
+              {glyph('xmark', ink, opened)}
             </Pressable>
           </GlassFade>
         </Glass>
@@ -114,13 +133,13 @@ export function MicBar({
 
 const styles = StyleSheet.create({
   slot: { width: SIZE, height: SIZE },
-  // Held at the right, where the mic is: it stretches to the left.
-  bar: { position: 'absolute', right: 0, top: 0, height: SIZE },
+  bar: { position: 'absolute', top: 0, height: SIZE },
   glass: { flex: 1, borderRadius: radius.pill, overflow: 'hidden' },
   center: { alignItems: 'center', justifyContent: 'center' },
   glyph: { width: space.xxl, height: space.xxl },
-  choices: { position: 'absolute', right: SIZE, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center' },
-  choice: { flex: 1, height: SIZE, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.sm },
+  choices: { position: 'absolute', top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center' },
+  // Each as wide as its words need, the room left over shared evenly round them.
+  choice: { flexGrow: 1, flexShrink: 1, height: SIZE, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.sm },
   divider: { width: StyleSheet.hairlineWidth, height: space.xl, opacity: 0.5 },
-  button: { position: 'absolute', right: 0, top: 0, width: SIZE, height: SIZE },
+  button: { position: 'absolute', top: 0, width: SIZE, height: SIZE },
 });

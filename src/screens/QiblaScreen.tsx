@@ -15,7 +15,7 @@ import { useLocation } from '../context/LocationContext';
 import { useSettings } from '../context/SettingsContext';
 import { useQibla } from '../hooks/useQibla';
 import { useFocusedStatusBar } from '../hooks/useStatusBar';
-import { useTabBarClearance } from '../hooks/useTabBarHeight';
+import { useTabBarHeight } from '../hooks/useTabBarHeight';
 import { formatDistance } from '../utils/units';
 import { space } from '../theme/theme';
 
@@ -28,6 +28,9 @@ const KAABA_SIZE = 22;
 
 /** How long the compass may take before the screen says how to help it. */
 const SLOW_MS = 2500;
+
+/** The room kept for the words under the dial. */
+const INFO_H = 60;
 
 const DIAL = 300;
 const R = DIAL / 2;
@@ -374,13 +377,15 @@ export default function QiblaScreen() {
 
   // No header on this screen: the compass is the entire point, so it gets the space.
   const insets = useSafeAreaInsets();
-  // Clear of the tab bar by the same gap as every tab.
-  const tabBarClear = useTabBarClearance();
+  const tabBarHeight = useTabBarHeight();
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top + 12, paddingBottom: tabBarClear }]}>
+    <View style={[styles.container, { paddingTop: insets.top, paddingBottom: tabBarHeight }]}>
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false} bounces={false}>
         <>
+            {/* As much room over the dial as the words take under it: the dial itself sits in the middle
+                of the page, between the status bar and the tab bar. */}
+            <View style={styles.balance} />
             {hasNativeCompass ? (
               <QiblaCompass
                 size={(DIAL + 24) * dialScale}
@@ -508,7 +513,8 @@ const styles = StyleSheet.create({
   readoutDeg: { ...textStyle('hero'), color: c.skyText, width: 190, textAlign: 'center' },
   readoutCard: { ...textStyle('subhead'), color: c.textSecondary },
 
-  infoBlock: { alignItems: 'center', minHeight: 60, gap: space.xs, paddingHorizontal: space.xxl },
+  balance: { height: INFO_H },
+  infoBlock: { alignItems: 'center', minHeight: INFO_H, gap: space.xs, paddingHorizontal: space.xxl },
   errorState: { alignItems: 'center', justifyContent: 'center', gap: space.lg },
   errorActions: { flexDirection: 'row', gap: space.md },
   cityText: { ...textStyle('title3'), color: c.skyText },
