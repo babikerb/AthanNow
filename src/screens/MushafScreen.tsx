@@ -33,6 +33,7 @@ import {
   Easing,
   LayoutAnimation,
   Linking,
+  Pressable,
   StyleSheet,
   useColorScheme,
   useWindowDimensions,
@@ -47,6 +48,7 @@ import { QuranHome } from "../components/quran/QuranHome";
 import { SurahPickerSheet } from "../components/SurahPickerSheet";
 import { listenForOpenAyah, listenForOpenGoals } from "../navigation/openAyah";
 import { NativeMenu } from "../components/NativeMenu";
+import { MicBar } from "../components/quran/MicBar";
 import { ContentsItems } from "../components/quran/ContentsMenu";
 import { CondensedPlayer, PagePlayer } from "../components/quran/PagePlayer";
 import { PageScroller } from "../components/quran/PageScroller";
@@ -205,6 +207,19 @@ function Reader({ display }: { display: Display }) {
   // Made with no glass, then formed a frame later; dissolved as the reader closes.
   const [barsFormed, setBarsFormed] = useState(false);
   const barsPresence = useMemo(() => ({ shown: barsFormed && !hidden, opacity: barsOpacity }), [barsFormed, hidden, barsOpacity]);
+  // The mic opened out along its row: what else is in the row goes while it is.
+  const [micOpen, setMicOpen] = useState(false);
+  const micOpened = useRef(new Animated.Value(0)).current;
+  const besideMic = useMemo(
+    () => ({
+      shown: barsPresence.shown && !micOpen,
+      opacity: Animated.multiply(barsOpacity, micOpened.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })),
+    }),
+    [barsPresence.shown, micOpen, barsOpacity, micOpened],
+  );
+  useEffect(() => {
+    if (hidden || !reading) setMicOpen(false);
+  }, [hidden, reading]);
   useEffect(() => {
     if (fadingIn.current) return;
     Animated.timing(chrome, {
@@ -924,6 +939,8 @@ function Reader({ display }: { display: Display }) {
                 ) : null}
 
                 <SchemeOverride scheme={pagePalette.dark ? "dark" : "light"}>
+                {/* A touch anywhere else closes the mic's choices. */}
+                {micOpen ? <Pressable onPressIn={() => setMicOpen(false)} accessible={false} style={StyleSheet.absoluteFill} /> : null}
                 {/* The foot: the player as a card of glass floating over the page, and under it round
                     glass buttons, the page's options and, away from the recitation, the way back. */}
                 {barsIn ? (
@@ -942,9 +959,10 @@ function Reader({ display }: { display: Display }) {
                       gap: t.spacing.sm,
                     }}
                   >
+                    {micOpen ? <Pressable onPressIn={() => setMicOpen(false)} accessible={false} style={[StyleSheet.absoluteFill, { zIndex: 1 }]} /> : null}
                     {/* Above the player, one row: the page's settings and search, round, at either end;
                         between them, away from the page being recited, the way back to it. */}
-                    <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.sm }}>
+                    <View pointerEvents="box-none" style={{ zIndex: 2, flexDirection: "row", alignItems: "center", gap: t.spacing.sm }}>
                       {/* While listening: the glass capsule, stop at its start, the note over colour that
                           moves with the voice. Otherwise the mic, balancing the search button. */}
                       {RECITATION_ENABLED && listening && hasListeningOrb ? (
@@ -953,6 +971,7 @@ function Reader({ display }: { display: Display }) {
                           <ListeningOrb style={{ height: ORB_HEIGHT }} label={followNote ?? "Listening"} ink={pagePalette.text} accent={pagePalette.accent} dark={pagePalette.dark} onStop={toggleFollow} />
                         </GlassFade>
                       ) : null}
+                      <GlassPresence value={besideMic}>
                       {/* At the left: this page's bookmark. A tap marks it or takes the mark off; holding
                           opens the bookmarks. */}
                       {RECITATION_ENABLED && listening && hasListeningOrb ? null : (
@@ -994,7 +1013,8 @@ function Reader({ display }: { display: Display }) {
                         ) : null}
                       </View>
                       )}
-                      {/* At the right: the mic (its menu: this page or a range); while reciting
+                      </GlassPresence>
+                      {/* At the right: the mic (it opens out: this page or a range); while reciting
                           from memory, peek instead: a tap shows the next word, holding the rest of its ayah. */}
                       {listening && fromMemory ? (
                         <GlassButton
@@ -1013,25 +1033,18 @@ function Reader({ display }: { display: Display }) {
                         </GlassButton>
                       ) : RECITATION_ENABLED && canFollow ? (
                         // Reciting is a test from memory: on this page, or on a range a round at a time.
-                        <Glass interactive tint={micRed} style={{ width: 52, height: 52, borderRadius: radius.pill, overflow: "hidden" }}>
-                          <GlassFade>
-                          <NativeMenu
-                            width={52}
-                            height={52}
-                            colorScheme={pagePalette.dark ? "dark" : "light"}
-                            items={
-                              <>
-                                <MenuButton label="Test this page" systemImage="eye.slash.fill" onPress={() => startFollow(true)} />
-                                <MenuButton label="Test a range" systemImage="square.stack.fill" onPress={openRangeTest} />
-                              </>
-                            }
-                          >
-                            <View style={{ width: 52, height: 52, alignItems: "center", justifyContent: "center" }} accessibilityLabel="Recite" accessibilityHint="Test yourself on this page or a range">
-                              <SymbolView name="mic.fill" size={18} weight="semibold" tintColor={onMicRed} style={{ width: 22, height: 22 }} />
-                            </View>
-                          </NativeMenu>
-                          </GlassFade>
-                        </Glass>
+                        <MicBar
+                          open={micOpen}
+                          onOpenChange={setMicOpen}
+                          opened={micOpened}
+                          width={width - 2 * Math.max(sideInset, t.spacing.md)}
+                          tint={micRed}
+                          ink={onMicRed}
+                          choices={[
+                            { label: "Test this page", hint: "Recite it from memory, each word shown as you say it", onPress: () => startFollow(true) },
+                            { label: "Test a range", hint: "Choose surahs, juz or pages", onPress: openRangeTest },
+                          ]}
+                        />
                       ) : (
                         <View style={{ width: 52, height: 52 }} />
                       )}
