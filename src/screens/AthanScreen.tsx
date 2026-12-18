@@ -738,14 +738,16 @@ function HomeToast({ notice, top, gutter, scheme, onGone }: { notice: HomeNotice
   return (
     <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { paddingTop: top, paddingHorizontal: gutter }]}>
       <SchemeOverride scheme={scheme}>
-        <Glass style={{ borderRadius: radius.card, borderCurve: 'continuous', padding: t.spacing.lg, gap: t.spacing.md }}>
+        <Glass style={{ borderRadius: radius.card, borderCurve: 'continuous', paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.md, gap: t.spacing.md }}>
           <Pressable onPress={away} accessibilityRole="button" accessibilityLabel={shown.text} accessibilityHint="Puts this away">
             <Text variant="subhead" style={{ fontWeight: '600' }}>
               {shown.text}
             </Text>
           </Pressable>
           {shown.actions.length ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: t.spacing.sm }}>
+            // Side by side, each a set height: sized by their content, buttons in a glass of glass
+            // grew far past their label and spilled out of the toast.
+            <View style={{ flexDirection: 'row', gap: t.spacing.sm }}>
               {shown.actions.map((a) => (
                 <Button
                   key={a.label}
@@ -755,6 +757,7 @@ function HomeToast({ notice, top, gutter, scheme, onGone }: { notice: HomeNotice
                     away();
                     a.onPress();
                   }}
+                  style={{ flex: 1, height: TOUCH_TARGET, minHeight: TOUCH_TARGET }}
                 />
               ))}
             </View>
