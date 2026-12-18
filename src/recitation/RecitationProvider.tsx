@@ -10,7 +10,6 @@ import { getReciter, type Reciter } from './reciters';
 import { ayahIndexAt, loadSurahAudio, opensWithBismillah, wordAt, type SurahAudio } from './surahAudio';
 
 export type RepeatMode = 'off' | 'ayah' | 'surah';
-export const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5] as const;
 
 const STATE_KEY = 'athannow.recitation.state.v1';
 
@@ -20,10 +19,9 @@ interface Saved {
   reciterId: string;
   repeat: RepeatMode;
   autoplay: boolean;
-  rate: number;
 }
 
-const DEFAULTS: Saved = { surahId: null, ayahIndex: 0, reciterId: 'mishary', repeat: 'off', autoplay: true, rate: 1 };
+const DEFAULTS: Saved = { surahId: null, ayahIndex: 0, reciterId: 'mishary', repeat: 'off', autoplay: true };
 
 export interface Recitation {
   ready: boolean;
@@ -41,7 +39,6 @@ export interface Recitation {
   reciter: Reciter;
   repeat: RepeatMode;
   autoplay: boolean;
-  rate: number;
   /** Plays a surah from an ayah (index in the surah). */
   playSurah: (surahId: number, ayahIndex?: number) => void;
   goToAyah: (index: number) => void;
@@ -55,7 +52,6 @@ export interface Recitation {
   cycleRepeat: () => void;
   setRepeat: (mode: RepeatMode) => void;
   setAutoplay: (on: boolean) => void;
-  setRate: (rate: number) => void;
 }
 
 export interface RecitationProgress {
@@ -141,7 +137,7 @@ export function RecitationProvider({ children }: { children: React.ReactNode }) 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { surahId, ayahIndex, reciterId, repeat, autoplay, rate } = saved;
+  const { surahId, ayahIndex, reciterId, repeat, autoplay } = saved;
   const reciter = getReciter(reciterId);
   const patch = useCallback((p: Partial<Saved>) => setSaved((s) => ({ ...s, ...p })), []);
 
@@ -152,8 +148,6 @@ export function RecitationProvider({ children }: { children: React.ReactNode }) 
         const restored = { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Saved>) };
         // Repeating one ayah is for the moment it's chosen, not something to wake up to.
         if (restored.repeat === 'ayah') restored.repeat = 'off';
-        // The speed chosen last time, if it's one the player offers.
-        if (!(PLAYBACK_RATES as readonly number[]).includes(restored.rate)) restored.rate = 1;
         setSaved(restored);
       })
       .catch(() => {})
@@ -189,8 +183,6 @@ export function RecitationProvider({ children }: { children: React.ReactNode }) 
     bismillahRef.current = on;
     setInBismillahState(on);
   }, []);
-  const rateRef = useRef(rate);
-  rateRef.current = rate;
   // When a repeated ayah last looped, so the statuses that arrive mid-seek don't loop it again.
   const loopedAt = useRef(0);
   const loopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -267,7 +259,6 @@ export function RecitationProvider({ children }: { children: React.ReactNode }) 
               .then(() => retry(() => player.replace({ uri: audio.url }), aborted))
               .then((ok) => {
                 if (!ok) throw new Error('replace');
-                player.setPlaybackRate(rateRef.current);
                 setLoadedTick((x) => x + 1);
                 if (fromStart) {
                   setLoading(false);
@@ -365,7 +356,7 @@ export function RecitationProvider({ children }: { children: React.ReactNode }) 
         };
         if (st.didJustFinish || ms >= end) hand();
         else if (st.playing && end - ms < 450 && !handTimer.current) {
-          handTimer.current = setTimeout(hand, Math.max(0, (end - ms) / rateRef.current));
+          handTimer.current = setTimeout(hand, Math.max(0, end - ms));
         }
         return;
       }
@@ -398,7 +389,7 @@ export function RecitationProvider({ children }: { children: React.ReactNode }) 
             if (live.current.repeat !== 'ayah' || live.current.ayahIndex !== index) return;
             loopedAt.current = Date.now();
             seek(from / 1000);
-          }, Math.max(0, (left - LOOP_EARLY_MS) / rateRef.current));
+          }, Math.max(0, left - LOOP_EARLY_MS));
         }
         return;
       }
@@ -420,14 +411,6 @@ export function RecitationProvider({ children }: { children: React.ReactNode }) 
       if (!wasPlaying) setIsPlaying(false);
     }
   }, [reciter.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    try {
-      player.setPlaybackRate(rate);
-    } catch {
-      // applied when the next recording loads
-    }
-  }, [rate, player]);
 
   // Play/pause intent -> player.
   useEffect(() => {
@@ -455,8 +438,8 @@ export function RecitationProvider({ children }: { children: React.ReactNode }) 
     lockScreenOn.current = true;
     const seconds = (span[1] - span[0]) / 1000;
     const elapsed = Math.min(seconds, Math.max(0, player.currentTime - span[0] / 1000));
-    setNowPlaying({ title: `${surah.transliteration}: Ayah ${ayahIndex + 1}`, artist: reciter.name, album: `Juz ${juzOf(surah.id, ayahIndex + 1)}`, duration: seconds, elapsed, rate: isPlaying ? rate : 0, artwork: ARTWORK });
-  }, [surah, ayahIndex, reciter.name, isPlaying, rate, seekTick, loadedTick, player]);
+    setNowPlaying({ title: `${surah.transliteration}: Ayah ${ayahIndex + 1}`, artist: reciter.name, album: `Juz ${juzOf(surah.id, ayahIndex + 1)}`, duration: seconds, elapsed, rate: isPlaying ? 1 : 0, artwork: ARTWORK });
+  }, [surah, ayahIndex, reciter.name, isPlaying, seekTick, loadedTick, player]);
 
   const goToAyah = useCallback(
     (index: number) => {
@@ -532,7 +515,6 @@ export function RecitationProvider({ children }: { children: React.ReactNode }) 
       reciter,
       repeat,
       autoplay,
-      rate,
       playSurah: (id, index = 0) => start(id, index),
       goToAyah,
       next,
@@ -552,9 +534,8 @@ export function RecitationProvider({ children }: { children: React.ReactNode }) 
       cycleRepeat: () => patch({ repeat: repeat === 'off' ? 'ayah' : repeat === 'ayah' ? 'surah' : 'off' }),
       setRepeat: (mode) => patch({ repeat: mode }),
       setAutoplay: (on) => patch({ autoplay: on }),
-      setRate: (r) => patch({ rate: r }),
     }),
-    [ready, surahId, ayahIndex, inBismillah, loading, error, isPlaying, reciter, repeat, autoplay, rate, start, goToAyah, next, previous, pause, stop, patch],
+    [ready, surahId, ayahIndex, inBismillah, loading, error, isPlaying, reciter, repeat, autoplay, start, goToAyah, next, previous, pause, stop, patch],
   );
 
   const audioNow = loaded.current?.audio;

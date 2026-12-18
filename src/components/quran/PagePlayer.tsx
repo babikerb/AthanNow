@@ -8,7 +8,7 @@ import { getSurah } from '../../data/surahs';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
 import { clock } from '../../recitation/format';
-import { PLAYBACK_RATES, useRecitation, useRecitationProgress, useRecitationWord } from '../../recitation/RecitationProvider';
+import { useRecitation, useRecitationProgress, useRecitationWord } from '../../recitation/RecitationProvider';
 import { PressableScale } from '../../design/PressableScale';
 import { useReciterPictures } from '../../recitation/reciterPictures';
 import { ReciterPicture } from './ReciterPicture';
@@ -29,20 +29,18 @@ function Control({ name, label, onPress, size = 20, active, disabled }: { name: 
 }
 
 /**
- * The player over the page, one card: AirPlay, the reciter (tap to choose another) and stop along the
- * top; the surah and ayah under the reciter; the ayah's position; then speed, previous, play, next
- * and repeat. Away from the page being recited, a way back to it. Before anything plays, play starts
- * at the top of the page.
+ * The player over the page, one card: the reciter (tap to choose another), the surah and ayah under
+ * their name, and stop along the top; the ayah's position; then repeat, previous, play, next and
+ * AirPlay. Away from the page being recited, a way back to it. Before anything plays, play starts at
+ * the top of the page.
  */
-function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation, flush, leading }: { onPlayPage: () => void; /** Opens the reciters. */ onChooseReciter: () => void; /** Shown when the reader is away from the page being recited. */ onBackToRecitation?: () => void; /** Laid into a bar: no card of its own. */ flush?: boolean; /** A control before AirPlay (the page's options); the right side is kept as wide, so the reciter stays centred. */ leading?: React.ReactNode }) {
+function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation, flush }: { onPlayPage: () => void; /** Opens the reciters. */ onChooseReciter: () => void; /** Shown when the reader is away from the page being recited. */ onBackToRecitation?: () => void; /** Laid into a bar: no card of its own. */ flush?: boolean; }) {
   const t = useTheme();
   const r = useRecitation();
-  const pictured = !!useReciterPictures();
   const p = useRecitationProgress();
   const { buffering } = useRecitationWord();
   const surah = r.surahId ? getSurah(r.surahId) : undefined;
   const repeatLabel = r.repeat === 'off' ? 'Repeat off' : r.repeat === 'ayah' ? 'Repeating this ayah' : 'Repeating this surah';
-  const nextRate = PLAYBACK_RATES[(PLAYBACK_RATES.indexOf(r.rate as (typeof PLAYBACK_RATES)[number]) + 1) % PLAYBACK_RATES.length];
 
   return (
     <View
@@ -61,17 +59,13 @@ function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation, flush
             }
       }
     >
-      {/* AirPlay, the reciter, stop. */}
+      {/* The reciter, with the whole row to their name, and stop. The longest shrinks a little to fit. */}
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        {leading}
-        <View style={{ width: 44, height: 44 }}>
-          <AirPlayButton tint={t.c.textSecondary} />
-        </View>
         <PressableScale onPress={onChooseReciter} style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel={`Reciter, ${r.reciter.name}`} accessibilityHint="Choose another reciter">
-          <View style={{ height: space.huge, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: t.spacing.sm, paddingHorizontal: t.spacing.xs }}>
-            <ReciterPicture reciter={r.reciter} size={space.xxxl + space.xs} />
-            <View style={{ flexShrink: 1, alignItems: pictured ? 'flex-start' : 'center' }}>
-              <Text variant="headline" numberOfLines={1} maxFontSizeMultiplier={1.3}>
+          <View style={{ height: space.huge, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md, paddingLeft: t.spacing.xs }}>
+            <ReciterPicture reciter={r.reciter} size={space.xxxl + space.sm} />
+            <View style={{ flex: 1 }}>
+              <Text variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.3}>
                 {r.reciter.name}
               </Text>
               <Text variant="footnote" color="textSecondary" numberOfLines={1} maxFontSizeMultiplier={1.3}>
@@ -80,7 +74,6 @@ function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation, flush
             </View>
           </View>
         </PressableScale>
-        {leading ? <View style={{ width: 44 }} /> : null}
         <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
           {surah ? <IconButton name="xmark" label="Stop the recitation" onPress={r.stop} plain /> : null}
         </View>
@@ -107,13 +100,9 @@ function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation, flush
       </View>
       ) : null}
 
-      {/* Speed, the controls, repeat. */}
+      {/* Repeat, the controls, AirPlay. */}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <TapTarget haptic="select" onPress={() => r.setRate(nextRate)} accessibilityRole="button" accessibilityLabel={`Speed ${r.rate} times`} accessibilityHint={`Changes to ${nextRate} times`}>
-          <Text variant="subhead" style={{ fontWeight: '600', fontVariant: ['tabular-nums'], color: r.rate === 1 ? t.c.text : t.c.accent }}>
-            {r.rate}×
-          </Text>
-        </TapTarget>
+        <Control name={r.repeat === 'ayah' ? 'repeat.1' : 'repeat'} label={repeatLabel} active={r.repeat !== 'off'} onPress={r.cycleRepeat} />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.lg }}>
           <Control name="backward.fill" size={24} label="Previous ayah" onPress={r.previous} disabled={!surah || r.ayahIndex === 0} />
           <TapTarget
@@ -131,7 +120,9 @@ function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation, flush
           </TapTarget>
           <Control name="forward.fill" size={24} label="Next ayah" onPress={r.next} disabled={!surah || r.ayahIndex >= surah.totalVerses - 1} />
         </View>
-        <Control name={r.repeat === 'ayah' ? 'repeat.1' : 'repeat'} label={repeatLabel} active={r.repeat !== 'off'} onPress={r.cycleRepeat} />
+        <View style={{ width: 44, height: 44 }}>
+          <AirPlayButton tint={t.c.text} />
+        </View>
       </View>
 
       {/* Away from the page being recited: a way back, quietly. */}
