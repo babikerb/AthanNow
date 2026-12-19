@@ -1,6 +1,7 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SymbolView } from 'expo-symbols';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Animated, AppState, Easing, Pressable, ScrollView, StyleSheet, Text as RNText, useWindowDimensions, View } from 'react-native';
+import { Animated, AppState, Easing, Pressable, ScrollView, StyleSheet, Text as RNText, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ayahText } from 'quran-reader';
 import { micCue } from 'recitation-mic';
@@ -9,17 +10,18 @@ import { Button } from '../../design/Button';
 import { haptic } from '../../design/haptics';
 import { ListGroup, ListRow } from '../../design/List';
 import { Text } from '../../design/Text';
-import { FadeIn, Skeleton, SkeletonGroup, SkeletonLines } from '../../design/Skeleton';
+import { FadeIn, SkeletonGroup, SkeletonLines } from '../../design/Skeleton';
 import { useTheme } from '../../design/theme';
 import { inRange, nextInRange, pageOfAyah, pickRounds, rangeLabel, roundsFor, TOTAL_PAGES, type AyahRef, type TestRange } from '../../quran/ranges';
 import { loadHistory } from '../../recitation/follow/history';
 import { noteGoodMoment } from '../../utils/review';
 import { useFollowAlong } from '../../recitation/follow/useFollowAlong';
 import { surahWords } from '../../recitation/follow/words';
+import { useRecitation } from '../../recitation/RecitationProvider';
+import { createTestVoice } from '../../recitation/testVoice';
 import { ensureFont, fetchMushafPage, glyph } from '../../utils/mushaf';
-import { arabicStyle, palette, radius, space, TOUCH_TARGET } from '../../theme/theme';
+import { arabicStyle, radius, space, TOUCH_TARGET } from '../../theme/theme';
 import { GlassButton } from '../../design/Glass';
-import Svg, { Circle } from 'react-native-svg';
 import { SheetHeader } from '../Sheet';
 
 /** The words given at the start of each round, to recite on from. */
@@ -44,26 +46,26 @@ function endsThought(surah: number, ayah: number): boolean {
     return true;
   }
 }
-/** How long a round's result shows ("hasbuk" said) before the next card comes. */
-const RESULT_MS = 3200;
-/** How long a skipped round's card stays before it goes. */
+/** How long a round recited clean stays, its words all there to read over, before the next. */
+const RESULT_MS = 2600;
+/** How long a skipped round stays before it goes. */
 const SKIP_MS = 1500;
-// A card thrown off the stack (a count, a round done, a round skipped).
-const THROW_MS = 420;
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-// The ring a round's result is drawn in.
-const RING = space.giant * 2 + space.xxxl;
-const RING_R = RING / 2 - space.xs;
-const RING_C = 2 * Math.PI * RING_R;
-/** The lead-in before each round: the opening words given, written in one at a time as a teacher
- *  reads a student in, then a breath before listening starts. */
+/** After a slip: until the end chime has gone, and the ayah is heard as it should be; then a breath. */
+const CORRECT_AFTER_MS = 1100;
+const CORRECT_REST_MS = 900;
+/** The lead-in before each round: the reciter starts the passage and the words are written in as
+ *  they're said. Muted (or with no connection) they're written in silently, then a breath. */
 const LEAD_FIRST_MS = 500;
 const LEAD_WORD_MS = 380;
 const LEAD_HOLD_MS = 550;
-/** Each card's glass has its own tint. */
-const tintOf = (i: number) => palette.testCards[i % palette.testCards.length];
+/** Between the voice stopping and listening. */
+const VOICE_HOLD_MS = 150;
+const PAGE_MS = 240;
+/** Whether the test is taken without the voice: harder, the words alone to go on from. */
+const MUTED_KEY = 'athannow.test.muted.v1';
+const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
-type Result = { kind: 'clean' | 'missed' | 'wrong' | 'skipped'; slips: number; peeks: number };
+type Result = { kind: 'clean' | 'missed' | 'wrong' | 'skipped'; slips: number; peeks: number; /** The first word slipped on. */ at?: AyahRef & { word: number } };
 /** A word of a round's passage, as printed. */
 type CardWord = { surah: number; ayah: number; pos: number; glyph: string; font: string; end: boolean };
 type Round = { start: AyahRef; end: AyahRef; words: CardWord[] };
@@ -74,11 +76,7 @@ const placeOf = (r: Round) => {
   if (r.end.surah !== r.start.surah) return `${name} ${r.start.ayah} on`;
   return r.end.ayah > r.start.ayah ? `${name} ${r.start.ayah} to ${r.end.ayah}` : `${name} ${r.start.ayah}`;
 };
-/** A round's end in a word or two, and what's worth knowing beside it. */
-const resultTitle = (r: Result) =>
-  r.kind === 'clean' ? 'Clean' : r.kind === 'skipped' ? 'Skipped' : r.slips > 1 ? `${r.slips} slips` : r.kind === 'wrong' ? 'A word said differently' : 'A word missed';
-const resultDetail = (r: Result) =>
-  r.kind === 'skipped' ? 'In the ones to test again' : r.peeks ? (r.peeks === 1 ? 'One word peeked' : `${r.peeks} words peeked`) : r.kind === 'clean' ? 'All from memory' : 'Marked on the page';
+/** A round's end in a word or two. */
 const resultLabel = (r: Result) =>
   r.kind === 'clean' ? (r.peeks ? `Clean, ${r.peeks} peeked` : 'Clean') : r.kind === 'skipped' ? 'Skipped' : r.kind === 'wrong' ? (r.slips > 1 ? `${r.slips} slips` : 'A word said differently') : r.slips > 1 ? `${r.slips} slips` : 'A word missed';
 
@@ -110,78 +108,98 @@ async function mushafWords(start: AyahRef, end: AyahRef): Promise<CardWord[]> {
 }
 
 /**
- * A test on a range, a round at a time, as a sheikh tests: each round gives the first words of a
- * passage from somewhere in the range, and the reciter goes on from memory. The words show as they're
- * said; a slip is marked in its colour and the round goes on to its end. Then the rounds at a glance.
+ * A test on a range, a round at a time, as a sheikh tests: the reciter starts a passage from somewhere
+ * in the range and stops, and the student goes on from memory, on an empty page where the words come
+ * as they're said. A slip is marked in its colour and the round goes on to its end; then the ayah is
+ * heard as it should be, and the next begins. Then the rounds at a glance.
  */
 function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onClose: () => void }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { reciter } = useRecitation();
   const follow = useFollowAlong();
   const [rounds, setRounds] = useState<Round[]>([]);
   const [index, setIndex] = useState(0);
   const [results, setResults] = useState<Result[]>([]);
   const [placeHidden, setPlaceHidden] = useState(false);
   const [showing, setShowing] = useState<Result | null>(null);
-  // A round's end on the card: its mark comes in, then what's on the card slides away (inside the
-  // glass, on the native driver: the glass itself never moves or fades).
-  const markIn = React.useRef(new Animated.Value(0)).current;
-  const skipDir = React.useRef<1 | -1>(1);
-  // The cards are solid (glass can't be turned or thrown and still be drawn), so a card leaves as
-  // a whole, on the native driver: thrown when a count or a round is over.
-  const fly = React.useRef(new Animated.Value(0)).current;
-  const arrive = React.useRef(new Animated.Value(1)).current;
-  const [leaving, setLeaving] = useState<{ id: number; tint: string; face: React.ReactNode; dir: number; from: number; skip: boolean } | null>(null);
-  // The card on top as it is now, and the way to throw it: read from the count's timer and the
-  // round's end, which outlive the render they were made in.
-  const faceNow = React.useRef<{ face: React.ReactNode; tint: string } | null>(null);
-  const throwCard = React.useRef<(dir: number, from: number, skip: boolean) => void>(() => {});
+  // The page between rounds: the words fade out, and the next come on an empty one.
+  const page = React.useRef(new Animated.Value(1)).current;
+  const going = React.useRef(false);
+  const [voice] = useState(createTestVoice);
+  const [muted, setMuted] = useState(false);
+  const mutedNow = React.useRef(muted);
+  useEffect(() => {
+    AsyncStorage.getItem(MUTED_KEY)
+      .then((v) => setMuted((mutedNow.current = v === '1')))
+      .catch(() => {});
+  }, []);
+  const toggleMute = () => {
+    const next = !mutedNow.current;
+    mutedNow.current = next;
+    setMuted(next);
+    // In the middle of a word: it stops, and the test goes on as it does without it.
+    if (next) voice.stop();
+    AsyncStorage.setItem(MUTED_KEY, next ? '1' : '0').catch(() => {});
+  };
+  // The ayah slipped on being heard.
+  const [correcting, setCorrecting] = useState(false);
   // The lead-in before a round (how many of its opening words are written in so far), and the round it
   // has led in: listening starts only then.
   const [count, setCount] = useState<number | null>(null);
   const [ready, setReady] = useState(-1);
-  const counting = React.useRef<ReturnType<typeof setInterval> | null>(null);
   // This test, while it's open: bumped when it closes, so nothing left waiting (the count, the pause
   // after a round, rounds still loading) starts listening again after it.
   const open = React.useRef(0);
-  // Whether the round's words have come (a lead-in waits for them before writing any in).
-  const wordsHere = React.useRef<(round: number) => boolean>(() => false);
-  const countIn = useCallback((round: number) => {
-    if (counting.current) clearTimeout(counting.current as ReturnType<typeof setTimeout>);
+  // What the test is in the middle of on its own (a lead-in, the pause after a round): bumped to drop it.
+  const turn = React.useRef(0);
+  const roundsNow = React.useRef<Round[]>([]);
+  roundsNow.current = rounds;
+  const reciterNow = React.useRef(reciter);
+  reciterNow.current = reciter;
+  const lead = useCallback(async (at: number) => {
     const id = open.current;
+    const mine = ++turn.current;
+    const live = () => open.current === id && turn.current === mine;
+    // Reached with the app in the background: begun when it's back.
+    if (AppState.currentState === 'background') return void (paused.current = true);
     setCount(0);
+    await wait(LEAD_FIRST_MS);
+    while (live() && !roundsNow.current[at]?.words.length) await wait(120);
+    if (!live()) return;
     let n = 0;
-    const step = () => {
-      if (open.current !== id) return;
-      if (!wordsHere.current(round)) {
-        counting.current = setTimeout(step, 120);
-        return;
-      }
-      if (n < HINT) {
-        // The next opening word written in.
-        n++;
-        setCount(n);
-        haptic.select();
-        counting.current = setTimeout(step, n < HINT ? LEAD_WORD_MS : LEAD_HOLD_MS);
-        return;
-      }
-      counting.current = null;
-      setCount(null);
-      setReady(round);
+    const write = (k: number) => {
+      if (live()) setCount((n = k));
     };
-    counting.current = setTimeout(step, t.reduceMotion ? 0 : LEAD_FIRST_MS);
-  }, [t.reduceMotion]);
-  useEffect(() => () => void (counting.current && clearTimeout(counting.current as ReturnType<typeof setTimeout>)), []);
+    const said = !mutedNow.current && (await voice.open(reciterNow.current, roundsNow.current[at].start, HINT, write));
+    if (!live()) return;
+    if (said) await wait(VOICE_HOLD_MS);
+    else {
+      while (n < HINT) {
+        write(n + 1);
+        haptic.select();
+        await wait(n < HINT ? LEAD_WORD_MS : LEAD_HOLD_MS);
+        if (!live()) return;
+      }
+    }
+    if (!live()) return;
+    setCount(null);
+    setReady(at);
+  }, [voice]);
+  useEffect(() => () => {
+    turn.current++;
+    voice.close();
+  }, [voice]);
   const finished = rounds.length > 0 && results.length >= rounds.length;
   // A test gone well (at least half its rounds clean) is a good moment to ask for a rating.
   useEffect(() => {
     if (finished && results.filter((r) => r.kind === 'clean').length * 2 >= rounds.length) noteGoodMoment().catch(() => {});
   }, [finished]); // eslint-disable-line react-hooks/exhaustive-deps
   // Where the test is, for the app coming back from the background: a round under way is begun again.
-  const where = React.useRef({ index: 0, midRound: false });
+  const where = React.useRef<{ index: number; midRound: boolean; showing: Result | null }>({ index: 0, midRound: false, showing: null });
+  const goOnNow = React.useRef<(r: Result) => void>(() => {});
   const paused = React.useRef(false);
-  where.current = { index, midRound: rounds.length > 0 && !finished && !showing };
+  where.current = { index, midRound: rounds.length > 0 && !finished && !showing, showing };
   const round = rounds[index];
 
   // A new test: its rounds, from the range and where the reciter has slipped before.
@@ -295,13 +313,14 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     setShowing(null);
     setReady(-1);
     setRounds(out);
-    if (out.length) countIn(0);
+    page.setValue(1);
+    if (out.length) void lead(0);
     for (let k = 0; k < out.length; k++) {
       const got = await mushafWords(out[k].start, out[k].end).catch(() => [] as CardWord[]);
       if (open.current !== id) return;
       setRounds((rs) => (rs[k] && rs[k].start === out[k].start ? rs.map((x, j) => (j === k ? { ...x, words: got } : x)) : rs));
     }
-  }, [countIn]);
+  }, [lead, page]);
 
   useEffect(() => {
     if (!range) return;
@@ -309,9 +328,12 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     return () => {
       // Closed: everything stops, the microphone first.
       open.current++;
-      if (counting.current) clearTimeout(counting.current as ReturnType<typeof setTimeout>);
-      counting.current = null;
+      turn.current++;
+      going.current = false;
+      paused.current = false;
+      voice.close();
       void follow.stop();
+      setCorrecting(false);
       setCount(null);
       setReady(-1);
       setShowing(null);
@@ -328,18 +350,21 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     const sub = AppState.addEventListener('change', (state) => {
       const at = where.current;
       if (state === 'background') {
-        if (counting.current) clearTimeout(counting.current as ReturnType<typeof setTimeout>);
-        counting.current = null;
+        turn.current++;
+        voice.stop();
+        setCorrecting(false);
         setCount(null);
         setReady(-1);
-        paused.current = at.midRound;
+        paused.current = at.midRound || at.showing != null;
       } else if (state === 'active' && paused.current) {
         paused.current = false;
-        countIn(at.index);
+        // A round that had ended goes on to the next; one under way is begun again.
+        if (at.showing) goOnNow.current(at.showing);
+        else void lead(at.index);
       }
     });
     return () => sub.remove();
-  }, [range, countIn]);
+  }, [range, lead, voice]);
 
   // Each round listens from its first ayah to its last.
   useEffect(() => {
@@ -349,12 +374,16 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
 
   // The round being listened to: until it is, the follower's words are the last round's.
   const [live, setLive] = useState(-1);
-  // Where the card's words sit, to scroll along as they're said.
+  // Where the passage's words sit, to scroll along as they're said.
   const scroller = React.useRef<ScrollView>(null);
   const layout = React.useRef({ box: 0, view: 0, rows: new Map<number, number>() });
   useEffect(() => {
-    if (follow.phase.kind === 'listening') setLive(index);
-  }, [follow.phase.kind, index]);
+    if (follow.phase.kind !== 'listening') return;
+    setLive(index);
+    // The next round's recording made ready meanwhile.
+    const next = roundsNow.current[index + 1];
+    if (next && !mutedNow.current) voice.prepare(reciterNow.current, next.start.surah);
+  }, [follow.phase.kind, index, voice]);
 
   // The round's words, from the follower's list.
   const card = live === index ? follow.card : null;
@@ -365,61 +394,87 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     return card.words.map((w, i) => ({ w, i })).filter(({ w }) => inIt(w.surah ?? round.start.surah, w.ayah));
   }, [card, round]);
 
+  // On to the next round: this one's words fade away, and the reciter starts the next.
+  const goOn = useCallback(
+    (result: Result) => {
+      if (going.current) return;
+      going.current = true;
+      turn.current++;
+      voice.stop();
+      setCorrecting(false);
+      const id = open.current;
+      Animated.timing(page, { toValue: 0, duration: t.reduceMotion ? 0 : PAGE_MS, easing: Easing.in(Easing.quad), useNativeDriver: true }).start(() => {
+        if (open.current !== id) return;
+        going.current = false;
+        setResults((rs) => [...rs, result]);
+        setShowing(null);
+        setIndex(index + 1);
+        if (index + 1 < rounds.length) void lead(index + 1);
+      });
+    },
+    [index, rounds.length, lead, page, t.reduceMotion, voice],
+  );
+  goOnNow.current = goOn;
+
   const settle = useCallback(
-    (skipped: boolean) => {
+    async (skipped: boolean) => {
       if (!round) return;
       let missed = 0, wrong = 0, peeks = 0;
+      let at: Result['at'];
       if (!skipped && card) {
         let prev = '';
-        for (const { i } of passage) {
+        for (const { w, i } of passage) {
           const st = card.status[i];
           if ((st === 'missed' || st === 'wrong') && prev !== st) st === 'missed' ? missed++ : wrong++;
           prev = st === 'missed' || st === 'wrong' ? st : '';
+          if (prev && !at) at = { surah: w.surah ?? round.start.surah, ayah: w.ayah, word: w.pos };
           if (card.peeked.has(i)) peeks++;
         }
       }
-      const result: Result = skipped ? { kind: 'skipped', slips: 0, peeks: 0 } : { kind: wrong ? 'wrong' : missed ? 'missed' : 'clean', slips: missed + wrong, peeks };
+      const result: Result = skipped ? { kind: 'skipped', slips: 0, peeks: 0 } : { kind: wrong ? 'wrong' : missed ? 'missed' : 'clean', slips: missed + wrong, peeks, at };
       if (!skipped) (result.kind === 'clean' ? haptic.success : haptic.warning)();
-      // Every round ends as a teacher ends it: "hasbuk" (said by the follower the moment the round's
-      // end is reached; here for a round skipped), then a pause before the next.
+      // The end chime (played by the follower the moment a round's end is reached; here for one skipped).
       if (skipped) micCue('end');
-      setShowing(result);
       const id = open.current;
-      // The ring draws round once, smoothly (a spring overshoots and the ring wraps past its end).
-      markIn.setValue(t.reduceMotion ? 1 : 0);
-      Animated.timing(markIn, { toValue: 1, duration: t.reduceMotion ? 0 : 560, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-      setTimeout(() => {
-        if (open.current !== id) return;
-        // The round's card, with what happened on it, thrown off the stack; the next is under it.
-        throwCard.current(skipped ? skipDir.current : -1, 0, false);
-        setResults((rs) => [...rs, result]);
-        setShowing(null);
-        // The next card comes up and counts in.
-        if (index + 1 < rounds.length) countIn(index + 1);
-        setIndex(index + 1);
-      }, skipped ? SKIP_MS : RESULT_MS);
+      const mine = ++turn.current;
+      const live = () => open.current === id && turn.current === mine;
+      setCount(null);
+      setShowing(result);
+      if (at && !mutedNow.current) {
+        await wait(CORRECT_AFTER_MS);
+        if (!live()) return;
+        if (!mutedNow.current) {
+          await voice.correct(reciterNow.current, at, at.word, () => live() && setCorrecting(true));
+          if (!live()) return;
+          setCorrecting(false);
+        }
+        await wait(CORRECT_REST_MS);
+      } else await wait(skipped ? SKIP_MS : RESULT_MS);
+      if (live()) goOnNow.current(result);
     },
-    [round, card, passage, index, rounds.length, countIn, markIn, t.reduceMotion],
+    [round, card, passage, voice],
   );
 
   // A round recited to its end.
   useEffect(() => {
-    if (follow.phase.kind === 'done' && !showing) settle(false);
+    if (follow.phase.kind === 'done' && !showing) void settle(false);
   }, [follow.phase.kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const skip = useCallback(async (from = 0) => {
-    if (showing || count != null) return;
-    // The card says Skipped for a moment, then goes the way it was sent.
-    skipDir.current = from < 0 ? -1 : 1;
+  const skip = useCallback(async () => {
+    // Already over (its words being read over, or the ayah heard): straight on.
+    if (showing) return goOn(showing);
+    if (!round || going.current) return;
+    turn.current++;
+    voice.stop();
     await follow.stop();
-    settle(true);
-  }, [follow, settle, showing, count]);
+    void settle(true);
+  }, [follow, settle, showing, round, goOn, voice]);
 
   const status = (() => {
     if (!rounds.length) return '';
-    // A round's end is told on the card itself.
-    if (showing) return '';
-    if (count != null) return 'Get ready';
+    if (correcting) return 'The ayah you slipped on';
+    if (showing) return resultLabel(showing);
+    if (count != null) return muted ? 'Get ready' : 'Listen';
     switch (follow.phase.kind) {
       case 'downloading':
       case 'preparing':
@@ -435,11 +490,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     }
   })();
 
-  const segColor = (i: number) => {
-    const r = results[i];
-    if (!r) return i === index ? t.c.text : t.c.hairline;
-    return r.kind === 'wrong' ? t.c.danger : r.kind === 'missed' ? t.c.warning : r.kind === 'skipped' ? t.c.glyphQuiet : t.c.textSecondary;
-  };
+  const statusColor = !showing || showing.kind === 'skipped' ? t.c.textSecondary : showing.kind === 'clean' ? t.c.success : showing.kind === 'missed' ? t.c.warning : t.c.danger;
 
   // The follower's index for each word of the card, to read its status.
   const indexOf = useMemo(() => {
@@ -452,8 +503,8 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   const hintEnd = passage.filter(({ w }) => w.pos > 0).slice(0, HINT).pop()?.i ?? -1;
 
   // The passage as the mushaf prints it, laid out whole from the start, right to left, every word in
-  // its place: the words given and the words said show; each word still to come sits under a bar, the
-  // bars of an ayah's words run together, and each ayah's end marker shows. Nothing moves as words come.
+  // its place: the words given and the words said show, and an ayah's end marker with its last word.
+  // The rest is an empty page. Nothing moves as words come.
   const size = arabicStyle('ayah').fontSize ?? 24;
   const words = (() => {
     const list = round?.words ?? [];
@@ -462,21 +513,23 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       return {
         laid: (
           <SkeletonGroup label="Getting the page ready" style={{ gap: t.spacing.lg }}>
-            <SkeletonLines lines={5} height={t.spacing.lg} gap={t.spacing.lg} on="surface1" align="right" />
+            <SkeletonLines lines={5} height={t.spacing.lg} gap={t.spacing.lg} on="bg" align="right" />
           </SkeletonGroup>
         ),
         here: -1,
       };
     let given = 0;
-    const isShown = list.map((w) => {
-      if (w.end) return true;
+    let before = false;
+    const shows = (w: CardWord) => {
+      if (w.end) return before;
       const i = indexOf.get(wordKey(w.surah, w.ayah, w.pos));
       const st = i != null ? card?.status[i] : undefined;
       const peeked = i != null && !!card?.peeked.has(i);
-      // A round ended: the whole passage shows, to read over before the next card.
+      // A round ended: the whole passage shows, to read over before the next.
       // Only up to the word reached: a slip past it is a hearing running ahead, not yet the reciter's.
       return given++ < (count ?? HINT) || showing != null || (i != null && card != null && i <= card.shown) || peeked;
-    });
+    };
+    const isShown = list.map((w) => (before = shows(w)));
     let here = -1;
     const laid = (
       <View onLayout={(e) => (layout.current.box = e.nativeEvent.layout.y)} style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', rowGap: t.spacing.sm }}>
@@ -487,9 +540,6 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
           const peeked = i != null && !!card?.peeked.has(i);
           if (i != null && card != null && i === card.shown) here = k;
           const color = w.end ? t.c.textSecondary : st === 'wrong' ? t.c.danger : st === 'missed' ? t.c.warning : peeked ? t.c.textSecondary : t.c.text;
-          // A bar's rounded ends: where the hidden words before or after it stop.
-          const runStart = !shown && (k === 0 || isShown[k - 1]);
-          const runEnd = !shown && (k === list.length - 1 || isShown[k + 1]);
           return (
             <View
               key={`${w.surah}:${w.ayah}:${w.pos}:${w.end ? 'e' : 'w'}`}
@@ -497,15 +547,10 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
               accessibilityElementsHidden={!shown}
               style={{
                 paddingHorizontal: t.spacing.xs,
-                backgroundColor: shown ? undefined : t.c.surface2,
-                borderTopRightRadius: runStart ? radius.sm : 0,
-                borderBottomRightRadius: runStart ? radius.sm : 0,
-                borderTopLeftRadius: runEnd ? radius.sm : 0,
-                borderBottomLeftRadius: runEnd ? radius.sm : 0,
               }}
             >
-              {/* An opening word just written in fades up over its bar. */}
-              <FadeIn when={shown} duration={count != null ? 320 : 0}>
+              {/* The opening words, and the rest of the passage at its end, fade up; a word said is there at once. */}
+              <FadeIn when={shown} duration={count != null || showing ? 320 : 0}>
                 <RNText allowFontScaling={false} style={{ fontFamily: w.font, fontSize: size, lineHeight: size * 1.9, color: shown ? color : 'transparent' }}>
                   {w.glyph}
                 </RNText>
@@ -518,119 +563,19 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     return { laid, here };
   })();
 
-  // Following the reciter down the card: the line being said kept a third of the way down.
+  // Following the reciter down the passage: the line being said kept a third of the way down.
   useEffect(() => {
     if (words.here < 0) return;
     const y = layout.current.rows.get(words.here);
     if (y == null) return;
     scroller.current?.scrollTo({ y: Math.max(0, layout.current.box + y - layout.current.view / 3), animated: !t.reduceMotion });
   }, [words.here]); // eslint-disable-line react-hooks/exhaustive-deps
-  // A new card starts at its top.
+  // A new round starts at its top, on an empty page.
   useEffect(() => {
     layout.current.rows.clear();
     scroller.current?.scrollTo({ y: 0, animated: false });
-  }, [index]);
-
-  // What the top card shows: a round's end, a count, or the round's words; and its place at the foot.
-  // `frozen` is the same as a still picture, for a card on its way off.
-  const faceFor = (frozen: boolean): React.ReactNode => {
-    if (!round) return null;
-    let body: React.ReactNode;
-    if (showing) {
-      // The round's end, in the count's own shape: its ring drawn round in the result's colour with a
-      // tick or a cross inside, what happened in the display face, and hasbuk quietly beneath.
-      const good = showing.kind === 'clean';
-      const skipped = showing.kind === 'skipped';
-      const tone = skipped ? t.c.glyphQuiet : good ? t.c.success : t.c.danger;
-      body = (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: t.spacing.md }} accessible accessibilityLiveRegion="assertive" accessibilityLabel={skipped ? 'Skipped' : `Hasbuk. ${resultLabel(showing)}`}>
-          <Text variant="footnote" color="textSecondary">
-            {`Round ${index + 1}`}
-          </Text>
-          <View style={{ width: RING, height: RING, alignItems: 'center', justifyContent: 'center' }}>
-            <Svg width={RING} height={RING} style={StyleSheet.absoluteFill}>
-              <Circle cx={RING / 2} cy={RING / 2} r={RING_R} stroke={t.c.text} strokeOpacity={0.12} strokeWidth={space.xs} fill="none" />
-              <AnimatedCircle
-                cx={RING / 2}
-                cy={RING / 2}
-                r={RING_R}
-                stroke={tone}
-                strokeWidth={space.xs}
-                strokeLinecap="round"
-                fill="none"
-                strokeDasharray={`${RING_C} ${RING_C}`}
-                strokeDashoffset={frozen ? 0 : markIn.interpolate({ inputRange: [0, 1], outputRange: [RING_C, 0] })}
-                rotation={-90}
-                origin={`${RING / 2}, ${RING / 2}`}
-              />
-            </Svg>
-            <Animated.View style={{ opacity: frozen ? 1 : markIn, transform: [{ scale: frozen ? 1 : markIn.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }] }}>
-              <SymbolView
-                name={skipped ? 'forward.end.fill' : good ? 'checkmark' : 'xmark'}
-                weight="semibold"
-                size={space.xxxl}
-                tintColor={tone}
-                animationSpec={frozen ? undefined : { effect: { type: 'bounce', wholeSymbol: true }, repeatCount: 1 }}
-                style={{ width: space.huge, height: space.huge }}
-              />
-            </Animated.View>
-          </View>
-          <View style={{ alignItems: 'center', gap: t.spacing.xxs }}>
-            <Text variant="title2" style={{ fontFamily: t.type('display').fontFamily }}>
-              {resultTitle(showing)}
-            </Text>
-            <Text variant="subhead" color="textSecondary">
-              {resultDetail(showing)}
-            </Text>
-          </View>
-          {skipped ? null : <RNText style={{ ...arabicStyle('name'), color: t.c.textSecondary }}>حَسْبُك</RNText>}
-        </View>
-      );
-    } else if (frozen) {
-      body = <View style={{ flex: 1, justifyContent: 'center' }}>{words.laid}</View>;
-    } else {
-      // The round's words: the same card through its lead-in (the opening words written in at its top)
-      // and its listening, so nothing is laid out again or fades as listening starts.
-      body = (
-        <ScrollView ref={scroller} onLayout={(e) => (layout.current.view = e.nativeEvent.layout.height)} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }} showsVerticalScrollIndicator={false}>
-          {/* The words fade in over their skeleton when the page comes (the card thrown away keeps them still). */}
-          {round?.words.length ? <FadeIn>{words.laid}</FadeIn> : words.laid}
-        </ScrollView>
-      );
-    }
-    return (
-      <>
-        {body}
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: t.spacing.sm }}>
-          <Text variant="subhead" color="textSecondary">
-            {placeHidden ? '' : placeOf(round)}
-          </Text>
-          <Pressable onPress={() => setPlaceHidden((h) => !h)} hitSlop={10} accessibilityRole="button" accessibilityLabel={placeHidden ? 'Show the surah and ayah' : 'Hide the surah and ayah'} style={{ width: TOUCH_TARGET, height: TOUCH_TARGET, alignItems: 'flex-end', justifyContent: 'center' }}>
-            <SymbolView name={placeHidden ? 'eye.slash.fill' : 'eye.fill'} size={17} tintColor={t.c.glyphQuiet} style={{ width: space.xl, height: space.xl }} />
-          </Pressable>
-        </View>
-      </>
-    );
-  };
-  wordsHere.current = (r) => !!rounds[r]?.words.length;
-  // Each round's card in a colour of its own, from its lead-in to its end.
-  const topTint = tintOf(index);
-  const topFace = faceFor(false);
-  faceNow.current = round ? { face: faceFor(true), tint: topTint } : null;
-  throwCard.current = (dir, from, skip) => {
-    const now = faceNow.current;
-    if (!now) return;
-    fly.setValue(0);
-    setLeaving({ id: Date.now(), tint: now.tint, face: now.face, dir, from, skip });
-    Animated.timing(fly, { toValue: 1, duration: t.reduceMotion ? 0 : THROW_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(({ finished }) => {
-      if (finished) setLeaving(null);
-    });
-  };
-  // A new card on top (the next number, or the round's words) settles in.
-  useEffect(() => {
-    arrive.setValue(t.reduceMotion ? 1 : 0);
-    Animated.timing(arrive, { toValue: 1, duration: 260, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
-  }, [index]); // eslint-disable-line react-hooks/exhaustive-deps
+    page.setValue(1);
+  }, [index, page]);
 
   // The screen coming up, and going: the cover fades away from over it, and back before it closes.
   const cover = React.useRef(new Animated.Value(1)).current;
@@ -648,7 +593,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   if (!range) return null;
 
   return (
-    // A screen of its own over the tab, as the reader is: its header at the top, the cards filling the rest.
+    // A screen of its own over the tab, as the reader is: its header at the top, the page filling the rest.
     <View style={[StyleSheet.absoluteFill, { zIndex: 30, backgroundColor: t.c.bg }]}>
       <SheetHeader title={finished ? 'How it went' : 'Test'} subtitle={rangeLabel(range)} onClose={leave} closeLabel="End the test" top={insets.top + t.spacing.sm} />
       {finished ? (
@@ -671,77 +616,41 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
         </ScrollView>
       ) : (
         <View style={{ flex: 1, paddingHorizontal: t.spacing.lg, paddingBottom: insets.bottom + t.spacing.md }}>
-          {/* The rounds still to come, stacked behind the one being recited. */}
-          <View style={{ flex: 1, marginTop: t.spacing.lg }}>
-            {[2, 1].map((d) =>
-              index + d < rounds.length ? (
-                <View key={d} style={[StyleSheet.absoluteFill, { top: -d * space.sm, left: d * space.md, right: d * space.md, bottom: d * space.lg, opacity: 1 - d * 0.3 }]}>
-                  <CardFace tint={tintOf(index + d)} />
-                </View>
-              ) : null,
-            )}
-            {round ? (
-              <View style={StyleSheet.absoluteFill}>
-                <CardFace tint={topTint}>
-                  <Animated.View style={{ flex: 1, padding: t.spacing.xl, opacity: arrive, transform: [{ scale: arrive.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) }] }}>
-                    {topFace}
-                  </Animated.View>
-                </CardFace>
-              </View>
-            ) : (
-              // While the rounds' pages come: the card already in place, the shape of its lines.
-              <View style={StyleSheet.absoluteFill}>
-                <CardFace tint={tintOf(0)}>
-                  <SkeletonGroup label="Getting the pages ready" style={{ flex: 1, padding: t.spacing.xl, gap: t.spacing.xl }}>
-                    <SkeletonLines lines={5} height={t.spacing.lg} gap={t.spacing.lg} on="surface1" align="right" />
-                    <View style={{ flex: 1 }} />
-                    <Skeleton width="35%" height={t.spacing.md} on="surface1" />
-                  </SkeletonGroup>
-                </CardFace>
-              </View>
-            )}
-            {/* The card just done with, on its way off the stack. */}
-            {leaving ? (
-              <Animated.View
-                key={leaving.id}
-                pointerEvents="none"
-                style={[
-                  StyleSheet.absoluteFill,
-                  {
-                    transform: [
-                      { translateX: fly.interpolate({ inputRange: [0, 1], outputRange: [leaving.from, leaving.dir * width * 1.3] }) },
-                      { translateY: fly.interpolate({ inputRange: [0, 1], outputRange: [0, -space.giant] }) },
-                      { rotate: fly.interpolate({ inputRange: [0, 1], outputRange: [`${(leaving.from / width) * 14}deg`, `${leaving.dir * 24}deg`] }) },
-                    ],
-                  },
-                ]}
-              >
-                <CardFace tint={leaving.tint}>
-                  <View style={{ flex: 1, padding: t.spacing.xl }}>{leaving.face}</View>
-                </CardFace>
-              </Animated.View>
-            ) : null}
-          </View>
+          <Animated.View style={{ flex: 1, opacity: page }}>
+            <ScrollView ref={scroller} onLayout={(e) => (layout.current.view = e.nativeEvent.layout.height)} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingVertical: t.spacing.lg }} showsVerticalScrollIndicator={false}>
+              {round ? (
+                // The words come in over their skeleton when the page arrives.
+                round.words.length ? <FadeIn>{words.laid}</FadeIn> : words.laid
+              ) : (
+                <SkeletonGroup label="Getting the pages ready">
+                  <SkeletonLines lines={5} height={t.spacing.lg} gap={t.spacing.lg} on="bg" align="right" />
+                </SkeletonGroup>
+              )}
+            </ScrollView>
+          </Animated.View>
 
-          {/* Where the test is: a segment a round, each in the colour of how it went. */}
-          <View style={{ marginTop: t.spacing.xl, gap: t.spacing.sm }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Text variant="footnote" color="textSecondary">
-                {status}
-              </Text>
-              <Text variant="footnote" style={{ fontWeight: '600' }}>
-                {rounds.length ? `Round ${Math.min(index + 1, rounds.length)} of ${rounds.length}` : ''}
+          {/* Where the passage is from (hidden, if that gives too much away), and which round. */}
+          {round ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <Pressable onPress={() => setPlaceHidden((h) => !h)} accessibilityRole="button" accessibilityLabel={placeHidden ? 'Show the surah and ayah' : `${placeOf(round)}. Hide the surah and ayah`} style={{ minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm }}>
+                <Text variant="subhead" color="textSecondary" numberOfLines={1} style={{ flexShrink: 1 }}>
+                  {placeHidden ? 'Surah hidden' : placeOf(round)}
+                </Text>
+                <SymbolView name={placeHidden ? 'eye.slash.fill' : 'eye.fill'} size={17} tintColor={t.c.glyphQuiet} style={{ width: space.xl, height: space.xl }} />
+              </Pressable>
+              <Text variant="subhead" color="textSecondary">
+                {`Round ${Math.min(index + 1, rounds.length)} of ${rounds.length}`}
               </Text>
             </View>
-            <View style={{ flexDirection: 'row', gap: space.xs }}>
-              {rounds.map((_, i) => (
-                <View key={i} style={{ flex: 1, height: space.xs, borderRadius: radius.pill, backgroundColor: segColor(i) }} />
-              ))}
-            </View>
+          ) : null}
+          <View accessible accessibilityLiveRegion="polite" accessibilityLabel={status} style={{ minHeight: space.xxl, alignItems: 'center', justifyContent: 'center' }}>
+            <Text variant="headline" numberOfLines={1} style={{ color: statusColor }}>
+              {status}
+            </Text>
           </View>
 
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: t.spacing.lg }}>
-            {/* The reader's own round glass buttons: peek (hold for the ayah), and skip. */}
+            {/* The reader's own round glass buttons: peek (hold for the ayah), the voice on or off, and skip. */}
             <GlassButton
               // From the word after those already showing (the opening words given), never from the ayah's first.
               onPress={() => follow.peek('word', hintEnd)}
@@ -752,7 +661,15 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
             >
               <SymbolView name="eye.fill" size={18} weight="semibold" tintColor={t.c.text} style={{ width: space.xxl, height: space.xxl }} />
             </GlassButton>
-            <GlassButton onPress={() => void skip(0)} label="Skip this round" style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}>
+            <GlassButton
+              onPress={toggleMute}
+              label={muted ? 'Turn the reciter on' : 'Mute the reciter'}
+              hint={muted ? 'Each round starts with the reciter' : 'Harder: each round starts with the words alone'}
+              style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <SymbolView name={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'} size={18} weight="semibold" tintColor={muted ? t.c.textSecondary : t.c.text} style={{ width: space.xxl, height: space.xxl }} />
+            </GlassButton>
+            <GlassButton onPress={() => void skip()} label={showing ? 'On to the next round' : 'Skip this round'} style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}>
               <SymbolView name="forward.end.fill" size={18} weight="semibold" tintColor={t.c.text} style={{ width: space.xxl, height: space.xxl }} />
             </GlassButton>
           </View>
@@ -765,17 +682,5 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   );
 }
 
-/** A test card: solid, the app's raised surface with the round's colour over it. */
-function CardFace({ tint, children }: { tint: string; children?: React.ReactNode }) {
-  const t = useTheme();
-  return (
-    <View style={{ flex: 1, borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: t.c.surface1 }}>
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: tint }]} />
-      {children}
-    </View>
-  );
-}
-
-/** The card turning red as it's pushed away: skipped. */
 /** Redrawn only when what it's given changes (the reader redraws often while a recitation is followed). */
 export const RangeTestSession = React.memo(RangeTestSessionBody);
