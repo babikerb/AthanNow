@@ -26,8 +26,8 @@ const FADE_MS = 140;
 /** An ayah longer than this is heard only around the slip. */
 const LONG_MS = 20000;
 const AROUND = 4;
-/** The recordings kept ready: this round's and the next's. */
-const KEEP = 2;
+/** The recordings kept ready: the Bismillah's, this round's and the next's. */
+const KEEP = 3;
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -57,6 +57,15 @@ function openingOf(audio: SurahAudio, start: AyahRef, count: number): Span | nul
     }
   }
   return words.length === count ? { from, to: endsAt(audio, audio.ayahs.length), words } : null;
+}
+
+/** The Bismillah: Al-Fatihah's first ayah, its words spread evenly where the recording doesn't time them. */
+function bismillahOf(audio: SurahAudio, count: number): Span | null {
+  const timed = openingOf(audio, { surah: 1, ayah: 1 }, count);
+  if (timed || !audio.ayahs.length) return timed;
+  const from = beginsAt(audio, 1);
+  const to = endsAt(audio, 1);
+  return { from, to, words: Array.from({ length: count }, (_, k) => from + ((to - from) * k) / count) };
 }
 
 /** An ayah, or the words around one of its words where the ayah is long. */
@@ -177,6 +186,8 @@ export function createTestVoice() {
         .then((a) => void (test === mine && playerFor(a.url)))
         .catch(() => {});
     },
+    /** The Bismillah, `onWord` as each of its `count` words is said. */
+    bismillah: (reciter: Reciter, count: number, onWord: (n: number) => void) => say(reciter, 1, (a) => bismillahOf(a, count), { word: onWord }),
     /** The round's first `count` words, `onWord` as each is said. */
     open: (reciter: Reciter, start: AyahRef, count: number, onWord: (n: number) => void) => say(reciter, start.surah, (a) => openingOf(a, start, count), { word: onWord }),
     /** The ayah slipped on, as it should be; `onStart` once it's heard. */

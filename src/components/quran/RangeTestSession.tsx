@@ -53,7 +53,14 @@ const SKIP_MS = 1500;
 /** After a slip: until the end chime has gone, and the ayah is heard as it should be; then a breath. */
 const CORRECT_AFTER_MS = 1100;
 const CORRECT_REST_MS = 900;
-/** The lead-in before each round: the reciter starts the passage and the words are written in as
+/** The count before each round: the reciter says the Bismillah, and it lasts as long as that. Muted
+ *  (or with no connection), its words are lit one by one over this long. */
+const COUNT_MS = 5000;
+const COUNT_FADE_MS = 240;
+const bismillahWords = () => ayahText(1, 1).arabic.split(/\s+/).filter((w) => /[\u0621-\u064A\u0671]/.test(w));
+/** At-Tawbah is recited without the Bismillah: the count there is seeking refuge, in silence. */
+const REFUGE = ['أَعُوذُ', 'بِٱللَّهِ', 'مِنَ', 'ٱلشَّيْطَـٰنِ', 'ٱلرَّجِيمِ'];
+/** The lead-in after it: the reciter starts the passage and the words are written in as
  *  they're said. Muted (or with no connection) they're written in silently, then a breath. */
 const LEAD_FIRST_MS = 500;
 const LEAD_WORD_MS = 380;
@@ -153,6 +160,9 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   const open = React.useRef(0);
   // What the test is in the middle of on its own (a lead-in, the pause after a round): bumped to drop it.
   const turn = React.useRef(0);
+  // The count before a round: its words, and how many are lit so far.
+  const [counting, setCounting] = useState<{ words: string[]; lit: number } | null>(null);
+  const countShown = React.useRef(new Animated.Value(0)).current;
   const roundsNow = React.useRef<Round[]>([]);
   roundsNow.current = rounds;
   const reciterNow = React.useRef(reciter);
@@ -165,6 +175,30 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     if (AppState.currentState === 'background') return void (paused.current = true);
     setCount(0);
     await wait(LEAD_FIRST_MS);
+    if (!live()) return;
+    const start = roundsNow.current[at]?.start;
+    // A round from the Bismillah itself (Al-Fatihah's first ayah) has no other before it.
+    if (start && !(start.surah === 1 && start.ayah === 1)) {
+      const refuge = start.surah === 9;
+      const words = refuge ? REFUGE : bismillahWords();
+      let lit = 0;
+      const light = (k: number) => {
+        if (live()) setCounting({ words, lit: (lit = k) });
+      };
+      light(0);
+      countShown.setValue(1);
+      const spoken = !refuge && !mutedNow.current && (await voice.bismillah(reciterNow.current, words.length, light));
+      if (!live()) return;
+      while (!spoken && lit < words.length) {
+        light(lit + 1);
+        await wait(COUNT_MS / words.length);
+        if (!live()) return;
+      }
+      Animated.timing(countShown, { toValue: 0, duration: COUNT_FADE_MS, easing: Easing.in(Easing.quad), useNativeDriver: true }).start();
+      await wait(COUNT_FADE_MS);
+      if (!live()) return;
+      setCounting(null);
+    }
     while (live() && !roundsNow.current[at]?.words.length) await wait(120);
     if (!live()) return;
     let n = 0;
@@ -185,7 +219,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     if (!live()) return;
     setCount(null);
     setReady(at);
-  }, [voice]);
+  }, [voice, countShown]);
   useEffect(() => () => {
     turn.current++;
     voice.close();
@@ -314,13 +348,17 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     setReady(-1);
     setRounds(out);
     page.setValue(1);
+    if (out.length && !mutedNow.current) {
+      voice.prepare(reciterNow.current, 1);
+      voice.prepare(reciterNow.current, out[0].start.surah);
+    }
     if (out.length) void lead(0);
     for (let k = 0; k < out.length; k++) {
       const got = await mushafWords(out[k].start, out[k].end).catch(() => [] as CardWord[]);
       if (open.current !== id) return;
       setRounds((rs) => (rs[k] && rs[k].start === out[k].start ? rs.map((x, j) => (j === k ? { ...x, words: got } : x)) : rs));
     }
-  }, [lead, page]);
+  }, [lead, page, voice]);
 
   useEffect(() => {
     if (!range) return;
@@ -334,6 +372,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       voice.close();
       void follow.stop();
       setCorrecting(false);
+      setCounting(null);
       setCount(null);
       setReady(-1);
       setShowing(null);
@@ -353,6 +392,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
         turn.current++;
         voice.stop();
         setCorrecting(false);
+        setCounting(null);
         setCount(null);
         setReady(-1);
         paused.current = at.midRound || at.showing != null;
@@ -438,6 +478,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       const id = open.current;
       const mine = ++turn.current;
       const live = () => open.current === id && turn.current === mine;
+      setCounting(null);
       setCount(null);
       setShowing(result);
       if (at && !mutedNow.current) {
@@ -474,7 +515,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     if (!rounds.length) return '';
     if (correcting) return 'The ayah you slipped on';
     if (showing) return resultLabel(showing);
-    if (count != null) return muted ? 'Get ready' : 'Listen';
+    if (count != null) return muted || counting ? 'Get ready' : 'Listen';
     switch (follow.phase.kind) {
       case 'downloading':
       case 'preparing':
@@ -627,6 +668,28 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
                 </SkeletonGroup>
               )}
             </ScrollView>
+            {counting ? (
+              <Animated.View
+                pointerEvents="none"
+                accessible
+                accessibilityLabel="Get ready"
+                style={[StyleSheet.absoluteFill, { opacity: countShown, flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', justifyContent: 'center', columnGap: t.spacing.sm }]}
+              >
+                {counting.words.map((w, k) => (
+                  // Each word quiet in its place, lit as it's said.
+                  <View key={k}>
+                    <RNText allowFontScaling={false} style={{ ...arabicStyle('ayahLarge'), color: t.c.glyphQuiet }}>
+                      {w}
+                    </RNText>
+                    <FadeIn when={k < counting.lit} duration={320} style={StyleSheet.absoluteFill}>
+                      <RNText allowFontScaling={false} style={{ ...arabicStyle('ayahLarge'), color: t.c.accentText }}>
+                        {w}
+                      </RNText>
+                    </FadeIn>
+                  </View>
+                ))}
+              </Animated.View>
+            ) : null}
           </Animated.View>
 
           {/* Where the passage is from (hidden, if that gives too much away), and which round. */}
@@ -664,7 +727,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
             <GlassButton
               onPress={toggleMute}
               label={muted ? 'Turn the reciter on' : 'Mute the reciter'}
-              hint={muted ? 'Each round starts with the reciter' : 'Harder: each round starts with the words alone'}
+              hint={muted ? 'Each round starts with the Bismillah and the reciter' : 'Harder: each round starts with the words alone'}
               style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}
             >
               <SymbolView name={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'} size={18} weight="semibold" tintColor={muted ? t.c.textSecondary : t.c.text} style={{ width: space.xxl, height: space.xxl }} />
