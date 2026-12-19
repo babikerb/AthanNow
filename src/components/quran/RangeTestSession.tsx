@@ -8,6 +8,7 @@ import { micCue } from 'recitation-mic';
 import { getSurah } from '../../data/surahs';
 import { Button } from '../../design/Button';
 import { haptic } from '../../design/haptics';
+import { IconButton } from '../../design/IconButton';
 import { ListGroup, ListRow } from '../../design/List';
 import { Text } from '../../design/Text';
 import { FadeIn, SkeletonGroup, SkeletonLines } from '../../design/Skeleton';
@@ -20,7 +21,7 @@ import { surahWords } from '../../recitation/follow/words';
 import { useRecitation } from '../../recitation/RecitationProvider';
 import { createTestVoice } from '../../recitation/testVoice';
 import { ensureFont, fetchMushafPage, glyph } from '../../utils/mushaf';
-import { arabicStyle, radius, space, TOUCH_TARGET } from '../../theme/theme';
+import { arabicStyle, radius, space } from '../../theme/theme';
 import { GlassButton } from '../../design/Glass';
 import { SheetHeader } from '../Sheet';
 
@@ -68,6 +69,8 @@ const LEAD_HOLD_MS = 550;
 /** Between the voice stopping and listening. */
 const VOICE_HOLD_MS = 150;
 const PAGE_MS = 240;
+/** Where a hidden word's ruled line runs: just under where its letters sit, as a part of the text's size. */
+const RULE_AT = 0.45;
 /** Whether the test is taken without the voice: harder, the words alone to go on from. */
 const MUTED_KEY = 'athannow.test.muted.v1';
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
@@ -174,19 +177,20 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     // Reached with the app in the background: begun when it's back.
     if (AppState.currentState === 'background') return void (paused.current = true);
     setCount(0);
+    const start = roundsNow.current[at]?.start;
+    const refuge = start?.surah === 9;
+    // A round from the Bismillah itself (Al-Fatihah's first ayah) has no other before it.
+    const words = !start || (start.surah === 1 && start.ayah === 1) ? [] : refuge ? REFUGE : bismillahWords();
+    // In its place, quiet, from the first; the passage comes once it has gone.
+    countShown.setValue(1);
+    setCounting(words.length ? { words, lit: 0 } : null);
     await wait(LEAD_FIRST_MS);
     if (!live()) return;
-    const start = roundsNow.current[at]?.start;
-    // A round from the Bismillah itself (Al-Fatihah's first ayah) has no other before it.
-    if (start && !(start.surah === 1 && start.ayah === 1)) {
-      const refuge = start.surah === 9;
-      const words = refuge ? REFUGE : bismillahWords();
+    if (words.length) {
       let lit = 0;
       const light = (k: number) => {
         if (live()) setCounting({ words, lit: (lit = k) });
       };
-      light(0);
-      countShown.setValue(1);
       const spoken = !refuge && !mutedNow.current && (await voice.bismillah(reciterNow.current, words.length, light));
       if (!live()) return;
       while (!spoken && lit < words.length) {
@@ -352,6 +356,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       voice.prepare(reciterNow.current, 1);
       voice.prepare(reciterNow.current, out[0].start.surah);
     }
+    roundsNow.current = out;
     if (out.length) void lead(0);
     for (let k = 0; k < out.length; k++) {
       const got = await mushafWords(out[k].start, out[k].end).catch(() => [] as CardWord[]);
@@ -544,9 +549,9 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   const hintEnd = passage.filter(({ w }) => w.pos > 0).slice(0, HINT).pop()?.i ?? -1;
 
   // The passage as the mushaf prints it, laid out whole from the start, right to left, every word in
-  // its place: the words given and the words said show, and an ayah's end marker with its last word.
-  // The rest is an empty page. Nothing moves as words come.
-  const size = arabicStyle('ayah').fontSize ?? 24;
+  // its place: the words given and the words said show, each ayah's end marker always, and the words still to
+  // come are a ruled line to write on. Nothing moves as words come.
+  const size = arabicStyle('ayahLarge').fontSize ?? 26;
   const words = (() => {
     const list = round?.words ?? [];
     // The round's page still coming: its lines' shape, the words fading in over it when they arrive.
@@ -560,17 +565,15 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
         here: -1,
       };
     let given = 0;
-    let before = false;
-    const shows = (w: CardWord) => {
-      if (w.end) return before;
+    const isShown = list.map((w) => {
+      if (w.end) return true;
       const i = indexOf.get(wordKey(w.surah, w.ayah, w.pos));
       const st = i != null ? card?.status[i] : undefined;
       const peeked = i != null && !!card?.peeked.has(i);
       // A round ended: the whole passage shows, to read over before the next.
       // Only up to the word reached: a slip past it is a hearing running ahead, not yet the reciter's.
       return given++ < (count ?? HINT) || showing != null || (i != null && card != null && i <= card.shown) || peeked;
-    };
-    const isShown = list.map((w) => (before = shows(w)));
+    });
     let here = -1;
     const laid = (
       <View onLayout={(e) => (layout.current.box = e.nativeEvent.layout.y)} style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', rowGap: t.spacing.sm }}>
@@ -590,6 +593,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
                 paddingHorizontal: t.spacing.xs,
               }}
             >
+              {shown ? null : <View style={{ position: 'absolute', left: 0, right: 0, bottom: size * RULE_AT, height: space.xxs, backgroundColor: t.c.surface3 }} />}
               {/* The opening words, and the rest of the passage at its end, fade up; a word said is there at once. */}
               <FadeIn when={shown} duration={count != null || showing ? 320 : 0}>
                 <RNText allowFontScaling={false} style={{ fontFamily: w.font, fontSize: size, lineHeight: size * 1.9, color: shown ? color : 'transparent' }}>
@@ -636,7 +640,26 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   return (
     // A screen of its own over the tab, as the reader is: its header at the top, the page filling the rest.
     <View style={[StyleSheet.absoluteFill, { zIndex: 30, backgroundColor: t.c.bg }]}>
-      <SheetHeader title={finished ? 'How it went' : 'Test'} subtitle={rangeLabel(range)} onClose={leave} closeLabel="End the test" top={insets.top + t.spacing.sm} />
+      <SheetHeader
+        title={finished ? 'How it went' : rounds.length ? `Round ${Math.min(index + 1, rounds.length)} of ${rounds.length}` : 'Test'}
+        subtitle={
+          finished || !round ? (
+            rangeLabel(range)
+          ) : (
+            // Where the passage is from: touched, it's hidden, if that gives too much away.
+            <Pressable onPress={() => setPlaceHidden((h) => !h)} hitSlop={{ top: space.sm, bottom: space.lg, right: space.lg }} accessibilityRole="button" accessibilityLabel={placeHidden ? 'Show the surah and ayah' : `${placeOf(round)}. Hide the surah and ayah`} style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: t.spacing.xs }}>
+              <Text variant="footnote" color="textSecondary" numberOfLines={1} style={{ flexShrink: 1 }}>
+                {placeHidden ? 'Surah hidden' : placeOf(round)}
+              </Text>
+              <SymbolView name={placeHidden ? 'eye.slash.fill' : 'eye.fill'} size={13} tintColor={t.c.glyphQuiet} style={{ width: space.lg, height: space.lg }} />
+            </Pressable>
+          )
+        }
+        right={finished ? null : <IconButton name={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'} onPress={toggleMute} label={muted ? 'Turn the reciter on' : 'Mute the reciter'} hint={muted ? 'Each round starts with the Bismillah and the reciter' : 'Harder: each round starts with the words alone'} />}
+        onClose={leave}
+        closeLabel="End the test"
+        top={insets.top + t.spacing.sm}
+      />
       {finished ? (
         <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: insets.bottom + t.spacing.xxl, gap: t.spacing.lg }}>
           <View style={{ alignItems: 'center', paddingVertical: t.spacing.lg, gap: t.spacing.xs }}>
@@ -660,8 +683,10 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
           <Animated.View style={{ flex: 1, opacity: page }}>
             <ScrollView ref={scroller} onLayout={(e) => (layout.current.view = e.nativeEvent.layout.height)} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingVertical: t.spacing.lg }} showsVerticalScrollIndicator={false}>
               {round ? (
-                // The words come in over their skeleton when the page arrives.
-                round.words.length ? <FadeIn>{words.laid}</FadeIn> : words.laid
+                // The passage fades in once the count has gone (over its skeleton, if its page is still coming).
+                <FadeIn key={round.words.length ? 'words' : 'coming'} when={!counting}>
+                  {words.laid}
+                </FadeIn>
               ) : (
                 <SkeletonGroup label="Getting the pages ready">
                   <SkeletonLines lines={5} height={t.spacing.lg} gap={t.spacing.lg} on="bg" align="right" />
@@ -692,28 +717,8 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
             ) : null}
           </Animated.View>
 
-          {/* Where the passage is from (hidden, if that gives too much away), and which round. */}
-          {round ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Pressable onPress={() => setPlaceHidden((h) => !h)} accessibilityRole="button" accessibilityLabel={placeHidden ? 'Show the surah and ayah' : `${placeOf(round)}. Hide the surah and ayah`} style={{ minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm }}>
-                <Text variant="subhead" color="textSecondary" numberOfLines={1} style={{ flexShrink: 1 }}>
-                  {placeHidden ? 'Surah hidden' : placeOf(round)}
-                </Text>
-                <SymbolView name={placeHidden ? 'eye.slash.fill' : 'eye.fill'} size={17} tintColor={t.c.glyphQuiet} style={{ width: space.xl, height: space.xl }} />
-              </Pressable>
-              <Text variant="subhead" color="textSecondary">
-                {`Round ${Math.min(index + 1, rounds.length)} of ${rounds.length}`}
-              </Text>
-            </View>
-          ) : null}
-          <View accessible accessibilityLiveRegion="polite" accessibilityLabel={status} style={{ minHeight: space.xxl, alignItems: 'center', justifyContent: 'center' }}>
-            <Text variant="headline" numberOfLines={1} style={{ color: statusColor }}>
-              {status}
-            </Text>
-          </View>
-
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: t.spacing.lg }}>
-            {/* The reader's own round glass buttons: peek (hold for the ayah), the voice on or off, and skip. */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: t.spacing.sm, marginTop: t.spacing.lg }}>
+            {/* The reader's own round glass buttons: peek (hold for the ayah) and skip, how it's going between them. */}
             <GlassButton
               // From the word after those already showing (the opening words given), never from the ayah's first.
               onPress={() => follow.peek('word', hintEnd)}
@@ -724,14 +729,11 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
             >
               <SymbolView name="eye.fill" size={18} weight="semibold" tintColor={t.c.text} style={{ width: space.xxl, height: space.xxl }} />
             </GlassButton>
-            <GlassButton
-              onPress={toggleMute}
-              label={muted ? 'Turn the reciter on' : 'Mute the reciter'}
-              hint={muted ? 'Each round starts with the Bismillah and the reciter' : 'Harder: each round starts with the words alone'}
-              style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}
-            >
-              <SymbolView name={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'} size={18} weight="semibold" tintColor={muted ? t.c.textSecondary : t.c.text} style={{ width: space.xxl, height: space.xxl }} />
-            </GlassButton>
+            <View accessible accessibilityLiveRegion="polite" accessibilityLabel={status} style={{ flex: 1, alignItems: 'center' }}>
+              <Text variant="headline" numberOfLines={2} maxFontSizeMultiplier={1.3} style={{ color: statusColor, textAlign: 'center' }}>
+                {status}
+              </Text>
+            </View>
             <GlassButton onPress={() => void skip()} label={showing ? 'On to the next round' : 'Skip this round'} style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}>
               <SymbolView name="forward.end.fill" size={18} weight="semibold" tintColor={t.c.text} style={{ width: space.xxl, height: space.xxl }} />
             </GlassButton>
