@@ -323,6 +323,8 @@ struct WordView: View {
       // draws a soft band of its colour, one across words marked alike side by side. It shows in
       // tajweed colours too, where the word keeps its own.
       .anchorPreference(key: MarkKey.self, value: .bounds) { a in
+        // Still to come, reciting from memory: a ruled line where it goes.
+        if ctx.isHidden(word) { return [MarkSpot(anchor: a, order: word.order, mistake: false, size: size, blank: true)] }
         guard !isCurrent, mark != nil, let m = ctx.marks[word.order] else { return [] }
         return [MarkSpot(anchor: a, order: word.order, mistake: m != 3, size: size)]
       }

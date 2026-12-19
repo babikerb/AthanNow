@@ -172,12 +172,14 @@ struct PressRectsKey: PreferenceKey {
 }
 
 /// A word marked while following (missed or changed, or not sure of): its bounds, its place in the
-/// mushaf (to tell words side by side), whether it's a mistake, and the text size.
+/// mushaf (to tell words side by side), whether it's a mistake, and the text size. Or, reciting from
+/// memory, a word still to come (`blank`): a ruled line is drawn where it goes.
 struct MarkSpot {
   let anchor: Anchor<CGRect>
   let order: Int
   let mistake: Bool
   let size: CGFloat
+  var blank: Bool = false
 }
 
 struct MarkKey: PreferenceKey {
@@ -209,6 +211,32 @@ private struct MarkBands: View {
         .frame(width: run.rect.width + run.size * 0.36, height: h)
         .position(x: run.rect.midX, y: run.rect.midY)
     }
+  }
+}
+
+/// The page to fill in from memory: a ruled line under where the words still to come go, unbroken
+/// along a line's words up to the ayah's end marker, as the range test draws it.
+private struct RuledLines: View {
+  let spots: [(rect: CGRect, order: Int, size: CGFloat)]
+  let dark: Bool
+
+  var body: some View {
+    var lastOrder = 0
+    let runs: [(rect: CGRect, size: CGFloat)] = spots.sorted { $0.order < $1.order }.reduce(into: []) { out, s in
+      if let last = out.last, s.order == lastOrder + 1, abs(last.rect.midY - s.rect.midY) < s.size * 0.5 {
+        out[out.count - 1].rect = last.rect.union(s.rect)
+      } else {
+        out.append((rect: s.rect, size: s.size))
+      }
+      lastOrder = s.order
+    }
+    return ForEach(Array(runs.enumerated()), id: \.offset) { _, run in
+      Rectangle()
+        .fill(Theme.Reader.pressBand.opacity(dark ? 0.36 : 0.32))
+        .frame(width: run.rect.width, height: Theme.Space.xxs)
+        .position(x: run.rect.midX, y: run.rect.midY + run.size * 0.5)
+    }
+    .transaction { $0.animation = nil }
   }
 }
 
@@ -390,7 +418,8 @@ extension View {
     }
     .backgroundPreferenceValue(MarkKey.self) { spots in
       GeometryReader { g in
-        MarkBands(spots: spots.map { (rect: g[$0.anchor], order: $0.order, mistake: $0.mistake, size: $0.size) }, dark: dark)
+        RuledLines(spots: spots.filter { $0.blank }.map { (rect: g[$0.anchor], order: $0.order, size: $0.size) }, dark: dark)
+        MarkBands(spots: spots.filter { !$0.blank }.map { (rect: g[$0.anchor], order: $0.order, mistake: $0.mistake, size: $0.size) }, dark: dark)
       }
       .allowsHitTesting(false)
     }
