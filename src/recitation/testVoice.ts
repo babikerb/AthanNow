@@ -23,6 +23,12 @@ const REST_MS = 60000;
 const TICK_MS = 40;
 /** The voice is let down over this long where it's cut, so it never clicks off mid-breath. */
 const FADE_MS = 140;
+/** Cut between two words, it's silent this much before the next one: the timings run one word straight
+ *  into the next (and can be a little late), and the pause itself takes a moment. A part of the last
+ *  word's length, so a short one isn't lost. */
+const CLEAR_PART = 0.25;
+const CLEAR_MIN_MS = 60;
+const CLEAR_MAX_MS = 200;
 /** An ayah longer than this is heard only around the slip. */
 const LONG_MS = 20000;
 const AROUND = 4;
@@ -42,6 +48,10 @@ function beginsAt(audio: SurahAudio, ayah: number): number {
 const endsAt = (audio: SurahAudio, ayah: number): number =>
   ayah < audio.ayahs.length ? Math.min(audio.ayahs[ayah - 1][1], beginsAt(audio, ayah + 1)) : audio.ayahs[ayah - 1][1];
 
+/** Where to stop so the word beginning at `next` isn't heard, the one before it begun at `last`. */
+const clearOf = (last: number, next: number): number =>
+  next - Math.min(CLEAR_MAX_MS, Math.max(CLEAR_MIN_MS, (next - last) * CLEAR_PART));
+
 /** The first `count` words of a passage, as its recording has them; null without word timing. */
 function openingOf(audio: SurahAudio, start: AyahRef, count: number): Span | null {
   if (!audio.ayahs[start.ayah - 1]) return null;
@@ -51,7 +61,8 @@ function openingOf(audio: SurahAudio, start: AyahRef, count: number): Span | nul
     const starts = audio.words[a - 1] ?? [];
     if (!starts.length) return null;
     for (let w = 0; w < starts.length; w++) {
-      if (words.length === count) return { from, to: w === 0 ? endsAt(audio, a - 1) : starts[w], words };
+      if (words.length === count && w > 0 && starts[w] == null) return null;
+      if (words.length === count) return { from, to: w === 0 ? endsAt(audio, a - 1) : clearOf(words[count - 1], starts[w]), words };
       if (starts[w] == null) return null;
       words.push(starts[w]);
     }
@@ -66,7 +77,9 @@ function ayahOf(audio: SurahAudio, ayah: number, word: number): Span | null {
   const to = endsAt(audio, ayah);
   const starts = audio.words[ayah - 1] ?? [];
   if (to - from <= LONG_MS || !starts.length) return { from, to, words: [] };
-  return { from: starts[Math.max(0, word - 1 - AROUND)] ?? from, to: starts[word + AROUND] ?? to, words: [] };
+  const next = starts[word + AROUND];
+  const last = starts[word + AROUND - 1];
+  return { from: starts[Math.max(0, word - 1 - AROUND)] ?? from, to: next == null ? to : clearOf(last ?? next, next), words: [] };
 }
 
 export function createTestVoice() {
@@ -158,6 +171,7 @@ export function createTestVoice() {
         if (at >= span.to - TICK_MS || (p.duration > 0 && at >= p.duration * 1000 - TICK_MS)) break;
         p.volume = Math.min(1, Math.max(0, (span.to - at) / FADE_MS));
       }
+      p.volume = 0;
       p.pause();
       while (said < span.words.length) on.word?.(++said);
       return true;
