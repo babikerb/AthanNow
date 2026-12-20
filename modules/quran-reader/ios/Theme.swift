@@ -77,11 +77,14 @@ enum Theme {
 
   /// The letters a tajweed rule colours, on a light page and a dark one.
   enum Tajweed {
-    static let madd = (light: Theme.color(0xA85C0CFF), dark: Theme.color(0xE9A94BFF))
-    static let qalqalah = (light: Theme.color(0x1F6FA8FF), dark: Theme.color(0x6DB8E8FF))
-    static let ghunnah = (light: Theme.color(0x2E7D4FFF), dark: Theme.color(0x7CC79AFF))
-    static let tafkheem = (light: Theme.color(0x6B4FA3FF), dark: Theme.color(0xB49AE6FF))
-    static let silent = (light: Theme.color(0x85817AFF), dark: Theme.color(0x8A8780FF))
+    static let madd6 = (light: Theme.color(0xB50000FF), dark: Theme.color(0xE30000FF))
+    static let madd45 = (light: Theme.color(0xF40000FF), dark: Theme.color(0xFF5252FF))
+    static let madd26 = (light: Theme.color(0xD66700FF), dark: Theme.color(0xFF8E3BFF))
+    static let madd2 = (light: Theme.color(0xAA8300FF), dark: Theme.color(0xF0C040FF))
+    static let qalqalah = (light: Theme.color(0x008CE7FF), dark: Theme.color(0x00DEFFFF))
+    static let ghunnah = (light: Theme.color(0x089E00FF), dark: Theme.color(0x26B55DFF))
+    static let tafkheem = (light: Theme.color(0x3F48E6FF), dark: Theme.color(0x3C84D5FF))
+    static let silent = (light: Theme.color(0x888888FF), dark: Theme.color(0x9D9999FF))
   }
 
   struct PagePalette {

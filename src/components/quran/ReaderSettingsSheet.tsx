@@ -115,7 +115,13 @@ function ReaderSettingsSheetBody({
               {TAJWEED_RULES.map((r) => (
                 <ListRow
                   key={r.name}
-                  leading={<View style={{ width: space.md, height: space.md, borderRadius: radius.pill, backgroundColor: pageDark ? r.dark : r.light }} />}
+                  leading={
+                    <View style={{ width: space.md, height: space.md, borderRadius: radius.pill, overflow: 'hidden', flexDirection: 'row' }}>
+                      {r.shades.map((s) => (
+                        <View key={s.light} style={{ flex: 1, backgroundColor: pageDark ? s.dark : s.light }} />
+                      ))}
+                    </View>
+                  }
                   title={r.name}
                   subtitle={r.meaning}
                 />

@@ -1164,7 +1164,7 @@ struct QuranReaderView: ExpoSwiftUI.View {
               if props.bottomInset > 38 && !props.chromeShown {
                 // In the same room under the text with the key as without it: the lines never move for it.
                 PageFoot(number: p.number, theme: theme, tajweed: showsKey(p.number), onKey: openKey)
-                  .frame(height: 34, alignment: .top)
+                  .frame(height: 34)
                   .opacity(keyOpen ? 0 : 1)
                   .padding(.horizontal, sidePadding)
                   .padding(.bottom, CGFloat(props.bottomInset) - 38)
@@ -1429,22 +1429,54 @@ struct EightPointStar: Shape {
 }
 
 /// The tajweed rules the page shows, and the entries of the page font's palette that draw each. The font
-/// tells four lengths of madd apart, and three kinds of letter not said (a joining alif, one written
-/// only, one merged into the next): one colour each here.
+/// tells three kinds of letter not said apart (a joining alif, one written only, one merged into the
+/// next): one colour here. Madd has a shade for each length, the longest first, as mushafs print it.
 enum TajweedKey {
-  typealias Rule = (name: String, meaning: String, colour: (light: Color, dark: Color), entries: [Int])
+  struct Shade {
+    let light: Color
+    let dark: Color
+    let entries: [Int]
+    init(_ colour: (light: Color, dark: Color), _ entries: [Int]) {
+      light = colour.light
+      dark = colour.dark
+      self.entries = entries
+    }
+  }
+  struct Rule {
+    let name: String
+    let meaning: String
+    let shades: [Shade]
+  }
   static let rules: [Rule] = [
-    ("Madd", "Stretch the vowel", Theme.Tajweed.madd, [3, 4, 5, 9]),
-    ("Qalqalah", "Bounce the letter", Theme.Tajweed.qalqalah, [8]),
-    ("Ghunnah", "Hum through the nose", Theme.Tajweed.ghunnah, [6]),
-    ("Tafkheem", "Read it full and deep", Theme.Tajweed.tafkheem, [7]),
-    ("Silent", "Written, not read", Theme.Tajweed.silent, [1, 2, 15]),
+    Rule(name: "Madd", meaning: "Stretch it, longer if redder", shades: [
+      Shade(Theme.Tajweed.madd6, [3]),
+      Shade(Theme.Tajweed.madd45, [9]),
+      Shade(Theme.Tajweed.madd26, [4]),
+      Shade(Theme.Tajweed.madd2, [5]),
+    ]),
+    Rule(name: "Qalqalah", meaning: "Bounce the letter", shades: [Shade(Theme.Tajweed.qalqalah, [8])]),
+    Rule(name: "Ghunnah", meaning: "Hum through the nose", shades: [Shade(Theme.Tajweed.ghunnah, [6])]),
+    Rule(name: "Tafkheem", meaning: "Read it full and deep", shades: [Shade(Theme.Tajweed.tafkheem, [7])]),
+    Rule(name: "Silent", meaning: "Written, not read", shades: [Shade(Theme.Tajweed.silent, [1, 2, 15])]),
   ]
 }
 
+/// A rule's colour, its shades side by side where it has more than one, to be cut to a shape.
+struct TajweedShades: View {
+  let rule: TajweedKey.Rule
+  let dark: Bool
+
+  var body: some View {
+    HStack(spacing: 0) {
+      ForEach(rule.shades.indices, id: \.self) { i in
+        Rectangle().fill(dark ? rule.shades[i].dark : rule.shades[i].light)
+      }
+    }
+  }
+}
+
 /// The foot of a page: its number, plain, on the right of odd pages and the left of even ones as
-/// printed. With tajweed colours on, the number goes to the middle and the key sits under it: a strip of
-/// the five colours, each rule's name beneath its own. Touched, it opens the key's card.
+/// printed. With tajweed colours on, the key is beside it on the same line: a strip of the five colours, each rule's name beneath its own. Touched, it opens the key's card.
 struct PageFoot: View {
   let number: Int
   let theme: ReaderTheme
@@ -1465,9 +1497,9 @@ struct PageFoot: View {
       HStack(spacing: Theme.Space.xxs) {
         ForEach(TajweedKey.rules, id: \.name) { rule in
           VStack(spacing: Theme.Space.xxs) {
-            Capsule()
-              .fill(theme.dark ? rule.colour.dark : rule.colour.light)
+            TajweedShades(rule: rule, dark: theme.dark)
               .frame(height: 3)
+              .clipShape(Capsule())
             Text(rule.name)
               .font(.system(size: Theme.Size.caption2, weight: .medium))
               .foregroundColor(theme.ink.opacity(0.7))
@@ -1488,19 +1520,16 @@ struct PageFoot: View {
 
   var body: some View {
     Group {
-      if tajweed {
-        VStack(spacing: Theme.Space.xxs) {
-          mark
-          strip
+      HStack(spacing: tajweed ? Theme.Space.md : 0) {
+        if number % 2 == 0 { mark }
+        if tajweed {
+          strip.frame(maxWidth: .infinity)
+        } else {
+          Spacer(minLength: 0)
         }
-      } else {
-        HStack(spacing: 0) {
-          if number % 2 == 1 { Spacer(minLength: 0) }
-          mark
-          if number % 2 == 0 { Spacer(minLength: 0) }
-        }
-        .frame(maxHeight: .infinity)
+        if number % 2 == 1 { mark }
       }
+      .frame(maxHeight: .infinity)
     }
     .environment(\.layoutDirection, .leftToRight)
   }
@@ -1514,9 +1543,9 @@ struct TajweedCard: View {
     VStack(alignment: .leading, spacing: Theme.Space.md) {
       ForEach(TajweedKey.rules, id: \.name) { rule in
         HStack(spacing: Theme.Space.md) {
-          Circle()
-            .fill(theme.dark ? rule.colour.dark : rule.colour.light)
-            .frame(width: Theme.Space.sm, height: Theme.Space.sm)
+          TajweedShades(rule: rule, dark: theme.dark)
+            .frame(width: Theme.Space.md, height: Theme.Space.md)
+            .clipShape(Circle())
           Text(rule.name)
             .font(.system(size: Theme.Size.subhead, weight: .semibold))
             .foregroundColor(theme.ink)
