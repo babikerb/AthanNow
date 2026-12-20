@@ -66,7 +66,7 @@ import { PressableScale } from "../design/PressableScale";
 import { Text } from "../design/Text";
 import { useTheme } from "../design/theme";
 import { PAGE_PALETTES, useDisplaySettings, type Display, type PagePalette } from "../quran/display";
-import { ReaderSettingsSheet } from "../components/quran/ReaderSettingsSheet";
+import { ReaderSettings } from "../components/quran/ReaderSettings";
 import { PageColourPrompt } from "../components/quran/PageColourPrompt";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import {
@@ -328,6 +328,7 @@ function Reader({ display }: { display: Display }) {
   const [flash, setFlash] = useState<{ key: number; nonce: number } | null>(null);
   const openAyah = useCallback(
     (surahId: number, ayah: number) => {
+      setDisplayOpen(false);
       jumpTo(pageForAyah(surahId, ayah));
       // The page with its bars, but the player left out until asked for.
       setPlayerAway(true);
@@ -404,8 +405,8 @@ function Reader({ display }: { display: Display }) {
   // In the reader the status bar sits over the page itself (its head floats as glass), so its text
   // follows the page colour; on the Quran home, the app's light or dark.
   useEffect(() => {
-    if (focused) applyStatusBarStyle((reading && !testing ? pagePalette.dark : appDark) ? "light" : "dark");
-  }, [focused, appDark, reading, pagePalette.dark, testing]);
+    if (focused) applyStatusBarStyle((reading && !testing && !displayOpen ? pagePalette.dark : appDark) ? "light" : "dark");
+  }, [focused, appDark, reading, pagePalette.dark, testing, displayOpen]);
   // Only the open mushaf turns to landscape; everywhere else stays upright.
   useEffect(() => {
     if (!Orientation) return;
@@ -414,8 +415,8 @@ function Reader({ display }: { display: Display }) {
   }, [focused, reading]);
   // With the page alone, the status bar goes too, as on a printed page.
   useEffect(() => {
-    setStatusBarHidden(focused && reading && hidden && !testing, "fade");
-  }, [focused, reading, hidden, testing]);
+    setStatusBarHidden(focused && reading && hidden && !testing && !displayOpen, "fade");
+  }, [focused, reading, hidden, testing, displayOpen]);
 
   // ---- Playback on the page ----
   const playingPage = r.surahId
@@ -709,6 +710,7 @@ function Reader({ display }: { display: Display }) {
     setHomeSearchOpen(true);
   });
   const homeColors = useMemo(() => ({ bg: pagePalette.bg, text: pagePalette.text, dark: pagePalette.dark }), [pagePalette.bg, pagePalette.text, pagePalette.dark]);
+  const readerColors = useMemo(() => ({ bg: pagePalette.bg, text: pagePalette.text, accent: pagePalette.accent, recited: pagePalette.recited }), [pagePalette.bg, pagePalette.text, pagePalette.accent, pagePalette.recited]);
   const closeDisplay = useEvent(() => setDisplayOpen(false));
   const bookmarkThisPage = useEvent(() => togglePage(page));
   const displayToBookmarks = useEvent(() => {
@@ -816,7 +818,7 @@ function Reader({ display }: { display: Display }) {
                     flash={flash}
                     display={display}
                     onZoomChange={setZoomed}
-                    colors={{ bg: pagePalette.bg, text: pagePalette.text, accent: pagePalette.accent, recited: pagePalette.recited }}
+                    colors={readerColors}
                     onPageChange={onReaderPage}
                     onTap={() => {
                       // After a recitation, the first tap puts the page back to normal.
@@ -1133,10 +1135,12 @@ ${follow.debug.heard || "(nothing yet)"}`}
         onClose={closeMeaning}
         onPassage={onPassage}
       />
-      <ReaderSettingsSheet
+      <ReaderSettings
         open={displayOpen}
         onClose={closeDisplay}
         display={display}
+        page={page}
+        colors={readerColors}
         bookmarked={!!pageMark}
         onBookmark={bookmarkThisPage}
         onBookmarks={displayToBookmarks}

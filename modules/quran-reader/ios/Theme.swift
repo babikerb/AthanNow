@@ -77,10 +77,7 @@ enum Theme {
 
   /// The letters a tajweed rule colours, on a light page and a dark one.
   enum Tajweed {
-    static let madd6 = (light: Theme.color(0xB50000FF), dark: Theme.color(0xE30000FF))
-    static let madd45 = (light: Theme.color(0xF40000FF), dark: Theme.color(0xFF5252FF))
-    static let madd26 = (light: Theme.color(0xD66700FF), dark: Theme.color(0xFF8E3BFF))
-    static let madd2 = (light: Theme.color(0xAA8300FF), dark: Theme.color(0xF0C040FF))
+    static let madd = (light: Theme.color(0xD00000FF), dark: Theme.color(0xFF5252FF))
     static let qalqalah = (light: Theme.color(0x008CE7FF), dark: Theme.color(0x00DEFFFF))
     static let ghunnah = (light: Theme.color(0x089E00FF), dark: Theme.color(0x26B55DFF))
     static let tafkheem = (light: Theme.color(0x3F48E6FF), dark: Theme.color(0x3C84D5FF))

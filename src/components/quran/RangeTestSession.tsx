@@ -552,28 +552,35 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     let here = -1;
     const laid = (
       <View onLayout={(e) => (layout.current.box = e.nativeEvent.layout.y)} style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', rowGap: t.spacing.sm }}>
-        {list.map((w, k) => {
-          const shown = isShown[k];
-          const i = indexOf.get(wordKey(w.surah, w.ayah, w.pos));
-          const st = i != null ? card?.status[i] : undefined;
-          if (i != null && card != null && i === card.shown) here = k;
-          const color = w.end ? t.c.textSecondary : st === 'wrong' || st === 'missed' ? t.c.danger : t.c.text;
+        {list.map((first, at) => {
+          // An ayah's end marker stays with the word before it, as in the reader zoomed in: never first on a line.
+          if (first.end && at > 0 && !list[at - 1].end) return null;
+          const unit = !first.end && list[at + 1]?.end ? [at, at + 1] : [at];
           return (
             <View
-              key={`${w.surah}:${w.ayah}:${w.pos}:${w.end ? 'e' : 'w'}`}
-              onLayout={(e) => layout.current.rows.set(k, e.nativeEvent.layout.y)}
-              accessibilityElementsHidden={!shown}
-              style={{
-                paddingHorizontal: t.spacing.xs,
-              }}
+              key={`${first.surah}:${first.ayah}:${first.pos}:${first.end ? 'e' : 'w'}`}
+              onLayout={(e) => layout.current.rows.set(at, e.nativeEvent.layout.y)}
+              style={{ flexDirection: 'row-reverse', alignItems: 'center' }}
             >
-              {shown ? null : <View style={{ position: 'absolute', left: 0, right: 0, bottom: size * RULE_AT, height: space.xxs, backgroundColor: t.c.surface3 }} />}
-              {/* The opening words, and the rest of the passage at its end, fade up; a word said is there at once. */}
-              <FadeIn when={shown} duration={count != null || showing ? 320 : 0}>
-                <RNText allowFontScaling={false} style={{ fontFamily: w.font, fontSize: size, lineHeight: size * 1.9, color: shown ? color : 'transparent' }}>
-                  {w.glyph}
-                </RNText>
-              </FadeIn>
+              {unit.map((k) => {
+                const w = list[k];
+                const shown = isShown[k];
+                const i = indexOf.get(wordKey(w.surah, w.ayah, w.pos));
+                const st = i != null ? card?.status[i] : undefined;
+                if (!w.end && i != null && card != null && i === card.shown) here = k;
+                const color = w.end ? t.c.textSecondary : st === 'wrong' || st === 'missed' ? t.c.danger : t.c.text;
+                return (
+                  <View key={k} accessibilityElementsHidden={!shown} style={{ paddingHorizontal: t.spacing.xs }}>
+                    {shown ? null : <View style={{ position: 'absolute', left: 0, right: 0, bottom: size * RULE_AT, height: space.xxs, backgroundColor: t.c.surface3 }} />}
+                    {/* The opening words, and the rest of the passage at its end, fade up; a word said is there at once. */}
+                    <FadeIn when={shown} duration={count != null || showing ? 320 : 0}>
+                      <RNText allowFontScaling={false} style={{ fontFamily: w.font, fontSize: size, lineHeight: size * 1.9, color: shown ? color : 'transparent' }}>
+                        {w.glyph}
+                      </RNText>
+                    </FadeIn>
+                  </View>
+                );
+              })}
             </View>
           );
         })}

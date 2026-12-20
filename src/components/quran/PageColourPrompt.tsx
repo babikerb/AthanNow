@@ -7,7 +7,7 @@ import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
 import { PAGE_PALETTES, type Display } from '../../quran/display';
 import { Sheet } from '../Sheet';
-import { PAGE_COLOURS } from './ReaderSettingsSheet';
+import { PAGE_COLOURS } from './ReaderSettings';
 
 /**
  * Asked once, the first time the mushaf opens: the colour of its pages, shown as the pages

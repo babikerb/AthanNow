@@ -29,10 +29,15 @@ export function SheetHeader({
   title,
   subtitle,
   right,
+  onBack,
+  backLabel = 'Back',
   onClose,
   closeLabel = 'Close',
   top,
 }: {
+  /** A page gone into from another: a way back at the left, in place of close at the right. */
+  onBack?: () => void;
+  backLabel?: string;
   /** Room above the header: more where the system's own grabber sits over it. */
   top?: number;
   title?: React.ReactNode;
@@ -44,6 +49,7 @@ export function SheetHeader({
   const t = useTheme();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm, paddingHorizontal: t.spacing.xl, paddingTop: top ?? t.spacing.md, paddingBottom: t.spacing.md, minHeight: 52 }}>
+      {onBack ? <SheetIconButton name="chevron.backward" label={backLabel} onPress={onBack} /> : null}
       <View style={{ flex: 1 }}>
         {typeof title === 'string' ? (
           <SheetTitle>{title}</SheetTitle>

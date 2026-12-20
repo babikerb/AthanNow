@@ -1566,51 +1566,30 @@ struct EightPointStar: Shape {
 
 /// The tajweed rules the page shows, and the entries of the page font's palette that draw each. The font
 /// tells three kinds of letter not said apart (a joining alif, one written only, one merged into the
-/// next): one colour here. Madd has a shade for each length, the longest first, as mushafs print it.
+/// next), and four lengths of madd: one colour each here.
 enum TajweedKey {
-  struct Shade {
+  struct Rule {
+    let name: String
+    let meaning: String
     let light: Color
     let dark: Color
+    /// The page font's palette entries it colours.
     let entries: [Int]
-    init(_ colour: (light: Color, dark: Color), _ entries: [Int]) {
+    init(_ name: String, _ meaning: String, _ colour: (light: Color, dark: Color), _ entries: [Int]) {
+      self.name = name
+      self.meaning = meaning
       light = colour.light
       dark = colour.dark
       self.entries = entries
     }
   }
-  struct Rule {
-    let name: String
-    let meaning: String
-    let shades: [Shade]
-    /// The one shade it's shown by where there's room for one.
-    var lead: Shade { shades[shades.count > 1 ? 1 : 0] }
-  }
   static let rules: [Rule] = [
-    Rule(name: "Madd", meaning: "Stretch the vowel", shades: [
-      Shade(Theme.Tajweed.madd6, [3]),
-      Shade(Theme.Tajweed.madd45, [9]),
-      Shade(Theme.Tajweed.madd26, [4]),
-      Shade(Theme.Tajweed.madd2, [5]),
-    ]),
-    Rule(name: "Qalqalah", meaning: "Bounce the letter", shades: [Shade(Theme.Tajweed.qalqalah, [8])]),
-    Rule(name: "Ghunnah", meaning: "Hum through the nose", shades: [Shade(Theme.Tajweed.ghunnah, [6])]),
-    Rule(name: "Tafkheem", meaning: "Read it full and deep", shades: [Shade(Theme.Tajweed.tafkheem, [7])]),
-    Rule(name: "Silent", meaning: "Written, not read", shades: [Shade(Theme.Tajweed.silent, [1, 2, 15])]),
+    Rule("Madd", "Stretch the vowel", Theme.Tajweed.madd, [3, 4, 5, 9]),
+    Rule("Qalqalah", "Bounce the letter", Theme.Tajweed.qalqalah, [8]),
+    Rule("Ghunnah", "Hum through the nose", Theme.Tajweed.ghunnah, [6]),
+    Rule("Tafkheem", "Read it full and deep", Theme.Tajweed.tafkheem, [7]),
+    Rule("Silent", "Written, not read", Theme.Tajweed.silent, [1, 2, 15]),
   ]
-}
-
-/// A rule's colour, its shades side by side where it has more than one, to be cut to a shape.
-struct TajweedShades: View {
-  let rule: TajweedKey.Rule
-  let dark: Bool
-
-  var body: some View {
-    HStack(spacing: 0) {
-      ForEach(rule.shades.indices, id: \.self) { i in
-        Rectangle().fill(dark ? rule.shades[i].dark : rule.shades[i].light)
-      }
-    }
-  }
 }
 
 /// A page's number. With tajweed colours on, a line of the five colours runs under it, no wider than it
@@ -1638,7 +1617,7 @@ struct PageNumber: View {
         .overlay(alignment: .bottom) {
           HStack(spacing: 0) {
             ForEach(TajweedKey.rules, id: \.name) { rule in
-              Rectangle().fill(theme.dark ? rule.lead.dark : rule.lead.light)
+              Rectangle().fill(theme.dark ? rule.dark : rule.light)
             }
           }
           .frame(height: Theme.Space.xxs)
@@ -1684,9 +1663,9 @@ struct TajweedCard: View {
     VStack(alignment: .leading, spacing: Theme.Space.md) {
       ForEach(TajweedKey.rules, id: \.name) { rule in
         HStack(spacing: Theme.Space.md) {
-          TajweedShades(rule: rule, dark: theme.dark)
+          Circle()
+            .fill(theme.dark ? rule.dark : rule.light)
             .frame(width: Theme.Space.md, height: Theme.Space.md)
-            .clipShape(Circle())
           Text(rule.name)
             .font(.system(size: Theme.Size.subhead, weight: .semibold))
             .foregroundColor(theme.ink)

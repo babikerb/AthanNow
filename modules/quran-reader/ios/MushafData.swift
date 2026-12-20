@@ -189,7 +189,12 @@ final class MushafStore {
       }
       out.append(MushafPage(number: index + 1, lines: parsed))
     }
-    ayahText = words.mapValues { $0.joined(separator: " ") }
+    // The end marker held to the last word by a space that doesn't break: it never opens a line of its own
+    // (in the shared picture, the ayah's sheet).
+    ayahText = words.mapValues { list in
+      guard list.count > 1, let marker = list.last else { return list.joined(separator: " ") }
+      return list.dropLast().joined(separator: " ") + "\u{00A0}" + marker
+    }
     // Each surah's ayah count, from the highest ayah seen in it.
     var counts = [Int](repeating: 0, count: 115)
     for key in words.keys {
@@ -275,10 +280,8 @@ final class PageFonts: ObservableObject {
       // 0, 13 and 14 are the letters; 1 to 9 and 15 the tajweed rules; 10 to 12 the ayah markers.
       var colours: [NSNumber: CGColor] = [0: cg, 13: cg, 14: cg]
       for rule in TajweedKey.rules {
-        for shade in rule.shades {
-          let own = UIColor(dark ? shade.dark : shade.light).cgColor
-          for i in shade.entries { colours[NSNumber(value: i)] = rulesInInk ? cg : own }
-        }
+        let own = UIColor(dark ? rule.dark : rule.light).cgColor
+        for i in rule.entries { colours[NSNumber(value: i)] = rulesInInk ? cg : own }
       }
       let attrs: [String: Any] = [paletteKey as String: NSNumber(value: dark ? 1 : 0), coloursKey as String: colours]
       desc = CTFontDescriptorCreateCopyWithAttributes(base, attrs as CFDictionary)

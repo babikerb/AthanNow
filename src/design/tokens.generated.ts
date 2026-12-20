@@ -354,22 +354,10 @@ export const paletteTokens = {
     "markerLabel": "#F6EFDC"
   },
   "tajweed": {
-    "$comment": "The letters a tajweed rule colours, on light and dark pages: the colours most printed tajweed mushafs use (the Dar al-Maarifah scheme), the faint ones a little deeper on light pages. Madd by its length, the longest reddest.",
-    "madd6": {
-      "light": "#B50000",
-      "dark": "#E30000"
-    },
-    "madd45": {
-      "light": "#F40000",
+    "$comment": "The letters a tajweed rule colours, on light and dark pages: the colours most printed tajweed mushafs use (the Dar al-Maarifah scheme), the faint ones a little deeper on light pages.",
+    "madd": {
+      "light": "#D00000",
       "dark": "#FF5252"
-    },
-    "madd26": {
-      "light": "#D66700",
-      "dark": "#FF8E3B"
-    },
-    "madd2": {
-      "light": "#AA8300",
-      "dark": "#F0C040"
     },
     "qalqalah": {
       "light": "#008CE7",
