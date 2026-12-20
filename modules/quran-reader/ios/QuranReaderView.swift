@@ -1470,7 +1470,7 @@ enum TajweedKey {
     var lead: Shade { shades[shades.count > 1 ? 1 : 0] }
   }
   static let rules: [Rule] = [
-    Rule(name: "Madd", meaning: "Stretch it, longer if redder", shades: [
+    Rule(name: "Madd", meaning: "Stretch the vowel", shades: [
       Shade(Theme.Tajweed.madd6, [3]),
       Shade(Theme.Tajweed.madd45, [9]),
       Shade(Theme.Tajweed.madd26, [4]),
@@ -1563,14 +1563,14 @@ struct TajweedCard: View {
           Text(rule.name)
             .font(.system(size: Theme.Size.subhead, weight: .semibold))
             .foregroundColor(theme.ink)
-            .frame(width: 84, alignment: .leading)
+            .frame(width: 76, alignment: .leading)
           Text(rule.meaning)
             .font(.system(size: Theme.Size.footnote))
             .foregroundColor(theme.ink.opacity(0.7))
-          Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        // One size for every row: each meaning is short enough for the narrowest screen.
         .lineLimit(1)
-        .minimumScaleFactor(0.8)
         .accessibilityElement(children: .combine)
       }
     }
