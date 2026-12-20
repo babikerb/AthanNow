@@ -496,16 +496,7 @@ function Reader({ display }: { display: Display }) {
     // On a page with more than one surah, the reciter may begin in any of them.
     void follow.begin(first.surah, first.ayah, memory, Math.max(first.surah, ...surahsOnPage(pageRef.current)));
   };
-  const held = follow.phase.kind === "held" ? follow.phase : null;
-  /** Stopped on a slip: again from its ayah, its words hidden again. */
-  const tryAgain = () => {
-    if (!held) return;
-    haptic.light();
-    // Not cleared first: the page stays hidden while it starts again (its marks go as it does).
-    void follow.begin(held.surah, held.ayah, true, Math.max(held.surah, ...surahsOnPage(pageRef.current)));
-  };
   const toggleFollow = () => {
-    if (held) return tryAgain();
     if (!listening) return startFollow(true);
     haptic.light();
     void follow.stop();
@@ -523,7 +514,6 @@ function Reader({ display }: { display: Display }) {
   const onFollowNote = () => {
     if (follow.phase.kind === "denied") Linking.openSettings().catch(() => {});
     else if (follow.phase.kind === "error") toggleFollow();
-    else if (held) tryAgain();
     else if (!listening) setMistakesOpen(true);
   };
   // The reciter starting to play (the player, or Play from here) ends reciting yourself: one voice at a time.
@@ -812,7 +802,7 @@ function Reader({ display }: { display: Display }) {
                     nonce={target.nonce}
                     from={from}
                     followed={follow.view}
-                    hideAhead={fromMemory && (listening || !!held)}
+                    hideAhead={fromMemory && listening}
                     ended={!!follow.view && !listening}
                     follow={follow.view ? listening : !!playingPage && r.isPlaying && playingPage === page}
                     topInset={topInset}
@@ -1175,8 +1165,6 @@ function followLabel(phase: FollowPhase, view: FollowView | null): string | null
       return "Allow the microphone";
     case "error":
       return "Tap to try again";
-    case "held":
-      return phase.slip === "missed" ? "Missed a word. Try again" : "Not quite. Try again";
     default:
       return n ? toCheck : null;
   }
@@ -1250,8 +1238,10 @@ function ReaderSurface(props: {
       from={from}
       marks={followed?.marks}
       hideAhead={!!followed && !!props.hideAhead}
-      thread={!!followed}
-      ended={!!followed && !!props.ended}
+      // From memory, no highlight on the word reached (nor a tag where it began): the last word shown
+      // is the last one said. `ended` is what the native page goes without its lozenge for.
+      thread={!!followed && !props.hideAhead}
+      ended={!!followed && (!!props.ended || !!props.hideAhead)}
       bismillahSurah={!followed && r.inBismillah && r.surahId ? r.surahId : 0}
       follow={props.follow}
       topInset={props.topInset}

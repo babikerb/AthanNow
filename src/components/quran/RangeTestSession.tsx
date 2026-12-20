@@ -389,7 +389,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   // Each round listens from its first ayah to its last.
   useEffect(() => {
     if (!range || !round || finished || showing || ready !== index) return;
-    void follow.begin(round.start.surah, round.start.ayah, true, round.end.surah, { until: round.end, keepGoing: true, endCue: true });
+    void follow.begin(round.start.surah, round.start.ayah, true, round.end.surah, { until: round.end, endCue: true });
   }, [round, finished, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The round being listened to: until it is, the follower's words are the last round's.

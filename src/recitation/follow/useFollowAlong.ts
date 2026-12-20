@@ -36,8 +36,6 @@ export type FollowPhase =
   | { kind: 'preparing' }
   | { kind: 'listening' }
   | { kind: 'denied' }
-  /** From memory, stopped on the first word missed or said differently: shown on the page, to read and try again from its ayah. */
-  | { kind: 'held'; slip: 'missed' | 'wrong'; surah: number; ayah: number }
   /** A passage with an end (a round of a range test) recited to its end. */
   | { kind: 'done' }
   | { kind: 'error'; message: string };
@@ -46,8 +44,6 @@ export type FollowPhase =
 export type BeginOptions = {
   /** The passage ends with this ayah: following stops once it's recited (a round of a range test). */
   until?: { surah: number; ayah: number };
-  /** From memory, a slip is marked and the reciter goes on, rather than the test stopping on it. */
-  keepGoing?: boolean;
   /** "Hasbuk" spoken as it ends (the start tone always plays from memory). */
   endCue?: boolean;
 };
@@ -122,8 +118,6 @@ const OFF_AFTER = 5;
 const END_QUIET_MS = 2000;
 /** The end reached but the voice never quiet (a noisy room): ended after this long. */
 const END_HOLD_MS = 4000;
-/** From memory, the words said properly after a slip before the test stops on it. */
-const STOP_AFTER = 3;
 /** How long the marker takes per word when it catches up over several: it walks, never leaps. */
 const GLIDE_MS = 90;
 /** Further behind than this, it jumps to a few words short and walks the rest. */
@@ -400,11 +394,6 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
             const at = memory ? (reached = Math.max(reached, Math.min(tr.lead - 1, tr.cursor))) : paused;
             keepAhead();
             setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.lead, at, begun: tr.begun, letters: new Map(tr.letters), vowels: new Map(tr.harakat) });
-            // A test that stops: from memory, the first word missed or said differently (a word, not a
-            // haraka) stops it there. The word shows in its colour, the words after it stay hidden, and
-            // the reciter reads it and tries again from its ayah.
-            // Only once it's sure: STOP_AFTER words after the slip said properly. A hearing that runs
-            // ahead marks the words it jumped as missed, and the next hearings take that back.
             // A passage with an end, recited to it: heard once more as final, then done.
             // Settled there (two hearings agree), not one hearing running ahead to it.
             // The last word heard, but its voice maybe still going (a madd held long): the end waits for
@@ -423,21 +412,6 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
               await stop();
               setPhase({ kind: 'done' });
               break;
-            }
-            if (memory && !opts.keepGoing) {
-              const k = tr.status.findIndex((x, i) => i >= first && (x === 'missed' || x === 'wrong') && !tr.harakat.has(i));
-              let end = k;
-              while (end >= 0 && end < tr.status.length && (tr.status[end] === 'missed' || tr.status[end] === 'wrong')) end++;
-              const sure = k >= 0 && tr.status.slice(end, end + STOP_AFTER).filter((x) => x === 'ok').length >= STOP_AFTER;
-              if (sure) {
-                const w = list[k];
-                const slip = tr.status[k] as 'missed' | 'wrong';
-                setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.lead, at: Math.max(reached, k), begun: tr.begun, letters: new Map(tr.letters), vowels: new Map(tr.harakat) });
-                if (endCue) micCue('end');
-                await stop();
-                setPhase({ kind: 'held', slip, surah: w.surah ?? atSurah, ayah: w.ayah });
-                break;
-              }
             }
             if (__DEV__) {
               const ms = session.hearings > before ? got.ms : 0;
