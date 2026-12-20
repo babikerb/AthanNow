@@ -116,7 +116,7 @@ async function mushafWords(start: AyahRef, end: AyahRef): Promise<CardWord[]> {
 /**
  * A test on a range, a round at a time, as a sheikh tests: the reciter starts a passage from somewhere
  * in the range and stops, and the student goes on from memory, on an empty page where the words come
- * as they're said. A slip is marked in its colour and the round goes on to its end; then the ayah is
+ * as they're said. A slip is marked in red and the round goes on to its end; then the ayah is
  * heard as it should be, and the next begins. Then the rounds at a glance.
  */
 function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onClose: () => void }) {
@@ -511,7 +511,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     }
   })();
 
-  const statusColor = !showing || showing.kind === 'skipped' ? t.c.textSecondary : showing.kind === 'clean' ? t.c.success : showing.kind === 'missed' ? t.c.warning : t.c.danger;
+  const statusColor = !showing || showing.kind === 'skipped' ? t.c.textSecondary : showing.kind === 'clean' ? t.c.success : t.c.danger;
 
   // The follower's index for each word of the card, to read its status.
   const indexOf = useMemo(() => {
@@ -556,9 +556,8 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
           const shown = isShown[k];
           const i = indexOf.get(wordKey(w.surah, w.ayah, w.pos));
           const st = i != null ? card?.status[i] : undefined;
-          const peeked = i != null && !!card?.peeked.has(i);
           if (i != null && card != null && i === card.shown) here = k;
-          const color = w.end ? t.c.textSecondary : st === 'wrong' ? t.c.danger : st === 'missed' ? t.c.warning : peeked ? t.c.textSecondary : t.c.text;
+          const color = w.end ? t.c.textSecondary : st === 'wrong' || st === 'missed' ? t.c.danger : t.c.text;
           return (
             <View
               key={`${w.surah}:${w.ayah}:${w.pos}:${w.end ? 'e' : 'w'}`}

@@ -59,7 +59,6 @@ import { IconButton } from "../design/IconButton";
 import { Glass, GLASS_FORM_MS, GlassButton, GlassFade, GlassPresence } from '../design/Glass';
 import { SchemeOverride } from "../design/theme";
 import { EdgeFade } from "../components/quran/EdgeFade";
-import { MistakesSheet } from "../components/quran/MistakesSheet";
 import { getSurah, SURAHS } from "../data/surahs";
 import { pageForSurah, surahForPage, TOTAL_PAGES } from "../data/surahPages";
 import { haptic } from "../design/haptics";
@@ -509,12 +508,10 @@ function Reader({ display }: { display: Display }) {
     void follow.stop();
     setRangeOpen(true);
   };
-  // The mistakes: this recitation's, and where the reader keeps slipping over time.
-  const [mistakesOpen, setMistakesOpen] = useState(false);
   const onFollowNote = () => {
     if (follow.phase.kind === "denied") Linking.openSettings().catch(() => {});
     else if (follow.phase.kind === "error") toggleFollow();
-    else if (!listening) setMistakesOpen(true);
+    else if (!listening) follow.clear();
   };
   // The reciter starting to play (the player, or Play from here) ends reciting yourself: one voice at a time.
   useEffect(() => {
@@ -527,6 +524,18 @@ function Reader({ display }: { display: Display }) {
   useEffect(() => {
     if (!reading) void follow.stop();
   }, [reading]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A recitation over, its marks stay to be looked over, and go without a button of their own: at a tap
+  // on the page (see onTap), on turning to a page it didn't reach, on leaving the reader, or once a
+  // reciter plays.
+  const marksShown = !!follow.view && !listening;
+  useEffect(() => {
+    if (marksShown && (!reading || r.isPlaying)) follow.clear();
+  }, [marksShown, reading, r.isPlaying]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const { from: began, current: reached } = follow.view ?? {};
+    if (!marksShown || !began || !reached) return;
+    if (page < pageForWord(began.surah, began.ayah, began.word) || page > pageForWord(reached.surah, reached.ayah, reached.word)) follow.clear();
+  }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- Bookmarks ----
   /** Bookmarks a page, as a ribbon laid in it: the page's first ayah is kept to name where it is. */
@@ -682,9 +691,6 @@ function Reader({ display }: { display: Display }) {
 
   // What the sheets and the Quran home are given, the same from render to render: the reader
   // redraws many times a second while a recitation is followed, and they don't need to with it.
-  const closeMistakes = useEvent(() => setMistakesOpen(false));
-  const mistakeGoTo = useEvent((s: number, a: number) => onSelectVerse(`${s}:${a}`));
-  const pageSurahs = useMemo(() => (surahsOnPage(page).length ? surahsOnPage(page) : [surah.id]), [page, surah.id]);
   const closeBookmarks = useEvent(() => setBookmarksOpen(false));
   const closeHomeSearch = useEvent(() => setHomeSearchOpen(false));
   const closeGoals = useEvent(() => setGoalsOpen(false));
@@ -723,13 +729,6 @@ function Reader({ display }: { display: Display }) {
 
   const sheets = (
     <>
-      <MistakesSheet
-        visible={mistakesOpen}
-        onClose={closeMistakes}
-        view={listening ? null : follow.view}
-        onGoTo={mistakeGoTo}
-        surahs={pageSurahs}
-      />
       <BookmarkSheet
         visible={bookmarksOpen}
         onClose={closeBookmarks}
@@ -817,6 +816,13 @@ function Reader({ display }: { display: Display }) {
                     colors={{ bg: pagePalette.bg, text: pagePalette.text, accent: pagePalette.accent, recited: pagePalette.recited }}
                     onPageChange={onReaderPage}
                     onTap={() => {
+                      // After a recitation, the first tap puts the page back to normal.
+                      // (Stopped before a word was said there's nothing to put back: the tap does as usual.)
+                      if (marksShown) {
+                        const said = (follow.view?.current?.word ?? 0) > 0;
+                        follow.clear();
+                        if (said) return;
+                      }
                       // No fade on the controls: glass drawn while fading in (below full opacity) can
                       // come up without its glass.
                       setHidden((h) => !h);
@@ -973,7 +979,7 @@ function Reader({ display }: { display: Display }) {
                       {RECITATION_ENABLED && listening && hasListeningOrb ? (
                         // The system draws this capsule itself, so it can only fade as a whole.
                         <GlassFade style={{ flex: 1 }}>
-                          <ListeningOrb style={{ height: ORB_HEIGHT }} label={followNote ?? "Listening"} ink={pagePalette.text} accent={pagePalette.accent} dark={pagePalette.dark} onStop={toggleFollow} />
+                          <ListeningOrb style={{ height: ORB_HEIGHT }} label={followNote ?? "Listening"} ink={pagePalette.text} accent={micRed} dark={pagePalette.dark} onStop={toggleFollow} />
                         </GlassFade>
                       ) : null}
                       {/* At the left: the bookmark, which opens out: this page's on or off, or all of them. */}
@@ -1003,20 +1009,12 @@ function Reader({ display }: { display: Display }) {
                       {RECITATION_ENABLED && listening && hasListeningOrb ? null : (
                       <View pointerEvents="box-none" style={{ flex: 1, alignItems: "center" }}>
                         {followNote ? (
-                          // Never wider than the room between the bookmark and the mic: the note gives way, the eraser keeps its size.
-                          <View pointerEvents="box-none" style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.sm, maxWidth: "100%" }}>
-                            <GlassButton onPress={onFollowNote} label={followNote} style={{ flexShrink: 1, height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.md, alignItems: "center", justifyContent: "center" }}>
-                              <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontWeight: "600" }}>
-                                {followNote}
-                              </Text>
-                            </GlassButton>
-                            {/* The last recitation's marks off the page (an eraser: it stays in the history). */}
-                            {follow.view && !listening ? (
-                              <GlassButton onPress={follow.clear} label="Clear the page" hint="Takes the marks off the page. Your mistakes history keeps them." style={{ flexShrink: 0, width: 44, height: 44, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
-                                <SymbolView name="eraser.fill" size={17} weight="semibold" tintColor={micRed} style={{ width: 22, height: 22 }} />
-                              </GlassButton>
-                            ) : null}
-                          </View>
+                          // Never wider than the room between the bookmark and the mic.
+                          <GlassButton onPress={onFollowNote} label={followNote} hint={marksShown ? "Takes the marks off the page. Tapping the page does too." : undefined} style={{ maxWidth: "100%", height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.md, alignItems: "center", justifyContent: "center" }}>
+                            <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontWeight: "600" }}>
+                              {followNote}
+                            </Text>
+                          </GlassButton>
                         ) : null}
                         {!followNote && offRecitation && !playerAway ? (
                           <GlassButton onPress={() => playingPage && jumpTo(playingPage)} label={`Back to the recitation, page ${playingPage}`} style={{ maxWidth: "100%", height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }}>

@@ -15,12 +15,12 @@ export interface WordRef {
 
 /** A word marked while following a recitation from the microphone. */
 export interface WordMark extends WordRef {
-  /** `peeked`: shown while reciting from memory because the reciter asked to see it (drawn as unsure). */
+  /** `peeked`: shown while reciting from memory because the reciter asked to see it (counted as a mistake). */
   kind: 'missed' | 'wrong' | 'unsure' | 'peeked';
 }
 
-// A word said differently in red; a word left out (and one peeked at) in amber.
-const MARK_KIND = { missed: 3, wrong: 2, unsure: 3, peeked: 3 } as const;
+// One colour for every mistake: said differently, left out or peeked at, all red.
+const MARK_KIND = { missed: 2, wrong: 2, unsure: 3, peeked: 2 } as const;
 
 export interface QuranReaderProps {
   style?: StyleProp<ViewStyle>;
