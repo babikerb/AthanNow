@@ -326,6 +326,13 @@ enum DTFont {
 
 // ---------- generate the Quran reader's Theme.swift (its SwiftUI module) ----------
 const P = tokens.palette;
+// The tajweed colours are read in thin letters: told apart from every page they're drawn on.
+const tajweedRules = Object.entries(P.tajweed).filter(([k]) => k !== '$comment');
+for (const [rule, c] of tajweedRules)
+  for (const [pageName, v] of Object.entries(P.page)) {
+    const ratio = contrast(v.dark ? c.dark : c.light, v.bg);
+    if (ratio < 3) { console.error(`tajweed ${rule} on ${pageName} = ${ratio.toFixed(2)} (<3)`); process.exit(1); }
+  }
 const swiftConst = (name, hex) => `  static let ${name} = Theme.color(${swiftHex(hex)})`;
 const pageSwift = Object.entries(P.page).map(([k, v]) => `    static let ${k} = PagePalette(background: Theme.color(${swiftHex(v.bg)}), ink: Theme.color(${swiftHex(v.text)}), accent: Theme.color(${swiftHex(v.accent)}), recited: Theme.color(${swiftHex(v.recited)}), dark: ${v.dark})`).join('\n');
 const A = tokens.type.arabic;
@@ -373,6 +380,11 @@ ${swiftConst('startDark', P.reader.startDark).replace('  static', '    static')}
 ${swiftConst('endLight', P.reader.endLight).replace('  static', '    static')}
 ${swiftConst('endDark', P.reader.endDark).replace('  static', '    static')}
 ${swiftConst('markerLabel', P.reader.markerLabel).replace('  static', '    static')}
+  }
+
+  /// The letters a tajweed rule colours, on a light page and a dark one.
+  enum Tajweed {
+${tajweedRules.map(([k, c]) => `    static let ${k} = (light: Theme.color(${swiftHex(c.light)}), dark: Theme.color(${swiftHex(c.dark)}))`).join('\n')}
   }
 
   struct PagePalette {

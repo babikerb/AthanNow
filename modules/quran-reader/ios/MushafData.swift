@@ -274,7 +274,10 @@ final class PageFonts: ObservableObject {
       let cg = ink.cgColor
       // 0, 13 and 14 are the letters; 1 to 9 and 15 the tajweed rules; 10 to 12 the ayah markers.
       var colours: [NSNumber: CGColor] = [0: cg, 13: cg, 14: cg]
-      if rulesInInk { for i in [1, 2, 3, 4, 5, 6, 7, 8, 9, 15] { colours[NSNumber(value: i)] = cg } }
+      for rule in TajweedKey.rules {
+        let own = UIColor(dark ? rule.colour.dark : rule.colour.light).cgColor
+        for i in rule.entries { colours[NSNumber(value: i)] = rulesInInk ? cg : own }
+      }
       let attrs: [String: Any] = [paletteKey as String: NSNumber(value: dark ? 1 : 0), coloursKey as String: colours]
       desc = CTFontDescriptorCreateCopyWithAttributes(base, attrs as CFDictionary)
     }
