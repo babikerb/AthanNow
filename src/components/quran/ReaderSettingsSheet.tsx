@@ -1,33 +1,23 @@
-import { BottomSheet, Button, Circle, Form, Group, HStack, Host, Picker, Section, Spacer, Text as SwiftText, Toggle, VStack, ZStack } from '@expo/ui/swift-ui';
-import {
-  buttonBorderShape,
-  buttonStyle,
-  foregroundStyle,
-  frame,
-  onTapGesture,
-  font,
-  foregroundColor,
-  labelStyle,
-  padding,
-  pickerStyle,
-  presentationBackground,
-  presentationDetents,
-  presentationDragIndicator,
-  scrollContentBackground,
-  tag,
-  tint,
-} from '@expo/ui/swift-ui/modifiers';
+import { SymbolView } from 'expo-symbols';
 import type { ReaderView } from 'quran-reader';
 import React from 'react';
+import { ScrollView, View } from 'react-native';
+import type { SFSymbol } from 'sf-symbols-typescript';
 
+import { ListGroup, ListRow, SectionHeader } from '../../design/List';
+import { smooth } from '../../design/motion';
+import { Swatch } from '../../design/Swatch';
 import { useTheme } from '../../design/theme';
+import { Toggle } from '../../design/Toggle';
 import { PAGE_PALETTES, type Display, type PageColour } from '../../quran/display';
 import { TAJWEED_RULES } from '../../quran/tajweed';
+import { palette, radius, space } from '../../theme/theme';
+import { Sheet } from '../Sheet';
 
-const LAYOUTS: { id: ReaderView; name: string }[] = [
-  { id: 'mushaf', name: 'Page' },
-  { id: 'translation', name: 'Ayah by ayah' },
-  { id: 'words', name: 'Word by word' },
+const LAYOUTS: { id: ReaderView; name: string; icon: SFSymbol }[] = [
+  { id: 'mushaf', name: 'Page', icon: 'book.fill' },
+  { id: 'translation', name: 'Ayah by ayah', icon: 'text.alignleft' },
+  { id: 'words', name: 'Word by word', icon: 'character.book.closed.fill' },
 ];
 export const PAGE_COLOURS: { id: PageColour; name: string }[] = [
   { id: 'system', name: 'App' },
@@ -38,26 +28,10 @@ export const PAGE_COLOURS: { id: PageColour; name: string }[] = [
 ];
 
 /**
- * The reader's settings: a native iOS form in a sheet. How the Quran is laid out, and how the
- * recitation plays. The colours are the app's own.
+ * The reader's settings, made as the Settings screen is: icon tiles on grouped cards under small
+ * headers. It opens at half height, the page still in view above it, so a page colour or layout shows
+ * as it's chosen.
  */
-/** A page colour as itself: a disc of the page with its ink, ringed in the accent when chosen. */
-export function PageSwatch({ id, name, chosen, onChoose }: { id: PageColour; name: string; chosen: boolean; onChoose: () => void }) {
-  const t = useTheme();
-  const fill = id === 'system' ? t.c.bg : PAGE_PALETTES[id].bg;
-  const ink = id === 'system' ? t.c.text : PAGE_PALETTES[id].text;
-  return (
-    <VStack spacing={6} modifiers={[frame({ width: 70 }), onTapGesture(onChoose)]}>
-      <ZStack>
-        <Circle modifiers={[frame({ width: 44, height: 44 }), foregroundStyle(chosen ? t.c.accent : t.c.hairline)]} />
-        <Circle modifiers={[frame({ width: chosen ? 37 : 41, height: chosen ? 37 : 41 }), foregroundStyle(fill)]} />
-        <SwiftText modifiers={[font({ size: 14, weight: 'semibold' }), foregroundColor(ink)]}>Aa</SwiftText>
-      </ZStack>
-      <SwiftText modifiers={[font({ size: 12, weight: chosen ? 'semibold' : 'regular' }), foregroundColor(chosen ? t.c.text : t.c.textSecondary)]}>{name}</SwiftText>
-    </VStack>
-  );
-}
-
 function ReaderSettingsSheetBody({
   open,
   onClose,
@@ -79,79 +53,95 @@ function ReaderSettingsSheetBody({
   const t = useTheme();
   // The guide's colours as the page draws them: the light palette or the dark one.
   const pageDark = display.pageColor === 'system' ? t.scheme === 'dark' : PAGE_PALETTES[display.pageColor].dark;
+  const set = (patch: Parameters<Display['set']>[0]) => {
+    smooth();
+    display.set(patch);
+  };
+  // Dividers start under the titles, past the icon tiles.
+  const inset = t.spacing.lg + space.xxxl - space.xxs + t.spacing.md;
   return (
-    <Host style={{ position: 'absolute', width: 0, height: 0 }} colorScheme={t.scheme}>
-      <BottomSheet isPresented={open} onIsPresentedChange={(v) => !v && onClose()}>
-        <Group modifiers={[presentationDetents(['medium', 'large']), presentationDragIndicator('visible'), presentationBackground(t.c.bg), tint(t.c.accent)]}>
-          <VStack spacing={0}>
-          {/* The header every sheet has: the title at the left, a round close button at the right. */}
-          <HStack modifiers={[padding({ leading: 20, trailing: 20, top: 22, bottom: 4 })]}>
-            <SwiftText modifiers={[font({ size: 22, weight: 'bold' }), foregroundColor(t.c.text)]}>Reading settings</SwiftText>
-            <Spacer />
-            <Button
-              label="Close"
-              systemImage="xmark"
-              onPress={onClose}
-              modifiers={[labelStyle('iconOnly'), buttonStyle('bordered'), buttonBorderShape('circle'), tint(t.c.textSecondary)]}
-            />
-          </HStack>
-          <Form modifiers={[scrollContentBackground('hidden')]}>
-            {onBookmark ? (
-              <Section title="This page">
-                <Button label={bookmarked ? 'Remove bookmark' : 'Bookmark this page'} role={bookmarked ? 'destructive' : undefined} onPress={onBookmark} />
-                {onBookmarks ? <Button label="Bookmarks" onPress={onBookmarks} /> : null}
-              </Section>
-            ) : null}
-            <Section title="Layout">
-              <Picker selection={display.view} onSelectionChange={(v: string) => display.set({ view: v as ReaderView })} modifiers={[pickerStyle('inline')]}>
-                {LAYOUTS.map((l) => (
-                  <SwiftText key={l.id} modifiers={[tag(l.id)]}>
-                    {l.name}
-                  </SwiftText>
-                ))}
-              </Picker>
-              {display.view === 'words' ? (
-                <Toggle label="Transliteration" isOn={display.translit} onIsOnChange={(v) => display.set({ translit: v })} />
-              ) : null}
-            </Section>
+    <Sheet visible={open} onClose={onClose} title="Reading settings">
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: t.spacing.huge }}>
+        {/* The page's colour, shown as itself. Only the mushaf's page changes. */}
+        <ListGroup>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', rowGap: t.spacing.lg, paddingVertical: t.spacing.lg, paddingHorizontal: t.spacing.sm }}>
+            {PAGE_COLOURS.map((c) => (
+              <View key={c.id} style={{ width: '33%', flexDirection: 'row' }}>
+                <Swatch
+                  name={c.name}
+                  fill={c.id === 'system' ? t.c.bg : PAGE_PALETTES[c.id].bg}
+                  ink={c.id === 'system' ? t.c.text : PAGE_PALETTES[c.id].text}
+                  chosen={display.pageColor === c.id}
+                  onChoose={() => display.set({ pageColor: c.id })}
+                />
+              </View>
+            ))}
+          </View>
+        </ListGroup>
 
-            {/* The page's colour, shown as itself: tap a swatch. Only the mushaf's page changes. */}
-            <Section title="Page colour">
-              {[PAGE_COLOURS.slice(0, 3), PAGE_COLOURS.slice(3)].map((row, i) => (
-                <HStack key={i} spacing={10} modifiers={[frame({ maxWidth: 1000 }), padding({ top: 6, bottom: 6 })]}>
-                  {row.map((c) => (
-                    <PageSwatch key={c.id} id={c.id} name={c.name} chosen={display.pageColor === c.id} onChoose={() => display.set({ pageColor: c.id })} />
-                  ))}
-                </HStack>
+        <SectionHeader title="Layout" />
+        <ListGroup dividerInset={inset}>
+          {LAYOUTS.map((l) => {
+            const chosen = display.view === l.id;
+            return (
+              <ListRow
+                key={l.id}
+                icon={l.icon}
+                tile={palette.tiles.green}
+                title={l.name}
+                selected={chosen}
+                accessory={chosen ? <SymbolView name="checkmark" size={16} weight="semibold" tintColor={t.c.accentText} /> : <></>}
+                onPress={() => !chosen && set({ view: l.id })}
+              />
+            );
+          })}
+          {display.view === 'words' ? (
+            <ListRow icon="textformat.abc" tile={palette.tiles.grey} title="Transliteration" accessory={<Toggle label="Transliteration" value={display.translit} onValueChange={(v) => display.set({ translit: v })} />} />
+          ) : null}
+        </ListGroup>
+
+        <SectionHeader title="Reading" />
+        <ListGroup dividerInset={inset}>
+          <ListRow icon="paintpalette.fill" tile={palette.tiles.violet} title="Tajweed colours" accessory={<Toggle label="Tajweed colours" value={display.tajweed} onValueChange={(v) => set({ tajweed: v })} />} />
+          <ListRow icon="sun.max.fill" tile={palette.tiles.amber} title="Keep the screen on" accessory={<Toggle label="Keep the screen on while reading" value={display.keepAwake} onValueChange={(v) => display.set({ keepAwake: v })} />} />
+          <ListRow icon="iphone.radiowaves.left.and.right" tile={palette.tiles.red} title="Vibrate on mistakes" accessory={<Toggle label="Vibrate on mistakes" value={display.mistakeHaptics} onValueChange={(v) => display.set({ mistakeHaptics: v })} />} />
+        </ListGroup>
+
+        {/* With the colours on, what each means, in a few words. */}
+        {display.tajweed ? (
+          <>
+            <SectionHeader title="What the colours mean" />
+            <ListGroup dividerInset={t.spacing.lg + space.md + t.spacing.md}>
+              {TAJWEED_RULES.map((r) => (
+                <ListRow
+                  key={r.name}
+                  leading={<View style={{ width: space.md, height: space.md, borderRadius: radius.pill, backgroundColor: pageDark ? r.dark : r.light }} />}
+                  title={r.name}
+                  subtitle={r.meaning}
+                />
               ))}
-            </Section>
+            </ListGroup>
+          </>
+        ) : null}
 
-            <Section>
-              <Toggle label="Tajweed colours" isOn={display.tajweed} onIsOnChange={(v) => display.set({ tajweed: v })} />
-              {/* With it on, what each colour means, in a few words. */}
-              {display.tajweed
-                ? TAJWEED_RULES.map((r) => (
-                    <HStack key={r.name} spacing={12} alignment="top" modifiers={[padding({ top: 2, bottom: 2 })]}>
-                      <Circle modifiers={[frame({ width: 10, height: 10 }), foregroundStyle(pageDark ? r.dark : r.light), padding({ top: 5 })]} />
-                      <VStack alignment="leading" spacing={2}>
-                        <SwiftText modifiers={[font({ size: 15, weight: 'semibold' }), foregroundColor(t.c.text)]}>{r.name}</SwiftText>
-                        <SwiftText modifiers={[font({ size: 13 }), foregroundColor(t.c.textSecondary)]}>{r.meaning}</SwiftText>
-                      </VStack>
-                      <Spacer />
-                    </HStack>
-                  ))
-                : null}
-            </Section>
-
-            <Section>
-              <Toggle label="Keep the screen on while reading" isOn={display.keepAwake} onIsOnChange={(v) => display.set({ keepAwake: v })} />
-              <Toggle label="Vibrate on mistakes" isOn={display.mistakeHaptics} onIsOnChange={(v) => display.set({ mistakeHaptics: v })} />
-            </Section>
-          </Form>
-          </VStack>
-        </Group>
-      </BottomSheet>
-    </Host>
+        {onBookmark ? (
+          <>
+            <SectionHeader title="Bookmarks" />
+            <ListGroup dividerInset={inset}>
+              <ListRow
+                icon={bookmarked ? 'bookmark.slash.fill' : 'bookmark.fill'}
+                tile={palette.tiles.red}
+                title={bookmarked ? 'Remove bookmark' : 'Bookmark this page'}
+                destructive={bookmarked}
+                accessory={<></>}
+                onPress={onBookmark}
+              />
+              {onBookmarks ? <ListRow icon="books.vertical.fill" tile={palette.tiles.blue} title="All bookmarks" onPress={onBookmarks} /> : null}
+            </ListGroup>
+          </>
+        ) : null}
+      </ScrollView>
+    </Sheet>
   );
 }
 
