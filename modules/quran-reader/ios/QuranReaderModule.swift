@@ -23,6 +23,9 @@ public class QuranReaderModule: Module {
       ]
     }
 
+    /// The scrolling layouts draw their own running head and page number (the app drew them before).
+    Function("drawsFlowHead") { true }
+
     /// Puts text on the clipboard (the ayah of the day's Copy).
     Function("copyText") { (text: String) in
       DispatchQueue.main.async { UIPasteboard.general.string = text }

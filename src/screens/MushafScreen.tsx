@@ -20,7 +20,7 @@ const Orientation: typeof import("expo-screen-orientation") | null = (() => {
   }
 })();
 import { SymbolView } from "expo-symbols";
-import { QuranReader, type ReaderAction, type WordRef } from "quran-reader";
+import { drawsFlowHead, QuranReader, type ReaderAction, type WordRef } from "quran-reader";
 import React, {
   useCallback,
   useEffect,
@@ -629,8 +629,9 @@ function Reader({ display }: { display: Display }) {
   const rowWidth = width - 2 * Math.max(sideInset, t.spacing.md);
   const gutter = Math.max(t.spacing.md, sideInset);
   const bottomInset = Math.max(insets.bottom - 6, 6) + FOOT + PAGE_GAP;
-  // The printed page draws its own running head and number (they turn with it).
-  const pageDrawsOwn = display.view === "mushaf" && !zoomed;
+  // The printed page draws its own running head and number (they turn with it), and so do the scrolling
+  // layouts; builds before drawsFlowHead have those drawn here.
+  const pageDrawsOwn = drawsFlowHead || (display.view === "mushaf" && !zoomed);
 
   const pageMenu = (
     <>
@@ -845,10 +846,12 @@ function Reader({ display }: { display: Display }) {
                       <EdgeFade edge="top" color={pageBg} height={insets.top + TOP_BAR + 36} solid={insets.top + TOP_BAR - 4} />
                       <EdgeFade edge="bottom" color={pageBg} height={insets.bottom + 170} solid={insets.bottom + 128} />
                     </Animated.View>
-                    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: chrome }]}>
-                      <EdgeFade edge="top" color={pageBg} height={landscape ? 44 : topInset + 40} solid={landscape ? 4 : topInset + 4} />
-                      <EdgeFade edge="bottom" color={pageBg} height={landscape ? insets.bottom + 44 : bottomInset + 40} solid={landscape ? insets.bottom + 4 : bottomInset + 4} />
-                    </Animated.View>
+                    {pageDrawsOwn ? null : (
+                      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: chrome }]}>
+                        <EdgeFade edge="top" color={pageBg} height={landscape ? 44 : topInset + 40} solid={landscape ? 4 : topInset + 4} />
+                        <EdgeFade edge="bottom" color={pageBg} height={landscape ? insets.bottom + 44 : bottomInset + 40} solid={landscape ? insets.bottom + 4 : bottomInset + 4} />
+                      </Animated.View>
+                    )}
                   </>
                 ) : null}
 

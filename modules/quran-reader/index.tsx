@@ -115,6 +115,7 @@ const NativeModule =
     ? requireOptionalNativeModule<{
         ayah: (surah: number, ayah: number) => { arabic: string; translation: string };
         copyText?: (text: string) => void;
+        drawsFlowHead?: () => boolean;
         requestReview?: () => void;
         passageImageFile?: (surah: number, from: number, to: number, title: string, background: string, ink: string, accent: string, dark: boolean) => Promise<string | null>;
         shareAyah?: (surah: number, ayah: number, title: string, asImage: boolean, background: string, ink: string, accent: string, dark: boolean) => void;
@@ -122,6 +123,9 @@ const NativeModule =
         pageImageFile?: (page: number, width: number, height: number, background: string, ink: string, accent: string, dark: boolean) => Promise<string | null>;
       }>('QuranReader')
     : null;
+
+/** Whether this build's scrolling layouts draw their own running head and page number, as the printed page does. */
+export const drawsFlowHead = !!NativeModule?.drawsFlowHead;
 
 /** Whether this build can share an ayah as the image card (builds before it can only share text). */
 export const canShareAyahImage = !!NativeModule?.shareAyah;

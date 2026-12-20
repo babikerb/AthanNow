@@ -223,19 +223,6 @@ struct ReaderContext {
     playing && !ended && bismillah == 0 && wordLevel && word.place == current
   }
 
-  func color(_ word: MushafWord, page: Int) -> Color {
-    guard playing, page == currentPage else { return theme.ink }
-    // The Bismillah is being recited: the surah's words are all still to come.
-    if bismillah > 0 { return word.surah == bismillah && wordLevel ? theme.quiet : theme.ink }
-    if !wordLevel {
-      // Timed only by the ayah: the ayah being recited in full ink, the rest of the page quieter.
-      return word.ayahKey == currentAyah ? theme.ink : theme.quiet
-    }
-    // Words still to come are dimmed; the rest stay in plain ink (no colour for recited words), the
-    // word being recited marked by its soft lozenge.
-    return word.place > current ? theme.quiet : theme.ink
-  }
-
   func title(_ surah: Int) -> String {
     surah >= 1 && surah <= titles.count ? titles[surah - 1] : "Surah \(surah)"
   }
@@ -264,6 +251,26 @@ struct GlassBubble: View {
   }
 }
 
+extension View {
+  /// Held: the whole ayah is boxed in grey at once, and stays boxed while its sheet is open. On its words,
+  /// and on what's under them in the other layouts (a word's meaning, the ayah's translation).
+  func holdsAyah(_ word: MushafWord, page: Int, ctx: ReaderContext) -> some View {
+    onLongPressGesture(minimumDuration: 0.45, maximumDistance: 12, perform: {
+      UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+      ctx.hold(word, page)
+    }, onPressingChanged: { pressing in
+      // Boxed only once the finger has stayed a moment (a hold), never on a tap.
+      if pressing {
+        let key = word.ayahKey
+        PressTimer.shared.start(after: 0.22) { ctx.press(key) }
+      } else {
+        PressTimer.shared.cancel()
+        ctx.press(0)
+      }
+    })
+  }
+}
+
 struct WordView: View {
   let word: MushafWord
   let page: Int
@@ -279,20 +286,7 @@ struct WordView: View {
     if ctx.interactive {
       label
         .anchorPreference(key: PressRectsKey.self, value: .bounds) { ctx.pressed == word.ayahKey ? [$0] : [] }
-        // Held: the whole ayah is boxed in grey at once, and stays boxed while its sheet is open.
-        .onLongPressGesture(minimumDuration: 0.45, maximumDistance: 12, perform: {
-          UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-          ctx.hold(word, page)
-        }, onPressingChanged: { pressing in
-          // Boxed only once the finger has stayed a moment (a hold), never on a tap.
-          if pressing {
-            let key = word.ayahKey
-            PressTimer.shared.start(after: 0.22) { ctx.press(key) }
-          } else {
-            PressTimer.shared.cancel()
-            ctx.press(0)
-          }
-        })
+        .holdsAyah(word, page: page, ctx: ctx)
     } else {
       label
     }
@@ -311,13 +305,12 @@ struct WordView: View {
 
   private var label: some View {
     let isCurrent = ctx.isCurrent(word)
-    // In tajweed colours the words keep them; still to come they're dimmed, as without.
-    let tajweedOn = useGlyph && PageFonts.shared.tajweed[page] != nil
     let mark = ctx.markColor(word)
     return Text(useGlyph ? word.glyph : word.text)
       .font(wordFont)
-      .foregroundColor(mark ?? ctx.color(word, page: page))
-      .opacity(ctx.isHidden(word) ? 0 : tajweedOn && ctx.playing && page == ctx.currentPage && word.place > ctx.current && ctx.wordLevel ? 0.4 : 1)
+      // The page stays in its own ink while it's recited, what's to come too: only the highlight moves.
+      .foregroundColor(mark ?? ctx.theme.ink)
+      .opacity(ctx.isHidden(word) ? 0 : 1)
       .fixedSize()
       // A missed or changed word (or one not sure of) while following: reported to the page, which
       // draws a soft band of its colour, one across words marked alike side by side. It shows in
@@ -638,10 +631,6 @@ struct FlowPage: View {
           }
         }
       }
-      Text("\(page.number)")
-        .font(.caption)
-        .foregroundColor(ctx.theme.quiet)
-        .padding(.top, 4)
     }
   }
 }
@@ -659,8 +648,9 @@ struct TranslationPage: View {
 
   var body: some View {
     let meaningSize = min(16 * max(1, zoom * 0.62), 24)
+    let blocks = page.blocks
     VStack(spacing: size * 0.6) {
-      ForEach(Array(page.blocks.enumerated()), id: \.offset) { _, block in
+      ForEach(Array(blocks.enumerated()), id: \.offset) { i, block in
         switch block {
         case .header(let s):
           SurahHeader(surah: s, size: size * 0.8, theme: ctx.theme, width: width, maxHeight: .infinity)
@@ -689,10 +679,12 @@ struct TranslationPage: View {
             }
             Text(MushafStore.shared.translation(key / 1000, key % 1000))
               .font(.system(size: meaningSize))
-              .lineSpacing(3)
+              .lineSpacing(Theme.Space.xs)
               .foregroundColor(ctx.theme.ink.opacity(0.82))
               .fixedSize(horizontal: false, vertical: true)
               .frame(width: width, alignment: .leading)
+              .contentShape(Rectangle())
+              .modifier(HoldsFirst(words: words, page: page.number, ctx: ctx))
               // Reciting from memory, the meaning waits for the ayah to be recited.
               .opacity(words.last(where: { $0.word > 0 }).map { ctx.isHidden($0) } == true ? 0 : 1)
             if let first = words.first {
@@ -700,17 +692,62 @@ struct TranslationPage: View {
                 ctx.act("meaning", first, page.number)
               } label: {
                 Text("Meaning")
-                  .font(.footnote.weight(.semibold))
+                  .font(.system(size: Theme.Size.footnote, weight: .semibold))
                   .foregroundColor(ctx.theme.recited)
+                  // Larger to touch than it looks.
+                  .contentShape(Rectangle().inset(by: -Theme.Space.lg))
               }
+              .buttonStyle(.plain)
               .frame(width: width, alignment: .leading)
             }
-            Rectangle().fill(ctx.theme.frame.opacity(0.35)).frame(width: width, height: 0.5).padding(.top, 6)
+            // Between ayahs only: a page ends with its own line.
+            if i < blocks.count - 1 {
+              Rectangle().fill(ctx.theme.frame.opacity(0.35)).frame(width: width, height: 0.5).padding(.top, Theme.Space.sm)
+            }
           }
           .frame(width: width)
         }
       }
     }
+  }
+}
+
+/// The translation under an ayah is held as its words are.
+private struct HoldsFirst: ViewModifier {
+  let words: [MushafWord]
+  let page: Int
+  let ctx: ReaderContext
+
+  func body(content: Content) -> some View {
+    if ctx.interactive, let first = words.first {
+      content.holdsAyah(first, page: page, ctx: ctx)
+    } else {
+      content
+    }
+  }
+}
+
+/// Where a page ends in the scrolling layouts: its number between two hairlines. In landscape, where no
+/// number stays at the screen's foot, it carries the tajweed key too.
+struct PageBreak: View {
+  let number: Int
+  let width: CGFloat
+  let theme: ReaderTheme
+  let tajweed: Bool
+  let onKey: () -> Void
+
+  private var line: some View {
+    Rectangle().fill(theme.frame.opacity(0.35)).frame(height: 0.5)
+  }
+
+  var body: some View {
+    HStack(spacing: Theme.Space.lg) {
+      line
+      PageNumber(number: number, theme: theme, tajweed: tajweed, onKey: onKey)
+      line
+    }
+    .frame(width: width)
+    .padding(.vertical, Theme.Space.sm)
   }
 }
 
@@ -739,7 +776,7 @@ struct WordsPage: View {
         case .ayah(_, let words):
           FlowingRows(gap: glyphSize * 0.45, rowSpacing: gloss * 0.9) {
             ForEach(words, id: \.order) { word in
-              VStack(spacing: 2) {
+              VStack(spacing: Theme.Space.xxs) {
                 if let q = qcf, qcfSize > 0 {
                   WordView(word: word, page: page.number, size: qcfSize, ctx: ctx, font: q.name, useGlyph: true)
                 } else {
@@ -753,12 +790,14 @@ struct WordsPage: View {
                     .frame(maxWidth: max(glyphSize * 3.2, 90))
                     .fixedSize(horizontal: false, vertical: true)
                     .opacity(ctx.isHidden(word) ? 0 : 1)
+                    .modifier(HoldsFirst(words: [word], page: page.number, ctx: ctx))
                   if translit {
                     Text(word.translit)
                       .font(.system(size: gloss * 0.92).italic())
-                      .foregroundColor(ctx.theme.quiet)
+                      .foregroundColor(ctx.theme.ink.opacity(0.6))
                       .lineLimit(1)
                       .opacity(ctx.isHidden(word) ? 0 : 1)
+                      .modifier(HoldsFirst(words: [word], page: page.number, ctx: ctx))
                   }
                 }
               }
@@ -797,6 +836,8 @@ struct QuranReaderView: ExpoSwiftUI.View {
   @State private var held: HeldAyah? = nil
   /// An ayah pointed out (from Ayah of the day or search): boxed a while, whatever is tapped meanwhile.
   @State private var flashedAyah = 0
+  /// The same ayah, for the scrolling layouts to scroll to; 0 once they have.
+  @State private var flashTarget = 0
   /// The tajweed key's card is open over the foot of the page.
   @State private var keyOpen = false
   /// The key has opened by itself once, to show where it is.
@@ -810,6 +851,17 @@ struct QuranReaderView: ExpoSwiftUI.View {
   }
 
   var body: some View {
+    reader
+    // The tajweed key closes as anything under it changes.
+    .onChange(of: page) { _ in closeKey() }
+    .onChange(of: props.tajweed) { _ in closeKey() }
+    .onChange(of: props.hideAhead) { _ in closeKey() }
+    .onChange(of: props.chromeShown) { _ in closeKey() }
+    .onChange(of: keyIntroDue) { due in if due { introduceKey() } }
+  }
+
+  @ViewBuilder
+  private var reader: some View {
     let theme = !props.backgroundHex.isEmpty
       ? ReaderTheme.app(background: props.backgroundHex, ink: props.inkHex, accent: props.accentHex, recited: props.recitedHex, dark: props.dark)
       : props.pageColor.isEmpty ? ReaderTheme.make(dark: props.dark) : ReaderTheme.make(color: props.pageColor, tone: props.textTone)
@@ -843,6 +895,7 @@ struct QuranReaderView: ExpoSwiftUI.View {
             .id("flow-\(props.view)")
             .transition(.identity)
         }
+        if keyOpen && !props.preview { keyCard(theme: theme) }
       }
       // Landscape sets the page to the width already: no pinching there.
       .simultaneousGesture(magnify, including: geo.size.width > geo.size.height ? .none : .all)
@@ -877,6 +930,7 @@ struct QuranReaderView: ExpoSwiftUI.View {
     .onAppear {
       page = clampPage(props.page)
       if props.flashNonce > 0 { flash() }
+      introduceKey()
       if ready {
         PageFonts.shared.prepare(around: page)
       } else {
@@ -921,9 +975,11 @@ struct QuranReaderView: ExpoSwiftUI.View {
   private func flash() {
     let key = props.flashAyah
     guard key > 0 else { return }
+    if MushafStore.shared.ayahPage[key] == clampPage(props.page) { flashTarget = key }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
       withAnimation(.easeOut(duration: 0.2)) { flashedAyah = key }
       DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+        flashTarget = 0
         if flashedAyah == key { withAnimation(.easeOut(duration: 0.8)) { flashedAyah = 0 } }
       }
     }
@@ -1077,6 +1133,66 @@ struct QuranReaderView: ExpoSwiftUI.View {
     props.tajweed && !props.hideAhead && fonts.tajweed[number] != nil
   }
 
+  /// The surahs on a page, and its juz, over it: the running head, as printed.
+  private func headLine(_ p: MushafPage, ctx: ReaderContext) -> some View {
+    HStack {
+      Text(runningHead(p, ctx: ctx)).lineLimit(1)
+      Spacer(minLength: Theme.Space.md)
+      Text("Juz \(QuranReaderView.juz(p.number))")
+    }
+    .font(.system(size: Theme.Size.footnote, weight: .medium))
+    .foregroundColor(ctx.theme.ink.opacity(0.55))
+    .environment(\.layoutDirection, .leftToRight)
+    .frame(height: 26)
+    .padding(.horizontal, sidePadding)
+    .padding(.top, CGFloat(props.topInset) - 30)
+  }
+
+  /// A page's number at the screen's foot, the tajweed key in it.
+  private func footLine(_ number: Int, theme: ReaderTheme) -> some View {
+    PageFoot(number: number, theme: theme, tajweed: showsKey(number), onKey: openKey)
+      .frame(height: 34)
+      .opacity(keyOpen ? 0 : 1)
+      .padding(.horizontal, sidePadding)
+      .padding(.bottom, CGFloat(props.bottomInset) - 38)
+  }
+
+  private func keyCard(theme: ReaderTheme) -> some View {
+    TajweedCard(theme: theme)
+      .onTapGesture { closeKey() }
+      .padding(.horizontal, max(sidePadding, Theme.Space.lg))
+      .padding(.bottom, max(CGFloat(props.bottomInset) - 38, Theme.Space.lg))
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+      .transition(.opacity)
+  }
+
+  /// The scrolling layouts' head and foot, with the bars away: the same running head and number as the
+  /// printed page, the text fading out under them.
+  @ViewBuilder
+  private func flowEdges(ctx: ReaderContext) -> some View {
+    let theme = ctx.theme
+    let top = CGFloat(props.topInset)
+    let bottom = CGFloat(props.bottomInset)
+    ZStack {
+      VStack(spacing: 0) {
+        theme.background.frame(height: top + Theme.Space.xs)
+        LinearGradient(colors: [theme.background, theme.background.opacity(0)], startPoint: .top, endPoint: .bottom)
+          .frame(height: Theme.Space.xxxl)
+        Spacer(minLength: 0)
+        LinearGradient(colors: [theme.background.opacity(0), theme.background], startPoint: .top, endPoint: .bottom)
+          .frame(height: Theme.Space.xxxl)
+        theme.background.frame(height: bottom + Theme.Space.xs)
+      }
+      .allowsHitTesting(false)
+      VStack(spacing: 0) {
+        if let p = MushafStore.shared.page(page) { headLine(p, ctx: ctx).allowsHitTesting(false) }
+        Spacer(minLength: 0)
+        footLine(page, theme: theme)
+      }
+    }
+    .environment(\.layoutDirection, .leftToRight)
+  }
+
   /// Time to show the key by itself: the first page seen in tajweed colours, the reader's bars away and
   /// nothing being recited.
   private var keyIntroDue: Bool {
@@ -1165,27 +1281,13 @@ struct QuranReaderView: ExpoSwiftUI.View {
             // turn with it instead of changing in place. (The reader's bars cover them when shown.)
             .overlay(alignment: .top) {
               if props.topInset > 30 && !props.chromeShown {
-                HStack {
-                  Text(runningHead(p, ctx: ctx)).lineLimit(1)
-                  Spacer(minLength: 12)
-                  Text("Juz \(QuranReaderView.juz(p.number))")
-                }
-                .font(.system(size: Theme.Size.footnote, weight: .medium))
-                .foregroundColor(theme.ink.opacity(0.55))
-                .environment(\.layoutDirection, .leftToRight)
-                .frame(height: 26)
-                .padding(.horizontal, sidePadding)
-                .padding(.top, CGFloat(props.topInset) - 30)
+                headLine(p, ctx: ctx)
               }
             }
             .overlay(alignment: .bottom) {
               if props.bottomInset > 38 && !props.chromeShown {
                 // In the same room under the text with the key as without it: the lines never move for it.
-                PageFoot(number: p.number, theme: theme, tajweed: showsKey(p.number), onKey: openKey)
-                  .frame(height: 34)
-                  .opacity(keyOpen ? 0 : 1)
-                  .padding(.horizontal, sidePadding)
-                  .padding(.bottom, CGFloat(props.bottomInset) - 38)
+                footLine(p.number, theme: theme)
               }
             }
           }
@@ -1205,23 +1307,7 @@ struct QuranReaderView: ExpoSwiftUI.View {
     .ignoresSafeArea()
     .frame(width: full.width, height: full.height)
     .environment(\.layoutDirection, .rightToLeft)
-    .overlay(alignment: .bottom) {
-      if keyOpen {
-        TajweedCard(theme: theme)
-          .onTapGesture { closeKey() }
-          .padding(.horizontal, max(sidePadding, Theme.Space.lg))
-          .padding(.bottom, max(CGFloat(props.bottomInset) - 38, Theme.Space.lg))
-          .transition(.opacity)
-      }
-    }
-    .onChange(of: props.tajweed) { _ in closeKey() }
-    .onChange(of: props.hideAhead) { _ in closeKey() }
-    .onChange(of: props.chromeShown) { _ in closeKey() }
-    .onChange(of: keyIntroDue) { due in if due { introduceKey() } }
-    .onAppear { introduceKey() }
-    .onDisappear { keyOpen = false }
     .onChange(of: page) { newValue in
-      closeKey()
       props.onPageChange(["page": newValue])
       PageFonts.shared.prepare(around: newValue)
     }
@@ -1248,15 +1334,16 @@ struct QuranReaderView: ExpoSwiftUI.View {
   private func flowMode(area: CGSize, size: CGFloat, zoom: CGFloat, theme: ReaderTheme, full: CGSize) -> some View {
     let ctx = context(theme)
     let lineHeight = area.height / 15
+    let landscape = full.width > full.height
     return ScrollViewReader { proxy in
       ScrollView(.vertical, showsIndicators: false) {
-        LazyVStack(spacing: size * 1.2) {
+        LazyVStack(spacing: size * 0.8) {
           // Each page is scrolled to by its ForEach identity, its number: the only id a lazy stack can
           // reach before the page has been built. (Words use their order, always above 1,000,000.)
           ForEach(flowPages) { p in
             let metrics = fonts.metrics(p.number)
             let qs = metrics.map { min(area.width * 0.99 / max($0.widest, 1) * 100, lineHeight * 0.95) * zoom } ?? 0
-            Group {
+            VStack(spacing: size * 0.8) {
               if metrics == nil && !fonts.failed.contains(p.number) {
                 // Its font still coming: skeleton lines, never the plain face first.
                 FlowSkeleton(width: area.width, lineHeight: lineHeight * zoom, theme: theme)
@@ -1268,6 +1355,7 @@ struct QuranReaderView: ExpoSwiftUI.View {
               } else {
                 FlowPage(page: p, size: size, width: area.width, ctx: ctx, qcf: metrics, qcfSize: qs)
               }
+              PageBreak(number: p.number, width: area.width, theme: theme, tajweed: landscape && showsKey(p.number), onKey: openKey)
             }
               // The page's text fades in over its skeleton as its font arrives.
               .transition(.opacity)
@@ -1289,12 +1377,28 @@ struct QuranReaderView: ExpoSwiftUI.View {
         .padding(.bottom, CGFloat(props.bottomInset) + 120)
         .frame(width: full.width)
         .contentShape(Rectangle())
-        .onTapGesture { props.onTap() }
+        .onTapGesture {
+          // With the key open, a tap on the page only closes it.
+          if keyOpen { closeKey() } else { props.onTap() }
+        }
       }
       .ignoresSafeArea()
       .frame(width: full.width, height: full.height)
       .coordinateSpace(name: "flow")
       .environment(\.layoutDirection, .leftToRight)
+      .overlay {
+        if !landscape && props.topInset > 30 && props.bottomInset > 38 {
+          flowEdges(ctx: ctx)
+            .opacity(props.chromeShown ? 0 : 1)
+            .allowsHitTesting(!props.chromeShown)
+            .accessibilityHidden(props.chromeShown)
+            .animation(.easeInOut(duration: 0.2), value: props.chromeShown)
+        }
+      }
+      // An ayah pointed out, or being explained: to it, not only to its page.
+      .onAppear { scrollToAyah(flashTarget, proxy) }
+      .onChange(of: flashTarget) { key in scrollToAyah(key, proxy) }
+      .onChange(of: props.focusFrom) { key in scrollToAyah(key, proxy) }
       .onPreferenceChange(PageOffsetsKey.self) { offsets in
         guard flowSettled else { return }
         // The page whose top has most recently passed a third of the way down is the one being read;
@@ -1384,6 +1488,18 @@ struct QuranReaderView: ExpoSwiftUI.View {
           flowTarget = nil
           DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { flowSettled = true }
         }
+      }
+    }
+  }
+
+  /// Scrolls to an ayah (`ayahKey`), once the scroll has settled on its page. Never away from a recitation.
+  private func scrollToAyah(_ key: Int, _ proxy: ScrollViewProxy) {
+    guard key > 0 else { return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+      flashTarget = 0
+      guard recitedPage == nil, let on = MushafStore.shared.ayahPage[key], on >= flowFirst, on <= flowLast else { return }
+      withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) {
+        proxy.scrollTo(MushafWord.order(key / 1000, key % 1000, 1), anchor: UnitPoint(x: 0.5, y: 0.22))
       }
     }
   }
@@ -1497,10 +1613,9 @@ struct TajweedShades: View {
   }
 }
 
-/// The foot of a page: its number, plain, on the right of odd pages and the left of even ones as
-/// printed. With tajweed colours on, a line of the five colours runs under it, no wider than it is, and
-/// touching it opens the key's card: the key takes no room of its own.
-struct PageFoot: View {
+/// A page's number. With tajweed colours on, a line of the five colours runs under it, no wider than it
+/// is, and touching it opens the key's card: the key takes no room of its own.
+struct PageNumber: View {
   let number: Int
   let theme: ReaderTheme
   let tajweed: Bool
@@ -1540,9 +1655,21 @@ struct PageFoot: View {
   }
 
   var body: some View {
+    if tajweed { keyMark } else { mark }
+  }
+}
+
+/// The foot of a page: its number, on the right of odd pages and the left of even ones as printed.
+struct PageFoot: View {
+  let number: Int
+  let theme: ReaderTheme
+  let tajweed: Bool
+  var onKey: () -> Void = {}
+
+  var body: some View {
     HStack(spacing: 0) {
       if number % 2 == 1 { Spacer(minLength: 0) }
-      if tajweed { keyMark } else { mark }
+      PageNumber(number: number, theme: theme, tajweed: tajweed, onKey: onKey)
       if number % 2 == 0 { Spacer(minLength: 0) }
     }
     .environment(\.layoutDirection, .leftToRight)
