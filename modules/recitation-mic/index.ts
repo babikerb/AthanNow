@@ -133,6 +133,7 @@ type OrbNativeProps = {
   label: string;
   inkHex: string;
   accentHex: string;
+  orbHex: string[];
   dark: boolean;
   onStop: () => void;
 };
@@ -151,11 +152,12 @@ export const hasListeningOrb = NativeOrb !== null;
 
 /**
  * While following a recitation: a glass capsule as tall as the round buttons beside it (52), stop at
- * its start, the label in the middle, and a small waveform in the accent that moves with the reciter's
- * voice (read straight from the microphone, natively).
+ * its start, the label in the middle, and an orb of light that moves with the reciter's voice
+ * (read straight from the microphone, natively). `accent` is for builds from before the orb, which draw
+ * a small waveform in it.
  */
-export function ListeningOrb(props: { label: string; ink: string; accent: string; dark: boolean; onStop: () => void; style?: StyleProp<ViewStyle> }) {
+export function ListeningOrb(props: { label: string; ink: string; accent: string; orb: string[]; dark: boolean; onStop: () => void; style?: StyleProp<ViewStyle> }) {
   if (!NativeOrb) return null;
-  const orb = React.createElement(NativeOrb, { label: props.label, inkHex: props.ink, accentHex: props.accent, dark: props.dark, onStop: props.onStop });
+  const orb = React.createElement(NativeOrb, { label: props.label, inkHex: props.ink, accentHex: props.accent, orbHex: props.orb, dark: props.dark, onStop: props.onStop });
   return React.createElement(Host, { style: [{ height: 52 }, props.style], children: orb });
 }

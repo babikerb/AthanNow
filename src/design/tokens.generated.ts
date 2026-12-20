@@ -353,6 +353,15 @@ export const paletteTokens = {
     "endDark": "#E08A8A",
     "markerLabel": "#F6EFDC"
   },
+  "voiceOrb": {
+    "$comment": "The orb that moves with the reciter's voice: light of these colours turning inside a deep glass ball.",
+    "deep": "#160B3A",
+    "violet": "#7A4DFF",
+    "blue": "#2F8CFF",
+    "cyan": "#45E6EE",
+    "pink": "#F45FC8",
+    "core": "#FFFFFF"
+  },
   "sky": {
     "cardOnDark": "#FFFFFF6B",
     "cardOnLight": "#0E0B165C"

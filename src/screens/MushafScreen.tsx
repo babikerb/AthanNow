@@ -118,6 +118,8 @@ const PAGE_GAP = 4;
 /** The listening capsule's height (ListeningOrbView frames itself 52 points tall, as the round buttons
  *  beside it): set on its view too, so it centres in the row instead of hanging from the top. */
 const ORB_HEIGHT = 52;
+/** The orb's deep glass, its lights, and its core, as it draws them. */
+const ORB_COLORS = [palette.voiceOrb.deep, palette.voiceOrb.violet, palette.voiceOrb.blue, palette.voiceOrb.cyan, palette.voiceOrb.pink, palette.voiceOrb.core];
 /** A row narrower than this (a small phone, or Display Zoom) has its longest choice in fewer words. */
 const NARROW_ROW = 330;
 
@@ -979,7 +981,7 @@ function Reader({ display }: { display: Display }) {
                       {RECITATION_ENABLED && listening && hasListeningOrb ? (
                         // The system draws this capsule itself, so it can only fade as a whole.
                         <GlassFade style={{ flex: 1 }}>
-                          <ListeningOrb style={{ height: ORB_HEIGHT }} label={followNote ?? "Listening"} ink={pagePalette.text} accent={micRed} dark={pagePalette.dark} onStop={toggleFollow} />
+                          <ListeningOrb style={{ height: ORB_HEIGHT }} label={followNote ?? "Listening"} ink={pagePalette.text} accent={micRed} orb={ORB_COLORS} dark={pagePalette.dark} onStop={toggleFollow} />
                         </GlassFade>
                       ) : null}
                       {/* At the left: the bookmark, which opens out: this page's on or off, or all of them. */}
