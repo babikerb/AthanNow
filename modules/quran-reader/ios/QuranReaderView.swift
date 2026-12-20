@@ -799,6 +799,8 @@ struct QuranReaderView: ExpoSwiftUI.View {
   @State private var flashedAyah = 0
   /// The tajweed key's card is open over the foot of the page.
   @State private var keyOpen = false
+  /// The key has opened by itself once, to show where it is.
+  @AppStorage("quranReader.tajweedKeyShown") private var keyIntroduced = false
 
   private let maxZoom: CGFloat = 3.2
   private var sidePadding: CGFloat { max(8, CGFloat(props.sideInset)) }
@@ -1075,7 +1077,23 @@ struct QuranReaderView: ExpoSwiftUI.View {
     props.tajweed && !props.hideAhead && fonts.tajweed[number] != nil
   }
 
+  /// Time to show the key by itself: the first page seen in tajweed colours, the reader's bars away and
+  /// nothing being recited.
+  private var keyIntroDue: Bool {
+    !keyIntroduced && !props.preview && !props.thumbnail && !props.chromeShown && !props.highlighting && showsKey(page)
+  }
+
+  private func introduceKey() {
+    guard keyIntroDue else { return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+      guard keyIntroDue else { return }
+      keyIntroduced = true
+      withAnimation(.easeInOut(duration: 0.2)) { keyOpen = true }
+    }
+  }
+
   private func openKey() {
+    keyIntroduced = true
     UISelectionFeedbackGenerator().selectionChanged()
     withAnimation(.easeInOut(duration: 0.2)) { keyOpen = true }
   }
@@ -1199,6 +1217,8 @@ struct QuranReaderView: ExpoSwiftUI.View {
     .onChange(of: props.tajweed) { _ in closeKey() }
     .onChange(of: props.hideAhead) { _ in closeKey() }
     .onChange(of: props.chromeShown) { _ in closeKey() }
+    .onChange(of: keyIntroDue) { due in if due { introduceKey() } }
+    .onAppear { introduceKey() }
     .onDisappear { keyOpen = false }
     .onChange(of: page) { newValue in
       closeKey()
@@ -1446,6 +1466,8 @@ enum TajweedKey {
     let name: String
     let meaning: String
     let shades: [Shade]
+    /// The one shade it's shown by where there's room for one.
+    var lead: Shade { shades[shades.count > 1 ? 1 : 0] }
   }
   static let rules: [Rule] = [
     Rule(name: "Madd", meaning: "Stretch it, longer if redder", shades: [
@@ -1476,7 +1498,8 @@ struct TajweedShades: View {
 }
 
 /// The foot of a page: its number, plain, on the right of odd pages and the left of even ones as
-/// printed. With tajweed colours on, the key is beside it on the same line: a strip of the five colours, each rule's name beneath its own. Touched, it opens the key's card.
+/// printed. With tajweed colours on, a line of the five colours runs under it, no wider than it is, and
+/// touching it opens the key's card: the key takes no room of its own.
 struct PageFoot: View {
   let number: Int
   let theme: ReaderTheme
@@ -1492,44 +1515,35 @@ struct PageFoot: View {
       .accessibilityLabel("Page \(number)")
   }
 
-  private var strip: some View {
+  private var keyMark: some View {
     Button(action: onKey) {
-      HStack(spacing: Theme.Space.xxs) {
-        ForEach(TajweedKey.rules, id: \.name) { rule in
-          VStack(spacing: Theme.Space.xxs) {
-            TajweedShades(rule: rule, dark: theme.dark)
-              .frame(height: 3)
-              .clipShape(Capsule())
-            Text(rule.name)
-              .font(.system(size: Theme.Size.caption2, weight: .medium))
-              .foregroundColor(theme.ink.opacity(0.7))
-              .lineLimit(1)
-              .minimumScaleFactor(0.8)
+      mark
+        // Wide enough for its five colours on the first pages too. Hung under the number, which stays put.
+        .frame(minWidth: Theme.Space.xl)
+        .overlay(alignment: .bottom) {
+          HStack(spacing: 0) {
+            ForEach(TajweedKey.rules, id: \.name) { rule in
+              Rectangle().fill(theme.dark ? rule.lead.dark : rule.lead.light)
+            }
           }
-          .frame(maxWidth: .infinity)
+          .frame(height: Theme.Space.xxs)
+          .clipShape(Capsule())
+          .offset(y: Theme.Space.xs)
+          .accessibilityHidden(true)
         }
-      }
-      .frame(maxWidth: 420)
-      // Taller to touch than it looks.
-      .contentShape(Rectangle().inset(by: -Theme.Space.md))
+        // Larger to touch than it looks.
+        .contentShape(Rectangle().inset(by: -Theme.Space.lg))
     }
     .buttonStyle(.plain)
-    .accessibilityLabel("Tajweed colours")
+    .accessibilityLabel("Page \(number), tajweed colours")
     .accessibilityHint("What each colour means")
   }
 
   var body: some View {
-    Group {
-      HStack(spacing: tajweed ? Theme.Space.md : 0) {
-        if number % 2 == 0 { mark }
-        if tajweed {
-          strip.frame(maxWidth: .infinity)
-        } else {
-          Spacer(minLength: 0)
-        }
-        if number % 2 == 1 { mark }
-      }
-      .frame(maxHeight: .infinity)
+    HStack(spacing: 0) {
+      if number % 2 == 1 { Spacer(minLength: 0) }
+      if tajweed { keyMark } else { mark }
+      if number % 2 == 0 { Spacer(minLength: 0) }
     }
     .environment(\.layoutDirection, .leftToRight)
   }
