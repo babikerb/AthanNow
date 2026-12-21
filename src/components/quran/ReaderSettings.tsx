@@ -21,8 +21,9 @@ const LAYOUTS: { id: ReaderView; name: string; icon: SFSymbol }[] = [
   { id: 'words', name: 'Word by word', icon: 'character.book.closed.fill' },
 ];
 
-/** The page at the top: its opening lines, as tall as three of them need. */
-const PREVIEW_HEIGHT = 136;
+/** The page at the top: its first three lines, the box as tall as they need at its width (the reader
+ *  spaces a line about twice the page's text size, which is its width over 21.2 ems; 10 above). */
+const previewHeight = (width: number) => Math.round(10 + 3 * ((width - 28) / 21.2) * 2);
 const FADE_MS = 160;
 const nothing = () => {};
 
@@ -68,6 +69,7 @@ function ReaderSettingsBody({
   // In and out through the app's own ground: it fades over the reader, the settings are there under it,
   // and it fades away (the glass buttons themselves never fade).
   const [shown, setShown] = useState(false);
+  const [previewWidth, setPreviewWidth] = useState(0);
   const [up, setUp] = useState(false);
   const cover = useRef(new Animated.Value(0)).current;
   const fade = useCallback(
@@ -108,7 +110,12 @@ function ReaderSettingsBody({
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.xs, paddingBottom: insets.bottom + t.spacing.xxl }}>
         {/* The page itself, as it will look, then its colour. Only the mushaf's page changes. */}
         <ListGroup>
-          <View pointerEvents="none" accessibilityElementsHidden style={{ height: PREVIEW_HEIGHT, backgroundColor: colors.bg, overflow: 'hidden' }}>
+          <View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            onLayout={(e) => setPreviewWidth(Math.round(e.nativeEvent.layout.width))}
+            style={{ height: previewWidth ? previewHeight(previewWidth) + t.spacing.md : 0, backgroundColor: colors.bg, overflow: 'hidden' }}
+          >
             <QuranReader
               preview
               style={{ flex: 1 }}

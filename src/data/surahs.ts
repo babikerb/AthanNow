@@ -33,7 +33,7 @@ export const SURAHS: Surah[] = [
   { id: 18, arabicName: "الكهف", transliteration: "Al-Kahf", translation: "The Cave", type: "meccan", totalVerses: 110 },
   { id: 19, arabicName: "مريم", transliteration: "Maryam", translation: "Mary", type: "meccan", totalVerses: 98 },
   { id: 20, arabicName: "طه", transliteration: "Taha", translation: "Ta-Ha", type: "meccan", totalVerses: 135 },
-  { id: 21, arabicName: "الأنبياء", transliteration: "Al-Anbya", translation: "The Prophets", type: "meccan", totalVerses: 112 },
+  { id: 21, arabicName: "الأنبياء", transliteration: "Al-Anbiya", translation: "The Prophets", type: "meccan", totalVerses: 112 },
   { id: 22, arabicName: "الحج", transliteration: "Al-Hajj", translation: "The Pilgrimage", type: "medinan", totalVerses: 78 },
   { id: 23, arabicName: "المؤمنون", transliteration: "Al-Mu'minun", translation: "The Believers", type: "meccan", totalVerses: 118 },
   { id: 24, arabicName: "النور", transliteration: "An-Nur", translation: "The Light", type: "medinan", totalVerses: 64 },

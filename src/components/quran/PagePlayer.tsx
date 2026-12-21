@@ -95,7 +95,8 @@ function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation, flush
           <Scrubber progress={p.duration > 0 ? p.currentTime / p.duration : 0} onSeek={p.seekTo} />
         </View>
         <Text variant="caption" color="textSecondary" style={{ fontVariant: ['tabular-nums'], minWidth: 38, textAlign: 'right' }}>
-          {surah && !r.loading ? `-${clock(Math.max(0, p.duration - p.currentTime))}` : '0:00'}
+          {/* What's left, once the ayah's length is known: never a bare "-0:00". */}
+          {surah && !r.loading && p.duration > 0 ? `-${clock(Math.max(0, p.duration - p.currentTime))}` : '0:00'}
         </Text>
       </View>
       ) : null}
