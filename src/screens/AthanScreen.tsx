@@ -502,9 +502,13 @@ export default function AthanScreen() {
             <SchemeOverride scheme={glassScheme}>
               {hasRestored ? (
                 <GlassButton onPress={openLocation} label={`${cityName}, location`} hint="Changes the city" style={[styles.skyButton, { flexShrink: 1 }]}>
-                  <Text variant="subhead" numberOfLines={1} style={[styles.pillText, ink, { fontWeight: '600' }]}>
-                    {cityName}
-                  </Text>
+                  {/* A glyph before its word, as the month's beside it: the pair reads as one set. */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 }}>
+                    <SymbolView name={location?.isManual ? 'mappin.circle.fill' : 'location.fill'} size={15} weight="semibold" tintColor={tone.text} style={{ width: space.lg, height: space.lg }} />
+                    <Text variant="subhead" numberOfLines={1} style={[styles.pillText, ink, { fontWeight: '600', flexShrink: 1 }]}>
+                      {cityName}
+                    </Text>
+                  </View>
                 </GlassButton>
               ) : (
                 <View style={styles.skyButton} />
