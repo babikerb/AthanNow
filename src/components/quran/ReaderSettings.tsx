@@ -7,25 +7,18 @@ import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { ListGroup, ListRow, SectionHeader } from '../../design/List';
 import { smooth } from '../../design/motion';
-import { Swatch } from '../../design/Swatch';
 import { useTheme } from '../../design/theme';
 import { Toggle } from '../../design/Toggle';
-import { PAGE_PALETTES, type Display, type PageColour } from '../../quran/display';
+import { PAGE_PALETTES, type Display } from '../../quran/display';
 import { TAJWEED_RULES } from '../../quran/tajweed';
 import { palette, radius, space } from '../../theme/theme';
 import { SheetHeader } from '../Sheet';
+import { PageColourPicker } from './PageColourPicker';
 
 const LAYOUTS: { id: ReaderView; name: string; icon: SFSymbol }[] = [
   { id: 'mushaf', name: 'Page', icon: 'book.fill' },
   { id: 'translation', name: 'Ayah by ayah', icon: 'text.alignleft' },
   { id: 'words', name: 'Word by word', icon: 'character.book.closed.fill' },
-];
-export const PAGE_COLOURS: { id: PageColour; name: string }[] = [
-  { id: 'system', name: 'System' },
-  { id: 'white', name: 'White' },
-  { id: 'cream', name: 'Cream' },
-  { id: 'charcoal', name: 'Charcoal' },
-  { id: 'midnight', name: 'Midnight' },
 ];
 
 /** The page at the top: its opening lines, as tall as three of them need. */
@@ -47,6 +40,7 @@ function ReaderSettingsBody({
   bookmarked,
   onBookmark,
   onBookmarks,
+  onClosed,
 }: {
   open: boolean;
   onClose: () => void;
@@ -60,6 +54,8 @@ function ReaderSettingsBody({
   onBookmark?: () => void;
   /** Opens the list of bookmarks (once these settings have gone). */
   onBookmarks?: () => void;
+  /** Once it has faded away entirely. */
+  onClosed?: () => void;
 }) {
   const t = useTheme();
   // The guide's colours as the page draws them: the light palette or the dark one.
@@ -92,7 +88,12 @@ function ReaderSettingsBody({
     } else if (up) {
       fade(1, () => {
         setShown(false);
-        requestAnimationFrame(() => fade(0, () => setUp(false)));
+        requestAnimationFrame(() =>
+          fade(0, () => {
+            setUp(false);
+            onClosed?.();
+          }),
+        );
       });
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -129,19 +130,7 @@ function ReaderSettingsBody({
               onAction={nothing}
             />
           </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', rowGap: t.spacing.lg, paddingVertical: t.spacing.lg, paddingHorizontal: t.spacing.sm }}>
-            {PAGE_COLOURS.map((c) => (
-              <View key={c.id} style={{ width: '33%', flexDirection: 'row' }}>
-                <Swatch
-                  name={c.name}
-                  fill={c.id === 'system' ? t.c.bg : PAGE_PALETTES[c.id].bg}
-                  ink={c.id === 'system' ? t.c.text : PAGE_PALETTES[c.id].text}
-                  chosen={display.pageColor === c.id}
-                  onChoose={() => display.set({ pageColor: c.id })}
-                />
-              </View>
-            ))}
-          </View>
+          <PageColourPicker display={display} />
         </ListGroup>
 
         <SectionHeader title="Layout" />

@@ -9,7 +9,7 @@
  */
 import type { TextStyle } from 'react-native';
 
-import { colorTokens, motionTokens, paletteTokens, radiiTokens, spacingTokens, typeTokens } from '../design/tokens.generated';
+import { colorTokens, controlTokens, motionTokens, paletteTokens, radiiTokens, spacingTokens, typeTokens } from '../design/tokens.generated';
 
 export { textStyle, type Palette, type TypeVariant } from '../design/tokens';
 export { useTheme } from '../design/theme';
@@ -25,8 +25,11 @@ export const motion = motionTokens;
 /** Fixed colours outside the light/dark theme. */
 export const palette = paletteTokens;
 
+/** Control sizes: touch 44, round 48 (the bars' glass buttons), roundLarge 52 (a row's main button),
+ *  field 48, bar 56, swatch 52. */
+export const control = controlTokens;
 /** Apple's minimum touch target: every control is at least this big to tap. */
-export const TOUCH_TARGET = 44;
+export const TOUCH_TARGET = controlTokens.touch;
 
 export type ArabicSize = 'caption' | 'small' | 'name' | 'ayah' | 'ayahLarge';
 

@@ -16,7 +16,7 @@ import { Button } from '../../design/Button';
 import { IconButton } from '../../design/IconButton';
 import { Scrubber } from '../recitation/Scrubber';
 import { TapTarget } from '../recitation/TapTarget';
-import { radius, space } from '../../theme/theme';
+import { control, radius, space, TOUCH_TARGET } from '../../theme/theme';
 
 /** A plain control: the glyph alone, in a 44 point target. */
 function Control({ name, label, onPress, size = 20, active, disabled }: { name: SFSymbol; label: string; onPress: () => void; size?: number; active?: boolean; disabled?: boolean }) {
@@ -74,7 +74,7 @@ function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation, flush
             </View>
           </View>
         </PressableScale>
-        <View style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: TOUCH_TARGET, height: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' }}>
           {surah ? <IconButton name="xmark" label="Stop the recitation" onPress={r.stop} plain /> : null}
         </View>
       </View>
@@ -120,7 +120,7 @@ function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation, flush
           </TapTarget>
           <Control name="forward.fill" size={24} label="Next ayah" onPress={r.next} disabled={!surah || r.ayahIndex >= surah.totalVerses - 1} />
         </View>
-        <View style={{ width: 44, height: 44 }}>
+        <View style={{ width: TOUCH_TARGET, height: TOUCH_TARGET }}>
           <AirPlayButton tint={t.c.text} />
         </View>
       </View>
@@ -142,9 +142,9 @@ function CondensedPlayerBody({ onPlayPage, onChooseReciter }: { onPlayPage: () =
   const r = useRecitation();
   const pictured = !!useReciterPictures();
   return (
-    <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', paddingLeft: pictured ? t.spacing.sm : t.spacing.lg }}>
+    <View style={{ height: control.bar, flexDirection: 'row', alignItems: 'center', paddingLeft: pictured ? t.spacing.sm : t.spacing.lg }}>
       <PressableScale onPress={onChooseReciter} style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel={`Reciter, ${r.reciter.name}`} accessibilityHint="Choose another reciter">
-        <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md }}>
+        <View style={{ height: control.bar, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md }}>
           <ReciterPicture reciter={r.reciter} size={space.xxxl + space.sm} />
           <Text variant="headline" numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ flexShrink: 1 }}>
             {r.reciter.name}

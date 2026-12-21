@@ -64,7 +64,7 @@ function Wheel({ kind, value, onChange }: { kind: RangeKind; value: number; onCh
  * What to be tested on, as Tarteel picks it: surahs, juz or pages on two wheels, from one to another,
  * added to the range as many times as wanted, the parts listed under them. Ranges can be kept.
  */
-function RangeTestSheetBody({ visible, onClose, onStart }: { visible: boolean; onClose: () => void; onStart: (range: TestRange) => void }) {
+function RangeTestSheetBody({ visible, onClose, onStart, onClosed }: { visible: boolean; onClose: () => void; onStart: (range: TestRange) => void; onClosed?: () => void }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const [kind, setKind] = useState<RangeKind>('surah');
@@ -85,7 +85,7 @@ function RangeTestSheetBody({ visible, onClose, onStart }: { visible: boolean; o
   const toTest = useMemo(() => (isEmpty(range) ? withPart(EMPTY_RANGE, span) : range), [range, span]);
 
   return (
-    <Sheet visible={visible} onClose={onClose} title="Test a range" subtitle={rangeLabel(toTest)} size="large">
+    <Sheet visible={visible} onClose={onClose} onClosed={onClosed} title="Test a range" subtitle={rangeLabel(toTest)} size="large">
       <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: 120 + insets.bottom, gap: t.spacing.xl }}>
         <View style={{ gap: t.spacing.md }}>
           <SegmentedControl options={KINDS} value={kind} onChange={chooseKind} />

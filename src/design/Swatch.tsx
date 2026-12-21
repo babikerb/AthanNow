@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { PressableScale } from './PressableScale';
 import { Text } from './Text';
 import { useTheme } from './theme';
+import { control } from '../theme/theme';
 
 /**
  * A colour choice shown as itself: a disc of the colour with "Aa" in its ink, ringed in the accent
@@ -29,7 +30,7 @@ export function Swatch({
   on?: { text: string; secondary: string; accent: string; hairline: string };
 }) {
   const t = useTheme();
-  const size = 52;
+  const size = control.swatch;
   const inner = chosen ? size - 8 : size - 3;
   return (
     <PressableScale haptic="select" onPress={onChoose} accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected: chosen }} style={{ flex: 1, alignItems: 'center' }}>

@@ -334,41 +334,6 @@ export function SearchBar({
   );
 }
 
-// Optional: a build from before the share view goes without it.
-const NativeAyahShare: React.ComponentType<{
-  surah: number;
-  ayah: number;
-  title: string;
-  background: string;
-  ink: string;
-  accent: string;
-  dark: boolean;
-  tintHex: string;
-  buttonHex: string;
-  style?: StyleProp<ViewStyle>;
-}> | null = (() => {
-  if (Platform.OS !== 'ios') return null;
-  try {
-    const views = (globalThis as { expo?: { getViewConfig?: (m: string, v?: string) => unknown } }).expo?.getViewConfig?.('QuranReader', 'AyahShareView');
-    if (views === null) return null;
-    return requireNativeView('QuranReader', 'AyahShareView');
-  } catch {
-    return null;
-  }
-})();
-
-/** Share an ayah: "Share", a native menu of as image or as text, each opening the share sheet with it. */
-export function AyahShareButtons({ surah, ayah, title, colors, dark, tint, button, style }: { surah: number; ayah: number; title: string; colors: { bg: string; text: string; accent: string }; dark: boolean; tint: string; button: string; style?: StyleProp<ViewStyle> }) {
-  if (!NativeAyahShare) return null;
-  return (
-    <View style={[{ width: 100, height: 44 }, style]}>
-      <Host style={{ width: 100, height: 44 }}>
-        <NativeAyahShare surah={surah} ayah={ayah} title={title} background={colors.bg} ink={colors.text} accent={colors.accent} dark={dark} tintHex={tint} buttonHex={button} />
-      </Host>
-    </View>
-  );
-}
-
 // Optional: a build from before the search view goes without it (the app shows nothing to search with).
 const NativeQuranSearch: React.ComponentType<{
   content: string;

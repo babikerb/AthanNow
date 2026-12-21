@@ -17,7 +17,7 @@ import { SchemeOverride, useTheme } from '../design/theme';
 import { Toggle } from '../design/Toggle';
 import { colorTokens } from '../design/tokens.generated';
 import { useStatusBarOverride } from '../hooks/useStatusBar';
-import { palette, radius, space } from '../theme/theme';
+import { palette, radius, space, TOUCH_TARGET } from '../theme/theme';
 import { CALC_METHODS, calcMethodForCountry } from '../utils/calcMethodDefaults';
 import { getNotificationPermissionState, requestNotificationPermissionState } from '../utils/notifications';
 import { getPrayerTimes } from '../utils/prayerEngine';
@@ -363,7 +363,7 @@ export function Onboarding() {
 const styles = StyleSheet.create({
   root: { zIndex: 100 },
   topBar: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  back: { width: TOUCH_TARGET, height: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
   content: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, justifyContent: 'flex-end', gap: space.sm },
   secondary: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },

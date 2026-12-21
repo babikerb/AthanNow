@@ -235,6 +235,7 @@ export const colorTokens = ${JSON.stringify({ dark: variants.dark, light: varian
 
 export const spacingTokens = ${JSON.stringify(tokens.spacing)} as const;
 export const radiiTokens = ${JSON.stringify(tokens.radii)} as const;
+export const controlTokens = ${JSON.stringify(Object.fromEntries(Object.entries(tokens.control).filter(([k]) => !k.startsWith('$'))))} as const;
 export const typeTokens = ${JSON.stringify(tokens.type, null, 2)} as const;
 export const motionTokens = ${JSON.stringify(tokens.motion, null, 2)} as const;
 /** Fixed colours outside the light/dark theme: bookmarks, goal rings, Quran page colours, reader chrome. */

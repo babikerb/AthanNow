@@ -1,5 +1,5 @@
 import { BottomSheet, Group, Host, RNHostView } from '@expo/ui/swift-ui';
-import { ignoreSafeArea, interactiveDismissDisabled, presentationBackground, presentationDetents, presentationDragIndicator, type PresentationDetent } from '@expo/ui/swift-ui/modifiers';
+import { ignoreSafeArea, interactiveDismissDisabled, onDisappear, presentationBackground, presentationDetents, presentationDragIndicator, type PresentationDetent } from '@expo/ui/swift-ui/modifiers';
 import { SymbolView } from 'expo-symbols';
 import { useStatusBarOverride } from '../hooks/useStatusBar';
 import React, { useEffect, useState } from 'react';
@@ -14,7 +14,7 @@ import { Text } from '../design/Text';
 import { useTheme } from '../design/theme';
 import { textStyle } from '../design/tokens';
 import type { Palette } from '../theme/colors';
-import { radius, TOUCH_TARGET } from '../theme/theme';
+import { control, radius, TOUCH_TARGET } from '../theme/theme';
 
 /**
  * Every sheet in the app looks the same: a grabber, the title at the left (with an optional line
@@ -104,7 +104,7 @@ export function SheetSearchField(props: TextInputProps) {
           flexDirection: 'row',
           alignItems: 'center',
           gap: t.spacing.sm,
-          height: 48,
+          height: control.field,
           borderRadius: radius.pill,
           paddingHorizontal: t.spacing.lg,
         }}
@@ -126,7 +126,7 @@ export function SheetSearchField(props: TextInputProps) {
             props.onBlur?.(e);
           }}
           // No lineHeight on a single-line TextInput: it shifts the baseline on iOS.
-          style={[{ flex: 1, ...textStyle('body'), lineHeight: undefined, height: 48, color: t.c.text }, props.style]}
+          style={[{ flex: 1, ...textStyle('body'), lineHeight: undefined, height: control.field, color: t.c.text }, props.style]}
         />
       </Glass>
     </View>
@@ -152,6 +152,8 @@ interface SheetProps {
   fixed?: boolean;
   /** @deprecated Sheets follow the app's colours; kept so older call sites still compile. */
   palette?: Palette;
+  /** Once it has gone from the screen entirely (its slide down finished): for what comes after it. */
+  onClosed?: () => void;
 }
 
 /**
@@ -159,7 +161,7 @@ interface SheetProps {
  * full, dragged between them by its grabber, closed by its button, a swipe down, or a tap on the
  * screen above it. The content sits under the standard header.
  */
-export function Sheet({ visible, onClose, title, subtitle, headerRight, children, size = 'medium', fixed }: SheetProps) {
+export function Sheet({ visible, onClose, title, subtitle, headerRight, children, size = 'medium', fixed, onClosed }: SheetProps) {
   const t = useTheme();
   const small: PresentationDetent = { fraction: 0.3 };
   const win = useWindowDimensions();
@@ -207,6 +209,7 @@ export function Sheet({ visible, onClose, title, subtitle, headerRight, children
             // The content runs to the sheet's bottom edge, under the home indicator, as Reading
             // settings does, rather than stopping short of it.
             ignoreSafeArea({ regions: 'container', edges: 'bottom' }),
+            ...(onClosed ? [onDisappear(onClosed)] : []),
           ]}
         >
           <RNHostView>

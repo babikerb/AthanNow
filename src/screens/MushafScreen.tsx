@@ -99,7 +99,7 @@ import { RangeTestSheet } from "../components/quran/RangeTestSheet";
 import { RangeTestSession } from "../components/quran/RangeTestSession";
 import type { TestRange } from "../quran/ranges";
 import { useEvent } from "../hooks/useEvent";
-import { colors, palette, radius, space } from '../theme/theme';
+import { colors, control, palette, radius, space } from '../theme/theme';
 
 const LAST_PAGE_KEY = "athannow.quran.lastpage.v1";
 const LAST_COLOR_KEY = "athannow.quran.lastcolor.v1";
@@ -713,15 +713,30 @@ function Reader({ display }: { display: Display }) {
   const readerColors = useMemo(() => ({ bg: pagePalette.bg, text: pagePalette.text, accent: pagePalette.accent, recited: pagePalette.recited }), [pagePalette.bg, pagePalette.text, pagePalette.accent, pagePalette.recited]);
   const closeDisplay = useEvent(() => setDisplayOpen(false));
   const bookmarkThisPage = useEvent(() => togglePage(page));
+  // What opens once the screen before it has gone, one at a time: the bookmarks after Reading
+  // settings, a test after its sheet.
+  const afterDisplay = useRef(false);
   const displayToBookmarks = useEvent(() => {
+    afterDisplay.current = true;
     setDisplayOpen(false);
-    setTimeout(() => setBookmarksOpen(true), 450);
   });
+  const displayClosed = useEvent(() => {
+    if (!afterDisplay.current) return;
+    afterDisplay.current = false;
+    setBookmarksOpen(true);
+  });
+  const testNext = useRef<TestRange | null>(null);
   const closeRange = useEvent(() => setRangeOpen(false));
   const startRange = useEvent((range: TestRange) => {
+    testNext.current = range;
     setRangeOpen(false);
-    // The sheet goes before the test comes up, one at a time.
-    setTimeout(() => setTesting(range), 450);
+    // Should word of the sheet's going never come (a build whose sheets don't say), it starts anyway.
+    setTimeout(rangeClosed, 1200);
+  });
+  const rangeClosed = useEvent(() => {
+    const range = testNext.current;
+    testNext.current = null;
+    if (range) setTesting(range);
   });
   const closeTest = useEvent(() => setTesting(null));
   // The test is a screen of its own over the tab, as the reader is: the tab bar goes while it's open,
@@ -914,12 +929,12 @@ function Reader({ display }: { display: Display }) {
                   }}
                 >
                   <View>
-                  <GlassButton onPress={closeReader} label={"Quran home"} style={{ width: 48, height: 48, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+                  <GlassButton onPress={closeReader} label={"Quran home"} style={{ width: control.round, height: control.round, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
                       <SymbolView name="chevron.backward" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                   </GlassButton>
                   </View>
                   {/* The contents: the system's pull-down menu from the title, as the reciters are. */}
-                  <Glass interactive style={{ flex: 1, height: 52, borderRadius: radius.pill, overflow: "hidden" }}>
+                  <Glass interactive style={{ flex: 1, height: control.roundLarge, borderRadius: radius.pill, overflow: "hidden" }}>
                     <GlassFade>
                     <NativeMenu
                       height={52}
@@ -935,7 +950,7 @@ function Reader({ display }: { display: Display }) {
                         />
                       }
                     >
-                      <View style={{ flex: 1, height: 52, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }} accessibilityLabel={`${pageTitle}, Juz ${juz}, page ${page}`} accessibilityHint="Opens the contents">
+                      <View style={{ flex: 1, height: control.roundLarge, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }} accessibilityLabel={`${pageTitle}, Juz ${juz}, page ${page}`} accessibilityHint="Opens the contents">
                         <Text variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3}>
                           {pageTitle}
                         </Text>
@@ -947,7 +962,7 @@ function Reader({ display }: { display: Display }) {
                     </GlassFade>
                   </Glass>
                   {/* Reading settings at the top right, as wide as back, so the title sits in the middle. */}
-                  <GlassButton onPress={() => setDisplayOpen(true)} label="Reading settings" style={{ width: 48, height: 48, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+                  <GlassButton onPress={() => setDisplayOpen(true)} label="Reading settings" style={{ width: control.round, height: control.round, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
                     <SymbolView name="gearshape.fill" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                   </GlassButton>
                 </View>
@@ -1042,12 +1057,12 @@ function Reader({ display }: { display: Display }) {
                           label="Peek at the next word"
                           hint="Hold to see the rest of the ayah"
                           longPressLabel="Peek at the rest of the ayah"
-                          style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}
+                          style={{ width: control.roundLarge, height: control.roundLarge, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}
                         >
                           <SymbolView name="eye.fill" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
                         </GlassButton>
                       ) : RECITATION_ENABLED && listening && hasListeningOrb ? null : RECITATION_ENABLED && canFollow && listening ? (
-                        <GlassButton onPress={toggleFollow} label="Stop listening" tint={micRed} style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+                        <GlassButton onPress={toggleFollow} label="Stop listening" tint={micRed} style={{ width: control.roundLarge, height: control.roundLarge, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
                           <SymbolView name="stop.fill" size={18} weight="semibold" tintColor={onMicRed} style={{ width: 22, height: 22 }} />
                         </GlassButton>
                       ) : RECITATION_ENABLED && canFollow ? (
@@ -1071,7 +1086,7 @@ function Reader({ display }: { display: Display }) {
                           />
                         </GlassPresence>
                       ) : (
-                        <View style={{ width: 52, height: 52 }} />
+                        <View style={{ width: control.roundLarge, height: control.roundLarge }} />
                       )}
                     </View>
                     {__DEV__ && follow.debug && listening ? (
@@ -1144,12 +1159,14 @@ ${follow.debug.heard || "(nothing yet)"}`}
         bookmarked={!!pageMark}
         onBookmark={bookmarkThisPage}
         onBookmarks={displayToBookmarks}
+        onClosed={displayClosed}
       />
       <PageColourPrompt visible={askColour} display={display} onDone={doneAskingColour} />
       <RangeTestSheet
         visible={rangeOpen}
         onClose={closeRange}
         onStart={startRange}
+        onClosed={rangeClosed}
       />
       <RangeTestSession range={testing} onClose={closeTest} />
     </View>

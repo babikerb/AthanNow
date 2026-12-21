@@ -21,7 +21,7 @@ import { surahWords } from '../../recitation/follow/words';
 import { holdRecitation, useRecitation } from '../../recitation/RecitationProvider';
 import { createTestVoice } from '../../recitation/testVoice';
 import { ensureFont, fetchMushafPage, glyph } from '../../utils/mushaf';
-import { arabicStyle, radius, space } from '../../theme/theme';
+import { arabicStyle, control, radius, space } from '../../theme/theme';
 import { GlassButton } from '../../design/Glass';
 import { SheetHeader } from '../Sheet';
 
@@ -726,7 +726,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
               onLongPress={() => follow.peek('ayah', hintEnd)}
               label="Peek at the next word"
               longPressLabel="Peek at the rest of the ayah"
-              style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}
+              style={{ width: control.roundLarge, height: control.roundLarge, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}
             >
               <SymbolView name="eye.fill" size={18} weight="semibold" tintColor={t.c.text} style={{ width: space.xxl, height: space.xxl }} />
             </GlassButton>
@@ -735,7 +735,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
                 {status}
               </Text>
             </View>
-            <GlassButton onPress={() => void skip()} label={showing ? 'On to the next round' : 'Skip this round'} style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}>
+            <GlassButton onPress={() => void skip()} label={showing ? 'On to the next round' : 'Skip this round'} style={{ width: control.roundLarge, height: control.roundLarge, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}>
               <SymbolView name="forward.end.fill" size={18} weight="semibold" tintColor={t.c.text} style={{ width: space.xxl, height: space.xxl }} />
             </GlassButton>
           </View>
