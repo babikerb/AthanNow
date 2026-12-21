@@ -57,7 +57,8 @@
     "web": "expo start --web",
     "tokens": "node scripts/sync-tokens.mjs",
     "tokens:check": "node scripts/sync-tokens.mjs --check",
-    "postinstall": "node scripts/fetch-sherpa-onnx.mjs"
+    "postinstall": "node scripts/fetch-sherpa-onnx.mjs",
+    "test": "node --import ./tests/register.mjs --test \"tests/*.test.ts\""
   },
   "expo": {
     "doctor": {

@@ -1,4 +1,4 @@
-import { SFSymbol } from 'sf-symbols-typescript';
+import type { SFSymbol } from 'sf-symbols-typescript';
 import { CalculationMethod, Coordinates, HighLatitudeRule, Madhab, PrayerTimes } from 'adhan';
 
 
@@ -84,7 +84,18 @@ export function getPrayerTimes(
   // Keeps Fajr/Isha sane in high-latitude regions where the sun never reaches the angle.
   params.highLatitudeRule = HighLatitudeRule.TwilightAngle;
 
-  const pTimes = new PrayerTimes(coordinates, date, params);
+  // Far north or south (above the Arctic Circle), the sun can stay up or down all day: some times
+  // don't exist, or come out of order. There, as scholars advise, the times are those of the nearest
+  // latitude where the sun still rises and sets each day.
+  const valid = (t: PrayerTimes) => {
+    const list = [t.fajr, t.sunrise, t.dhuhr, t.asr, t.maghrib, t.isha].map((d) => d.getTime());
+    return list.every(Number.isFinite) && list.every((v, i) => i === 0 || v > list[i - 1]);
+  };
+  let pTimes = new PrayerTimes(coordinates, date, params);
+  for (const limit of [65, 60, 55, 50]) {
+    if (valid(pTimes) || Math.abs(coords.latitude) <= limit) break;
+    pTimes = new PrayerTimes(new Coordinates(Math.sign(coords.latitude) * limit, coords.longitude), date, params);
+  }
 
   const rows = [
     { id: 'fajr', label: 'Fajr', time: pTimes.fajr },
@@ -104,7 +115,7 @@ export function getPrayerTimes(
   if (nextPrayerKey === 'none' || !nextPrayerTime) {
     const tomorrow = new Date(date);
     tomorrow.setDate(tomorrow.getDate() + 1);
-    const tomorrowTimes = new PrayerTimes(coordinates, tomorrow, params);
+    const tomorrowTimes = new PrayerTimes(new Coordinates(pTimes.coordinates.latitude, coords.longitude), tomorrow, params);
     nextPrayerTime = tomorrowTimes.fajr;
     nextPrayerName = 'fajr';
   }
