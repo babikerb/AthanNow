@@ -565,7 +565,7 @@ function AthanSoundSheet({ visible, onClose }: { visible: boolean; onClose: () =
                 accessibilityState={{ selected: selected === v.id }}
                 style={({ pressed }) => [styles.soundRow, pressed && { backgroundColor: dt.c.surface2 }]}
               >
-                <Pressable onPress={withTap(() => toggle(v))} hitSlop={8} accessibilityRole="button" accessibilityLabel={isPlaying ? `Stop ${v.name}` : `Play ${v.name}`}>
+                <Pressable onPress={withTap(() => toggle(v))} hitSlop={10} accessibilityRole="button" accessibilityLabel={isPlaying ? `Stop ${v.name}` : `Play ${v.name}`}>
                   <SymbolView name={isPlaying ? 'stop.circle.fill' : 'play.circle.fill'} size={22} tintColor={isPlaying ? dt.c.accent : dt.c.textSecondary} style={{ width: 24, height: 24 }} />
                 </Pressable>
                 <View style={{ flex: 1 }}>

@@ -110,14 +110,14 @@ const TITLES = SURAHS.map((s) => s.transliteration);
 // The page is as large as it can be, laid out as printed: a running header just under the top edge
 // (the surahs, the juz) and the page number at the foot, the page between. Tapping it brings the
 // top bar and the player over it; tap again for the page alone.
-// The top bar shown over the page: 44 high, 4 below the status bar.
-const TOP_BAR = 4 + 52;
+// The top bar shown over the page: its round glass buttons, just below the status bar.
+const TOP_BAR = space.xs + control.roundLarge;
 const HEAD = 26;
 const FOOT = 34;
-const PAGE_GAP = 4;
+const PAGE_GAP = space.xs;
 /** The listening capsule's height (ListeningOrbView frames itself 52 points tall, as the round buttons
  *  beside it): set on its view too, so it centres in the row instead of hanging from the top. */
-const ORB_HEIGHT = 52;
+const ORB_HEIGHT = control.roundLarge;
 /** The orb's deep glass, its lights, and its core, as it draws them. */
 const ORB_COLORS = [palette.voiceOrb.deep, palette.voiceOrb.violet, palette.voiceOrb.blue, palette.voiceOrb.cyan, palette.voiceOrb.pink, palette.voiceOrb.core];
 /** A row narrower than this (a small phone, or Display Zoom) has its longest choice in fewer words. */
