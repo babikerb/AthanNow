@@ -116,6 +116,7 @@ const NativeModule =
         ayah: (surah: number, ayah: number) => { arabic: string; translation: string };
         copyText?: (text: string) => void;
         drawsFlowHead?: () => boolean;
+        passageWords?: (fromSurah: number, fromAyah: number, toSurah: number, toAyah: number) => Promise<{ surah: number; ayah: number; word: number; glyph: string; text: string; font: string }[]>;
         requestReview?: () => void;
         passageImageFile?: (surah: number, from: number, to: number, title: string, background: string, ink: string, accent: string, dark: boolean) => Promise<string | null>;
         shareAyah?: (surah: number, ayah: number, title: string, asImage: boolean, background: string, ink: string, accent: string, dark: boolean) => void;
@@ -194,6 +195,17 @@ export async function pageImageFile(opts: { page: number; width: number; height:
   if (!NativeModule?.pageImageFile) return null;
   try {
     return await NativeModule.pageImageFile(opts.page, opts.width, opts.height, opts.colors.bg, opts.colors.text, opts.colors.accent, opts.dark);
+  } catch {
+    return null;
+  }
+}
+
+/** A passage's words from the bundled mushaf, each with its page font's name (empty without it: set it
+ *  in HAFS_FONT from its text). Null on builds without it. */
+export async function passageWords(from: { surah: number; ayah: number }, to: { surah: number; ayah: number }) {
+  if (!NativeModule?.passageWords) return null;
+  try {
+    return await NativeModule.passageWords(from.surah, from.ayah, to.surah, to.ayah);
   } catch {
     return null;
   }

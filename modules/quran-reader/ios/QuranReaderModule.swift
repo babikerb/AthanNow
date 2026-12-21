@@ -23,6 +23,41 @@ public class QuranReaderModule: Module {
       ]
     }
 
+    /// A passage's words in mushaf order (each ayah's end marker after its words), from the bundled
+    /// pages: each with its glyph and the name of its page's font, once the font is had (a few seconds
+    /// at most; the app's cache keeps it after). Without the font (offline, never opened), the name is
+    /// empty and the word is set in KFGQPC Hafs from its text.
+    AsyncFunction("passageWords") { (fromSurah: Int, fromAyah: Int, toSurah: Int, toAyah: Int) async -> [[String: Any]] in
+      MushafStore.shared.load()
+      let store = MushafStore.shared
+      let lo = fromSurah * 1000 + fromAyah
+      let hi = toSurah * 1000 + toAyah
+      guard let first = store.ayahPage[lo], let last = store.ayahPage[hi] ?? store.ayahPage[lo] else { return [] }
+      let pages = Array(first...min(604, max(first, last + 1)))
+      await MainActor.run { pages.forEach { PageFonts.shared.ensure($0) } }
+      for _ in 0..<60 {
+        let ready = await MainActor.run {
+          pages.allSatisfy { PageFonts.shared.metrics($0) != nil || PageFonts.shared.failed.contains($0) }
+        }
+        if ready { break }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+      }
+      let names: [Int: String] = await MainActor.run {
+        Dictionary(uniqueKeysWithValues: pages.compactMap { p in PageFonts.shared.metrics(p).map { (p, $0.name) } })
+      }
+      var out: [[String: Any]] = []
+      for p in pages {
+        guard let page = store.page(p) else { continue }
+        for line in page.lines {
+          guard case let .words(list, _) = line else { continue }
+          for w in list where w.ayahKey >= lo && w.ayahKey <= hi {
+            out.append(["surah": w.surah, "ayah": w.ayah, "word": w.word, "glyph": w.glyph, "text": w.text, "font": names[p] ?? ""])
+          }
+        }
+      }
+      return out
+    }
+
     /// The scrolling layouts draw their own running head and page number (the app drew them before).
     Function("drawsFlowHead") { true }
 

@@ -3,7 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Animated, AppState, Easing, Pressable, ScrollView, StyleSheet, Text as RNText, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ayahText } from 'quran-reader';
+import { ayahText, HAFS_FONT, passageWords } from 'quran-reader';
 import { micCue } from 'recitation-mic';
 import { getSurah } from '../../data/surahs';
 import { Button } from '../../design/Button';
@@ -74,7 +74,8 @@ const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 type Result = { kind: 'clean' | 'missed' | 'wrong' | 'skipped'; slips: number; peeks: number; /** The first word slipped on. */ at?: AyahRef & { word: number } };
 /** A word of a round's passage, as printed. */
 type CardWord = { surah: number; ayah: number; pos: number; glyph: string; font: string; end: boolean };
-type Round = { start: AyahRef; end: AyahRef; words: CardWord[] };
+/** `missing`: its words couldn't be had (offline, on a build without the pages in it). */
+type Round = { start: AyahRef; end: AyahRef; words: CardWord[]; missing?: boolean };
 const wordKey = (s: number, a: number, p: number) => s * 1_000_000 + a * 1000 + p;
 
 const placeOf = (r: Round) => {
@@ -91,6 +92,13 @@ const resultLabel = (r: Result) =>
  * page's QCF font, the reader's own faces. Its pages fetched, and their fonts loaded.
  */
 async function mushafWords(start: AyahRef, end: AyahRef): Promise<CardWord[]> {
+  // The reader's own pages, in the app: no connection needed (the page's font, where it's never been
+  // had, gives way to KFGQPC Hafs).
+  const own = await passageWords(start, end);
+  if (own) {
+    return own.map((w) => ({ surah: w.surah, ayah: w.ayah, pos: w.word, glyph: w.font ? w.glyph : w.text, font: w.font || HAFS_FONT, end: w.word === 0 }));
+  }
+  // Builds before it: the pages online.
   const from = pageOfAyah(start.surah, start.ayah);
   const to = Math.min(TOTAL_PAGES, pageOfAyah(end.surah, end.ayah) + 1);
   const key = (s: number, a: number) => s * 1000 + a;
@@ -133,6 +141,8 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   const page = React.useRef(new Animated.Value(1)).current;
   const going = React.useRef(false);
   const [voice] = useState(createTestVoice);
+  // The round's words couldn't be had: said so, with a way to try again.
+  const [stuck, setStuck] = useState(false);
   // The recitation the reader was listening to stays paused for the whole test: only the test's own
   // ayahs are heard.
   const on = !!range;
@@ -189,8 +199,13 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     setCounting(null);
     // The passage's lines come in, then its opening.
     await wait(LEAD_FIRST_MS);
-    while (live() && !roundsNow.current[at]?.words.length) await wait(120);
+    while (live() && !roundsNow.current[at]?.words.length && !roundsNow.current[at]?.missing) await wait(120);
     if (!live()) return;
+    if (!roundsNow.current[at]?.words.length) {
+      setCount(null);
+      setStuck(true);
+      return;
+    }
     let n = 0;
     const write = (k: number) => {
       if (live()) setCount((n = k));
@@ -336,6 +351,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     setIndex(0);
     setShowing(null);
     setReady(-1);
+    setStuck(false);
     setRounds(out);
     page.setValue(1);
     if (out.length && !mutedNow.current) voice.prepare(reciterNow.current, out[0].start.surah);
@@ -344,7 +360,8 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     for (let k = 0; k < out.length; k++) {
       const got = await mushafWords(out[k].start, out[k].end).catch(() => [] as CardWord[]);
       if (open.current !== id) return;
-      setRounds((rs) => (rs[k] && rs[k].start === out[k].start ? rs.map((x, j) => (j === k ? { ...x, words: got } : x)) : rs));
+      if (!got.length) roundsNow.current = roundsNow.current.map((x, j) => (j === k ? { ...x, missing: true } : x));
+      setRounds((rs) => (rs[k] && rs[k].start === out[k].start ? rs.map((x, j) => (j === k ? { ...x, words: got, missing: !got.length } : x)) : rs));
     }
   }, [lead, page, voice]);
 
@@ -671,7 +688,15 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
         <View style={{ flex: 1, paddingHorizontal: t.spacing.lg, paddingBottom: insets.bottom + t.spacing.md }}>
           <Animated.View style={{ flex: 1, opacity: page }}>
             <ScrollView ref={scroller} onLayout={(e) => (layout.current.view = e.nativeEvent.layout.height)} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingVertical: t.spacing.lg }} showsVerticalScrollIndicator={false}>
-              {round ? (
+              {stuck ? (
+                <View style={{ alignItems: 'center', gap: t.spacing.lg, paddingHorizontal: t.spacing.xl }}>
+                  <SymbolView name="wifi.slash" size={28} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
+                  <Text variant="body" color="textSecondary" style={{ textAlign: 'center' }}>
+                    This passage needs a connection the first time. Check you're online and try again.
+                  </Text>
+                  <Button label="Try again" onPress={() => range && void plan(range)} />
+                </View>
+              ) : round ? (
                 // The passage fades in once the count has gone (over its skeleton, if its page is still coming).
                 <FadeIn key={round.words.length ? 'words' : 'coming'} when={counting == null}>
                   {words.laid}

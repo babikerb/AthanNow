@@ -37,13 +37,20 @@ import { configureNotificationHandler } from './src/utils/notifications';
 configureNotificationHandler();
 
 // Screens
-import AthanScreen from './src/screens/AthanScreen';
-import QiblaScreen from './src/screens/QiblaScreen';
+import AthanTab from './src/screens/AthanScreen';
+import QiblaTab from './src/screens/QiblaScreen';
+import { guarded } from './src/components/ErrorBoundary';
 import { RECITATION_ENABLED } from './src/config/features';
-import MushafScreen from './src/screens/MushafScreen';
+import MushafTab from './src/screens/MushafScreen';
 import { RecitationProvider } from './src/recitation/RecitationProvider';
 import { useImmersive } from './src/navigation/immersive';
-import SettingsScreen from './src/screens/SettingsScreen';
+import SettingsTab from './src/screens/SettingsScreen';
+
+// Each tab on its own: one that fails to draw says so, and the others carry on.
+const AthanScreen = guarded(AthanTab, 'Home');
+const MushafScreen = guarded(MushafTab, 'Quran');
+const QiblaScreen = guarded(QiblaTab, 'Qibla');
+const SettingsScreen = guarded(SettingsTab, 'Settings');
 import { noteAppOpened } from './src/utils/review';
 
 const Tab = createNativeBottomTabNavigator();
