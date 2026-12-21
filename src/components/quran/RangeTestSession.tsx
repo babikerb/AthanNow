@@ -18,7 +18,7 @@ import { loadHistory } from '../../recitation/follow/history';
 import { noteGoodMoment } from '../../utils/review';
 import { useFollowAlong } from '../../recitation/follow/useFollowAlong';
 import { surahWords } from '../../recitation/follow/words';
-import { useRecitation } from '../../recitation/RecitationProvider';
+import { holdRecitation, useRecitation } from '../../recitation/RecitationProvider';
 import { createTestVoice } from '../../recitation/testVoice';
 import { ensureFont, fetchMushafPage, glyph } from '../../utils/mushaf';
 import { arabicStyle, radius, space } from '../../theme/theme';
@@ -133,6 +133,14 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   const page = React.useRef(new Animated.Value(1)).current;
   const going = React.useRef(false);
   const [voice] = useState(createTestVoice);
+  // The recitation the reader was listening to stays paused for the whole test: only the test's own
+  // ayahs are heard.
+  const on = !!range;
+  useEffect(() => {
+    if (!on) return;
+    holdRecitation(true);
+    return () => holdRecitation(false);
+  }, [on]);
   const [muted, setMuted] = useState(false);
   const mutedNow = React.useRef(muted);
   useEffect(() => {

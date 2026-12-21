@@ -81,6 +81,16 @@ export function pauseRecitation() {
   pauseHandler?.();
 }
 
+// Held while a memory test is open: the test plays its own ayahs, and the recitation stays paused under
+// it, whatever would start it again (the audio session coming back after the microphone, the lock
+// screen, headphones). Let go as the test closes; it stays paused until it's played.
+let holding = false;
+let holdHandler: (() => void) | null = null;
+export function holdRecitation(on: boolean) {
+  holding = on;
+  if (on) holdHandler?.();
+}
+
 const ARTWORK = Image.resolveAssetSource(require('../../assets/icon.png')).uri;
 const AUDIO_MODE = { playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' } as const;
 // A repeated ayah's loop is timed once it's this close to its end (statuses arrive every 100 ms, too
@@ -110,6 +120,7 @@ async function retry(fn: () => unknown, aborted: () => boolean, attempts = 4): P
 }
 
 async function startPlayback(player: AudioPlayer, aborted: () => boolean) {
+  if (holding) return;
   // Heard again (the Bismillah's end silences it before the surah starts).
   try {
     player.volume = 1;
@@ -295,6 +306,16 @@ export function RecitationProvider({ children }: { children: React.ReactNode }) 
   // repeated ayah's loop, and what happens at the end.
   useEffect(() => {
     const sub = player.addListener('playbackStatusUpdate', (st) => {
+      if (holding) {
+        if (st.playing) {
+          try {
+            player.pause();
+          } catch {
+            // already stopped
+          }
+        }
+        return;
+      }
       const have = loaded.current;
       if (!have || (wanted.current && have.key !== wanted.current)) return;
       const L = live.current;
@@ -414,6 +435,7 @@ export function RecitationProvider({ children }: { children: React.ReactNode }) 
 
   // Play/pause intent -> player.
   useEffect(() => {
+    if (holding && isPlaying) return void setIsPlaying(false);
     if (!loaded.current || pendingSeek.current) return;
     const n = request.current;
     if (isPlaying && !status.playing) startPlayback(player, () => request.current !== n);
@@ -422,7 +444,7 @@ export function RecitationProvider({ children }: { children: React.ReactNode }) 
 
   // Player -> intent, for pauses that didn't come from the app (the lock screen, a call, headphones).
   useEffect(() => {
-    if (!loaded.current || pendingSeek.current || settling.current || loading || !status.isLoaded || status.isBuffering || status.didJustFinish) return;
+    if (holding || !loaded.current || pendingSeek.current || settling.current || loading || !status.isLoaded || status.isBuffering || status.didJustFinish) return;
     if (status.playing !== isPlaying) setIsPlaying(status.playing);
   }, [status.playing]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -481,10 +503,20 @@ export function RecitationProvider({ children }: { children: React.ReactNode }) 
   const pause = useCallback(() => setIsPlaying(false), []);
   useEffect(() => {
     pauseHandler = pause;
+    holdHandler = () => {
+      request.current += 1;
+      setIsPlaying(false);
+      try {
+        player.pause();
+      } catch {
+        // already stopped
+      }
+    };
     return () => {
       pauseHandler = null;
+      holdHandler = null;
     };
-  }, [pause]);
+  }, [pause, player]);
 
   const stop = useCallback(() => {
     request.current += 1;
