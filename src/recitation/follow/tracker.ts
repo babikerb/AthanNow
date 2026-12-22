@@ -234,9 +234,14 @@ export class Tracker {
     }
     for (const [e, s] of cur) if (s.kind === "ok") this.seen.add(e);
     const okBefore = (e: number) => final || this.prev.get(e)?.kind === "ok" || quick.has(e);
-    // A word already passed over but heard properly now (twice) was not missed after all.
+    // A word already passed over but heard properly now (twice) was not missed after all. In a skipped
+    // stretch, only if the word after it was heard too: the words really said are heard in order. One
+    // word alone is the same word said again further on (the لم of a skipped لم يلد heard in the ولم
+    // يكن said next, the عذاب of a skipped ayah in the next one's), and the stretch would show with a
+    // hole in it.
+    const alone = (e: number) => this.status[e] === "missed" && this.runAt(e) >= Tracker.RUN && cur.get(e + 1)?.kind !== "ok";
     for (const [e, s] of cur) {
-      if (s.kind === "ok" && e < this.cursor && this.status[e] !== "ok" && this.status[e] !== "todo" && !this.harakat.has(e) && okBefore(e)) {
+      if (s.kind === "ok" && e < this.cursor && this.status[e] !== "ok" && this.status[e] !== "todo" && !this.harakat.has(e) && okBefore(e) && !alone(e)) {
         this.status[e] = "ok";
         this.heardAs.delete(e);
         this.letters.delete(e);
@@ -412,6 +417,18 @@ export class Tracker {
       const best = this.best.get(e) ?? 0;
       const [as, count] = this.mostHeardAs(e);
       const same = count >= Tracker.JUDGE_HEARINGS && count >= hits * Tracker.SAME_SHARE;
+      // A haraka said wrong is marked from the vowels, which these hearings can't hear: theirs to keep.
+      if (this.harakat.has(e)) continue;
+      // Heard as the word's plain spelling, the way the model writes it, is the word said right: the
+      // mushaf writes some words with a letter fewer (داود as دَاوُۥدَ, يحيي as يُحْىِ, النبيين), or
+      // with ص for the س that is read (يبسط as يَبْصُۜطُ).
+      if (as && as === this.plainKey(e)) {
+        if (st !== "ok" && !(st === "missed" && this.runAt(e) >= Tracker.RUN)) {
+          this.status[e] = "unsure";
+          this.heardAs.delete(e);
+        }
+        continue;
+      }
       if (st === "ok" || st === "unsure") {
         // One letter said for another it's often said for, the same way in most hearings and never
         // heard right: a harf said wrong, however alike the rest of the word.
@@ -581,6 +598,14 @@ export class Tracker {
   /** The prompt for a second hearing: the expected words before `from`, as the model writes them. */
   promptBefore(from: number, count = 12): string {
     return this.words.slice(Math.max(0, from - count), from).map((w) => w.heard).join(" ");
+  }
+
+  /** A word's skeleton as the model writes it (its plain spelling). */
+  private plainKeys = new Map<number, string>();
+  private plainKey(e: number): string {
+    let k = this.plainKeys.get(e);
+    if (k == null) this.plainKeys.set(e, (k = skeletons(this.words[e].heard).join("")));
+    return k;
   }
 
   private runAt(e: number): number {

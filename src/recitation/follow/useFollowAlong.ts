@@ -377,11 +377,14 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
             checkTo(tr.cursor, got.total, got.level < QUIET);
             if (vibrate.current && session.hearings > before) {
               // A word missed or changed: the warning. A haraka said wrong: a lighter tap of its own.
-              const slips = slipCount(settledStatus(tr.status, false).map((x, i) => (tr.harakat.has(i) ? 'ok' : x)));
+              // Felt when it shows (settled), not before: a tap for a mark that isn't there yet reads as a glitch.
+              const settled = settledStatus(tr.status, false);
+              const slips = slipCount(settled.map((x, i) => (tr.harakat.has(i) ? 'ok' : x)));
+              const vowelsShown = [...tr.harakat.keys()].filter((i) => settled[i] === 'wrong').length;
               if (slips > slipsFelt) haptic.warning();
-              else if (tr.harakat.size > harakatFelt) haptic.medium();
+              else if (vowelsShown > harakatFelt) haptic.medium();
               slipsFelt = slips;
-              harakatFelt = tr.harakat.size;
+              harakatFelt = vowelsShown;
               if (tr.begun >= 0 && tr.placed === false && got.level >= QUIET) {
                 if (++offFor === OFF_AFTER) haptic.warning();
               } else if (tr.placed) offFor = 0;

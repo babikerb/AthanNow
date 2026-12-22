@@ -17,8 +17,11 @@ export function settledStatus(status: Status[], final: boolean): Status[] {
     if (out[i] !== 'missed' && out[i] !== 'wrong') continue;
     let end = i;
     while (end < out.length && (status[end] === 'missed' || status[end] === 'wrong')) end++;
+    // Said after it: words heard (right, or not sure), up to where the reciter has reached. A slip
+    // after those doesn't take it back: once a mark has shown, it stays (it flickered off and on again
+    // when the next mistake came within three words of it).
     let ok = 0;
-    for (let k = end; k < status.length && k < end + SHOW_AFTER; k++) if (status[k] === 'ok') ok++;
+    for (let k = end; k < status.length && status[k] !== 'todo' && ok < SHOW_AFTER; k++) if (status[k] === 'ok' || status[k] === 'unsure') ok++;
     if (ok < SHOW_AFTER) for (let k = i; k < end; k++) out[k] = 'unsure';
     i = end - 1;
   }
