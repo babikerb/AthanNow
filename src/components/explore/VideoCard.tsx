@@ -22,6 +22,8 @@ type VideoCardT = Extract<Card, { kind: 'video' }>;
 /** A talk longer than this plays a part of itself in the feed, this long. */
 const LONG_S = 6 * 60;
 const PART_S = 150;
+/** How soon a clip that stopped by itself is started again. */
+const RESUME_MS = 250;
 
 /**
  * The part of a long talk the feed plays: somewhere in its first half, after its opening (the
@@ -55,7 +57,8 @@ function Clip({ card, active, bottom, muted, onProgress, onReplay }: CardProps<V
   const source = { uri: v.url, useCaching: !v.auto, metadata: { title: v.title, artist: v.by ?? 'IslamHouse' } };
   const player = useVideoPlayer(source, (p) => {
     p.timeUpdateEventInterval = 0.5;
-    p.bufferOptions = { preferredForwardBufferDuration: 8, waitsToMinimizeStalling: false };
+    // The system waits out a stall and carries on (without it, a stall pauses the clip for good).
+    p.bufferOptions = { preferredForwardBufferDuration: 8, waitsToMinimizeStalling: true };
   });
   const { status } = useEvent(player, 'statusChange', { status: player.status });
   const [paused, setPaused] = useState(false);
@@ -75,13 +78,27 @@ function Clip({ card, active, bottom, muted, onProgress, onReplay }: CardProps<V
   useEffect(() => {
     if (!active) setPaused(false);
   }, [active]);
-  const playing = active && !paused && status === 'readyToPlay';
+  // Plays whenever it's the card on screen and not paused by a tap, as Reels does: asked to play as
+  // soon as it's on screen (it starts once it can), and asked again if anything else stops it (a
+  // stall, the card beside it taking the sound, a seek), so it never sits still until tapped twice.
+  const want = active && !paused && !whole;
+  const wantRef = useRef(want);
+  wantRef.current = want;
   useEffect(() => {
-    if (playing) {
+    if (want) {
       pauseRecitation();
       player.play();
-    } else player.pause();
-  }, [playing, player]);
+    } else if (!whole) player.pause();
+  }, [want, whole, player]);
+  useEffect(() => {
+    if (status === 'readyToPlay' && wantRef.current && !player.playing) player.play();
+  }, [status, player]);
+  useEventListener(player, 'playingChange', ({ isPlaying }) => {
+    if (isPlaying || !wantRef.current) return;
+    setTimeout(() => {
+      if (wantRef.current && !player.playing) player.play();
+    }, RESUME_MS);
+  });
   useEffect(() => {
     player.muted = muted;
   }, [muted, player]);
