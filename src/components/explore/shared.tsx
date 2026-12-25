@@ -51,7 +51,7 @@ export function SideAction({ name, label, onPress, on, caption }: { name: SFSymb
   }, [on, pop, t.reduceMotion]);
   return (
     <PressableScale haptic={on ? 'select' : 'light'} onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={on != null ? { selected: on } : undefined}>
-      <View style={{ minWidth: control.touch, minHeight: control.touch, alignItems: 'center', justifyContent: 'center', gap: space.xxs }}>
+      <View style={{ width: control.touch, height: control.touch, alignItems: 'center', justifyContent: 'center', gap: space.xxs }}>
         <Animated.View style={{ transform: [{ scale: pop }] }}>
           <SymbolView name={name} size={22} tintColor={t.c.text} style={{ width: space.xxl, height: space.xxl }} />
         </Animated.View>
@@ -67,7 +67,11 @@ export function SideAction({ name, label, onPress, on, caption }: { name: SFSymb
 
 /** Room the cards leave at their foot on the right, for the glass pill of Save and sound. */
 export const RAIL_W = control.touch + space.lg;
-export const RAIL_H = control.touch * 2 + space.xxl;
+/** The pill's own size, set rather than measured: the system's glass view doesn't size to what it holds,
+ *  and left to itself it ran from Save down past the foot of the screen, the sound off the bottom. */
+const PILL_W = control.touch + space.xs;
+const PILL_H = control.touch * 2 + space.xs * 2 + space.xxs;
+export const RAIL_H = PILL_H;
 
 /**
  * Save and sound in one glass pill, in one place for every card (drawn over the feed, not with each
@@ -77,8 +81,8 @@ export const RAIL_H = control.touch * 2 + space.xxl;
 export function SideRail({ bottom, saved, onSave, muted, onMute, sound }: { bottom: number; saved: boolean; onSave: () => void; muted: boolean; onMute: () => void; sound: boolean }) {
   const t = useTheme();
   return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', right: t.spacing.md, bottom }}>
-      <Glass style={{ width: control.touch + space.xs, borderRadius: radius.pill, borderCurve: 'continuous', paddingVertical: space.xs, alignItems: 'center', gap: space.xxs }}>
+    <View pointerEvents="box-none" style={{ position: 'absolute', right: t.spacing.md, bottom, width: PILL_W, height: PILL_H }}>
+      <Glass style={{ width: PILL_W, height: PILL_H, borderRadius: radius.pill, borderCurve: 'continuous', paddingVertical: space.xs, alignItems: 'center', justifyContent: 'center', gap: space.xxs, overflow: 'hidden' }}>
         <SideAction name={saved ? 'bookmark.fill' : 'bookmark'} label={saved ? 'Saved. Remove from Saved' : 'Save'} caption={saved ? 'Saved' : 'Save'} on={saved} onPress={onSave} />
         <View pointerEvents={sound ? 'auto' : 'none'} style={{ opacity: sound ? 1 : 0 }} accessibilityElementsHidden={!sound} importantForAccessibility={sound ? 'auto' : 'no-hide-descendants'}>
           <SideAction name={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'} label={muted ? 'Sound on' : 'Sound off'} onPress={onMute} />
