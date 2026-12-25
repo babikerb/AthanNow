@@ -10,7 +10,16 @@ export type Topic =
   | 'character' | 'family' | 'repentance' | 'gratitude' | 'provision' | 'charity' | 'worship'
   | 'remembrance' | 'reflection' | 'protection' | 'night' | 'friday' | 'ramadan' | 'hajj' | 'muharram';
 
-export type Video = { id: number; title: string; by: string | null; url: string; image: string | null; topics: Topic[] };
+export type Video = {
+  id: number;
+  title: string;
+  by: string | null;
+  url: string;
+  image: string | null;
+  topics: Topic[];
+  /** From IslamHouse's full list, fetched (not one of the clips picked by hand): ranked a little lower. */
+  auto?: boolean;
+};
 
 export type Passage = { surah: number; from: number; to: number; topics: Topic[] };
 

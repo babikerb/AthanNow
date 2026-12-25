@@ -3,10 +3,15 @@
  * and hadiths, in an order learned on the phone from what's watched (src/explore/rank.ts). Swiping up
  * brings the next; the card on screen plays, and nothing plays while the tab is away or the app closed.
  * The tab bar shrinks as the feed scrolls (App.tsx), as the system's own apps do.
+ *
+ * Saved works as it does in the short-video apps: Save on a card keeps it (a "Saved" note with View
+ * says so), and Saved at the top opens them as a grid of covers, newest first; a cover plays the
+ * saved cards full screen from that one, to swipe through.
  */
 import { useIsFocused } from '@react-navigation/native';
+import { SymbolView, type SFSymbol } from 'expo-symbols';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, FlatList, ScrollView, View, type ViewToken } from 'react-native';
+import { AppState, FlatList, Image, Modal, Pressable, ScrollView, Text as RNText, View, useWindowDimensions, type ViewToken } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HadithCard } from '../components/explore/HadithCard';
@@ -14,21 +19,23 @@ import { RecitationCard } from '../components/explore/RecitationCard';
 import type { CardProps } from '../components/explore/shared';
 import { VideoCard } from '../components/explore/VideoCard';
 import { Sheet } from '../components/Sheet';
+import { Button } from '../design/Button';
+import { Glass, GLASS_FORM_MS } from '../design/Glass';
+import { haptic } from '../design/haptics';
 import { IconButton } from '../design/IconButton';
-import { ListGroup, ListRow } from '../design/List';
 import { Text } from '../design/Text';
 import { SchemeOverride, useTheme } from '../design/theme';
 import { getSurah } from '../data/surahs';
 import type { Card } from '../explore/cards';
 import { SKIP_MS } from '../explore/rank';
-import { recordWatch, toggleSaved, useSaved } from '../explore/store';
+import { isSaved, recordWatch, toggleSaved, useSaved } from '../explore/store';
 import { useFeed } from '../explore/useFeed';
 import { useFocusedStatusBar } from '../hooks/useStatusBar';
 import { useRecitation } from '../recitation/RecitationProvider';
 import { getReciter } from '../recitation/reciters';
-import { control } from '../theme/theme';
+import { arabicStyle, control, radius, space } from '../theme/theme';
 
-/** What a card is, in a word or two, for the saved list. */
+/** What a card is, in a few words: for VoiceOver on the saved grid. */
 export function cardTitle(card: Card): { title: string; subtitle: string } {
   if (card.kind === 'video') return { title: card.video.title, subtitle: card.video.by ?? 'IslamHouse' };
   if (card.kind === 'recitation') {
@@ -56,65 +63,75 @@ export default function ExploreScreen() {
   );
 }
 
-function Explore() {
+type PagerProps = {
+  cards: Card[];
+  /** The card to open at. */
+  start?: number;
+  /** On screen, the app open: the card in view plays. */
+  live: boolean;
+  top: number;
+  bottom: number;
+  muted: boolean;
+  onMute: () => void;
+  onIndex?: (index: number) => void;
+  /** A card saved (not unsaved) from here. */
+  onSaved?: (card: Card) => void;
+};
+
+/** Cards a screen each, swiped through; the one in view plays, and how it's watched is learned. */
+function Pager({ cards, start = 0, live, top, bottom, muted, onMute, onIndex, onSaved }: PagerProps) {
   const t = useTheme();
-  const insets = useSafeAreaInsets();
-  const focused = useIsFocused();
-  const appActive = useAppActive();
-  useFocusedStatusBar('light');
-  const { reciter } = useRecitation();
-  const { cards, ready, reached, insertAfter } = useFeed(reciter.id);
   const saved = useSaved();
   const [height, setHeight] = useState(0);
-  const [index, setIndex] = useState(0);
-  const [muted, setMuted] = useState(false);
-  const [savedOpen, setSavedOpen] = useState(false);
-  const list = useRef<FlatList<Card>>(null);
+  const [index, setIndex] = useState(start);
 
   // How the card on screen is being watched, learned from as it leaves.
   const watch = useRef<{ card: Card | null; since: number; fraction: number; replays: number }>({ card: null, since: 0, fraction: 0, replays: 0 });
-  const watching = focused && appActive;
-  const savedNow = useRef(saved);
-  savedNow.current = saved;
   const settle = useCallback(() => {
     const w = watch.current;
     if (w.card && w.since) {
       const ms = Date.now() - w.since;
       // Just passing through on the way to another (a fast swipe past several) isn't a skip.
-      if (ms >= SKIP_MS / 4) recordWatch(w.card, { ms, fraction: w.fraction, replays: w.replays, saved: savedNow.current.some((c) => c.id === w.card!.id) });
+      if (ms >= SKIP_MS / 4) recordWatch(w.card, { ms, fraction: w.fraction, replays: w.replays, saved: isSaved(w.card.id) });
     }
     watch.current = { card: null, since: 0, fraction: 0, replays: 0 };
   }, []);
   const current = cards[index];
   useEffect(() => {
-    if (!watching || !current) return;
+    if (!live || !current) return;
     watch.current = { card: current, since: Date.now(), fraction: 0, replays: 0 };
     return settle;
-  }, [current, watching, settle]);
+  }, [current, live, settle]);
 
+  const onIndexRef = useRef(onIndex);
+  onIndexRef.current = onIndex;
   const onViewable = useRef(({ viewableItems }: { viewableItems: ViewToken<Card>[] }) => {
     const v = viewableItems.find((x) => x.isViewable && x.index != null);
-    if (v?.index != null) setIndex(v.index);
+    if (v?.index != null) {
+      setIndex(v.index);
+      onIndexRef.current?.(v.index);
+    }
   }).current;
-  useEffect(() => {
-    if (cards.length) reached(index);
-  }, [index, cards.length, reached]);
-
-  const top = insets.top + control.bar + t.spacing.sm;
-  const bottom = insets.bottom + control.bar + t.spacing.lg;
 
   const renderItem = useCallback(
     ({ item, index: i }: { item: Card; index: number }) => {
+      const on = saved.some((c) => c.id === item.id);
       const props: Omit<CardProps, 'card'> = {
-        active: i === index && watching,
+        active: i === index && live,
         near: Math.abs(i - index) <= 1,
         height,
         top,
         bottom,
         muted,
-        onMute: () => setMuted((m) => !m),
-        saved: saved.some((c) => c.id === item.id),
-        onSave: () => toggleSaved(item),
+        onMute,
+        saved: on,
+        onSave: () => {
+          toggleSaved(item);
+          if (!on) {
+            haptic.success();
+            onSaved?.(item);
+          }
+        },
         onProgress: (f) => {
           if (watch.current.card?.id === item.id) watch.current.fraction = Math.max(watch.current.fraction, f);
         },
@@ -126,23 +143,17 @@ function Explore() {
       if (item.kind === 'recitation') return <RecitationCard card={item} {...props} />;
       return <HadithCard card={item} {...props} />;
     },
-    [index, watching, height, top, bottom, muted, saved],
+    [index, live, height, top, bottom, muted, onMute, saved, onSaved],
   );
-
-  const openSaved = (card: Card) => {
-    setSavedOpen(false);
-    insertAfter(index, card);
-    setTimeout(() => list.current?.scrollToIndex({ index: index + 1, animated: true }), 350);
-  };
 
   return (
     <View style={{ flex: 1, backgroundColor: t.c.bg }} onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))}>
-      {height > 0 && ready ? (
+      {height > 0 ? (
         <FlatList
-          ref={list}
           data={cards}
           keyExtractor={(c, i) => `${c.id}:${i}`}
           renderItem={renderItem}
+          initialScrollIndex={start}
           pagingEnabled
           decelerationRate="fast"
           showsVerticalScrollIndicator={false}
@@ -156,42 +167,174 @@ function Explore() {
           removeClippedSubviews
         />
       ) : null}
+    </View>
+  );
+}
+
+function Explore() {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
+  const appActive = useAppActive();
+  useFocusedStatusBar('light');
+  const { reciter } = useRecitation();
+  const { cards, ready, reached } = useFeed(reciter.id);
+  const [muted, setMuted] = useState(false);
+  const onMute = useCallback(() => setMuted((m) => !m), []);
+  const [gridOpen, setGridOpen] = useState(false);
+  // The saved cards being played full screen: as they were when opened, and the one opened at.
+  const [viewing, setViewing] = useState<{ cards: Card[]; start: number } | null>(null);
+  const [note, setNote] = useState(0);
+
+  const top = insets.top + control.bar + t.spacing.sm;
+  const bottom = insets.bottom + control.bar + t.spacing.lg;
+  const onSaved = useCallback(() => setNote((n) => n + 1), []);
+
+  return (
+    <View style={{ flex: 1, backgroundColor: t.c.bg }}>
+      {ready ? (
+        <Pager
+          cards={cards}
+          live={focused && appActive && !viewing && !gridOpen}
+          top={top}
+          bottom={bottom}
+          muted={muted}
+          onMute={onMute}
+          onIndex={reached}
+          onSaved={onSaved}
+        />
+      ) : null}
 
       {/* The header, over the cards. */}
       <View pointerEvents="box-none" style={{ position: 'absolute', top: insets.top, left: 0, right: 0, height: control.bar, paddingHorizontal: t.spacing.lg, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <Text variant="title2" header>
           Explore
         </Text>
-        <IconButton name="bookmark.fill" label="Saved" onPress={() => setSavedOpen(true)} />
+        <Button label="Saved" variant="secondary" compact icon="bookmark.fill" onPress={() => setGridOpen(true)} />
       </View>
 
-      <Sheet visible={savedOpen} onClose={() => setSavedOpen(false)} title="Saved" size="large">
-        <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: t.spacing.huge }}>
-          {saved.length ? (
-            <ListGroup>
-              {saved.map((c) => {
-                const { title, subtitle } = cardTitle(c);
-                return (
-                  <ListRow
-                    key={c.id}
-                    title={title}
-                    subtitle={subtitle}
-                    icon={c.kind === 'video' ? 'play.rectangle.fill' : c.kind === 'recitation' ? 'waveform' : 'text.quote'}
-                    onPress={() => openSaved(c)}
-                  />
-                );
-              })}
-            </ListGroup>
-          ) : (
-            <View style={{ alignItems: 'center', gap: t.spacing.sm, paddingTop: t.spacing.huge }}>
-              <Text variant="headline">Nothing saved yet</Text>
-              <Text variant="body" color="textSecondary" style={{ textAlign: 'center' }}>
-                Tap the bookmark on a card to keep it here.
-              </Text>
-            </View>
-          )}
-        </ScrollView>
+      <SavedNote count={note} top={top} onView={() => setGridOpen(true)} />
+
+      <Sheet visible={gridOpen} onClose={() => setGridOpen(false)} title="Saved" size="large">
+        <SavedGrid
+          onOpen={(list, start) => {
+            setGridOpen(false);
+            // Once the sheet has gone: one presentation at a time.
+            setTimeout(() => setViewing({ cards: list, start }), GLASS_FORM_MS + 80);
+          }}
+        />
       </Sheet>
+
+      <Modal visible={!!viewing} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setViewing(null)}>
+        <SchemeOverride scheme="dark">
+          {viewing ? (
+            <View style={{ flex: 1, backgroundColor: t.c.bg }}>
+              <Pager cards={viewing.cards} start={viewing.start} live={appActive} top={top} bottom={insets.bottom + t.spacing.lg} muted={muted} onMute={onMute} />
+              <View pointerEvents="box-none" style={{ position: 'absolute', top: insets.top, left: 0, right: 0, height: control.bar, paddingHorizontal: t.spacing.lg, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md }}>
+                <IconButton name="chevron.left" label="Back to Saved" onPress={() => {
+                  setViewing(null);
+                  setTimeout(() => setGridOpen(true), 380);
+                }} />
+                <Text variant="headline">Saved</Text>
+              </View>
+            </View>
+          ) : null}
+        </SchemeOverride>
+      </Modal>
     </View>
+  );
+}
+
+/** "Saved", for a moment after a card is saved, with View to see them all. */
+function SavedNote({ count, top, onView }: { count: number; top: number; onView: () => void }) {
+  const t = useTheme();
+  const [shown, setShown] = useState(false);
+  const [formed, setFormed] = useState(false);
+  useEffect(() => {
+    if (!count) return;
+    setShown(true);
+    requestAnimationFrame(() => setFormed(true));
+    const away = setTimeout(() => setFormed(false), 2600);
+    const gone = setTimeout(() => setShown(false), 2600 + GLASS_FORM_MS + 60);
+    return () => {
+      clearTimeout(away);
+      clearTimeout(gone);
+    };
+  }, [count]);
+  if (!shown) return null;
+  return (
+    <View pointerEvents="box-none" style={{ position: 'absolute', top, left: t.spacing.lg, right: t.spacing.lg }}>
+      <Glass shown={formed} style={{ borderRadius: radius.card, borderCurve: 'continuous', paddingLeft: t.spacing.lg, paddingRight: t.spacing.xs, minHeight: control.touch + t.spacing.sm, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md }}>
+        <SymbolView name="bookmark.fill" size={18} tintColor={t.c.text} style={{ width: space.xl, height: space.xl }} />
+        <Text variant="subhead" style={{ flex: 1, fontWeight: '600', opacity: formed ? 1 : 0 }} accessibilityLiveRegion="polite">
+          Saved
+        </Text>
+        <Button label="View" variant="ghost" compact shown={formed} onPress={() => {
+          setFormed(false);
+          setShown(false);
+          onView();
+        }} />
+      </Glass>
+    </View>
+  );
+}
+
+const COLUMNS = 3;
+
+/** The saved cards as covers, three across, newest first. */
+function SavedGrid({ onOpen }: { onOpen: (cards: Card[], start: number) => void }) {
+  const t = useTheme();
+  const saved = useSaved();
+  const { width } = useWindowDimensions();
+  const gap = space.xxs;
+  const tile = Math.floor((width - 2 * t.spacing.lg - (COLUMNS - 1) * gap) / COLUMNS);
+  if (!saved.length)
+    return (
+      <View style={{ alignItems: 'center', gap: t.spacing.sm, paddingTop: t.spacing.huge, paddingHorizontal: t.spacing.xxl }}>
+        <SymbolView name="bookmark.fill" size={32} tintColor={t.c.textTertiary} style={{ width: space.xxxl + space.xs, height: space.xxxl + space.xs }} />
+        <Text variant="headline">Nothing saved yet</Text>
+        <Text variant="body" color="textSecondary" style={{ textAlign: 'center' }}>
+          Tap Save on a talk, a recitation or a hadith to keep it here.
+        </Text>
+      </View>
+    );
+  return (
+    <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: t.spacing.huge, flexDirection: 'row', flexWrap: 'wrap', gap }}>
+      {saved.map((c, i) => (
+        <Cover key={c.id} card={c} width={tile} onPress={() => onOpen(saved, i)} />
+      ))}
+    </ScrollView>
+  );
+}
+
+function Cover({ card, width, onPress }: { card: Card; width: number; onPress: () => void }) {
+  const t = useTheme();
+  const height = Math.round((width * 4) / 3);
+  const { title, subtitle } = cardTitle(card);
+  const glyph: SFSymbol = card.kind === 'video' ? 'play.fill' : card.kind === 'recitation' ? 'waveform' : 'text.quote';
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}, ${subtitle}`} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
+      <View style={{ width, height, borderRadius: radius.sm, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: t.c.surface2, justifyContent: 'center' }}>
+        {card.kind === 'video' && card.video.image ? (
+          <Image source={{ uri: card.video.image }} resizeMode="cover" style={{ position: 'absolute', width, height }} />
+        ) : card.kind === 'recitation' ? (
+          <View style={{ alignItems: 'center', gap: space.xs, padding: t.spacing.sm }}>
+            <RNText style={[arabicStyle('name'), { color: t.c.text, textAlign: 'center' }]} numberOfLines={1} adjustsFontSizeToFit>
+              {getSurah(card.passage.surah)?.arabicName ?? ''}
+            </RNText>
+            <Text variant="caption2" color="textSecondary" style={{ textAlign: 'center' }} numberOfLines={2}>
+              {title}
+            </Text>
+          </View>
+        ) : card.kind === 'hadith' ? (
+          <Text variant="caption" style={{ padding: t.spacing.sm }} numberOfLines={7}>
+            {card.label ?? 'Hadith'}
+          </Text>
+        ) : null}
+        <View style={{ position: 'absolute', left: space.xs, bottom: space.xs, width: space.xl, height: space.xl, borderRadius: radius.pill, backgroundColor: t.c.scrim, alignItems: 'center', justifyContent: 'center' }}>
+          <SymbolView name={glyph} size={10} tintColor={t.c.text} style={{ width: space.md, height: space.md }} />
+        </View>
+      </View>
+    </Pressable>
   );
 }

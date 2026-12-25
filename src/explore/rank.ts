@@ -83,10 +83,12 @@ export function score(card: Card, p: Profile, now: number, fits: Topic[]): numbe
   const kind = p.kinds[card.kind] ?? 0;
   const season = card.topics.some((t) => fits.includes(t)) ? 1.2 : 0;
   const slipped = card.kind === 'recitation' && card.slipped ? 2.5 : 0;
+  // The clips picked by hand first; the rest of IslamHouse's list as it's learned they're liked.
+  const unpicked = card.kind === 'video' && card.video.auto ? 0.35 : 0;
   const last = p.seen[card.id];
   const age = last == null ? Infinity : now - last;
   const recent = age < 2 * DAY ? 4 : age < 14 * DAY ? 1.5 * (1 - age / (14 * DAY)) : 0;
-  return 1 + topic + 0.6 * by + 0.5 * kind + season + slipped - recent;
+  return 1 + topic + 0.6 * by + 0.5 * kind + season + slipped - unpicked - recent;
 }
 
 /** One in this many picks is chosen for something new rather than for its score. */

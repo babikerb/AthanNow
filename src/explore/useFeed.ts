@@ -4,11 +4,15 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { ayahText } from 'quran-reader';
+
+import { SURAHS } from '../data/surahs';
 import { RECITERS } from '../recitation/reciters';
 import { loadHistory } from '../recitation/follow/history';
 import { hijriMonthDay } from '../utils/islamicDates';
 import { PASSAGES, VIDEOS, passageId, videoCard, type Card, type Passage } from './cards';
 import { hadithList } from './hadith';
+import { islamhouseVideos } from './islamhouse';
 import { pick, seasonTopics, type Profile } from './rank';
 import { getProfile, loadExplore } from './store';
 
@@ -55,6 +59,45 @@ async function slipped(): Promise<Passage[]> {
 }
 
 /** `reciter`: the listener's own (the Quran tab's), for the passages they slipped on. */
+/** Passages from anywhere in the Quran: a few ayahs, a minute or so recited. */
+const FROM_ANYWHERE = 80;
+const MAX_WORDS = 70;
+const MAX_AYAHS = 6;
+/** An ayah longer than this would not fit the card. */
+const LONGEST_AYAH = 55;
+const words = (s: number, a: number) => {
+  try {
+    return ayahText(s, a).arabic.split(' ').length;
+  } catch {
+    return Infinity;
+  }
+};
+
+/**
+ * Passages from anywhere: each surah as likely as its length makes it, a third of them from its
+ * opening, the rest from an ayah within it, taken on while they fit.
+ */
+export function anywhere(count: number, random = Math.random): Passage[] {
+  const total = SURAHS.reduce((n, s) => n + s.totalVerses, 0);
+  const out: Passage[] = [];
+  for (let tries = 0; out.length < count && tries < count * 4; tries++) {
+    let x = random() * total;
+    const surah = SURAHS.find((s) => (x -= s.totalVerses) < 0) ?? SURAHS[SURAHS.length - 1];
+    const from = random() < 0.33 ? 1 : 1 + Math.floor(random() * surah.totalVerses);
+    if (words(surah.id, from) > LONGEST_AYAH) continue;
+    let to = from;
+    let n = words(surah.id, from);
+    while (to < surah.totalVerses && to - from + 1 < MAX_AYAHS) {
+      const next = words(surah.id, to + 1);
+      if (n + next > MAX_WORDS) break;
+      n += next;
+      to++;
+    }
+    out.push({ surah: surah.id, from, to, topics: ['quran'] });
+  }
+  return out;
+}
+
 export function useFeed(reciter: string) {
   const own = useRef(reciter);
   own.current = reciter;
@@ -86,12 +129,15 @@ export function useFeed(reciter: string) {
       if (!live) return;
       setCards(more([]));
       setReady(true);
-      // The hadiths and recent slips join once they're had: the first cards needn't wait for them.
-      const [hadiths, slips] = await Promise.all([hadithList(), slipped()]);
+      // The hadiths, the rest of IslamHouse and recent slips join once they're had: the first cards needn't wait for them.
+      const [hadiths, slips, fetched] = await Promise.all([hadithList(), slipped(), islamhouseVideos()]);
       if (!live) return;
       const known = new Set(base.map((c) => c.id));
+      const recite = (passage: Passage): Card => ({ kind: 'recitation', id: passageId(passage), topics: passage.topics, by: '', passage, reciter: RECITERS[0].id });
       pool.current = [
         ...base,
+        ...fetched.filter((v) => !known.has(`v:${v.id}`)).map(videoCard),
+        ...anywhere(FROM_ANYWHERE).filter((p) => !known.has(passageId(p))).map(recite),
         ...hadiths.map((h): Card => ({ kind: 'hadith', id: `h:${h.id}`, topics: h.topics, by: 'hadith', hadithId: h.id, label: h.title })),
         ...slips.filter((s) => !known.has(passageId(s))).map((passage): Card => ({ kind: 'recitation', id: passageId(passage), topics: passage.topics, by: '', passage, reciter: RECITERS[0].id, slipped: true })),
       ];

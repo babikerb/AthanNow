@@ -87,7 +87,7 @@ export function HadithCard({ card, active, near, height, top, bottom, saved, onS
           <View style={{ flex: 1, alignItems: 'flex-start' }}>
             {hadith && (hadith.explanation || long) ? <Button label="What it teaches" variant="secondary" compact icon="text.book.closed.fill" onPress={() => setOpen(true)} /> : null}
           </View>
-          <SideAction name={saved ? 'bookmark.fill' : 'bookmark'} label={saved ? 'Saved' : 'Save'} on={saved} onPress={onSave} />
+          <SideAction name={saved ? 'bookmark.fill' : 'bookmark'} label={saved ? 'Saved. Remove from Saved' : 'Save'} caption={saved ? 'Saved' : 'Save'} on={saved} onPress={onSave} />
         </View>
         <Text variant="caption" color="textTertiary">
           HadeethEnc.com

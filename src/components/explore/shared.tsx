@@ -1,7 +1,7 @@
 /** What every Explore card has: its place on screen, whether it plays, and how it's being watched. */
 import { SymbolView, type SFSymbol } from 'expo-symbols';
-import React from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { ActivityIndicator, Animated, View } from 'react-native';
 
 import { Button } from '../../design/Button';
 import { PressableScale } from '../../design/PressableScale';
@@ -29,13 +29,30 @@ export type CardProps<C extends Card = Card> = {
   onReplay: () => void;
 };
 
-/** A round action on the card's side: the glyph alone over the card, 44 points to tap. */
-export function SideAction({ name, label, onPress, on }: { name: SFSymbol; label: string; onPress: () => void; on?: boolean }) {
+/** A round action on the card's side: the glyph alone over the card, 44 points to tap, its word under it. */
+export function SideAction({ name, label, onPress, on, caption }: { name: SFSymbol; label: string; onPress: () => void; on?: boolean; caption?: string }) {
   const t = useTheme();
+  // Turned on (saved), the glyph springs: a little bigger, then settles.
+  const pop = useRef(new Animated.Value(1)).current;
+  const was = useRef(on);
+  useEffect(() => {
+    if (on && !was.current && !t.reduceMotion) {
+      pop.setValue(0.6);
+      Animated.spring(pop, { toValue: 1, friction: 4, tension: 160, useNativeDriver: true }).start();
+    }
+    was.current = on;
+  }, [on, pop, t.reduceMotion]);
   return (
-    <PressableScale haptic="select" onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={on != null ? { selected: on } : undefined}>
-      <View style={{ width: control.touch, height: control.touch, alignItems: 'center', justifyContent: 'center' }}>
-        <SymbolView name={name} size={24} tintColor={on ? t.c.accent : t.c.text} style={{ width: space.xxl + space.xs, height: space.xxl + space.xs }} />
+    <PressableScale haptic={on ? 'select' : 'light'} onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={on != null ? { selected: on } : undefined}>
+      <View style={{ minWidth: control.touch, minHeight: control.touch, alignItems: 'center', justifyContent: 'center', gap: space.xxs }}>
+        <Animated.View style={{ transform: [{ scale: pop }] }}>
+          <SymbolView name={name} size={26} tintColor={t.c.text} style={{ width: space.xxl + space.xs, height: space.xxl + space.xs }} />
+        </Animated.View>
+        {caption ? (
+          <Text variant="caption2" maxFontSizeMultiplier={1.2} style={{ fontWeight: '600' }}>
+            {caption}
+          </Text>
+        ) : null}
       </View>
     </PressableScale>
   );

@@ -9,9 +9,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Hadith, Topic } from './cards';
 
 const API = 'https://hadeethenc.com/api/v1';
-const LIST = 'athannow.explore.hadith.list.v1';
+const LIST = 'athannow.explore.hadith.list.v2';
 const ONE = 'athannow.explore.hadith.v1.';
 const WEEK = 7 * 86_400_000;
+const PER_PAGE = 100;
+/** At most this many pages of a category (100 each). */
+const MAX_PAGES = 12;
 
 /** HadeethEnc's own categories, and what they speak to. */
 const CATEGORIES: { id: number; topics: Topic[] }[] = [
@@ -45,12 +48,20 @@ export async function hadithList(): Promise<HadithEntry[]> {
   }
   if (kept && Date.now() - kept.at < WEEK && kept.list.length) return kept.list;
   try {
-    const pages = await Promise.all(
-      CATEGORIES.map((c) =>
-        getJson<{ data: { id: string; title?: string }[] }>(`${API}/hadeeths/list/?language=en&category_id=${c.id}&page=1&per_page=60`).then((r) => r.data.map((h) => ({ id: String(h.id), topics: c.topics, title: h.title }))),
-      ),
+    // Every page of each category: the first says how many there are.
+    const lists = await Promise.all(
+      CATEGORIES.map(async (c) => {
+        const url = (n: number) => `${API}/hadeeths/list/?language=en&category_id=${c.id}&page=${n}&per_page=${PER_PAGE}`;
+        type Page = { data: { id: string; title?: string }[]; meta?: { last_page?: number } };
+        const first = await getJson<Page>(url(1));
+        const last = Math.min(MAX_PAGES, Number(first.meta?.last_page ?? 1));
+        const rest = await Promise.all(Array.from({ length: Math.max(0, last - 1) }, (_, i) => getJson<Page>(url(i + 2)).catch(() => ({ data: [] }) as Page)));
+        return [first, ...rest].flatMap((p) => p.data.map((h) => ({ id: String(h.id), topics: c.topics, title: h.title })));
+      }),
     );
-    const list = pages.flat();
+    // A hadith in two categories once, with the first's topics.
+    const seen = new Set<string>();
+    const list = lists.flat().filter((h) => !seen.has(h.id) && !!seen.add(h.id));
     if (list.length) AsyncStorage.setItem(LIST, JSON.stringify({ at: Date.now(), list })).catch(() => {});
     return list.length ? list : kept?.list ?? [];
   } catch {

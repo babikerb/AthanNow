@@ -196,7 +196,7 @@ export function RecitationCard({ card, active, near, height, top, bottom, muted,
                 }}
               />
             </View>
-            <SideAction name={saved ? 'bookmark.fill' : 'bookmark'} label={saved ? 'Saved' : 'Save'} on={saved} onPress={onSave} />
+            <SideAction name={saved ? 'bookmark.fill' : 'bookmark'} label={saved ? 'Saved. Remove from Saved' : 'Save'} caption={saved ? 'Saved' : 'Save'} on={saved} onPress={onSave} />
             <SideAction name={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'} label={muted ? 'Sound on' : 'Sound off'} onPress={onMute} />
           </View>
           <Progress fraction={at.fraction} />
