@@ -1,0 +1,12 @@
+{
+  "name": "volume-buttons",
+  "version": "1.0.0",
+  "description": "Tells JavaScript when the phone's volume buttons change the volume (the system's own volume, observed). iOS only.",
+  "main": "index.ts",
+  "types": "index.ts",
+  "license": "UNLICENSED",
+  "private": true,
+  "peerDependencies": {
+    "expo": "*"
+  }
+}

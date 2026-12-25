@@ -14,6 +14,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, FlatList, StyleSheet, Image, Modal, Pressable, ScrollView, Text as RNText, View, useWindowDimensions, type ViewToken } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TabBarScroll } from 'tab-bar-scroll';
+import { onVolumeButtons } from 'volume-buttons';
 
 import { HadithCard } from '../components/explore/HadithCard';
 import { RecitationCard } from '../components/explore/RecitationCard';
@@ -228,8 +229,14 @@ function Explore() {
   useFocusedStatusBar('light');
   const { reciter } = useRecitation();
   const { cards, ready, reached } = useFeed(reciter.id);
-  const [muted, setMuted] = useState(false);
+  // Quiet at first, as the short-video apps are: sound comes on with the sound button, or with
+  // either volume button while Explore is open.
+  const [muted, setMuted] = useState(true);
   const onMute = useCallback(() => setMuted((m) => !m), []);
+  useEffect(() => {
+    if (!focused || !muted) return;
+    return onVolumeButtons(() => setMuted(false));
+  }, [focused, muted]);
   const [gridOpen, setGridOpen] = useState(false);
   // The saved cards being played full screen: as they were when opened, and the one opened at.
   const [viewing, setViewing] = useState<{ cards: Card[]; start: number } | null>(null);

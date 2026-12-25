@@ -45,7 +45,8 @@
     "recitation-mic": "file:modules/recitation-mic",
     "sky-motion": "file:modules/sky-motion",
     "tab-bar-scroll": "file:modules/tab-bar-scroll",
-    "tz-lookup": "^6.1.25"
+    "tz-lookup": "^6.1.25",
+    "volume-buttons": "file:modules/volume-buttons"
   },
   "devDependencies": {
     "@types/react": "~19.2.2",
