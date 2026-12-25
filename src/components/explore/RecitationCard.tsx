@@ -7,13 +7,14 @@ import { SymbolView } from 'expo-symbols';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import { ayahText } from 'quran-reader';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text as RNText, View } from 'react-native';
+import { Animated, Pressable, ScrollView, StyleSheet, Text as RNText, View } from 'react-native';
 
 import { Button } from '../../design/Button';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
 import { getSurah } from '../../data/surahs';
 import type { Card } from '../../explore/cards';
+import { TAFSIR_CREDIT, tafsirFor } from '../../explore/quran';
 import { navigateToTab } from '../../navigation/navigationRef';
 import { requestTest } from '../../navigation/openAyah';
 import { pauseRecitation } from '../../recitation/RecitationProvider';
@@ -21,6 +22,7 @@ import { getReciter } from '../../recitation/reciters';
 import { ayahIndexAt, loadSurahAudio, wordAt, type SurahAudio } from '../../recitation/surahAudio';
 import { arabicStyle, control } from '../../theme/theme';
 import { ReciterPicture } from '../quran/ReciterPicture';
+import { Sheet } from '../Sheet';
 import { CARD_BUTTON, CardState, Progress, RAIL_H, RAIL_W, type CardProps } from './shared';
 
 type RecitationCardT = Extract<Card, { kind: 'recitation' }>;
@@ -40,6 +42,7 @@ export function RecitationCard({ card, active, near, height, top, bottom, muted,
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [meaningOpen, setMeaningOpen] = useState(false);
   // Where it's got to: the ayah (in the surah, from 1) and the word being said (0 before the first).
   const [at, setAt] = useState({ ayah: passage.from, word: 0, fraction: 0 });
 
@@ -186,7 +189,8 @@ export function RecitationCard({ card, active, near, height, top, bottom, muted,
 
         <View style={{ gap: t.spacing.md }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', minHeight: RAIL_H, paddingRight: RAIL_W }}>
-            <View style={{ flex: 1, alignItems: 'flex-start' }}>
+            <View style={{ flex: 1, alignItems: 'flex-start', gap: t.spacing.sm }}>
+              <Button label="Meaning" style={CARD_BUTTON} variant="secondary" compact icon="text.book.closed.fill" onPress={() => setMeaningOpen(true)} />
               <Button
                 label={`Test ${surah?.transliteration ?? 'this surah'}`} style={CARD_BUTTON}
                 variant="secondary"
@@ -202,6 +206,25 @@ export function RecitationCard({ card, active, near, height, top, bottom, muted,
           <Progress fraction={at.fraction} />
         </View>
       </Pressable>
+      {near ? (
+        <Sheet visible={meaningOpen} onClose={() => setMeaningOpen(false)} title={surah?.transliteration ?? 'Meaning'} size="large">
+          <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: t.spacing.huge, gap: t.spacing.lg }}>
+            {meaningOpen
+              ? tafsirFor(passage.surah, passage.from, passage.to).map((p) => (
+                  <View key={p.ayahs} style={{ gap: t.spacing.xs }}>
+                    <Text variant="footnote" color="accentText">
+                      {p.ayahs}
+                    </Text>
+                    <Text variant="body">{p.text}</Text>
+                  </View>
+                ))
+              : null}
+            <Text variant="footnote" color="textTertiary">
+              {TAFSIR_CREDIT}
+            </Text>
+          </ScrollView>
+        </Sheet>
+      ) : null}
       {paused && (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
           <SymbolView name="play.fill" size={44} tintColor={t.c.text} style={{ width: control.roundLarge, height: control.roundLarge }} />

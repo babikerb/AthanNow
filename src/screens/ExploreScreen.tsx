@@ -29,7 +29,7 @@ import { Text } from '../design/Text';
 import { SchemeOverride, useTheme } from '../design/theme';
 import { getSurah } from '../data/surahs';
 import type { Card } from '../explore/cards';
-import { SKIP_MS } from '../explore/rank';
+import { reward, SKIP_MS, type Watch } from '../explore/rank';
 import { isSaved, recordWatch, toggleSaved, useSaved } from '../explore/store';
 import { useFeed } from '../explore/useFeed';
 import { useFocusedStatusBar } from '../hooks/useStatusBar';
@@ -80,10 +80,14 @@ type PagerProps = {
   onSaved?: (card: Card) => void;
   /** The tab's own list: the tab bar shrinks as it scrolls. */
   tabBar?: boolean;
+  /** A card has left the screen, watched as this. */
+  onWatched?: (card: Card, w: Watch) => void;
 };
 
 /** Cards a screen each, swiped through; the one in view plays, and how it's watched is learned. */
-function Pager({ cards, start = 0, live, top, bottom, muted, onMute, onIndex, onSaved, tabBar }: PagerProps) {
+function Pager({ cards, start = 0, live, top, bottom, muted, onMute, onIndex, onSaved, tabBar, onWatched }: PagerProps) {
+  const watchedRef = useRef(onWatched);
+  watchedRef.current = onWatched;
   const t = useTheme();
   const saved = useSaved();
   const [height, setHeight] = useState(0);
@@ -96,7 +100,11 @@ function Pager({ cards, start = 0, live, top, bottom, muted, onMute, onIndex, on
     if (w.card && w.since) {
       const ms = Date.now() - w.since;
       // Just passing through on the way to another (a fast swipe past several) isn't a skip.
-      if (ms >= SKIP_MS / 4) recordWatch(w.card, { ms, fraction: w.fraction, replays: w.replays, saved: isSaved(w.card.id) });
+      if (ms >= SKIP_MS / 4) {
+        const watched: Watch = { ms, fraction: w.fraction, replays: w.replays, saved: isSaved(w.card.id) };
+        recordWatch(w.card, watched);
+        watchedRef.current?.(w.card, watched);
+      }
     }
     watch.current = { card: null, since: 0, fraction: 0, replays: 0 };
   }, []);
@@ -228,7 +236,16 @@ function Explore() {
   const appActive = useAppActive();
   useFocusedStatusBar('light');
   const { reciter } = useRecitation();
-  const { cards, ready, reached } = useFeed(reciter.id);
+  const { cards, ready, reached, follow } = useFeed(reciter.id);
+  const cardsRef = useRef(cards);
+  cardsRef.current = cards;
+  // A recitation listened to well brings the ayah most like it a couple of cards on.
+  const onWatched = useCallback(
+    (card: Card, w: Watch) => {
+      if (card.kind === 'recitation' && reward(w) > LIKED) follow(card, cardsRef.current.findIndex((c) => c.id === card.id));
+    },
+    [follow],
+  );
   // Quiet at first, as the short-video apps are: sound comes on with the sound button, or with
   // either volume button while Explore is open.
   const [muted, setMuted] = useState(true);
@@ -257,6 +274,7 @@ function Explore() {
           onMute={onMute}
           onIndex={reached}
           onSaved={onSaved}
+          onWatched={onWatched}
           tabBar
         />
       {!ready ? (
@@ -340,6 +358,8 @@ function SavedNote({ count, top, onView }: { count: number; top: number; onView:
 }
 
 const COLUMNS = 3;
+/** How well a recitation was listened to (rank.ts's reward) for the ayah like it to follow. */
+const LIKED = 0.4;
 
 /** The saved cards as covers, three across, newest first. */
 function SavedGrid({ onOpen }: { onOpen: (cards: Card[], start: number) => void }) {

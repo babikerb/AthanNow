@@ -389,6 +389,33 @@ export default function SettingsScreen() {
               />
             ))}
           </ListGroup>
+          <SectionHeader title="Explore" />
+          <ListGroup>
+            <ListRow
+              title="IslamHouse.com"
+              subtitle="The talks and reminders, credited to their speakers."
+              accessibilityHint="Opens IslamHouse.com"
+              onPress={() => Linking.openURL('https://islamhouse.com').catch(() => {})}
+            />
+            <ListRow
+              title="HadeethEnc.com"
+              subtitle="The hadiths, with their explanations."
+              accessibilityHint="Opens HadeethEnc.com"
+              onPress={() => Linking.openURL('https://hadeethenc.com').catch(() => {})}
+            />
+            <ListRow
+              title="Al-Mukhtasar"
+              subtitle="Al-Mukhtasar in Interpreting the Noble Quran (English), by the Tafsir Center for Quranic Studies. Version 1750675955, from QuranEnc.com."
+              accessibilityHint="Opens its source and terms"
+              onPress={() => Linking.openURL('https://qul.tarteel.ai/resources/tafsir/english-al-mukhtasar?tab=licence').catch(() => {})}
+            />
+            <ListRow
+              title="Quranic Universal Library"
+              subtitle="Ayah topics and similar ayahs, by Tarteel's QUL. CC BY 4.0."
+              accessibilityHint="Opens the library"
+              onPress={() => Linking.openURL('https://qul.tarteel.ai').catch(() => {})}
+            />
+          </ListGroup>
           <SectionHeader title="Following a recitation" />
           <ListGroup>
             <ListRow

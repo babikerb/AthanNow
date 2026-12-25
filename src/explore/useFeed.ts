@@ -13,6 +13,7 @@ import { hijriMonthDay } from '../utils/islamicDates';
 import { PASSAGES, VIDEOS, passageId, videoCard, type Card, type Passage } from './cards';
 import { hadithList } from './hadith';
 import { islamhouseVideos } from './islamhouse';
+import { similarTo, topicsFor } from './quran';
 import { pick, seasonTopics, type Profile } from './rank';
 import { getProfile, loadExplore } from './store';
 
@@ -54,7 +55,7 @@ async function slipped(): Promise<Passage[]> {
       const k = `${s.surah}:${s.ayah}`;
       if (seen.has(k) || out.length >= 6) continue;
       seen.add(k);
-      out.push({ surah: s.surah, from: s.ayah, to: s.ayah, topics: ['quran'] });
+      out.push({ surah: s.surah, from: s.ayah, to: s.ayah, topics: topicsFor(s.surah, s.ayah, s.ayah) });
     }
   }
   return out;
@@ -75,6 +76,20 @@ const words = (s: number, a: number) => {
   }
 };
 
+/** From an ayah, the ayahs after it that fit a card (a minute or so recited). */
+function extend(surah: number, from: number): number {
+  const total = SURAHS[surah - 1]?.totalVerses ?? from;
+  let to = from;
+  let n = words(surah, from);
+  while (to < total && to - from + 1 < MAX_AYAHS) {
+    const next = words(surah, to + 1);
+    if (n + next > MAX_WORDS) break;
+    n += next;
+    to++;
+  }
+  return to;
+}
+
 /**
  * Passages from anywhere: each surah as likely as its length makes it, a third of them from its
  * opening, the rest from an ayah within it, taken on while they fit.
@@ -87,15 +102,8 @@ export function anywhere(count: number, random = Math.random): Passage[] {
     const surah = SURAHS.find((s) => (x -= s.totalVerses) < 0) ?? SURAHS[SURAHS.length - 1];
     const from = random() < 0.33 ? 1 : 1 + Math.floor(random() * surah.totalVerses);
     if (words(surah.id, from) > LONGEST_AYAH) continue;
-    let to = from;
-    let n = words(surah.id, from);
-    while (to < surah.totalVerses && to - from + 1 < MAX_AYAHS) {
-      const next = words(surah.id, to + 1);
-      if (n + next > MAX_WORDS) break;
-      n += next;
-      to++;
-    }
-    out.push({ surah: surah.id, from, to, topics: ['quran'] });
+    const to = extend(surah.id, from);
+    out.push({ surah: surah.id, from, to, topics: topicsFor(surah.id, from, to) });
   }
   return out;
 }
@@ -165,5 +173,20 @@ export function useFeed(reciter: string) {
     setCards((list) => [...list.slice(0, index + 1), { ...card }, ...list.slice(index + 1).filter((c) => c.id !== card.id)]);
   }, []);
 
-  return { cards, ready, reached, insertAfter };
+  /**
+   * A recitation listened to well: the ayah most like it comes a couple of cards on (QUL's similar
+   * ayahs), in the same reciter, with the ayahs after it that fit.
+   */
+  const follow = useCallback((card: Card, index: number) => {
+    if (card.kind !== 'recitation') return;
+    const like = similarTo(card.passage.surah, card.passage.from, card.passage.to);
+    if (!like) return;
+    const [surah, from] = like;
+    const to = extend(surah, from);
+    const passage: Passage = { surah, from, to, topics: topicsFor(surah, from, to) };
+    const next: Card = { kind: 'recitation', id: passageId(passage), topics: passage.topics, by: card.reciter, passage, reciter: card.reciter };
+    setCards((list) => (list.some((c) => c.id === next.id) ? list : [...list.slice(0, index + 2), next, ...list.slice(index + 2)]));
+  }, []);
+
+  return { cards, ready, reached, insertAfter, follow };
 }
