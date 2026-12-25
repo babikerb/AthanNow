@@ -26,6 +26,8 @@ import { CARD_BUTTON, CardState, Progress, SideAction, type CardProps } from './
 type RecitationCardT = Extract<Card, { kind: 'recitation' }>;
 
 const TICK_MS = 80;
+/** Ayahs of up to this many words in the large size; longer ones in the reading size. */
+const LARGE_UP_TO = 24;
 /** A pause between the passage's end and its start again. */
 const AGAIN_MS = 900;
 
@@ -167,7 +169,7 @@ export function RecitationCard({ card, active, near, height, top, bottom, muted,
             </View>
           ) : (
             <Animated.View style={{ opacity: fade, gap: t.spacing.xl }}>
-              <RNText style={[arabicStyle('ayahLarge'), { color: t.c.text, textAlign: 'center', writingDirection: 'rtl' }]} adjustsFontSizeToFit minimumFontScale={0.5} numberOfLines={7}>
+              <RNText style={[arabicStyle(words.length <= LARGE_UP_TO ? 'ayahLarge' : 'ayah'), { color: t.c.text, textAlign: 'center', writingDirection: 'rtl' }]}>
                 {words.map((w, i) => (
                   <RNText key={i} style={{ color: at.word === i + 1 ? t.c.accent : at.word > i + 1 || at.word === 0 ? t.c.text : t.c.textSecondary }}>
                     {i ? ' ' : ''}

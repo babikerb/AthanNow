@@ -13,6 +13,7 @@ import { SymbolView, type SFSymbol } from 'expo-symbols';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, FlatList, StyleSheet, Image, Modal, Pressable, ScrollView, Text as RNText, View, useWindowDimensions, type ViewToken } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { TabBarScroll } from 'tab-bar-scroll';
 
 import { HadithCard } from '../components/explore/HadithCard';
 import { RecitationCard } from '../components/explore/RecitationCard';
@@ -76,10 +77,12 @@ type PagerProps = {
   onIndex?: (index: number) => void;
   /** A card saved (not unsaved) from here. */
   onSaved?: (card: Card) => void;
+  /** The tab's own list: the tab bar shrinks as it scrolls. */
+  tabBar?: boolean;
 };
 
 /** Cards a screen each, swiped through; the one in view plays, and how it's watched is learned. */
-function Pager({ cards, start = 0, live, top, bottom, muted, onMute, onIndex, onSaved }: PagerProps) {
+function Pager({ cards, start = 0, live, top, bottom, muted, onMute, onIndex, onSaved, tabBar }: PagerProps) {
   const t = useTheme();
   const saved = useSaved();
   const [height, setHeight] = useState(0);
@@ -134,6 +137,7 @@ function Pager({ cards, start = 0, live, top, bottom, muted, onMute, onIndex, on
     },
   }).current;
 
+  const Holder = tabBar ? TabBarScroll : View;
   const { height: windowHeight } = useWindowDimensions();
   const h = height || windowHeight;
   const renderItem = useCallback(
@@ -157,6 +161,7 @@ function Pager({ cards, start = 0, live, top, bottom, muted, onMute, onIndex, on
     // The list is there from the first frame, even before its cards: the tab bar looks for the
     // screen's scroll view as the tab appears, to shrink as it scrolls.
     <View style={{ flex: 1, backgroundColor: t.c.bg }} onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))}>
+      <Holder style={{ flex: 1 }}>
       <FlatList
         data={cards}
         keyExtractor={(c, i) => `${c.id}:${i}`}
@@ -174,6 +179,7 @@ function Pager({ cards, start = 0, live, top, bottom, muted, onMute, onIndex, on
         maxToRenderPerBatch={2}
         removeClippedSubviews
       />
+      </Holder>
     </View>
   );
 }
@@ -233,6 +239,7 @@ function Explore() {
           onMute={onMute}
           onIndex={reached}
           onSaved={onSaved}
+          tabBar
         />
       {!ready ? (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>

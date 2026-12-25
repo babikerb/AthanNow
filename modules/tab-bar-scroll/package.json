@@ -1,0 +1,12 @@
+{
+  "name": "tab-bar-scroll",
+  "version": "1.0.0",
+  "description": "Tells the tab bar which scroll view is its tab's, so iOS 26's tab bar minimizes as it scrolls. iOS only.",
+  "main": "index.tsx",
+  "types": "index.tsx",
+  "license": "UNLICENSED",
+  "private": true,
+  "peerDependencies": {
+    "expo": "*"
+  }
+}

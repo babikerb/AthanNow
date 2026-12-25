@@ -44,6 +44,7 @@
     "react-native-widget-extension": "^0.3.0",
     "recitation-mic": "file:modules/recitation-mic",
     "sky-motion": "file:modules/sky-motion",
+    "tab-bar-scroll": "file:modules/tab-bar-scroll",
     "tz-lookup": "^6.1.25"
   },
   "devDependencies": {
