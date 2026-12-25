@@ -11,7 +11,7 @@
 import { useIsFocused } from '@react-navigation/native';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, FlatList, Image, Modal, Pressable, ScrollView, Text as RNText, View, useWindowDimensions, type ViewToken } from 'react-native';
+import { ActivityIndicator, AppState, FlatList, StyleSheet, Image, Modal, Pressable, ScrollView, Text as RNText, View, useWindowDimensions, type ViewToken } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HadithCard } from '../components/explore/HadithCard';
@@ -113,63 +113,95 @@ function Pager({ cards, start = 0, live, top, bottom, muted, onMute, onIndex, on
     }
   }).current;
 
-  const renderItem = useCallback(
-    ({ item, index: i }: { item: Card; index: number }) => {
-      const on = saved.some((c) => c.id === item.id);
-      const props: Omit<CardProps, 'card'> = {
-        active: i === index && live,
-        near: Math.abs(i - index) <= 1,
-        height,
-        top,
-        bottom,
-        muted,
-        onMute,
-        saved: on,
-        onSave: () => {
-          toggleSaved(item);
-          if (!on) {
-            haptic.success();
-            onSaved?.(item);
-          }
-        },
-        onProgress: (f) => {
-          if (watch.current.card?.id === item.id) watch.current.fraction = Math.max(watch.current.fraction, f);
-        },
-        onReplay: () => {
-          if (watch.current.card?.id === item.id) watch.current.replays++;
-        },
-      };
-      if (item.kind === 'video') return <VideoCard card={item} {...props} />;
-      if (item.kind === 'recitation') return <RecitationCard card={item} {...props} />;
-      return <HadithCard card={item} {...props} />;
+  // What a card calls back with, read at the time (so the cards needn't re-render when it changes).
+  const handlers = useRef({ onSaved, onMute });
+  handlers.current = { onSaved, onMute };
+  const actions = useRef<CardActions>({
+    onMute: () => handlers.current.onMute(),
+    onSave: (item) => {
+      const was = isSaved(item.id);
+      toggleSaved(item);
+      if (!was) {
+        haptic.success();
+        handlers.current.onSaved?.(item);
+      }
     },
-    [index, live, height, top, bottom, muted, onMute, saved, onSaved],
+    onProgress: (item, f) => {
+      if (watch.current.card?.id === item.id) watch.current.fraction = Math.max(watch.current.fraction, f);
+    },
+    onReplay: (item) => {
+      if (watch.current.card?.id === item.id) watch.current.replays++;
+    },
+  }).current;
+
+  const { height: windowHeight } = useWindowDimensions();
+  const h = height || windowHeight;
+  const renderItem = useCallback(
+    ({ item, index: i }: { item: Card; index: number }) => (
+      <CardView
+        card={item}
+        active={i === index && live}
+        near={Math.abs(i - index) <= 1}
+        height={h}
+        top={top}
+        bottom={bottom}
+        muted={muted}
+        saved={saved.some((c) => c.id === item.id)}
+        actions={actions}
+      />
+    ),
+    [index, live, h, top, bottom, muted, saved, actions],
   );
 
   return (
+    // The list is there from the first frame, even before its cards: the tab bar looks for the
+    // screen's scroll view as the tab appears, to shrink as it scrolls.
     <View style={{ flex: 1, backgroundColor: t.c.bg }} onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))}>
-      {height > 0 ? (
-        <FlatList
-          data={cards}
-          keyExtractor={(c, i) => `${c.id}:${i}`}
-          renderItem={renderItem}
-          initialScrollIndex={start}
-          pagingEnabled
-          decelerationRate="fast"
-          showsVerticalScrollIndicator={false}
-          contentInsetAdjustmentBehavior="never"
-          getItemLayout={(_, i) => ({ length: height, offset: height * i, index: i })}
-          onViewableItemsChanged={onViewable}
-          viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
-          windowSize={3}
-          initialNumToRender={2}
-          maxToRenderPerBatch={2}
-          removeClippedSubviews
-        />
-      ) : null}
+      <FlatList
+        data={cards}
+        keyExtractor={(c, i) => `${c.id}:${i}`}
+        renderItem={renderItem}
+        initialScrollIndex={cards.length ? start : undefined}
+        pagingEnabled
+        decelerationRate="fast"
+        showsVerticalScrollIndicator={false}
+        contentInsetAdjustmentBehavior="never"
+        getItemLayout={(_, i) => ({ length: h, offset: h * i, index: i })}
+        onViewableItemsChanged={onViewable}
+        viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
+        windowSize={3}
+        initialNumToRender={2}
+        maxToRenderPerBatch={2}
+        removeClippedSubviews
+      />
     </View>
   );
 }
+
+type CardActions = {
+  onMute: () => void;
+  onSave: (card: Card) => void;
+  onProgress: (card: Card, fraction: number) => void;
+  onReplay: (card: Card) => void;
+};
+
+/** One card, drawn again only when what it shows changes (not as the others move). */
+const CardView = React.memo(function CardView({
+  card,
+  actions,
+  ...rest
+}: { card: Card; active: boolean; near: boolean; height: number; top: number; bottom: number; muted: boolean; saved: boolean; actions: CardActions }) {
+  const props: Omit<CardProps, 'card'> = {
+    ...rest,
+    onMute: actions.onMute,
+    onSave: () => actions.onSave(card),
+    onProgress: (f) => actions.onProgress(card, f),
+    onReplay: () => actions.onReplay(card),
+  };
+  if (card.kind === 'video') return <VideoCard card={card} {...props} />;
+  if (card.kind === 'recitation') return <RecitationCard card={card} {...props} />;
+  return <HadithCard card={card} {...props} />;
+});
 
 function Explore() {
   const t = useTheme();
@@ -192,8 +224,7 @@ function Explore() {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.c.bg }}>
-      {ready ? (
-        <Pager
+      <Pager
           cards={cards}
           live={focused && appActive && !viewing && !gridOpen}
           top={top}
@@ -203,6 +234,10 @@ function Explore() {
           onIndex={reached}
           onSaved={onSaved}
         />
+      {!ready ? (
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+          <ActivityIndicator color={t.c.textSecondary} accessibilityLabel="Loading" />
+        </View>
       ) : null}
 
       {/* The header, over the cards. */}

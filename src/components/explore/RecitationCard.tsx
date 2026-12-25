@@ -22,7 +22,7 @@ import { getReciter } from '../../recitation/reciters';
 import { ayahIndexAt, loadSurahAudio, wordAt, type SurahAudio } from '../../recitation/surahAudio';
 import { arabicStyle, control } from '../../theme/theme';
 import { ReciterPicture } from '../quran/ReciterPicture';
-import { CardState, Progress, SideAction, type CardProps } from './shared';
+import { CARD_BUTTON, CardState, Progress, SideAction, type CardProps } from './shared';
 
 type RecitationCardT = Extract<Card, { kind: 'recitation' }>;
 
@@ -109,7 +109,9 @@ export function RecitationCard({ card, active, near, height, top, bottom, muted,
         } else {
           const index = Math.min(passage.to - 1, Math.max(passage.from - 1, ayahIndexAt(audio, ms)));
           const fraction = (ms - span.from) / Math.max(1, span.to - span.from);
-          setAt({ ayah: index + 1, word: wordAt(audio, index, ms), fraction });
+          const word = wordAt(audio, index, ms);
+          // Drawn again only when the word changes, or the line under it has moved on a little.
+          setAt((was) => (was.ayah === index + 1 && was.word === word && Math.abs(was.fraction - fraction) < 0.01 ? was : { ayah: index + 1, word, fraction }));
           onProgress(fraction);
         }
         timer = setTimeout(tick, TICK_MS);
@@ -151,7 +153,7 @@ export function RecitationCard({ card, active, near, height, top, bottom, muted,
               {reciter.name}
             </Text>
             <Text variant="subhead" color="textSecondary" numberOfLines={1}>
-              {card.slipped ? `Where you slipped: ${surah?.transliteration}, ayah ${passage.from}` : `${surah?.transliteration}, ${range.toLowerCase()}`}
+              {`${surah?.transliteration}, ${range.toLowerCase()}`}
             </Text>
           </View>
         </View>
@@ -185,7 +187,7 @@ export function RecitationCard({ card, active, near, height, top, bottom, muted,
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.md }}>
             <View style={{ flex: 1, alignItems: 'flex-start' }}>
               <Button
-                label="Test this page"
+                label="Test this page" style={CARD_BUTTON}
                 variant="secondary"
                 compact
                 icon="mic.fill"

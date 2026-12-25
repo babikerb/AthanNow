@@ -10,6 +10,12 @@ import { useTheme } from '../../design/theme';
 import { control, space } from '../../theme/theme';
 import type { Card } from '../../explore/cards';
 
+/**
+ * A button on a card: a set height, as a glass button's own measure grows to whatever room it's given
+ * (it stretched into a tall pill and pushed the card's words out).
+ */
+export const CARD_BUTTON = { height: control.touch, minHeight: control.touch, maxHeight: control.touch, alignSelf: 'flex-start' } as const;
+
 export type CardProps<C extends Card = Card> = {
   card: C;
   /** On screen, with the tab in front and the app open: it plays. */

@@ -18,6 +18,8 @@ import { getProfile, loadExplore } from './store';
 
 /** Cards added at a time, and how close to the end before more are. */
 const BATCH = 8;
+/** How long after the feed opens the rest is fetched. */
+const LATER_MS = 2500;
 const AHEAD = 3;
 /** Memory tests this recent bring their slips into the feed. */
 const SLIPS_DAYS = 7;
@@ -129,6 +131,9 @@ export function useFeed(reciter: string) {
       if (!live) return;
       setCards(more([]));
       setReady(true);
+      // Not while the first cards are coming in: a moment later, off their way.
+      await new Promise((r) => setTimeout(r, LATER_MS));
+      if (!live) return;
       // The hadiths, the rest of IslamHouse and recent slips join once they're had: the first cards needn't wait for them.
       const [hadiths, slips, fetched] = await Promise.all([hadithList(), slipped(), islamhouseVideos()]);
       if (!live) return;

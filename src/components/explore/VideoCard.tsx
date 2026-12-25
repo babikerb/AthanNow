@@ -15,7 +15,7 @@ import { useTheme } from '../../design/theme';
 import type { Card } from '../../explore/cards';
 import { pauseRecitation } from '../../recitation/RecitationProvider';
 import { control, space } from '../../theme/theme';
-import { CardState, Progress, SideAction, type CardProps } from './shared';
+import { CARD_BUTTON, CardState, Progress, SideAction, type CardProps } from './shared';
 
 type VideoCardT = Extract<Card, { kind: 'video' }>;
 
@@ -153,7 +153,7 @@ function Clip({ card, active, bottom, muted, onMute, saved, onSave, onProgress, 
             {part ? (
               <View style={{ alignItems: 'flex-start', paddingTop: t.spacing.xs }}>
                 <Button
-                  label="Whole talk"
+                  label="Whole talk" style={CARD_BUTTON}
                   variant="secondary"
                   compact
                   icon="arrow.up.left.and.arrow.down.right"

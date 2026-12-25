@@ -13,7 +13,7 @@ import type { Card, Hadith } from '../../explore/cards';
 import { loadHadith } from '../../explore/hadith';
 import { arabicStyle } from '../../theme/theme';
 import { Sheet } from '../Sheet';
-import { CardState, Progress, SideAction, type CardProps } from './shared';
+import { CARD_BUTTON, CardState, Progress, SideAction, type CardProps } from './shared';
 
 type HadithCardT = Extract<Card, { kind: 'hadith' }>;
 
@@ -85,7 +85,7 @@ export function HadithCard({ card, active, near, height, top, bottom, saved, onS
       <View style={{ gap: t.spacing.md }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.md }}>
           <View style={{ flex: 1, alignItems: 'flex-start' }}>
-            {hadith && (hadith.explanation || long) ? <Button label="What it teaches" variant="secondary" compact icon="text.book.closed.fill" onPress={() => setOpen(true)} /> : null}
+            {hadith && (hadith.explanation || long) ? <Button label="What it teaches" style={CARD_BUTTON} variant="secondary" compact icon="text.book.closed.fill" onPress={() => setOpen(true)} /> : null}
           </View>
           <SideAction name={saved ? 'bookmark.fill' : 'bookmark'} label={saved ? 'Saved. Remove from Saved' : 'Save'} caption={saved ? 'Saved' : 'Save'} on={saved} onPress={onSave} />
         </View>

@@ -179,6 +179,8 @@ function Reader({ display }: { display: Display }) {
   // The foot bar's height, for what floats above it.
   const [footH, setFootH] = useState(0);
   const readingRef = useRef(false);
+  // A test opened from elsewhere (Explore) can be set before this tab has focus: kept for its focus.
+  const testingRef = useRef(false);
   readingRef.current = reading;
   // The first time the mushaf opens, its page colour is offered once, a moment after it is up.
   const [askColour, setAskColour] = useState(false);
@@ -396,7 +398,7 @@ function Reader({ display }: { display: Display }) {
   useFocusEffect(
     useCallback(() => {
       setStatusBarHidden(false, "none");
-      setImmersive(readingRef.current);
+      setImmersive(readingRef.current || testingRef.current);
       return () => {
         setImmersive(false);
       };
@@ -744,6 +746,7 @@ function Reader({ display }: { display: Display }) {
   // The test is a screen of its own over the tab, as the reader is: the tab bar goes while it's open,
   // and comes back after it unless the reader is open under it.
   useEffect(() => {
+    testingRef.current = !!testing;
     if (!focused) return;
     setImmersive(!!testing || readingRef.current);
     if (testing) setStatusBarHidden(false, "fade");
