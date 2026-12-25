@@ -44,3 +44,25 @@ export function listenForOpenGoals(fn: () => void): () => void {
     if (goalsListener === fn) goalsListener = null;
   };
 }
+
+/** A memory test, asked for from elsewhere (a recitation in Explore): opened in the Quran tab. */
+type TestRequest = { surahs: number[]; juz: number[]; pages: number[] };
+let testPending: TestRequest | null = null;
+let testListener: ((r: TestRequest) => void) | null = null;
+
+export function requestTest(range: TestRequest) {
+  if (testListener) testListener(range);
+  else testPending = range;
+}
+
+export function listenForTest(fn: (r: TestRequest) => void): () => void {
+  testListener = fn;
+  if (testPending) {
+    const r = testPending;
+    testPending = null;
+    fn(r);
+  }
+  return () => {
+    if (testListener === fn) testListener = null;
+  };
+}

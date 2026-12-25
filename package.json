@@ -28,6 +28,7 @@
     "expo-symbols": "~56.0.7",
     "expo-task-manager": "~56.0.27",
     "expo-updates": "~56.0.28",
+    "expo-video": "~56.1.4",
     "geomagnetism": "^0.2.0",
     "lock-screen-track-controls": "file:modules/lock-screen-track-controls",
     "qibla-compass": "file:modules/qibla-compass",

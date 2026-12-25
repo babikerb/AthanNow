@@ -46,7 +46,7 @@ import { GoalsSheet } from "../components/quran/GoalsSheet";
 import { MeaningSheet } from "../components/quran/MeaningSheet";
 import { QuranHome } from "../components/quran/QuranHome";
 import { SurahPickerSheet } from "../components/SurahPickerSheet";
-import { listenForOpenAyah, listenForOpenGoals } from "../navigation/openAyah";
+import { listenForOpenAyah, listenForOpenGoals, listenForTest } from "../navigation/openAyah";
 import { NativeMenu } from "../components/NativeMenu";
 import { ChoiceBar } from "../components/quran/ChoiceBar";
 import { ContentsItems } from "../components/quran/ContentsMenu";
@@ -689,6 +689,8 @@ function Reader({ display }: { display: Display }) {
   useEffect(() => listenForOpenAyah(({ surah: s, ayah: a }) => openAyah(s, a)), [openAyah]);
   // The goal's reminders open the goal, to tick off the day's pages.
   useEffect(() => listenForOpenGoals(() => setGoalsOpen(true)), []);
+  // A test asked for from Explore (a recitation's page): straight in, no sheet first.
+  useEffect(() => listenForTest((range) => setTesting(range)), []);
   // A bookmark opens its page.
   const onSelectBookmark = useCallback((b: Bookmark) => leapTo(b.page ?? pageForAyah(b.surahId, b.ayah)), [leapTo]);
   const removeMark = useCallback((b: Bookmark) => (b.page ? clearPage(b.page) : undefined), [clearPage]);

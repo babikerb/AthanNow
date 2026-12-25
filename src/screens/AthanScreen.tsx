@@ -30,6 +30,8 @@ import { getCelestialConfig, getHijriDate, getPrayerTimes, prayerLabel } from '.
 import { formatClock, localDayAnchor, msToMidnight } from '../utils/time';
 import { refreshWidgetData } from '../utils/widgetData';
 import { AyahOfTheDaySheet, useAyahOfTheDay } from '../components/quran/AyahOfTheDay';
+import { RamadanRing } from '../components/RamadanRing';
+import { ramadanStatus } from '../utils/islamicDates';
 import { arabicStyle, colors, motion, palette, radius, space, TOUCH_TARGET } from '../theme/theme';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -452,6 +454,8 @@ export default function AthanScreen() {
   // "Wednesday, December 16": the weekday too (Jumu'ah), in the place's own time zone.
   // The Hijri date turns at Maghrib, as the Islamic day does.
   const hijri = getHijriDate(now, tz, listRows.find((r) => r.id === 'maghrib')?.time);
+  // Ramadan coming (within 60 days) or here: a ring beside the hero. Turns at Maghrib, as the date does.
+  const ramadan = ramadanStatus(now, tz, listRows.find((r) => r.id === 'maghrib')?.time);
   const dayLine = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: tz });
   // Before Fajr the prayer in its time is last night's Isha, which isn't on today's list: no box.
   const boxedId = !overnight ? currentPrayer : null;
@@ -564,17 +568,17 @@ export default function AthanScreen() {
         <View style={{ paddingHorizontal: gutter }}>
           {/* Two lines: the prayer, then how long until it. Its clock time is in the list below, in its box. */}
           <Animated.View
-            accessible
-            accessibilityRole="timer"
-            accessibilityLabel={countdownLabel}
-            style={{ opacity: heroIn, transform: [{ translateY: heroIn.interpolate({ inputRange: [0, 1], outputRange: [space.lg, 0] }) }] }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.lg, opacity: heroIn, transform: [{ translateY: heroIn.interpolate({ inputRange: [0, 1], outputRange: [space.lg, 0] }) }] }}
           >
+          <View style={{ flex: 1 }} accessible accessibilityRole="timer" accessibilityLabel={countdownLabel}>
             <Text variant="hero" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={ink}>
               {heroName}
             </Text>
             <Text maxFontSizeMultiplier={maxScale} variant="title2" style={ink}>
               {isNow ? 'Now' : `in ${countdownText(now, nextPrayerTime)}`}
             </Text>
+          </View>
+          {ramadan && <RamadanRing status={ramadan} text={tone.text} secondary={tone.secondary} track={tone.track} accent={tone.text} />}
           </Animated.View>
           {progress != null && !dropProgress && (
             <View accessibilityElementsHidden importantForAccessibility="no" style={[styles.rule, { backgroundColor: tone.track, marginTop: t.spacing.sm }]}>

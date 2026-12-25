@@ -36,7 +36,7 @@ def quad(top_a, top_b, bot_a, bot_b, u0, u1, v0, v1):
     return [on_face(top_a, top_b, bot_a, bot_b, u, v) for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
 
 
-def draw(size, band=(0.13, 0.23), seam=1.6, panels=4, margin=0.04, light=1.0):
+def draw(size, band=(0.13, 0.23), seam=1.6, panels=4, margin=0.04, light=1.0, flat=False):
     k = 8  # drawn large, then scaled down for smooth edges
     s = size * k / 100
     img = Image.new('L', (size * k, size * k), 0)
@@ -46,9 +46,11 @@ def draw(size, band=(0.13, 0.23), seam=1.6, panels=4, margin=0.04, light=1.0):
 
     left = (LT, CT, LB, CB)
     right = (RT, CT, RB, CB)
-    d.polygon(P([LT, CT, CB, LB]), fill=a(FACE_LEFT))
-    d.polygon(P([RT, CT, CB, RB]), fill=a(FACE_RIGHT))
-    d.polygon(P([LT, BT, RT, CT]), fill=a(FACE_TOP))
+    # Flat (the tab bar): every face solid, told apart by the seams alone, as a filled symbol is.
+    faces = (1.0, 1.0, 1.0) if flat else (FACE_LEFT, FACE_RIGHT, FACE_TOP)
+    d.polygon(P([LT, CT, CB, LB]), fill=a(faces[0]))
+    d.polygon(P([RT, CT, CB, RB]), fill=a(faces[1]))
+    d.polygon(P([LT, BT, RT, CT]), fill=a(faces[2]))
     # The band of the kiswa round both sides, in panels as its calligraphy is.
     d.polygon(P(quad(*left, 0, 1, *band)), fill=a(DETAIL))
     d.polygon(P(quad(*right, 0, 1, *band)), fill=a(DETAIL))
@@ -77,9 +79,9 @@ def draw(size, band=(0.13, 0.23), seam=1.6, panels=4, margin=0.04, light=1.0):
 
 # One design everywhere: the tab bar's (the band whole and heavy, heavier seams, so it reads small).
 TAB = dict(band=(0.12, 0.27), seam=2.6, panels=0, margin=0.02)
-# In the tab bar, beside the flat symbols: a little smaller (more room round it) and lighter, so it
-# weighs the same as the house and the book.
-TAB_ICON = dict(TAB, margin=0.1, light=0.86)
+# In the tab bar, beside the filled symbols: solid like them (no shaded faces, which read grey beside
+# white), its faces parted by seams, and as big as the house and the book.
+TAB_ICON = dict(TAB, margin=0.06, seam=2.2, flat=True)
 
 if __name__ == '__main__':
     # The tab bar, 28 points (and the Qibla screen's marker in React Native).

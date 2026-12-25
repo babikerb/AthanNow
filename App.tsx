@@ -39,6 +39,7 @@ configureNotificationHandler();
 // Screens
 import AthanTab from './src/screens/AthanScreen';
 import QiblaTab from './src/screens/QiblaScreen';
+import ExploreTab from './src/screens/ExploreScreen';
 import { guarded } from './src/components/ErrorBoundary';
 import { RECITATION_ENABLED } from './src/config/features';
 import MushafTab from './src/screens/MushafScreen';
@@ -50,6 +51,7 @@ import SettingsTab from './src/screens/SettingsScreen';
 const AthanScreen = guarded(AthanTab, 'Home');
 const MushafScreen = guarded(MushafTab, 'Quran');
 const QiblaScreen = guarded(QiblaTab, 'Qibla');
+const ExploreScreen = guarded(ExploreTab, 'Explore');
 const SettingsScreen = guarded(SettingsTab, 'Settings');
 import { noteAppOpened } from './src/utils/review';
 
@@ -60,9 +62,10 @@ const Tab = createNativeBottomTabNavigator();
 // hit-testing outside its bounds, so a floating bar over the sky would shrink every screen and lose the glass bar.
 // Styling comes from design tokens: accent tint = the one active-state marker, secondary text for the rest. No
 // tabBarStyle background on purpose: a solid colour would replace the translucent glass/blur with a flat bar.
-// Filled SF Symbols, solid and simple at tab size: the house for Home (the day's prayers), a
-// closed book for the Quran, the compass needle for the Qibla, the gear for settings.
-const tabIcon = (name: 'house' | 'sun.horizon' | 'book.closed' | 'gearshape', _focused: boolean) =>
+// Filled SF Symbols, solid and simple at tab size: the house for Home (the day's prayers), the open
+// book for the Quran, the gear for settings. Explore and the Qibla have glyphs of their own, drawn to
+// the symbols' weight (scripts/draw-tab-icons.py, scripts/draw-kaaba.py).
+const tabIcon = (name: 'house' | 'book' | 'gearshape', _focused: boolean) =>
   ({ sfSymbol: `${name}.fill` }) as never;
 
 /**
@@ -97,7 +100,7 @@ function useTabsAhead(launched: boolean) {
   const [ahead, setAhead] = useState(0);
   useEffect(() => {
     if (!launched) return;
-    const ids = [1, 2, 3].map((n) => setTimeout(() => setAhead(n), n * 400));
+    const ids = [1, 2, 3, 4].map((n) => setTimeout(() => setAhead(n), n * 400));
     return () => ids.forEach(clearTimeout);
   }, [launched]);
   return ahead;
@@ -107,17 +110,20 @@ function MainTabs({ launched }: { launched: boolean }) {
   const { c } = useDesignTheme();
   const immersive = useImmersive();
   const [navReady, setNavReady] = useState(false);
+  // The tab on screen: the bar shrinks as Explore's feed scrolls, and only there.
+  const [tab, setTab] = useState('Athan');
   useOpenAyahFromNotification(navReady);
   const ahead = useTabsAhead(launched);
   return (
     // The app's ground behind the tabs, so one still being built is never black.
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <NavigationContainer ref={navigationRef} onReady={() => setNavReady(true)}>
+      <NavigationContainer ref={navigationRef} onReady={() => setNavReady(true)} onStateChange={(state) => setTab(state?.routes[state.index ?? 0]?.name ?? '')}>
         <Tab.Navigator
           tabBarActiveTintColor={c.accent}
           tabBarInactiveTintColor={c.textSecondary}
           hapticFeedbackEnabled
           tabBarHidden={immersive}
+          minimizeBehavior={tab === 'Explore' ? 'onScrollDown' : 'never'}
         >
         <Tab.Screen
           name="Athan"
@@ -127,14 +133,23 @@ function MainTabs({ launched }: { launched: boolean }) {
             tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('house', focused)
           } as any}
         />
+        <Tab.Screen
+          name="Explore"
+          component={ExploreScreen}
+          options={{
+            title: 'Explore',
+            lazy: ahead < 1,
+            tabBarIcon: () => require('./assets/explore-tab.png')
+          } as any}
+        />
         {RECITATION_ENABLED && (
           <Tab.Screen
             name="Quran"
             component={MushafScreen}
             options={{
               title: 'Quran',
-              lazy: ahead < 1,
-              tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('book.closed', focused)
+              lazy: ahead < 2,
+              tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('book', focused)
             } as any}
           />
         )}
@@ -143,7 +158,7 @@ function MainTabs({ launched }: { launched: boolean }) {
           component={QiblaScreen}
           options={{
             title: 'Qibla',
-            lazy: ahead < 2,
+            lazy: ahead < 3,
             // The Kaaba, drawn by scripts/draw-kaaba.py; tinted by the tab bar as the symbols are.
             tabBarIcon: () => require('./assets/kaaba-tab.png')
           } as any}
@@ -153,7 +168,7 @@ function MainTabs({ launched }: { launched: boolean }) {
           component={SettingsScreen}
           options={{
             title: 'Settings',
-            lazy: ahead < 3,
+            lazy: ahead < 4,
             // Set apart at the tab bar's end, the icon alone in its own glass circle (iOS 26), as the
             // system's own apps set apart Search. VoiceOver still reads its title.
             role: 'search',
