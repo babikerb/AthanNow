@@ -7,7 +7,8 @@ import { Button } from '../../design/Button';
 import { PressableScale } from '../../design/PressableScale';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
-import { control, space } from '../../theme/theme';
+import { control, radius, space } from '../../theme/theme';
+import { Glass } from '../../design/Glass';
 import type { Card } from '../../explore/cards';
 
 /**
@@ -52,7 +53,7 @@ export function SideAction({ name, label, onPress, on, caption }: { name: SFSymb
     <PressableScale haptic={on ? 'select' : 'light'} onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={on != null ? { selected: on } : undefined}>
       <View style={{ minWidth: control.touch, minHeight: control.touch, alignItems: 'center', justifyContent: 'center', gap: space.xxs }}>
         <Animated.View style={{ transform: [{ scale: pop }] }}>
-          <SymbolView name={name} size={26} tintColor={t.c.text} style={{ width: space.xxl + space.xs, height: space.xxl + space.xs }} />
+          <SymbolView name={name} size={22} tintColor={t.c.text} style={{ width: space.xxl, height: space.xxl }} />
         </Animated.View>
         {caption ? (
           <Text variant="caption2" maxFontSizeMultiplier={1.2} style={{ fontWeight: '600' }}>
@@ -64,23 +65,25 @@ export function SideAction({ name, label, onPress, on, caption }: { name: SFSymb
   );
 }
 
-/** The fixed column of Save and sound, at the foot of every card's right side: its width and height. */
-export const RAIL_W = control.touch + space.sm;
-export const RAIL_H = control.touch * 2 + space.lg + space.xs;
+/** Room the cards leave at their foot on the right, for the glass pill of Save and sound. */
+export const RAIL_W = control.touch + space.lg;
+export const RAIL_H = control.touch * 2 + space.xxl;
 
 /**
- * Save and sound, in one place for every card (drawn over the feed, not with each card, so they
- * never move as cards change). A card without sound (a hadith) keeps the sound's place empty, so Save
- * stays where it is.
+ * Save and sound in one glass pill, in one place for every card (drawn over the feed, not with each
+ * card, so it never moves as cards change). A card without sound (a hadith) keeps the sound's place
+ * empty, so Save stays where it is. Sized by its two buttons, its height never stretched.
  */
 export function SideRail({ bottom, saved, onSave, muted, onMute, sound }: { bottom: number; saved: boolean; onSave: () => void; muted: boolean; onMute: () => void; sound: boolean }) {
   const t = useTheme();
   return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', right: t.spacing.sm, bottom, width: control.touch, height: RAIL_H, alignItems: 'center', justifyContent: 'flex-end', gap: space.xs }}>
-      <SideAction name={saved ? 'bookmark.fill' : 'bookmark'} label={saved ? 'Saved. Remove from Saved' : 'Save'} caption={saved ? 'Saved' : 'Save'} on={saved} onPress={onSave} />
-      <View pointerEvents={sound ? 'auto' : 'none'} style={{ opacity: sound ? 1 : 0 }} accessibilityElementsHidden={!sound} importantForAccessibility={sound ? 'auto' : 'no-hide-descendants'}>
-        <SideAction name={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'} label={muted ? 'Sound on' : 'Sound off'} onPress={onMute} />
-      </View>
+    <View pointerEvents="box-none" style={{ position: 'absolute', right: t.spacing.md, bottom }}>
+      <Glass style={{ width: control.touch + space.xs, borderRadius: radius.pill, borderCurve: 'continuous', paddingVertical: space.xs, alignItems: 'center', gap: space.xxs }}>
+        <SideAction name={saved ? 'bookmark.fill' : 'bookmark'} label={saved ? 'Saved. Remove from Saved' : 'Save'} caption={saved ? 'Saved' : 'Save'} on={saved} onPress={onSave} />
+        <View pointerEvents={sound ? 'auto' : 'none'} style={{ opacity: sound ? 1 : 0 }} accessibilityElementsHidden={!sound} importantForAccessibility={sound ? 'auto' : 'no-hide-descendants'}>
+          <SideAction name={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'} label={muted ? 'Sound on' : 'Sound off'} onPress={onMute} />
+        </View>
+      </Glass>
     </View>
   );
 }
