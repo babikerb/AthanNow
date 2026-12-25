@@ -15,7 +15,7 @@ import { useTheme } from '../../design/theme';
 import type { Card } from '../../explore/cards';
 import { pauseRecitation } from '../../recitation/RecitationProvider';
 import { control, space } from '../../theme/theme';
-import { CARD_BUTTON, CardState, Progress, SideAction, type CardProps } from './shared';
+import { CARD_BUTTON, CardState, Progress, RAIL_H, RAIL_W, type CardProps } from './shared';
 
 type VideoCardT = Extract<Card, { kind: 'video' }>;
 
@@ -48,7 +48,7 @@ export function VideoCard(props: CardProps<VideoCardT>) {
   );
 }
 
-function Clip({ card, active, bottom, muted, onMute, saved, onSave, onProgress, onReplay }: CardProps<VideoCardT>) {
+function Clip({ card, active, bottom, muted, onProgress, onReplay }: CardProps<VideoCardT>) {
   const t = useTheme();
   const v = card.video;
   // A short clip is kept once had; a long talk streams (it'd fill the phone).
@@ -138,7 +138,7 @@ function Clip({ card, active, bottom, muted, onMute, saved, onSave, onProgress, 
         )}
       </Pressable>
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom, paddingHorizontal: t.spacing.lg, gap: t.spacing.md }}>
-        <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'flex-end', gap: t.spacing.md }}>
+        <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'flex-end', minHeight: RAIL_H, paddingRight: RAIL_W }}>
           <View style={{ flex: 1, gap: space.xxs }}>
             <Text variant="headline" numberOfLines={3}>
               {v.title}
@@ -166,10 +166,6 @@ function Clip({ card, active, bottom, muted, onMute, saved, onSave, onProgress, 
                 />
               </View>
             ) : null}
-          </View>
-          <View style={{ gap: t.spacing.xs }}>
-            <SideAction name={saved ? 'bookmark.fill' : 'bookmark'} label={saved ? 'Saved. Remove from Saved' : 'Save'} caption={saved ? 'Saved' : 'Save'} on={saved} onPress={onSave} />
-            <SideAction name={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'} label={muted ? 'Sound on' : 'Sound off'} onPress={onMute} />
           </View>
         </View>
         <Progress fraction={fraction} />

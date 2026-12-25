@@ -17,7 +17,7 @@ import { TabBarScroll } from 'tab-bar-scroll';
 
 import { HadithCard } from '../components/explore/HadithCard';
 import { RecitationCard } from '../components/explore/RecitationCard';
-import type { CardProps } from '../components/explore/shared';
+import { SideRail, type CardProps } from '../components/explore/shared';
 import { VideoCard } from '../components/explore/VideoCard';
 import { Sheet } from '../components/Sheet';
 import { Button } from '../design/Button';
@@ -181,6 +181,16 @@ function Pager({ cards, start = 0, live, top, bottom, muted, onMute, onIndex, on
         removeClippedSubviews
       />
       </Holder>
+      {current ? (
+        <SideRail
+          bottom={bottom + space.md}
+          saved={saved.some((c) => c.id === current.id)}
+          onSave={() => actions.onSave(current)}
+          muted={muted}
+          onMute={onMute}
+          sound={current.kind !== 'hadith'}
+        />
+      ) : null}
     </View>
   );
 }

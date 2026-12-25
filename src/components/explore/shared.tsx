@@ -64,6 +64,27 @@ export function SideAction({ name, label, onPress, on, caption }: { name: SFSymb
   );
 }
 
+/** The fixed column of Save and sound, at the foot of every card's right side: its width and height. */
+export const RAIL_W = control.touch + space.sm;
+export const RAIL_H = control.touch * 2 + space.lg + space.xs;
+
+/**
+ * Save and sound, in one place for every card (drawn over the feed, not with each card, so they
+ * never move as cards change). A card without sound (a hadith) keeps the sound's place empty, so Save
+ * stays where it is.
+ */
+export function SideRail({ bottom, saved, onSave, muted, onMute, sound }: { bottom: number; saved: boolean; onSave: () => void; muted: boolean; onMute: () => void; sound: boolean }) {
+  const t = useTheme();
+  return (
+    <View pointerEvents="box-none" style={{ position: 'absolute', right: t.spacing.sm, bottom, width: control.touch, height: RAIL_H, alignItems: 'center', justifyContent: 'flex-end', gap: space.xs }}>
+      <SideAction name={saved ? 'bookmark.fill' : 'bookmark'} label={saved ? 'Saved. Remove from Saved' : 'Save'} caption={saved ? 'Saved' : 'Save'} on={saved} onPress={onSave} />
+      <View pointerEvents={sound ? 'auto' : 'none'} style={{ opacity: sound ? 1 : 0 }} accessibilityElementsHidden={!sound} importantForAccessibility={sound ? 'auto' : 'no-hide-descendants'}>
+        <SideAction name={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'} label={muted ? 'Sound on' : 'Sound off'} onPress={onMute} />
+      </View>
+    </View>
+  );
+}
+
 /** How far through the card: a hairline across its foot. */
 export function Progress({ fraction }: { fraction: number }) {
   const t = useTheme();

@@ -13,7 +13,7 @@ import type { Card, Hadith } from '../../explore/cards';
 import { loadHadith } from '../../explore/hadith';
 import { arabicStyle } from '../../theme/theme';
 import { Sheet } from '../Sheet';
-import { CARD_BUTTON, CardState, Progress, SideAction, type CardProps } from './shared';
+import { CARD_BUTTON, CardState, Progress, RAIL_H, RAIL_W, type CardProps } from './shared';
 
 type HadithCardT = Extract<Card, { kind: 'hadith' }>;
 
@@ -83,15 +83,14 @@ export function HadithCard({ card, active, near, height, top, bottom, saved, onS
         )}
       </View>
       <View style={{ gap: t.spacing.md }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.md }}>
-          <View style={{ flex: 1, alignItems: 'flex-start' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', minHeight: RAIL_H, paddingRight: RAIL_W }}>
+          <View style={{ flex: 1, alignItems: 'flex-start', gap: t.spacing.md }}>
             {hadith && (hadith.explanation || long) ? <Button label="What it teaches" style={CARD_BUTTON} variant="secondary" compact icon="text.book.closed.fill" onPress={() => setOpen(true)} /> : null}
+            <Text variant="caption" color="textTertiary">
+              HadeethEnc.com
+            </Text>
           </View>
-          <SideAction name={saved ? 'bookmark.fill' : 'bookmark'} label={saved ? 'Saved. Remove from Saved' : 'Save'} caption={saved ? 'Saved' : 'Save'} on={saved} onPress={onSave} />
         </View>
-        <Text variant="caption" color="textTertiary">
-          HadeethEnc.com
-        </Text>
         <Progress fraction={fraction} />
       </View>
       {hadith && near && (

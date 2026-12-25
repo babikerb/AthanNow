@@ -21,7 +21,7 @@ import { getReciter } from '../../recitation/reciters';
 import { ayahIndexAt, loadSurahAudio, wordAt, type SurahAudio } from '../../recitation/surahAudio';
 import { arabicStyle, control } from '../../theme/theme';
 import { ReciterPicture } from '../quran/ReciterPicture';
-import { CARD_BUTTON, CardState, Progress, SideAction, type CardProps } from './shared';
+import { CARD_BUTTON, CardState, Progress, RAIL_H, RAIL_W, type CardProps } from './shared';
 
 type RecitationCardT = Extract<Card, { kind: 'recitation' }>;
 
@@ -185,7 +185,7 @@ export function RecitationCard({ card, active, near, height, top, bottom, muted,
         </View>
 
         <View style={{ gap: t.spacing.md }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.md }}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', minHeight: RAIL_H, paddingRight: RAIL_W }}>
             <View style={{ flex: 1, alignItems: 'flex-start' }}>
               <Button
                 label={`Test ${surah?.transliteration ?? 'this surah'}`} style={CARD_BUTTON}
@@ -198,8 +198,6 @@ export function RecitationCard({ card, active, near, height, top, bottom, muted,
                 }}
               />
             </View>
-            <SideAction name={saved ? 'bookmark.fill' : 'bookmark'} label={saved ? 'Saved. Remove from Saved' : 'Save'} caption={saved ? 'Saved' : 'Save'} on={saved} onPress={onSave} />
-            <SideAction name={muted ? 'speaker.slash.fill' : 'speaker.wave.2.fill'} label={muted ? 'Sound on' : 'Sound off'} onPress={onMute} />
           </View>
           <Progress fraction={at.fraction} />
         </View>
