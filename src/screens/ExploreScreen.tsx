@@ -163,10 +163,11 @@ function Pager({ cards, start = 0, live, top, bottom, muted, onMute, onIndex, on
     <View style={{ flex: 1, backgroundColor: t.c.bg }} onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))}>
       <Holder style={{ flex: 1 }}>
       <FlatList
-        data={cards}
+        // Its cards once its own height is known: laid out at another height, they'd land off the page.
+        data={height ? cards : []}
         keyExtractor={(c, i) => `${c.id}:${i}`}
         renderItem={renderItem}
-        initialScrollIndex={cards.length ? start : undefined}
+        initialScrollIndex={height && cards.length ? start : undefined}
         pagingEnabled
         decelerationRate="fast"
         showsVerticalScrollIndicator={false}

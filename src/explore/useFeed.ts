@@ -66,7 +66,7 @@ const FROM_ANYWHERE = 80;
 const MAX_WORDS = 70;
 const MAX_AYAHS = 6;
 /** An ayah longer than this would not fit the card. */
-const LONGEST_AYAH = 55;
+const LONGEST_AYAH = 40;
 const words = (s: number, a: number) => {
   try {
     return ayahText(s, a).arabic.split(' ').length;

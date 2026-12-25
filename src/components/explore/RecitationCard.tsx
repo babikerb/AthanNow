@@ -177,7 +177,7 @@ export function RecitationCard({ card, active, near, height, top, bottom, muted,
                   </RNText>
                 ))}
               </RNText>
-              <Text variant="body" color="textSecondary" style={{ textAlign: 'center' }} numberOfLines={6}>
+              <Text variant="body" color="textSecondary" style={{ textAlign: 'center' }} numberOfLines={9}>
                 {text.translation}
               </Text>
             </Animated.View>
