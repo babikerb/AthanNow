@@ -1,7 +1,7 @@
 /**
  * A few ayahs recited: one ayah at a time in the mushaf's script, each word lit as it's said, its
- * meaning beneath, the reciter above. Plays round again at its end. "Test this page" opens a memory
- * test of the page it's on, in the Quran tab.
+ * meaning beneath, the reciter above. Plays round again at its end. "Test Al-Mulk" (its surah) opens a
+ * memory test of that surah, in the Quran tab.
  */
 import { SymbolView } from 'expo-symbols';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
@@ -16,7 +16,6 @@ import { getSurah } from '../../data/surahs';
 import type { Card } from '../../explore/cards';
 import { navigateToTab } from '../../navigation/navigationRef';
 import { requestTest } from '../../navigation/openAyah';
-import { pageOfAyah } from '../../quran/ranges';
 import { pauseRecitation } from '../../recitation/RecitationProvider';
 import { getReciter } from '../../recitation/reciters';
 import { ayahIndexAt, loadSurahAudio, wordAt, type SurahAudio } from '../../recitation/surahAudio';
@@ -187,13 +186,12 @@ export function RecitationCard({ card, active, near, height, top, bottom, muted,
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.md }}>
             <View style={{ flex: 1, alignItems: 'flex-start' }}>
               <Button
-                label="Test this page" style={CARD_BUTTON}
+                label={`Test ${surah?.transliteration ?? 'this surah'}`} style={CARD_BUTTON}
                 variant="secondary"
                 compact
                 icon="mic.fill"
                 onPress={() => {
-                  const page = pageOfAyah(passage.surah, passage.from);
-                  requestTest({ surahs: [], juz: [], pages: [page] });
+                  requestTest({ surahs: [passage.surah], juz: [], pages: [] });
                   navigateToTab('Quran');
                 }}
               />
