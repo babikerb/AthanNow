@@ -25,7 +25,7 @@ export function RamadanRing({ status, text, secondary, track, accent }: { status
       : status.phase === 'tonight'
         ? 'Ramadan begins tonight'
         : `Ramadan in ${status.days} days`;
-  const below = status.phase === 'during' ? 'of Ramadan' : status.phase === 'tonight' ? 'Ramadan' : 'to Ramadan';
+  const below = status.phase === 'during' ? 'of Ramadan' : status.phase === 'tonight' ? 'Ramadan' : `${status.days === 1 ? 'day' : 'days'} to Ramadan`;
   return (
     <View accessible accessibilityRole="text" accessibilityLabel={label} style={{ alignItems: 'center', gap: space.xs }}>
       <View style={{ width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' }}>

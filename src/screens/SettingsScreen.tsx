@@ -15,6 +15,7 @@ import { ListGroup, ListRow, SectionHeader } from '../design/List';
 import { ScreenContainer } from '../design/ScreenContainer';
 import { Text } from '../design/Text';
 import { useTheme as useDesignTheme } from '../design/theme';
+import { EXPLORE_ENABLED } from '../config/features';
 import { Toggle } from '../design/Toggle';
 import { useLocation } from '../context/LocationContext';
 import { RECITERS } from '../recitation/reciters';
@@ -389,8 +390,8 @@ export default function SettingsScreen() {
               />
             ))}
           </ListGroup>
-          <SectionHeader title="Explore" />
-          <ListGroup>
+          {EXPLORE_ENABLED ? <SectionHeader title="Explore" /> : null}
+          {EXPLORE_ENABLED ? <ListGroup>
             <ListRow
               title="IslamHouse.com"
               subtitle="The talks and reminders, credited to their speakers."
@@ -415,7 +416,7 @@ export default function SettingsScreen() {
               accessibilityHint="Opens the library"
               onPress={() => Linking.openURL('https://qul.tarteel.ai').catch(() => {})}
             />
-          </ListGroup>
+          </ListGroup> : null}
           <SectionHeader title="Following a recitation" />
           <ListGroup>
             <ListRow

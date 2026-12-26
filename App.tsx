@@ -41,7 +41,7 @@ import AthanTab from './src/screens/AthanScreen';
 import QiblaTab from './src/screens/QiblaScreen';
 import ExploreTab from './src/screens/ExploreScreen';
 import { guarded } from './src/components/ErrorBoundary';
-import { RECITATION_ENABLED } from './src/config/features';
+import { EXPLORE_ENABLED, RECITATION_ENABLED } from './src/config/features';
 import MushafTab from './src/screens/MushafScreen';
 import { RecitationProvider } from './src/recitation/RecitationProvider';
 import { useImmersive } from './src/navigation/immersive';
@@ -123,7 +123,7 @@ function MainTabs({ launched }: { launched: boolean }) {
           tabBarInactiveTintColor={c.textSecondary}
           hapticFeedbackEnabled
           tabBarHidden={immersive}
-          minimizeBehavior={tab === 'Explore' ? 'onScrollDown' : 'never'}
+          minimizeBehavior={EXPLORE_ENABLED && tab === 'Explore' ? 'onScrollDown' : 'never'}
         >
         <Tab.Screen
           name="Athan"
@@ -133,15 +133,17 @@ function MainTabs({ launched }: { launched: boolean }) {
             tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('house', focused)
           } as any}
         />
-        <Tab.Screen
-          name="Explore"
-          component={ExploreScreen}
-          options={{
-            title: 'Explore',
-            lazy: ahead < 1,
-            tabBarIcon: () => require('./assets/explore-tab.png')
-          } as any}
-        />
+        {EXPLORE_ENABLED && (
+          <Tab.Screen
+            name="Explore"
+            component={ExploreScreen}
+            options={{
+              title: 'Explore',
+              lazy: ahead < 1,
+              tabBarIcon: () => require('./assets/explore-tab.png')
+            } as any}
+          />
+        )}
         {RECITATION_ENABLED && (
           <Tab.Screen
             name="Quran"
