@@ -9,6 +9,7 @@ import { SegmentedControl } from '../../design/SegmentedControl';
 import { SwipeList } from '../../design/SwipeList';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
+import { space } from '../../theme/theme';
 import {
   countOf,
   EMPTY_RANGE,
@@ -86,7 +87,7 @@ function RangeTestSheetBody({ visible, onClose, onStart, onClosed }: { visible: 
 
   return (
     <Sheet visible={visible} onClose={onClose} onClosed={onClosed} title="Test a range" subtitle={rangeLabel(toTest)} size="large">
-      <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: 120 + insets.bottom, gap: t.spacing.xl }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: space.giant + space.huge + insets.bottom, gap: t.spacing.xl }}>
         <View style={{ gap: t.spacing.md }}>
           <SegmentedControl options={KINDS} value={kind} onChange={chooseKind} />
           {/* From, then To, each a wheel the width of the sheet, so a surah's whole name shows. */}

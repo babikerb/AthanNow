@@ -156,7 +156,7 @@ function CondensedPlayerBody({ onPlayPage, onChooseReciter }: { onPlayPage: () =
         {r.loading ? (
           <ActivityIndicator color={t.c.text} />
         ) : (
-          <SymbolView name="play.fill" size={24} tintColor={t.c.text} style={{ width: 28, height: 28, marginLeft: 2 }} />
+          <SymbolView name="play.fill" size={24} tintColor={t.c.text} style={{ width: space.xxl + space.xs, height: space.xxl + space.xs, marginLeft: space.xxs }} />
         )}
       </TapTarget>
     </View>
