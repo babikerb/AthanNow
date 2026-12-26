@@ -13,7 +13,7 @@ import { haptic } from '../../design/haptics';
 
 // The day's ayah is one ayah that is a whole sentence on its own (read from the translation's own
 // sentences: the ayah before it ends its sentence, and so does it). Days of the Islamic year and
-// Fridays have their own (see OCCASIONS). Left out: words spoken to the Prophet about his own task
+// Fridays have their own, in turn (see FRIDAYS). Left out: words spoken to the Prophet about his own task
 // (Taha 20:2, "We have not sent down to you the Quran that you be distressed"), which don't speak to a
 // reader's day.
 const AYAHS: [number, number][] = [
@@ -118,7 +118,19 @@ const OCCASIONS: { month: number; day: number | ((d: number) => boolean); at: [n
   { month: 12, day: 9, at: [2, 198], label: 'For the Day of Arafah' },
   { month: 12, day: 10, at: [22, 37], label: 'For Eid al-Adha' },
 ];
-const FRIDAY: [number, number] = [62, 9];
+/**
+ * Fridays take turns through readings that fit the day, a different one each week: the call to the
+ * Friday prayer, blessings on the Prophet, Al-Kahf (read on Fridays), remembrance.
+ */
+const FRIDAYS: [number, number][] = [
+  [62, 9],
+  [33, 56],
+  [18, 10],
+  [62, 10],
+  [18, 46],
+  [33, 41],
+  [2, 152],
+];
 
 /** The day's reading: a surah, its first and last ayah, and the day it's for when it has one. */
 export type DailyAyah = { surah: number; from: number; to: number; occasion?: string };
@@ -136,9 +148,10 @@ const STORY = /\b(he|they|she) said\b|\[Remember\]|\[mention\]|\[Moses\]|\[Noah\
 export function ayahForDate(now: Date): DailyAyah {
   const { month, day: hd } = hijriMonthDay(now);
   const special = OCCASIONS.find((o) => o.month === month && (typeof o.day === 'number' ? o.day === hd : o.day(hd)));
-  const pick = special?.at ?? (now.getDay() === 5 ? FRIDAY : null);
-  if (pick) return { surah: pick[0], from: pick[1], to: pick[1], occasion: special?.label };
   const day = Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(2026, 0, 1)) / 86_400_000);
+  const friday = now.getDay() === 5 ? FRIDAYS[((Math.floor(day / 7) % FRIDAYS.length) + FRIDAYS.length) % FRIDAYS.length] : null;
+  const pick = special?.at ?? friday;
+  if (pick) return { surah: pick[0], from: pick[1], to: pick[1], occasion: special?.label };
   const list = readings();
   if (!list.length) return { surah: 1, from: 1, to: 7 };
   return list[((day % list.length) + list.length) % list.length];
