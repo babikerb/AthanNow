@@ -62,10 +62,10 @@ const Tab = createNativeBottomTabNavigator();
 // hit-testing outside its bounds, so a floating bar over the sky would shrink every screen and lose the glass bar.
 // Styling comes from design tokens: accent tint = the one active-state marker, secondary text for the rest. No
 // tabBarStyle background on purpose: a solid colour would replace the translucent glass/blur with a flat bar.
-// Filled SF Symbols, solid and simple at tab size: the house for Home (the day's prayers), the open
-// book for the Quran, the gear for settings. Explore and the Qibla have glyphs of their own, drawn to
-// the symbols' weight (scripts/draw-tab-icons.py, scripts/draw-kaaba.py).
-const tabIcon = (name: 'house' | 'book' | 'gearshape', _focused: boolean) =>
+// Filled SF Symbols, solid and simple at tab size: the house for Home (the day's prayers), the gear
+// for settings. Explore, the Quran and the Qibla have glyphs of their own, drawn to the symbols'
+// weight (scripts/draw-tab-icons.py, scripts/draw-quran-tab.py, scripts/draw-kaaba.py).
+const tabIcon = (name: 'house' | 'gearshape', _focused: boolean) =>
   ({ sfSymbol: `${name}.fill` }) as never;
 
 /**
@@ -151,7 +151,8 @@ function MainTabs({ launched }: { launched: boolean }) {
             options={{
               title: 'Quran',
               lazy: ahead < 2,
-              tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('book', focused)
+              // An open mushaf, drawn by scripts/draw-quran-tab.py to sit beside the Kaaba.
+              tabBarIcon: () => require('./assets/quran-tab.png')
             } as any}
           />
         )}
