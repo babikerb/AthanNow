@@ -25,6 +25,28 @@ export function listenForOpenAyah(fn: (r: Request) => void): () => void {
   };
 }
 
+/** Where a search from the Search tab leads: a surah, an ayah ("2:255") or a page, opened in the Quran tab. */
+export type QuranTarget = { surah: number } | { verse: string } | { page: number };
+let targetPending: QuranTarget | null = null;
+let targetListener: ((t: QuranTarget) => void) | null = null;
+
+export function requestOpenInQuran(target: QuranTarget) {
+  if (targetListener) targetListener(target);
+  else targetPending = target;
+}
+
+export function listenForOpenInQuran(fn: (t: QuranTarget) => void): () => void {
+  targetListener = fn;
+  if (targetPending) {
+    const t = targetPending;
+    targetPending = null;
+    fn(t);
+  }
+  return () => {
+    if (targetListener === fn) targetListener = null;
+  };
+}
+
 /** The goal, asked for from its reminder: opened over the Quran tab once it listens. */
 let goalsPending = false;
 let goalsListener: (() => void) | null = null;

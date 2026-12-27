@@ -346,6 +346,7 @@ const NativeQuranSearch: React.ComponentType<{
   accentHex: string;
   dark: boolean;
   panel?: boolean;
+  closable?: boolean;
   overlay?: boolean;
   originX?: number;
   originY?: number;
@@ -410,6 +411,7 @@ export function QuranSearch({
   onClear,
   onClose,
   panel,
+  closable = true,
   overlay,
   style,
 }: {
@@ -426,6 +428,8 @@ export function QuranSearch({
   onClose: () => void;
   /** Only the results, on a rounded panel of the system's material: the field is the app's own. */
   panel?: boolean;
+  /** A round close at the top right; off where search is a tab of its own. */
+  closable?: boolean;
   /** Search over the reader's page, grown out of the search button at `origin` (its frame on screen).
    *  The host covers the screen; the insets are the safe area's. */
   overlay?: { origin: { x: number; y: number; width: number; height: number }; topInset: number; bottomInset: number; sideInset: number };
@@ -445,6 +449,7 @@ export function QuranSearch({
         accentHex={colors.accent}
         dark={dark}
         panel={panel}
+        closable={closable}
         overlay={!!overlay}
         originX={overlay?.origin.x}
         originY={overlay?.origin.y}

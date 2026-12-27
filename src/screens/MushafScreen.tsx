@@ -46,7 +46,7 @@ import { GoalsSheet } from "../components/quran/GoalsSheet";
 import { MeaningSheet } from "../components/quran/MeaningSheet";
 import { QuranHome } from "../components/quran/QuranHome";
 import { SurahPickerSheet } from "../components/SurahPickerSheet";
-import { listenForOpenAyah, listenForOpenGoals, listenForTest } from "../navigation/openAyah";
+import { listenForOpenAyah, listenForOpenGoals, listenForOpenInQuran, listenForTest } from "../navigation/openAyah";
 import { NativeMenu } from "../components/NativeMenu";
 import { ChoiceBar } from "../components/quran/ChoiceBar";
 import { ContentsItems } from "../components/quran/ContentsMenu";
@@ -689,6 +689,11 @@ function Reader({ display }: { display: Display }) {
   const [homeQuery, setHomeQuery] = useState("");
   // An ayah asked for from elsewhere (the Ayah of the day on Home) opens here, pointed out on its page.
   useEffect(() => listenForOpenAyah(({ surah: s, ayah: a }) => openAyah(s, a)), [openAyah]);
+  // What was picked in the Search tab opens here.
+  useEffect(
+    () => listenForOpenInQuran((to) => ("page" in to ? leapTo(to.page) : "verse" in to ? onSelectVerse(to.verse) : onSelectSurah(to.surah))),
+    [leapTo, onSelectVerse, onSelectSurah],
+  );
   // The goal's reminders open the goal, to tick off the day's pages.
   useEffect(() => listenForOpenGoals(() => setGoalsOpen(true)), []);
   // A test asked for from Explore (a recitation's page): straight in, no sheet first.

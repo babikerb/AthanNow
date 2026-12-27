@@ -46,6 +46,7 @@ import { EXPLORE_ENABLED, RECITATION_ENABLED } from './src/config/features';
 import MushafTab from './src/screens/MushafScreen';
 import { RecitationProvider } from './src/recitation/RecitationProvider';
 import { useImmersive } from './src/navigation/immersive';
+import SearchTab from './src/screens/SearchScreen';
 import SettingsTab from './src/screens/SettingsScreen';
 
 // Each tab on its own: one that fails to draw says so, and the others carry on.
@@ -54,6 +55,7 @@ const MushafScreen = guarded(MushafTab, 'Quran');
 const QiblaScreen = guarded(QiblaTab, 'Qibla');
 const ExploreScreen = guarded(ExploreTab, 'Explore');
 const SettingsScreen = guarded(SettingsTab, 'Settings');
+const SearchScreen = guarded(SearchTab, 'Search');
 import { noteAppOpened } from './src/utils/review';
 
 const Tab = createNativeBottomTabNavigator();
@@ -64,10 +66,11 @@ const Tab = createNativeBottomTabNavigator();
 // Styling comes from design tokens: accent tint = the one active-state marker, secondary text for the rest. No
 // tabBarStyle background on purpose: a solid colour would replace the translucent glass/blur with a flat bar.
 // Filled SF Symbols, solid and simple at tab size: the house for Home (the day's prayers), the gear
-// for settings. Explore, the Quran and the Qibla have glyphs of their own, drawn to the symbols'
+// for settings, the magnifying glass for Search. Explore, the Quran and the Qibla have glyphs of their own, drawn to the symbols'
 // weight (scripts/draw-tab-icons.py, scripts/draw-quran-tab.py, scripts/draw-kaaba.py).
-const tabIcon = (name: 'house' | 'gearshape', _focused: boolean) =>
-  ({ sfSymbol: `${name}.fill` }) as never;
+const tabIcon = (name: 'house' | 'gearshape' | 'magnifyingglass', _focused: boolean) =>
+  // The magnifying glass has no filled form; it's solid enough as it is.
+  ({ sfSymbol: name === 'magnifyingglass' ? name : `${name}.fill` }) as never;
 
 /**
  * A tap on the Ayah of the day notification opens that ayah in the Quran tab, also when the tap
@@ -182,6 +185,18 @@ function MainTabs({ launched }: { launched: boolean }) {
             tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('gearshape', focused)
           } as any}
         />
+        {RECITATION_ENABLED && (
+          <Tab.Screen
+            name="Search"
+            component={SearchScreen}
+            options={{
+              title: 'Search',
+              // Set apart at the bar's end in its own glass circle (iOS 26): what the search role is for.
+              role: 'search',
+              tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('magnifyingglass', focused)
+            } as any}
+          />
+        )}
         </Tab.Navigator>
       </NavigationContainer>
       <Onboarding />

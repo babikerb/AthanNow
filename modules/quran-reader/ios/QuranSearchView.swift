@@ -18,6 +18,8 @@ final class QuranSearchProps: ExpoSwiftUI.ViewProps {
   /// Only the results, on the system's material in a rounded panel, as a menu is: the field is the
   /// app's own, over the page. Otherwise the whole of search, with its large title and search bar.
   @Field var panel: Bool = false
+  /// A round close at the top right. Off where search is a tab of its own (nothing to close).
+  @Field var closable: Bool = true
   /// The reader's search over the page: the field grows out of the search button (its frame on screen,
   /// `origin*`), across its row and up to the top, the results under it; all of it SwiftUI, animated
   /// by the system. The host covers the screen and ignores the safe area, so these are its points.
@@ -125,13 +127,15 @@ struct QuranSearchView: ExpoSwiftUI.View {
         .navigationTitle("Search")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
-          ToolbarItem(placement: .navigationBarTrailing) {
-            Button {
-              props.onClose()
-            } label: {
-              Image(systemName: "xmark")
+          if props.closable {
+            ToolbarItem(placement: .navigationBarTrailing) {
+              Button {
+                props.onClose()
+              } label: {
+                Image(systemName: "xmark")
+              }
+              .accessibilityLabel("Close")
             }
-            .accessibilityLabel("Close")
           }
         }
         .modifier(SearchBar(text: $text, prompt: props.placeholder, nonce: props.queryNonce))
