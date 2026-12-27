@@ -6,7 +6,7 @@ import { Animated, Image, Text as RNText, useWindowDimensions, View } from "reac
 import { getSurah, SURAHS, type Surah } from "../../data/surahs";
 import { surahForPage } from "../../data/surahPages";
 import { Caption, Card } from "../../design/Card";
-import { ListGroup, SectionHeader } from "../../design/List";
+import { ListGroup, ListRow } from "../../design/List";
 import { PressableScale } from "../../design/PressableScale";
 import { ScreenHeader, useHeaderScroll, type HeaderAction } from "../../design/ScreenHeader";
 import { SegmentedControl } from "../../design/SegmentedControl";
@@ -23,21 +23,15 @@ import { arabicStyle, radius, space, TOUCH_TARGET } from "../../theme/theme";
 import { JUZ_START } from "../../utils/mushaf";
 import { GoalRings } from "./GoalRings";
 
-type Tab = "surah" | "bookmarks";
+type Tab = "surah" | "juz" | "bookmarks";
 
 /** Where a juz begins: its page and its first ayah. */
 const JUZ = JUZ_START.map((page, i) => ({ juz: i + 1, page, first: firstAyahOnPage(page) }));
 
-/** The juz a page is in. */
-const juzOfPage = (page: number) => JUZ_START.filter((p) => p <= page).length;
-
-/** Every surah under the juz it begins in, as a printed mushaf's index sets them out. */
-const SECTIONS = JUZ.map((j) => ({ ...j, surahs: SURAHS.filter((s) => juzOfPage(pageForAyah(s.id, 1)) === j.juz) }));
-
 /**
- * The Quran tab's home, as a mushaf's index: the title with the goal, where you left off, then every
- * surah under the juz it begins in (or your bookmarks), with the system's search bar over it to
- * narrow it down, or to search the ayahs. Tap a surah to read it, or a juz's page to open the juz.
+ * The Quran tab's home, as a Quran app's index: the title with the goal, where you left off, then
+ * every surah (or every juz, or your bookmarks) in a list, with the system's search bar over it to
+ * narrow it down, or to search the ayahs. Tap one to read it.
  */
 function QuranHomeBody({
   dark,
@@ -89,15 +83,7 @@ function QuranHomeBody({
   const query = useDeferredValue(typed.trim());
   const [clearNonce, setClearNonce] = useState(0);
   const surahs = useMemo(() => (query ? SURAHS.filter((s) => surahMatches(s, query)) : SURAHS), [query]);
-  // A juz asked for by name keeps all its surahs; otherwise each juz keeps the surahs that match, and
-  // one with none left goes.
-  const sections = useMemo(
-    () =>
-      query
-        ? SECTIONS.map((j) => (juzMatches(j, query) ? j : { ...j, surahs: j.surahs.filter((s) => surahs.includes(s)) })).filter((j) => j.surahs.length || juzMatches(j, query))
-        : SECTIONS,
-    [query, surahs],
-  );
+  const juzs = useMemo(() => (query ? JUZ.filter((j) => juzMatches(j, query)) : JUZ), [query]);
   const marked = useMemo(() => (query ? bookmarks.filter((b) => fold(`${b.surahName} ${b.name ?? ''} ${bookmarkTitle(b)}`).includes(fold(query)) || String(b.page) === query) : bookmarks), [bookmarks, query]);
   const searchAyahs = () => {
     onSearch(query);
@@ -139,7 +125,8 @@ function QuranHomeBody({
         <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.lg, paddingBottom: hasSearchBar ? 0 : t.spacing.sm, backgroundColor: t.c.bg }}>
           <SegmentedControl<Tab>
             options={[
-              { value: "surah", label: "Surahs" },
+              { value: "surah", label: "Surah" },
+              { value: "juz", label: "Juz" },
               { value: "bookmarks", label: "Bookmarks" },
             ]}
             value={tab}
@@ -147,7 +134,7 @@ function QuranHomeBody({
           />
           {hasSearchBar ? (
             <SearchBar
-              placeholder={tab === "surah" ? "Surah, juz, or words in an ayah" : "Bookmarks"}
+              placeholder={tab === "surah" ? "Surah, or words in an ayah" : tab === "juz" ? "Juz, or words in an ayah" : "Bookmarks"}
               tint={t.c.accentText}
               clearNonce={clearNonce}
               onChangeText={setTyped}
@@ -159,37 +146,39 @@ function QuranHomeBody({
 
         <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.xs, gap: t.spacing.md }}>
           {query && tab !== "bookmarks" ? (
-            <ListGroup dividerInset={t.spacing.lg}>
-              <PressableScale scaleTo={1} haptic="select" onPress={searchAyahs} accessibilityRole="button" accessibilityLabel={`Search every ayah for ${query}`}>
-                {({ pressed }) => (
-                  <View style={{ minHeight: TOUCH_TARGET + space.xs, flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.sm, backgroundColor: pressed ? t.c.surface2 : "transparent" }}>
-                    <SymbolView name="text.magnifyingglass" size={18} tintColor={t.c.accentText} style={{ width: space.xxxl, height: space.xl }} />
-                    <Text variant="body" style={{ flex: 1 }}>
-                      Search every ayah for “{query}”
-                    </Text>
-                  </View>
-                )}
-              </PressableScale>
+            <ListGroup>
+              <ListRow icon="text.magnifyingglass" title={`Search every ayah for “${query}”`} onPress={searchAyahs} />
             </ListGroup>
           ) : null}
           {/* All three lists stay built, the one chosen shown: switching is instant, with nothing to
               lay out (114 surahs) at the moment of the tap. */}
-          <View style={{ display: tab === "surah" ? "flex" : "none", marginTop: -t.spacing.lg }}>
-            {sections.length ? (
-              sections.map((j) => (
-                <View key={j.juz}>
-                  <SectionHeader title={`Juz ${j.juz}`} action={`Page ${j.page}`} onAction={() => onOpenPage(j.page)} />
-                  {j.surahs.length ? (
-                    <ListGroup>
-                      {j.surahs.map((s) => (
-                        <SurahRow key={s.id} surah={s} onOpen={onOpenSurah} />
-                      ))}
-                    </ListGroup>
-                  ) : null}
-                </View>
-              ))
+          <View style={{ display: tab === "surah" ? "flex" : "none" }}>
+            {surahs.length ? (
+            <ListGroup dividerInset={t.spacing.lg + space.xxxl + t.spacing.md}>
+              {surahs.map((s) => (
+                <SurahRow key={s.id} surah={s} onOpen={onOpenSurah} />
+              ))}
+            </ListGroup>
             ) : (
               <NoMatch what="surah" query={query} />
+            )}
+          </View>
+          <View style={{ display: tab === "juz" ? "flex" : "none" }}>
+            {juzs.length ? (
+            <ListGroup dividerInset={t.spacing.lg + space.xxxl + t.spacing.md}>
+              {juzs.map((j) => (
+                <IndexRow
+                  key={j.juz}
+                  number={j.juz}
+                  title={`Juz ${j.juz}`}
+                  subtitle={j.first ? getSurah(j.first.surah)?.transliteration : undefined}
+                  value={`Page ${j.page}`}
+                  onPress={() => onOpenPage(j.page)}
+                />
+              ))}
+            </ListGroup>
+            ) : (
+              <NoMatch what="juz" query={query} />
             )}
           </View>
           <View style={{ display: tab === "bookmarks" ? "flex" : "none" }}>
@@ -225,10 +214,12 @@ function surahMatches(s: Surah, query: string): boolean {
   return name.includes(q) || name.replace(/^a[ln]/, "").startsWith(q) || fold(s.translation).includes(q) || fold(s.arabicName).includes(q);
 }
 
-/** A juz asked for by name ("juz 5", "juz5"). */
+/** A juz by its number, or by the surah it begins in. */
 function juzMatches(j: (typeof JUZ)[number], query: string): boolean {
-  const m = /^juz\s*(\d+)$/i.exec(query.trim());
-  return !!m && Number(m[1]) === j.juz;
+  const q = fold(query.replace(/^juz\s*/i, ""));
+  if (/^\d+$/.test(q)) return String(j.juz) === q;
+  const s = j.first ? getSurah(j.first.surah) : undefined;
+  return !!s && !!q && fold(s.transliteration).includes(q);
 }
 
 /** Nothing in the list matches what's typed. */
@@ -248,36 +239,40 @@ function NoMatch({ what, query }: { what: string; query: string }) {
   );
 }
 
-/** One surah: its name over its number and meaning, its name in Arabic at the end. */
+/** The number before a row's title, as a quiet figure in a fixed column so the titles line up. */
+function RowNumber({ n }: { n: number }) {
+  return (
+    <Text variant="subhead" color="textTertiary" style={{ width: space.xxxl, fontVariant: ["tabular-nums"] }}>
+      {n}
+    </Text>
+  );
+}
+
+/** One surah, as every list row in the app is laid out: its number, its name over its meaning and
+ *  how many ayahs, and its name in Arabic at the end. */
 // Given the opener itself (the same function each time), not a new one per row: a row redraws only
 // when its own surah changes.
 const SurahRow = React.memo(function SurahRow({ surah, onOpen }: { surah: Surah; onOpen: (id: number) => void }) {
   const t = useTheme();
-  const onPress = () => onOpen(surah.id);
   return (
-    <PressableScale
-      scaleTo={1}
-      haptic="select"
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${surah.id}. ${surah.transliteration}, ${surah.translation}, ${surah.totalVerses} ayahs`}
-    >
-      {({ pressed }) => (
-        <View style={{ minHeight: TOUCH_TARGET + space.md, flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.sm, backgroundColor: pressed ? t.c.surface2 : "transparent" }}>
-          <View style={{ flex: 1 }}>
-            <Text variant="body">{surah.transliteration}</Text>
-            <Text variant="footnote" color="textSecondary">
-              {`${surah.id}, ${surah.translation}`}
-            </Text>
-          </View>
-          <RNText style={{ ...arabicStyle("name"), color: t.c.text }} accessible={false}>
-            {surah.arabicName}
-          </RNText>
-        </View>
-      )}
-    </PressableScale>
+    <ListRow
+      leading={<RowNumber n={surah.id} />}
+      title={surah.transliteration}
+      subtitle={`${surah.translation}, ${surah.totalVerses} ayahs`}
+      accessory={
+        <RNText style={{ ...arabicStyle("name"), color: t.c.text }} accessible={false}>
+          {surah.arabicName}
+        </RNText>
+      }
+      onPress={() => onOpen(surah.id)}
+    />
   );
 });
+
+/** A juz: its number, the surah it begins in, and its page. */
+function IndexRow({ number, title, subtitle, value, onPress }: { number: number; title: string; subtitle?: string; value: string; onPress: () => void }) {
+  return <ListRow leading={<RowNumber n={number} />} title={title} subtitle={subtitle} value={value} onPress={onPress} />;
+}
 
 /**
  * Where you left off, in a row: the page as a little picture, the surahs on it and where it is; tap to
