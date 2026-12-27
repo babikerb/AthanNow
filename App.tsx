@@ -5,7 +5,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
 import React, { useEffect, useState } from 'react';
-import { Appearance, View } from 'react-native';
+import { Appearance, DynamicColorIOS, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 // Keep the native splash (icon on its exact background color, see
@@ -20,6 +20,7 @@ import { OnboardingProvider } from './src/context/OnboardingContext';
 import { LocationProvider } from './src/context/LocationContext';
 import { SettingsProvider, useSettings } from './src/context/SettingsContext';
 import { ThemeProvider } from './src/context/ThemeContext';
+import { colorTokens } from './src/design/tokens.generated';
 import { ThemeProvider as DesignThemeProvider, useTheme as useDesignTheme } from './src/design/theme';
 // The one weight used, from its own path: the package's index would bundle all eighteen.
 import { Fraunces_600SemiBold } from '@expo-google-fonts/fraunces/600SemiBold';
@@ -106,6 +107,11 @@ function useTabsAhead(launched: boolean) {
   return ahead;
 }
 
+// The tab bar's glass turns light or dark by itself, from what's under it, whatever the app's scheme:
+// its tints are colours that resolve against the bar's own look, so the selected tab reads on both.
+const TAB_ACTIVE = DynamicColorIOS({ light: colorTokens.light.accentText, dark: colorTokens.dark.accent });
+const TAB_INACTIVE = DynamicColorIOS({ light: colorTokens.light.textSecondary, dark: colorTokens.dark.textSecondary });
+
 function MainTabs({ launched }: { launched: boolean }) {
   const { c } = useDesignTheme();
   const immersive = useImmersive();
@@ -119,8 +125,8 @@ function MainTabs({ launched }: { launched: boolean }) {
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <NavigationContainer ref={navigationRef} onReady={() => setNavReady(true)} onStateChange={(state) => setTab(state?.routes[state.index ?? 0]?.name ?? '')}>
         <Tab.Navigator
-          tabBarActiveTintColor={c.accent}
-          tabBarInactiveTintColor={c.textSecondary}
+          tabBarActiveTintColor={TAB_ACTIVE}
+          tabBarInactiveTintColor={TAB_INACTIVE}
           hapticFeedbackEnabled
           tabBarHidden={immersive}
           minimizeBehavior={EXPLORE_ENABLED && tab === 'Explore' ? 'onScrollDown' : 'never'}
@@ -172,9 +178,7 @@ function MainTabs({ launched }: { launched: boolean }) {
           options={{
             title: 'Settings',
             lazy: ahead < 4,
-            // Set apart at the tab bar's end, the icon alone in its own glass circle (iOS 26), as the
-            // system's own apps set apart Search. VoiceOver still reads its title.
-            role: 'search',
+            // A tab like the others, last in the bar (the set-apart circle is Search's, by iOS's design).
             tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('gearshape', focused)
           } as any}
         />

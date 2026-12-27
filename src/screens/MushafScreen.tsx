@@ -146,7 +146,7 @@ function Reader({ display }: { display: Display }) {
   const dark = appDark;
   const pagePalette: PagePalette =
     display.pageColor === "system"
-      ? { bg: t.c.bg, text: t.c.text, accent: t.c.accent, recited: t.c.info, dark: appDark }
+      ? { bg: t.c.bg, text: t.c.text, accent: t.c.accent, recited: t.c.success, dark: appDark }
       : PAGE_PALETTES[display.pageColor];
   // The mic (and its stop) is a red button, as a recorder's is: glass tinted in the app's own muted
   // red for a light or dark page, with the glyph colour made to be read on it.

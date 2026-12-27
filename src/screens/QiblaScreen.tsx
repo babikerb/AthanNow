@@ -140,7 +140,7 @@ const Rose = React.memo(function Rose({
         </View>
       )))}
 
-      {/* Qibla marker riding the rim at the Qibla bearing: the Kaaba glyph, light until facing it, then gold. */}
+      {/* Qibla marker riding the rim at the Qibla bearing: the Kaaba glyph, light until facing it, then in the accent. */}
       {hasLocation && (
         <View
           style={{
@@ -189,7 +189,7 @@ function Readout({ heading, qiblaBearing, unavailable, calibrating, aligned, loc
           {deg}
         </Animated.Text>
       </View>
-      {/* Said in words as well as gold, so it doesn't rest on colour alone. */}
+      {/* Said in words as well as colour, so it doesn't rest on colour alone. */}
       <Text style={styles.readoutCard} maxFontSizeMultiplier={1.2}>{aligned ? 'Facing the Qibla' : cardinalWord(toCardinal(heading))}</Text>
     </>
   );
@@ -212,8 +212,8 @@ function Compass({
   calibrating: boolean;
   unavailable: boolean;
 }) {
-  // One warm moment: the gold accent appears only when the phone is facing the Qibla, earned with a short native-driver
-  // crossfade (ring, lubber, crosshair, the Kaaba marker turning gold, readout) instead of an instant swap.
+  // One warm moment: the accent appears only when the phone is facing the Qibla, earned with a short native-driver
+  // crossfade (ring, lubber, crosshair, the Kaaba marker taking the accent, readout) instead of an instant swap.
   const { reduceMotion, motion } = useDesignTheme();
   const lock = useRef(new Animated.Value(isAligned ? 1 : 0)).current;
   useEffect(() => {
@@ -312,7 +312,7 @@ export default function QiblaScreen() {
   const wasAligned = useRef(false);
   const lastLockAt = useRef(0);
   useEffect(() => {
-    // The native compass taps and announces it itself, in step with the dial turning gold.
+    // The native compass taps and announces it itself, in step with the dial taking the accent.
     if (!hasNativeCompass && aligned && !wasAligned.current && Date.now() - lastLockAt.current > 1500) {
       lastLockAt.current = Date.now();
       haptic.medium();

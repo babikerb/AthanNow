@@ -161,7 +161,7 @@ final class CompassHeading: NSObject, ObservableObject, CLLocationManagerDelegat
 
 /// The Qibla compass: a rose that turns with the phone, the Kaaba on its rim at the Qibla's bearing,
 /// a fixed pointer at the top and the heading in the middle. When the phone faces the Qibla, the
-/// pointer, ring, cross and Kaaba turn gold together, with one firm tap.
+/// pointer, ring, cross and Kaaba take the accent together, with one firm tap.
 struct QiblaCompassView: ExpoSwiftUI.View {
   @ObservedObject var props: QiblaCompassProps
   @StateObject private var compass = CompassHeading()
@@ -261,7 +261,7 @@ struct QiblaCompassView: ExpoSwiftUI.View {
     }
     .frame(width: size, height: size)
     .overlay(alignment: .top) {
-      // The fixed pointer above the dial: north-red, gold when facing the Qibla.
+      // The fixed pointer above the dial: north-red, the accent when facing the Qibla.
       Pointer()
         .fill(aligned ? accent : Color(hexString: props.northHex))
         .frame(width: 18 * k, height: 16 * k)
@@ -364,7 +364,7 @@ struct QiblaCompassView: ExpoSwiftUI.View {
           .lineLimit(1)
           .minimumScaleFactor(0.5)
           .frame(width: 190 * k)
-        // Said in words as well as gold, so it doesn't rest on colour alone.
+        // Said in words as well as colour, so it doesn't rest on colour alone.
         Text(aligned ? "Facing the Qibla" : Self.cardinalWord(heading))
           .font(sub)
           .foregroundStyle(Color(hexString: props.secondaryHex))

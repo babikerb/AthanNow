@@ -75,7 +75,7 @@ export function contrast(a: string, b: string): number {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
-/** The gold of the next prayer's time, drawn in to the text colour as a sky that will flip tone turns. */
+/** The accent of the next prayer's time, drawn in to the text colour as a sky that will flip tone turns. */
 export function accentFor(from: ScenePeriod, to: ScenePeriod, colorK: number): string {
   const tone = SKY_TONES[SCENES[from].full.tone];
   return SCENES[from].full.tone === SCENES[to].full.tone ? tone.accent : mix(tone.accent, tone.text, smooth(0, 0.06, colorK));

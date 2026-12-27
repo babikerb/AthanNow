@@ -67,7 +67,7 @@ export type QiblaCompassProps = Omit<NativeProps, 'onStatus'> & {
 
 /**
  * The Qibla compass, drawn in SwiftUI and turned by Core Location's heading at the display's own rate:
- * nothing passes through JavaScript on each reading. Facing the Qibla turns it gold with one firm tap.
+ * nothing passes through JavaScript on each reading. Facing the Qibla turns it the accent colour with one firm tap.
  */
 export function QiblaCompass({ size, onStatus, style, ...rest }: QiblaCompassProps) {
   if (!NativeCompass) return null;

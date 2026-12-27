@@ -57,7 +57,7 @@ interface DayRow {
 /**
  * A monthly prayer timetable, like the printed ones in a masjid: one row per day with the date and
  * Hijri day, then the six times in columns under a header that stays put. Today is highlighted and
- * its next prayer is in gold; Islamic occasions are marked and listed under the table.
+ * its next prayer is in the accent; Islamic occasions are marked and listed under the table.
  */
 /** The month's prayer times: a page pushed over the Athan screen (opened from today's date there). */
 export interface CalendarHandle {

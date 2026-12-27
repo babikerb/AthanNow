@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { palette } from '../../theme/theme';
 
-/** Ring colours, outermost first: gold, then dusk blue, then quieter steps. */
+/** Ring colours, outermost first: the accent, then dusk blue, then quieter steps. */
 export function ringColors(dark: boolean): string[] {
   return [...(dark ? palette.rings.dark : palette.rings.light)];
 }
