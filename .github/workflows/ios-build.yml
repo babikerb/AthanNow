@@ -12,10 +12,18 @@ on:
           - preview
           - development
           - production
+      runner:
+        description: "macOS runner (Intel when the Apple silicon queue is full)"
+        required: false
+        default: "macos-15"
+        type: choice
+        options:
+          - macos-15
+          - macos-15-intel
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: ${{ github.event.inputs.runner || 'macos-15' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
