@@ -161,9 +161,9 @@ final class CompassHeading: NSObject, ObservableObject, CLLocationManagerDelegat
   }
 }
 
-/// The Qibla compass: a rose that turns with the phone, the Kaaba on its rim at the Qibla's bearing,
-/// a fixed pointer at the top and the heading in the middle. When the phone faces the Qibla, the
-/// pointer, ring, cross and Kaaba take the accent together, with one firm tap.
+/// The Qibla compass: a rose that turns with the phone, the Kaaba just outside its ring at the Qibla's
+/// bearing with a line out to it, and the phone's arrow fixed in the middle. When the phone faces the
+/// Qibla, the rim and the arrow take the accent together, with one firm tap.
 struct QiblaCompassView: ExpoSwiftUI.View {
   @ObservedObject var props: QiblaCompassProps
   @StateObject private var compass = CompassHeading()
