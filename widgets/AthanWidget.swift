@@ -150,46 +150,77 @@ func widgetSky(_ data: WidgetData, now: Date) -> (period: String, fade: SkyFade?
   return (sky.period, sky.fade, skyLights(now, lat: lat, lon: lon))
 }
 
-// The sky band sits at the top of the widget and the rest is ink, like Home: text lives on the ink,
-// never over the illustration (only the small city label sits in the sky's empty upper area).
-struct SceneBackground: View {
-  let period: String
-  let band: CGFloat
-  var fade: SkyFade? = nil
-  var date: Date = Date()
-  var lights: (sun: SkyLight, moon: SkyLight)? = nil
-  var body: some View {
-    VStack(spacing: 0) {
-      SkySceneView(period: period, labelTopLeft: true, fade: fade, date: date, lights: lights).frame(height: band)
-      SKY_INK
-    }
-    .background(SKY_INK)
+/// Which way text on this sky is set (light or dark): the sky that's most of the way in.
+func skyTone(_ period: String, _ fade: SkyFade?) -> String {
+  let p = (fade?.k ?? 0) >= 0.5 ? fade!.to : period
+  return SKY_SCENES[p]?.tone ?? "light"
+}
+
+private struct SkyInkKey: EnvironmentKey {
+  static let defaultValue: SkyInk = SKY_INKS["light"]!
+}
+
+extension EnvironmentValues {
+  /// The text colours for the sky behind the widget, as Home sets its text on its sky.
+  var skyInk: SkyInk {
+    get { self[SkyInkKey.self] }
+    set { self[SkyInkKey.self] = newValue }
   }
 }
 
+/// Sets the widget's text in its sky's tone (the strong tones under Increase Contrast).
+private struct SkyInkScope: ViewModifier {
+  let tone: String
+  @Environment(\.colorSchemeContrast) private var contrast
+  func body(content: Content) -> some View {
+    let inks = contrast == .increased ? SKY_INKS_STRONG : SKY_INKS
+    return content.environment(\.skyInk, inks[tone] ?? SKY_INKS["light"]!)
+  }
+}
+
+/// The same, and light text where the system takes the sky away (StandBy, a tinted Home Screen).
+@available(iOS 17.0, *)
+private struct SkyInkScopeRemovable: ViewModifier {
+  let tone: String
+  @Environment(\.colorSchemeContrast) private var contrast
+  @Environment(\.showsWidgetContainerBackground) private var showsBackground
+  func body(content: Content) -> some View {
+    let inks = contrast == .increased ? SKY_INKS_STRONG : SKY_INKS
+    return content.environment(\.skyInk, inks[showsBackground ? tone : "light"] ?? SKY_INKS["light"]!)
+  }
+}
+
+/// Where the sun or moon may sit in each widget, as shares of its width and height: the open sky
+/// clear of the text.
+enum SkyZone {
+  /// Small: the top right, beside the city.
+  static let small = CGRect(x: 0.5, y: 0.05, width: 0.45, height: 0.38)
+  /// Medium: the left column, between the city and the next prayer.
+  static let medium = CGRect(x: 0.04, y: 0.2, width: 0.4, height: 0.32)
+  /// Large: to the right of the next prayer, under the Hijri date.
+  static let large = CGRect(x: 0.52, y: 0.11, width: 0.42, height: 0.24)
+}
+
 extension View {
-  /// Home's sky for this moment behind the widget, its band `band` points tall.
-  func skyBackground(_ data: WidgetData, now: Date, band: CGFloat) -> some View {
+  /// Home's sky for this moment behind the whole widget, its sun or moon kept to `zone`, and the
+  /// text set in the sky's tone.
+  func skyBackground(_ data: WidgetData, now: Date, zone: CGRect?) -> some View {
     let sky = widgetSky(data, now: now)
-    return skyLayer(sky.period, band: band, fade: sky.fade, date: now, lights: sky.lights)
+    return skyLayer(sky.period, zone: zone, fade: sky.fade, date: now, lights: sky.lights)
+  }
+
+  /// A given sky (no prayer times to place it by).
+  func sceneBackground(period: String, zone: CGRect? = nil, date: Date = Date()) -> some View {
+    skyLayer(period, zone: zone, fade: nil, date: date, lights: nil)
   }
 
   @ViewBuilder
-  private func skyLayer(_ period: String, band: CGFloat, fade: SkyFade?, date: Date, lights: (sun: SkyLight, moon: SkyLight)?) -> some View {
-    if #available(iOS 17.0, *) {
-      self.containerBackground(for: .widget) { SceneBackground(period: period, band: band, fade: fade, date: date, lights: lights) }
-    } else {
-      self.padding(16).background(SceneBackground(period: period, band: band, fade: fade, date: date, lights: lights))
-    }
-  }
-
-  @ViewBuilder
-  func sceneBackground(period: String, band: CGFloat, fade: SkyFade? = nil, date: Date = Date()) -> some View {
+  private func skyLayer(_ period: String, zone: CGRect?, fade: SkyFade?, date: Date, lights: (sun: SkyLight, moon: SkyLight)?) -> some View {
     if #available(iOS 17.0, *) {
       // iOS 17+ insets content by the system margin; the background stays full-bleed.
-      self.containerBackground(for: .widget) { SceneBackground(period: period, band: band, fade: fade, date: date) }
+      self.modifier(SkyInkScopeRemovable(tone: skyTone(period, fade))).containerBackground(for: .widget) { SkyFullView(period: period, fade: fade, date: date, lights: lights, zone: zone) }
     } else {
-      self.padding(16).background(SceneBackground(period: period, band: band, fade: fade, date: date))
+      self.modifier(SkyInkScope(tone: skyTone(period, fade))).padding(16).background(SkyFullView(period: period, fade: fade, date: date, lights: lights, zone: zone))
     }
   }
 }
@@ -368,12 +399,13 @@ struct AthanWidgetView: View {
 
 /// No times yet, or only stale ones.
 struct OpenAppView: View {
+  @Environment(\.skyInk) private var ink
   var body: some View {
     Text("Open MyDeen to load prayer times.")
       .font(DTFont.text(12))
-      .foregroundColor(DTNight.skyTextSecondary)
+      .foregroundColor(ink.secondary)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-      .sceneBackground(period: "night", band: 70)
+      .sceneBackground(period: "night", zone: SkyZone.small)
   }
 }
 
@@ -391,12 +423,13 @@ private func shortTime(_ date: Date, _ use24Hour: Bool) -> String {
 }
 
 private struct CityLabel: View {
+  @Environment(\.skyInk) private var ink
   let city: String
   var size: CGFloat = 11
   var body: some View {
     Text(city)
       .font(DTFont.text(size, weight: .medium))
-      .foregroundColor(DTNight.skyText)
+      .foregroundColor(ink.text)
       .lineLimit(1)
   }
 }
@@ -404,6 +437,7 @@ private struct CityLabel: View {
 /// One prayer as a row, as Home lists them: its glyph and name, its time at the end. The one whose time
 /// we're in sits on a brighter wash, as Home boxes it; the next is set bright; passed ones are dimmed.
 private struct PrayerRow: View {
+  @Environment(\.skyInk) private var ink
   let p: PrayerTime
   let isNext: Bool
   var current = false
@@ -432,13 +466,13 @@ private struct PrayerRow: View {
         .lineLimit(1)
         .fixedSize()
     }
-    .foregroundColor(lit ? DTNight.skyText : DTNight.skyTextSecondary)
+    .foregroundColor(lit ? ink.text : ink.secondary)
     .widgetAccentable(current)
     .padding(.horizontal, DTSpacing.sm)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(
       RoundedRectangle(cornerRadius: DTRadius.control, style: .continuous)
-        .fill(current ? DTNight.skyWash : Color.clear)
+        .fill(current ? ink.wash : Color.clear)
     )
     .opacity(isPast && !current ? 0.55 : 1)
   }
@@ -472,6 +506,7 @@ private struct PrayerList: View {
 
 /// Small: the next prayer, how long until it, and its time.
 struct SmallView: View {
+  @Environment(\.skyInk) private var ink
   let data: WidgetData
   let now: Date
   var body: some View {
@@ -483,10 +518,10 @@ struct SmallView: View {
         // As Home leads: the prayer's name large, how long until it, then its time.
         Text(displayName(n.name, n.date))
           .font(DTFont.display(26))
-          .foregroundColor(DTNight.skyText)
+          .foregroundColor(ink.text)
           .lineLimit(1)
           .minimumScaleFactor(0.7)
-        (Text("in ").foregroundColor(DTNight.skyTextSecondary) + countdown(now, n.date).foregroundColor(DTNight.skyText))
+        (Text("in ").foregroundColor(ink.secondary) + countdown(now, n.date).foregroundColor(ink.text))
           .font(DTFont.text(14, weight: .semibold))
           .monospacedDigit()
           .lineLimit(1)
@@ -494,19 +529,20 @@ struct SmallView: View {
         Text(timeString(n.date, data.use24Hour ?? false))
           .font(DTFont.text(13, weight: .medium))
           .monospacedDigit()
-          .foregroundColor(DTNight.skyTextSecondary)
+          .foregroundColor(ink.secondary)
           .lineLimit(1)
           .padding(.top, DTSpacing.xxs)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    .skyBackground(data, now: now, band: 74)
+    .skyBackground(data, now: now, zone: SkyZone.small)
   }
 }
 
 /// Medium: the next prayer as Home leads with it (its name large, how long), and the day's prayers
 /// listed beside it.
 struct MediumView: View {
+  @Environment(\.skyInk) private var ink
   let data: WidgetData
   let now: Date
   var body: some View {
@@ -518,10 +554,10 @@ struct MediumView: View {
         if let n = next {
           Text(displayName(n.name, n.date))
             .font(DTFont.display(26))
-            .foregroundColor(DTNight.skyText)
+            .foregroundColor(ink.text)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
-          (Text("in ").foregroundColor(DTNight.skyTextSecondary) + countdown(now, n.date).foregroundColor(DTNight.skyText))
+          (Text("in ").foregroundColor(ink.secondary) + countdown(now, n.date).foregroundColor(ink.text))
             .font(DTFont.text(14, weight: .semibold))
             .monospacedDigit()
             .lineLimit(1)
@@ -535,13 +571,14 @@ struct MediumView: View {
         .layoutPriority(1)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    .skyBackground(data, now: now, band: 52)
+    .skyBackground(data, now: now, zone: SkyZone.medium)
   }
 }
 
 /// Large: as Home is laid out: the city and the Hijri date over the sky, the next prayer and how long
 /// until it, the day's prayers listed, then when the last third of the night begins.
 struct LargeView: View {
+  @Environment(\.skyInk) private var ink
   let data: WidgetData
   let now: Date
   var body: some View {
@@ -552,15 +589,15 @@ struct LargeView: View {
         Spacer(minLength: 0)
         Text(hijriString(now, maghrib: maghribToday(data, now: now)))
           .font(DTFont.text(12, weight: .medium))
-          .foregroundColor(DTNight.skyText)
+          .foregroundColor(ink.text)
           .lineLimit(1)
       }
       Spacer(minLength: DTSpacing.sm)
       if let n = next {
         Text(displayName(n.name, n.date))
           .font(DTFont.display(30))
-          .foregroundColor(DTNight.skyText)
-        (Text("in ").foregroundColor(DTNight.skyTextSecondary) + countdown(now, n.date).foregroundColor(DTNight.skyText))
+          .foregroundColor(ink.text)
+        (Text("in ").foregroundColor(ink.secondary) + countdown(now, n.date).foregroundColor(ink.text))
           .font(DTFont.text(15, weight: .semibold))
           .monospacedDigit()
           .lineLimit(1)
@@ -574,12 +611,13 @@ struct LargeView: View {
         .padding(.top, DTSpacing.sm)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    .skyBackground(data, now: now, band: 96)
+    .skyBackground(data, now: now, zone: SkyZone.large)
   }
 }
 
 /// When tonight's last third begins, as Home shows it under Isha.
 private struct NightFooter: View {
+  @Environment(\.skyInk) private var ink
   let data: WidgetData
   let now: Date
 
@@ -588,13 +626,13 @@ private struct NightFooter: View {
       HStack(alignment: .firstTextBaseline) {
         Text("Last third of the night")
           .font(DTFont.text(14, weight: .medium))
-          .foregroundColor(DTNight.skyTextSecondary)
+          .foregroundColor(ink.secondary)
           .lineLimit(1)
         Spacer(minLength: DTSpacing.sm)
         Text(timeString(m.lastThird, data.use24Hour ?? false))
           .font(DTFont.text(14, weight: .medium))
           .monospacedDigit()
-          .foregroundColor(DTNight.skyText)
+          .foregroundColor(ink.text)
       }
     }
   }
@@ -602,6 +640,7 @@ private struct NightFooter: View {
 
 /// Small "Time left": a ring filling from the last prayer to the next, the countdown inside.
 struct TimeLeftView: View {
+  @Environment(\.skyInk) private var ink
   let data: WidgetData
   let now: Date
   var body: some View {
@@ -612,10 +651,10 @@ struct TimeLeftView: View {
       return span > 0 ? min(1, max(0, now.timeIntervalSince(w.lowerBound) / span)) : 0
     }()
     ZStack {
-      Circle().stroke(DTNight.skyHairline, lineWidth: DTSpacing.sm)
+      Circle().stroke(ink.track, lineWidth: DTSpacing.sm)
       Circle()
         .trim(from: 0, to: CGFloat(progress))
-        .stroke(DTNight.skyText, style: StrokeStyle(lineWidth: DTSpacing.sm, lineCap: .round))
+        .stroke(ink.text, style: StrokeStyle(lineWidth: DTSpacing.sm, lineCap: .round))
         .rotationEffect(.degrees(-90))
         .widgetAccentable()
       if let n = next {
@@ -623,36 +662,24 @@ struct TimeLeftView: View {
           countdown(now, n.date)
             .font(DTFont.display(20))
             .monospacedDigit()
-            .foregroundColor(DTNight.skyText)
+            .foregroundColor(ink.text)
             .multilineTextAlignment(.center)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
           Text(displayName(n.name, n.date))
             .font(DTFont.text(12, weight: .semibold))
-            .foregroundColor(DTNight.skyText)
+            .foregroundColor(ink.text)
           Text(timeString(n.date, data.use24Hour ?? false))
             .font(DTFont.text(11, weight: .medium))
             .monospacedDigit()
-            .foregroundColor(DTNight.skyTextSecondary)
+            .foregroundColor(ink.secondary)
         }
         .padding(.horizontal, DTSpacing.lg)
       }
     }
     .padding(DTSpacing.xxs)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .inkBackground()
-  }
-}
-
-extension View {
-  /// Plain ink, for a widget with no sky band.
-  @ViewBuilder
-  func inkBackground() -> some View {
-    if #available(iOS 17.0, *) {
-      self.containerBackground(for: .widget) { SKY_INK }
-    } else {
-      self.padding(DTSpacing.lg).background(SKY_INK)
-    }
+    .skyBackground(data, now: now, zone: nil)
   }
 }
 

@@ -13,7 +13,7 @@ const illustration = fs.readFileSync(path.join(root, 'src/components/sky/SkyIllu
 const js = ts.transpileModule(palettesSrc, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
 const mod = {};
 new Function('exports', js)(mod);
-const { SCENES, STAR_FIELD, INK } = mod;
+const { SCENES, STAR_FIELD, INK, SKY_TONES, SKY_TONES_STRONG } = mod;
 
 const blendSrc = fs.readFileSync(path.join(root, 'src/components/sky/blend.ts'), 'utf8');
 const blendJs = ts.transpileModule(blendSrc, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
@@ -56,6 +56,17 @@ function swiftPath(d) {
 }
 
 const hex = (c) => `Color(dtHex: 0x${c.replace('#', '').toUpperCase()})`;
+/** '#RRGGBB' or 'rgba(r,g,b,a)' -> a Swift Color. */
+const anyColor = (c) => {
+  const m = c.match(/^rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)$/);
+  if (!m) return hex(c);
+  const [r, g, b] = [m[1], m[2], m[3]].map((v) => n(+v / 255));
+  return `Color(.sRGB, red: ${r}, green: ${g}, blue: ${b}, opacity: ${n(+m[4])})`;
+};
+const inks = (tones) =>
+  Object.entries(tones)
+    .map(([k, t]) => `  "${k}": SkyInk(text: ${anyColor(t.text)}, secondary: ${anyColor(t.secondary)}, tertiary: ${anyColor(t.tertiary)}, hairline: ${anyColor(t.hairline)}, track: ${anyColor(t.track)}, accent: ${anyColor(t.accent)}),`)
+    .join('\n');
 
 const periods = Object.keys(SCENES);
 const sceneEntries = periods
@@ -68,6 +79,8 @@ const sceneEntries = periods
         : `.crescent(x: ${n(b.x)}, y: ${n(b.y)}, r: ${n(b.r)}, color: ${hex(b.color)}, waning: ${!!b.waning})`;
     return `    "${k}": SkyScenePalette(
       sky: [${s.sky.map(hex).join(', ')}],
+      full: [${s.full.sky.map(([c, o]) => `.init(color: ${hex(c)}, location: ${n(o)})`).join(', ')}],
+      tone: "${s.full.tone}",
       ridges: [${s.ridges.map(hex).join(', ')}],
       body: ${body},
       stars: ${s.stars},
@@ -103,6 +116,10 @@ enum SkyBody {
 
 struct SkyScenePalette {
   let sky: [Color]
+  /// Home's full-screen sky (the full layout), top to bottom.
+  let full: [Gradient.Stop]
+  /// Whether text on this sky is light or dark (SKY_INKS).
+  let tone: String
   let ridges: [Color]
   let body: SkyBody
   let stars: Int
@@ -112,6 +129,28 @@ struct SkyScenePalette {
 
 let SKY_SCENES: [String: SkyScenePalette] = [
 ${sceneEntries}
+]
+
+/// What text on a sky is set in (src/components/sky/palettes.ts SKY_TONES): light on the dark skies,
+/// dark on the pale daytime ones.
+struct SkyInk {
+  let text: Color
+  let secondary: Color
+  let tertiary: Color
+  let hairline: Color
+  let track: Color
+  let accent: Color
+  /// The wash behind the prayer whose time we're in.
+  var wash: Color { text.opacity(0.08) }
+}
+
+let SKY_INKS: [String: SkyInk] = [
+${inks(SKY_TONES)}
+]
+
+/// The same under Increase Contrast: nothing on the sky is faint.
+let SKY_INKS_STRONG: [String: SkyInk] = [
+${inks(SKY_TONES_STRONG)}
 ]
 
 /// Minutes the sky takes to turn into each scene (src/components/sky/blend.ts).
@@ -364,7 +403,9 @@ struct SkySceneView: View {
     let fit = { (r: CGFloat) in max(6, min(r, room / 2 - 4)) }
     let place = { (light: SkyLight, r: CGFloat) -> CGPoint in
       let top = visibleTop + r + 4
-      return CGPoint(x: 24 + CGFloat(light.x) * 342, y: horizon - CGFloat(light.h) * (horizon - top))
+      let x = 24 + CGFloat(light.x) * 342
+      // Clear of a label at the top left (the widget's city), as the illustrated bodies are.
+      return CGPoint(x: labelTopLeft && x < 195 ? 390 - x : x, y: horizon - CGFloat(light.h) * (horizon - top))
     }
     let sunShown = smooth(-0.03, 0.01, l.sun.h)
     let moonShown = (1 - smooth(-0.08, -0.04, l.sun.h)) * smooth(-0.03, 0.01, l.moon.h)
@@ -415,7 +456,7 @@ struct SkySceneView: View {
   }
 
   /// The lit part of tonight's moon, tilted as Home draws it.
-  private func moonShape(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) -> Path {
+  func moonShape(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) -> Path {
     let phase = moonPhase(date)
     let side: Double = phase.litRight ? 1 : -1
     let tilt = side * -18 * Double.pi / 180
@@ -439,6 +480,125 @@ struct SkySceneView: View {
     }
     p.closeSubpath()
     return p
+  }
+}
+
+/// Home's sky as a whole widget's background, as Home's full layout draws it: the sky's gradient from
+/// top to bottom, its stars and clouds, the real sun or moon kept to the zone given (shares of the widget's
+/// width and height, clear of the text; nil for none), and the hills low along the bottom edge.
+struct SkyFullView: View {
+  let period: String
+  var fade: SkyFade? = nil
+  var date: Date = Date()
+  var lights: (sun: SkyLight, moon: SkyLight)? = nil
+  var zone: CGRect? = nil
+
+  var body: some View {
+    GeometryReader { geo in
+      let w = geo.size.width
+      let h = geo.size.height
+      let scene = SKY_SCENES[period] ?? SKY_SCENES["night"]!
+      let next = fade.flatMap { SKY_SCENES[$0.to] }
+      let k = next == nil ? 0 : fade!.k
+      // The hills (199 to 340 of the authored box) set into a low strip along the bottom.
+      let ground = min(h * 0.12, 28)
+      let sy = ground / 141
+      let tg = CGAffineTransform(translationX: 0, y: h - 340 * sy).scaledBy(x: w / 390, y: sy)
+      ZStack {
+        LinearGradient(stops: scene.full, startPoint: .top, endPoint: .bottom)
+        if let next {
+          // The next sky coming in over this one.
+          LinearGradient(stops: next.full, startPoint: .top, endPoint: .bottom).opacity(k)
+        }
+        stars(scene, w, h - ground).opacity(1 - k)
+        if let next { stars(next, w, h - ground).opacity(k) }
+        if scene.clouds { clouds(w, h - ground).opacity(next == nil || next!.clouds ? 1 : 1 - k) }
+        if let next, next.clouds, !scene.clouds { clouds(w, h - ground).opacity(k) }
+        if let zone { bodies(scene, next, k, zone, w, h) }
+        hills(scene, tg).opacity(next != nil && next!.ridges.count != 3 ? 1 - k : 1)
+        if let next { hills(next, tg).opacity(k) }
+        front().applying(tg).fill(SKY_INK)
+      }
+    }
+  }
+
+  /// The stars spread over the open sky, as Home spreads them between its text and the hills.
+  private func stars(_ scene: SkyScenePalette, _ w: CGFloat, _ sky: CGFloat) -> some View {
+    ZStack {
+      ForEach(0..<scene.stars, id: \\.self) { i in
+        let st = STAR_FIELD[i]
+        let x = st.0 / 390 * w
+        let y = 6 + (st.1 - 56) / 130 * sky * 0.8
+        let r = st.2 * 0.8
+        Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
+          .fill(Color.white.opacity(st.3 * scene.starOpacity))
+      }
+    }
+  }
+
+  private func clouds(_ w: CGFloat, _ sky: CGFloat) -> some View {
+    let tint = period == "sunrise" ? Color(dtHex: 0xF1C7B4) : Color.white
+    let alpha = period == "sunrise" ? 0.3 : 0.42
+    let s = w / 390
+    let t = CGAffineTransform(translationX: 0, y: sky * 0.72 - 180 * s).scaledBy(x: s, y: s)
+    return ZStack {
+      cloud(52, 156, 120, 26).applying(t).fill(tint.opacity(alpha))
+      cloud(70, 140, 50, 16).applying(t).fill(Color.white.opacity(alpha * 0.55))
+      cloud(236, 180, 110, 22).applying(t).fill(tint.opacity(alpha * 0.8))
+    }
+  }
+
+  /// The real sun and moon in the open part of the sky: across it by where they are, up it by how high
+  /// they've climbed; the moon only once the sun is down, the sun warmer as it gets low. Without a
+  /// place, the scene's own sun or moon in the middle of it.
+  @ViewBuilder
+  private func bodies(_ scene: SkyScenePalette, _ next: SkyScenePalette?, _ k: Double, _ zone: CGRect, _ w: CGFloat, _ h: CGFloat) -> some View {
+    let z = CGRect(x: zone.minX * w, y: zone.minY * h, width: zone.width * w, height: zone.height * h)
+    let r = max(6, min(11, z.height / 2 - 2))
+    let place = { (x: Double, up: Double) -> CGPoint in
+      CGPoint(
+        x: z.minX + r + CGFloat(min(1, max(0, x))) * max(0, z.width - 2 * r),
+        y: z.maxY - r - CGFloat(min(1, max(0, up))) * max(0, z.height - 2 * r)
+      )
+    }
+    let moon = SkySceneView(period: period, date: date)
+    if let l = lights {
+      let sunShown = smooth(-0.03, 0.01, l.sun.h)
+      let moonShown = (1 - smooth(-0.08, -0.04, l.sun.h)) * smooth(-0.03, 0.01, l.moon.h)
+      let low = 1 - smooth(0.05, 0.4, l.sun.h)
+      let sp = place(l.sun.x, l.sun.h)
+      let mp = place(l.moon.x, l.moon.h)
+      ZStack {
+        if moonShown > 0 {
+          moon.moonShape(mp.x, mp.y, r * 0.85).fill(SKY_MOON).opacity(moonShown)
+        }
+        if sunShown > 0 {
+          ZStack {
+            Path(ellipseIn: CGRect(x: sp.x - r, y: sp.y - r, width: r * 2, height: r * 2)).fill(SKY_SUN_HIGH)
+            Path(ellipseIn: CGRect(x: sp.x - r, y: sp.y - r, width: r * 2, height: r * 2)).fill(SKY_SUN_LOW).opacity(low)
+          }
+          .opacity(sunShown)
+        }
+      }
+    } else {
+      let b = (k < 0.5 || next == nil) ? scene.body : next!.body
+      switch b {
+      case let .sun(_, _, _, color):
+        Path(ellipseIn: CGRect(x: z.midX - r, y: z.midY - r, width: r * 2, height: r * 2)).fill(color)
+      case let .crescent(_, _, _, color, _):
+        moon.moonShape(z.midX, z.midY, r * 0.85).fill(color)
+      }
+    }
+  }
+
+  private func hills(_ scene: SkyScenePalette, _ t: CGAffineTransform) -> some View {
+    ZStack {
+      if scene.ridges.count == 3 {
+        ridgeFar().applying(t).fill(scene.ridges[0])
+        ridgeMid().applying(t).fill(scene.ridges[1])
+        ridgeNear().applying(t).fill(scene.ridges[2])
+      }
+    }
   }
 }
 `;
