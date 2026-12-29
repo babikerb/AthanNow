@@ -1,0 +1,67 @@
+import React, { useEffect, useRef } from 'react';
+import { Animated, StyleSheet, View } from 'react-native';
+
+import { Text } from '../../design/Text';
+import { useTheme, type TypeVariant } from '../../theme/theme';
+
+interface Props<K extends string> {
+  lines: Record<K, string>;
+  current: K;
+  color: string;
+  variant: TypeVariant;
+  maxFontSizeMultiplier: number;
+}
+
+/**
+ * One line of words that crossfades between a few set sentences. All of them are laid over each
+ * other, with the longest holding the height, so a swap never moves anything around it.
+ */
+export function SwapLine<K extends string>({ lines, current, color, variant, maxFontSizeMultiplier }: Props<K>) {
+  const t = useTheme();
+  const keys = Object.keys(lines) as K[];
+  const values = useRef(new Map<K, Animated.Value>()).current;
+  const valueOf = (k: K) => {
+    let v = values.get(k);
+    if (!v) {
+      v = new Animated.Value(k === current ? 1 : 0);
+      values.set(k, v);
+    }
+    return v;
+  };
+
+  useEffect(() => {
+    const runs = keys.map((k) => Animated.timing(valueOf(k), { toValue: k === current ? 1 : 0, duration: t.motion.duration.standard, useNativeDriver: true }));
+    const all = Animated.parallel(runs);
+    all.start();
+    return () => all.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current]);
+
+  const longest = keys.reduce((a, b) => (lines[b].length > lines[a].length ? b : a), keys[0]);
+  const text = (s: string) => (
+    <Text variant={variant} maxFontSizeMultiplier={maxFontSizeMultiplier} style={{ color }}>
+      {s}
+    </Text>
+  );
+  return (
+    <View>
+      <View style={styles.hold} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {text(lines[longest])}
+      </View>
+      {keys.map((k) => (
+        <Animated.View
+          key={k}
+          style={[StyleSheet.absoluteFill, { opacity: valueOf(k) }]}
+          accessibilityElementsHidden={k !== current}
+          importantForAccessibility={k === current ? 'auto' : 'no-hide-descendants'}
+        >
+          {text(lines[k])}
+        </Animated.View>
+      ))}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  hold: { opacity: 0 },
+});

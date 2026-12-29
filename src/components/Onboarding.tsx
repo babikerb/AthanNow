@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, findNodeHandle, Linking, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Coordinates, Qibla } from 'adhan';
 import { SymbolView } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -23,9 +24,10 @@ import { formatClock, formatClockShort, localDayAnchor } from '../utils/time';
 import { formatDistance } from '../utils/units';
 import { LocationSheet } from './LocationSheet';
 import { BackButton, ChoiceRow, EdgeSwipe, ProgressBar, TextAction } from './onboarding/Chrome';
-import { countdown, homeArc, isCompact, KAABA, nextIndex, periodNow, prevIndex, STEP_ARC, STEP_SKY, STEPS, sunArc, zoneHeight } from './onboarding/logic';
+import { HorizonMode, HorizonStrip } from './onboarding/HorizonStrip';
+import { cardinalWord, countdown, homeArc, isCompact, KAABA, nextIndex, periodNow, prevIndex, STEP_ARC, STEP_SKY, STEPS, sunArc, zoneHeight } from './onboarding/logic';
 import { OnboardingSky } from './onboarding/OnboardingSky';
-import { QiblaLine } from './onboarding/QiblaLine';
+import { SwapLine } from './onboarding/SwapLine';
 import type { ScenePeriod } from './SkyScene';
 import { useHomeSky } from './sky/homeSky';
 import { moonPhase } from './sky/moon';
@@ -54,6 +56,9 @@ type Notif = 'unknown' | 'undetermined' | 'asking' | 'granted' | 'denied';
 
 const SECOND_VOICE = 'qassas';
 
+// By the Kaaba every way faces it: no strip, no turning.
+const nearKaaba = (km: number) => km < 5;
+
 export function Onboarding() {
   const { active, mode, finish } = useOnboarding();
   const t = useTheme();
@@ -77,6 +82,8 @@ export function Onboarding() {
   const [now, setNow] = useState(() => new Date());
   // The step's words came out taller than their room: smaller words, until the step changes.
   const [overflowed, setOverflowed] = useState(false);
+  // What the horizon strip on the location step can say: where the Kaaba is, turn, or facing it.
+  const [qiblaMode, setQiblaMode] = useState<HorizonMode>('static');
 
   const fade = useRef(new Animated.Value(1)).current;
   // The words leaving: up a little going on, down a little going back.
@@ -86,6 +93,8 @@ export function Onboarding() {
   const body = useRef(new Animated.Value(0)).current;
   // Leaving: the whole of onboarding fades away over Home, never cut.
   const leave = useRef(new Animated.Value(1)).current;
+  // The place's line coming in once it's found.
+  const found = useRef(new Animated.Value(1)).current;
   const rows = useRef(Array.from({ length: 5 }, () => new Animated.Value(0))).current;
   const headRef = useRef<View>(null);
   const busy = useRef(false);
@@ -166,6 +175,20 @@ export function Onboarding() {
     if (located && !wasLocated.current && step === 'location') haptic.success();
     wasLocated.current = located;
   }, [located, step]);
+
+  // A place found or chosen on its step: its line fades in as the horizon turns in under it.
+  const placeKey = `${location.latitude},${location.longitude}`;
+  const onPlace = active && step === 'location' && located;
+  useEffect(() => {
+    if (!onPlace) return;
+    setQiblaMode('static');
+    found.setValue(0);
+    const run = Animated.timing(found, { toValue: 1, duration: t.motion.duration.standard, delay: t.reduceMotion ? 0 : t.motion.duration.micro, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    run.start();
+    return () => run.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onPlace, placeKey]);
+  const qiblaBearing = useMemo(() => Qibla(new Coordinates(location.latitude, location.longitude)), [location.latitude, location.longitude]);
 
   // Today's times where the user is, with their method and Asr.
   const tz = location.timezone;
@@ -396,8 +419,25 @@ export function Onboarding() {
       headline = headlineLabel;
       if (located) {
         const km = distanceKm(location, KAABA);
-        const where = km < 5 ? `${location.city}, by the Kaaba` : `${location.city}, ${formatDistance(km, location.countryCode)} to the Kaaba`;
-        payoff = line(where, tone.text, 'title3');
+        const sub = compact ? 'footnote' : 'body';
+        payoff = (
+          <Animated.View style={{ opacity: found, gap: compact ? t.spacing.xs : t.spacing.sm }}>
+            {line(nearKaaba(km) ? `${location.city}, by the Kaaba.` : `From ${location.city}, the Kaaba is ${formatDistance(km, location.countryCode)} that way.`, tone.text, 'title3')}
+            {nearKaaba(km) ? null : (
+              <SwapLine
+                lines={{
+                  static: `The Kaaba is ${cardinalWord(qiblaBearing)} from here.`,
+                  turn: 'Turn your phone. It follows you wherever you go.',
+                  facing: "You're facing the Qibla.",
+                }}
+                current={qiblaMode}
+                color={tone.secondary}
+                variant={sub}
+                maxFontSizeMultiplier={sub === 'footnote' ? SCALE.footnote : SCALE.body}
+              />
+            )}
+          </Animated.View>
+        );
         secondary = { label: 'Choose a different city', onPress: () => setCitySheet(true) };
       } else if (locationOff) {
         bodyText = 'Location is off. Choose your city, or do it later from Home.';
@@ -584,10 +624,21 @@ export function Onboarding() {
         />
       </Animated.View>
 
-      {/* The line to Makkah across the open sky, once there's a place. */}
-      {step === 'location' && located ? (
+      {/* The horizon turning with the phone, just above the hills, once there's a place. Its accent is
+          the scheme that reads on this sky (the light one on a pale sky). */}
+      {onPlace && !nearKaaba(distanceKm(location, KAABA)) ? (
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: fade }]}>
-          <QiblaLine key={`${location.latitude},${location.longitude}`} width={width} zone={zone} gutter={gutter} color={tone.text} band={t.c.accent} drawMs={SKY_FADE_MS} reduceMotion={t.reduceMotion} />
+          <SchemeOverride scheme={toneOf(index) === 'dark' ? 'light' : 'dark'}>
+            <HorizonStrip
+              key={placeKey}
+              latitude={location.latitude}
+              longitude={location.longitude}
+              width={width}
+              baseline={hillsTop - t.spacing.md}
+              tone={tone}
+              onMode={setQiblaMode}
+            />
+          </SchemeOverride>
         </Animated.View>
       ) : null}
 

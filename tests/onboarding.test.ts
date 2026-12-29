@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { countdown, curvePoints, dashedPath, homeArc, isCompact, nextIndex, periodNow, prevIndex, STEPS, sunArc, zoneHeight } from '../src/components/onboarding/logic.ts';
+import { cardinalWord, countdown, facingQibla, homeArc, isCompact, nextIndex, periodNow, prevIndex, STEPS, sunArc, wrap180, zoneHeight } from '../src/components/onboarding/logic.ts';
 
 const at = (i: number) => STEPS[i];
 
@@ -41,12 +41,28 @@ test('the countdown reads hours and minutes, never zero', () => {
   assert.equal(countdown(now, new Date('2026-06-01T10:00:10Z')), '1m');
 });
 
-test('the dashed line draws as far as it has got', () => {
-  const pts = curvePoints({ x: 0, y: 100 }, { x: 100, y: 0 }, { x: 200, y: 100 });
-  assert.equal(dashedPath(pts, 4, 6, 0), '');
-  const half = dashedPath(pts, 4, 6, 0.5).split('M').length;
-  const full = dashedPath(pts, 4, 6, 1).split('M').length;
-  assert.ok(full > half && half > 2);
+test('bearings fold the short way round', () => {
+  assert.equal(wrap180(0), 0);
+  assert.equal(wrap180(190), -170);
+  assert.equal(wrap180(-190), 170);
+  assert.equal(wrap180(720 + 30), 30);
+  assert.equal(wrap180(-3600 - 45), -45);
+});
+
+test('the Kaaba named by the nearest compass point', () => {
+  assert.equal(cardinalWord(0), 'north');
+  assert.equal(cardinalWord(118), 'south-east');
+  assert.equal(cardinalWord(359), 'north');
+  assert.equal(cardinalWord(-90), 'west');
+  assert.equal(cardinalWord(58), 'north-east');
+});
+
+test('facing the Qibla holds on until twice the tolerance', () => {
+  assert.equal(facingQibla(115, 118, 5, false), true);
+  assert.equal(facingQibla(111, 118, 5, false), false);
+  assert.equal(facingQibla(111, 118, 5, true), true);
+  assert.equal(facingQibla(106, 118, 5, true), false);
+  assert.equal(facingQibla(358, 2, 5, false), true);
 });
 
 test('the open sky is one height for the whole flow, smaller on a short phone', () => {

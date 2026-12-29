@@ -91,45 +91,22 @@ export function countdown(now: Date, at: Date): string {
   return h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
 }
 
-/** A quadratic curve's points, for drawing it in dashes as far as it has got. */
-export function curvePoints(a: { x: number; y: number }, c: { x: number; y: number }, b: { x: number; y: number }, n = 48) {
-  return Array.from({ length: n + 1 }, (_, i) => {
-    const t = i / n;
-    const u = 1 - t;
-    return { x: u * u * a.x + 2 * u * t * c.x + t * t * b.x, y: u * u * a.y + 2 * u * t * c.y + t * t * b.y };
-  });
+/** An angle folded into -180..180: how far, and which way, one bearing is from another. */
+export function wrap180(deg: number): number {
+  return ((((deg + 180) % 360) + 360) % 360) - 180;
+}
+
+const CARDINAL_WORDS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+
+/** "south-east": the nearest of the eight compass points to a bearing, as a word. */
+export function cardinalWord(deg: number): string {
+  return CARDINAL_WORDS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
 }
 
 /**
- * The dashes of a polyline up to `progress` (0..1 of its length), as one SVG path: `dash` drawn,
- * `gap` left, from the start.
+ * Facing the Qibla, with the Qibla tab's hysteresis: it takes `tolerance` degrees to call it
+ * facing, and twice that to let go, so the line never flickers at the edge.
  */
-export function dashedPath(points: { x: number; y: number }[], dash: number, gap: number, progress: number): string {
-  const seg: number[] = [];
-  let total = 0;
-  for (let i = 1; i < points.length; i++) {
-    const d = Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
-    seg.push(d);
-    total += d;
-  }
-  const end = total * Math.min(1, Math.max(0, progress));
-  const at = (s: number) => {
-    let acc = 0;
-    for (let i = 0; i < seg.length; i++) {
-      if (acc + seg[i] >= s || i === seg.length - 1) {
-        const k = seg[i] > 0 ? Math.min(1, (s - acc) / seg[i]) : 0;
-        return { x: points[i].x + (points[i + 1].x - points[i].x) * k, y: points[i].y + (points[i + 1].y - points[i].y) * k };
-      }
-      acc += seg[i];
-    }
-    return points[points.length - 1];
-  };
-  const f = (n: number) => Math.round(n * 10) / 10;
-  let d = '';
-  for (let s = 0; s < end; s += dash + gap) {
-    const p = at(s);
-    const q = at(Math.min(end, s + dash));
-    d += `M${f(p.x)} ${f(p.y)}L${f(q.x)} ${f(q.y)}`;
-  }
-  return d;
+export function facingQibla(heading: number, bearing: number, tolerance: number, wasFacing: boolean): boolean {
+  return Math.abs(wrap180(bearing - heading)) < (wasFacing ? tolerance * 2 : tolerance);
 }
