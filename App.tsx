@@ -4,7 +4,7 @@ import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Appearance, DynamicColorIOS, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -46,7 +46,8 @@ import { EXPLORE_ENABLED, RECITATION_ENABLED } from './src/config/features';
 import MushafTab from './src/screens/MushafScreen';
 import { RecitationProvider } from './src/recitation/RecitationProvider';
 import { useImmersive } from './src/navigation/immersive';
-import SearchTab from './src/screens/SearchScreen';
+import { SurahPickerSheet } from './src/components/SurahPickerSheet';
+import { requestOpenInQuran, type QuranTarget } from './src/navigation/openAyah';
 import SettingsTab from './src/screens/SettingsScreen';
 
 // Each tab on its own: one that fails to draw says so, and the others carry on.
@@ -55,7 +56,8 @@ const MushafScreen = guarded(MushafTab, 'Quran');
 const QiblaScreen = guarded(QiblaTab, 'Qibla');
 const ExploreScreen = guarded(ExploreTab, 'Explore');
 const SettingsScreen = guarded(SettingsTab, 'Settings');
-const SearchScreen = guarded(SearchTab, 'Search');
+// The Search tab is never shown: a tap on it opens search over the screen you're on.
+const NoScreen = () => null;
 import { noteAppOpened } from './src/utils/review';
 
 const Tab = createNativeBottomTabNavigator();
@@ -122,6 +124,12 @@ function MainTabs({ launched }: { launched: boolean }) {
   // The tab on screen: the bar shrinks as Explore's feed scrolls, and only there.
   const [tab, setTab] = useState('Athan');
   useOpenAyahFromNotification(navReady);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const closeSearch = useCallback(() => setSearchOpen(false), []);
+  const openInQuran = useCallback((to: QuranTarget) => {
+    requestOpenInQuran(to);
+    navigateToTab('Quran');
+  }, []);
   const ahead = useTabsAhead(launched);
   return (
     // The app's ground behind the tabs, so one still being built is never black.
@@ -188,17 +196,32 @@ function MainTabs({ launched }: { launched: boolean }) {
         {RECITATION_ENABLED && (
           <Tab.Screen
             name="Search"
-            component={SearchScreen}
+            component={NoScreen}
+            listeners={{ tabPress: () => setSearchOpen(true) }}
             options={{
               title: 'Search',
               // Set apart at the bar's end in its own glass circle (iOS 26): what the search role is for.
+              // It opens the Quran's search over the screen you're on, as the reader's search does,
+              // rather than switching to a screen of its own.
               role: 'search',
+              preventsDefault: true,
               tabBarIcon: ({ focused }: { focused: boolean }) => tabIcon('magnifyingglass', focused)
             } as any}
           />
         )}
         </Tab.Navigator>
       </NavigationContainer>
+      {RECITATION_ENABLED ? (
+        <SurahPickerSheet
+          mode="search"
+          visible={searchOpen}
+          onClose={closeSearch}
+          currentSurahId={0}
+          onSelect={(surah) => openInQuran({ surah })}
+          onSelectVerse={(verse) => openInQuran({ verse })}
+          onSelectPage={(page) => openInQuran({ page })}
+        />
+      ) : null}
       <Onboarding />
     </View>
   );

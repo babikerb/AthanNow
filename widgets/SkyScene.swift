@@ -393,7 +393,9 @@ struct SkySceneView: View {
     let fit = { (r: CGFloat) in max(6, min(r, room / 2 - 4)) }
     let place = { (light: SkyLight, r: CGFloat) -> CGPoint in
       let top = visibleTop + r + 4
-      return CGPoint(x: 24 + CGFloat(light.x) * 342, y: horizon - CGFloat(light.h) * (horizon - top))
+      let x = 24 + CGFloat(light.x) * 342
+      // Clear of a label at the top left (the widget's city), as the illustrated bodies are.
+      return CGPoint(x: labelTopLeft && x < 195 ? 390 - x : x, y: horizon - CGFloat(light.h) * (horizon - top))
     }
     let sunShown = smooth(-0.03, 0.01, l.sun.h)
     let moonShown = (1 - smooth(-0.08, -0.04, l.sun.h)) * smooth(-0.03, 0.01, l.moon.h)

@@ -275,7 +275,8 @@ struct RingProvider: TimelineProvider {
       return
     }
     let horizon = now.addingTimeInterval(6 * 3600)
-    var entries = stride(from: 0.0, through: 6 * 3600, by: 300).map { AthanEntry(date: now.addingTimeInterval($0), data: data) }
+    // Each minute, so the countdown inside reads as Home's does ("6h 12m") and keeps time.
+    var entries = stride(from: 0.0, through: 6 * 3600, by: 60).map { AthanEntry(date: now.addingTimeInterval($0), data: data) }
     for p in data.times where p.time > now.timeIntervalSince1970 && p.time <= horizon.timeIntervalSince1970 {
       entries.append(AthanEntry(date: Date(timeIntervalSince1970: p.time), data: data))
     }
@@ -422,11 +423,14 @@ private struct PrayerRow: View {
       Text(displayName(p))
         .font(DTFont.text(size, weight: lit ? .semibold : .medium))
         .lineLimit(1)
+        .minimumScaleFactor(0.85)
       Spacer(minLength: DTSpacing.xs)
+      // The time is never cut short: it keeps its width and the name gives way first.
       Text(timeString(Date(timeIntervalSince1970: p.time), use24Hour))
         .font(DTFont.text(size, weight: lit ? .semibold : .medium))
         .monospacedDigit()
         .lineLimit(1)
+        .fixedSize()
     }
     .foregroundColor(lit ? DTNight.skyText : DTNight.skyTextSecondary)
     .widgetAccentable(current)
@@ -524,9 +528,11 @@ struct MediumView: View {
             .widgetAccentable()
         }
       }
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+      .frame(maxHeight: .infinity, alignment: .leading)
+      // The list takes the room it needs first, so no name or time is cut short.
       PrayerList(data: data, now: now, size: 12, symbol: false)
         .frame(maxWidth: .infinity)
+        .layoutPriority(1)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     .skyBackground(data, now: now, band: 52)
@@ -614,7 +620,7 @@ struct TimeLeftView: View {
         .widgetAccentable()
       if let n = next {
         VStack(spacing: DTSpacing.xxs) {
-          Text(n.date, style: .timer)
+          countdown(now, n.date)
             .font(DTFont.display(20))
             .monospacedDigit()
             .foregroundColor(DTNight.skyText)
