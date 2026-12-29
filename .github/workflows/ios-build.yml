@@ -52,6 +52,10 @@ jobs:
       - name: Build iOS (.ipa) locally on the macOS runner
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          # The Intel runners are slow to answer xcodebuild -showBuildSettings; fastlane's default
+          # (3 s, doubled over 4 tries) gives up before they do.
+          FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: "120"
+          FASTLANE_XCODEBUILD_SETTINGS_RETRIES: "3"
           COCOAPODS_DISABLE_STATS: true
         run: |
           eas build \
