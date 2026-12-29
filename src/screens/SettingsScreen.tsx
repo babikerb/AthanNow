@@ -241,7 +241,7 @@ export default function SettingsScreen() {
             icon="square.and.arrow.up.fill"
             tile={palette.tiles.green}
             title="Share MyDeen"
-            onPress={() => Share.share({ message: 'MyDeen: prayer times, the athan, Qibla and the Quran.', url: `https://apps.apple.com/app/id${APP_STORE_ID}` }).catch(() => {})}
+            onPress={() => Share.share({ url: `https://apps.apple.com/app/id${APP_STORE_ID}` }).catch(() => {})}
           />
           <ListRow icon="hand.raised.fill" tile={palette.tiles.teal} title="Privacy policy" onPress={() => Linking.openURL(PRIVACY_URL).catch(() => {})} />
           <ListRow icon="heart.fill" tile={palette.tiles.violet} title="Credits" onPress={() => setCreditsOpen(true)} />
