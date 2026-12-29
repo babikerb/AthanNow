@@ -27,20 +27,17 @@ type NativeProps = {
   declination: number;
   active: boolean;
   restartNonce: number;
+  /** The sky's tone as #RRGGBB or #RRGGBBAA (the native side reads hex only). */
   textHex: string;
   secondaryHex: string;
-  markHex: string;
+  /** The glass wash inside the ring. */
   hairlineHex: string;
+  /** The ring. */
   rimHex: string;
-  northHex: string;
   accentHex: string;
-  accentSoftHex: string;
-  /** The sky behind the middle of the dial (the disc under the arrow). */
+  /** The sky behind the middle of the dial (the small disc the Kaaba rides on). */
   faceHex?: string;
-  heroSize: number;
-  heroTracking: number;
-  headlineSize: number;
-  captionSize: number;
+  /** The N E S W letters' size. */
   subheadSize: number;
   onStatus: (e: { nativeEvent: CompassStatus }) => void;
 };
@@ -69,7 +66,7 @@ export type QiblaCompassProps = Omit<NativeProps, 'onStatus'> & {
 
 /**
  * The Qibla compass, drawn in SwiftUI and turned by Core Location's heading at the display's own rate:
- * nothing passes through JavaScript on each reading. Facing the Qibla turns it the accent colour with one firm tap.
+ * nothing passes through JavaScript on each reading. Facing the Qibla fills its ring with the accent, with one firm tap.
  */
 export function QiblaCompass({ size, onStatus, style, ...rest }: QiblaCompassProps) {
   if (!NativeCompass) return null;

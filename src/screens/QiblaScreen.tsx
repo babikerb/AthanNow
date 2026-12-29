@@ -40,9 +40,6 @@ const KAABA_SIZE = 22;
 /** How long the compass may take before the screen says how to help it. */
 const SLOW_MS = 2500;
 
-/** The room kept for the words under the dial. */
-const INFO_H = 60;
-
 const DIAL = 300;
 const R = DIAL / 2;
 
@@ -285,7 +282,7 @@ export default function QiblaScreen() {
     const tone = SKY_TONES[toneName];
     return { ...tone, hex: Object.fromEntries(Object.entries(tone).map(([k, v]) => [k, toHex(v)])) as Record<keyof typeof tone, string> };
   }, [toneName]);
-  // The sky about the middle of the screen, where the dial is: the disc under its arrow.
+  // The sky about the middle of the screen, where the dial is: the disc the Kaaba rides on.
   const face = SCENES[period].full.sky.reduce((best, stop) => (Math.abs(stop[1] - 0.45) < Math.abs(best[1] - 0.45) ? stop : best))[0];
   useFocusedStatusBar(toneName === 'dark' ? 'dark' : 'light');
   const latitude = location?.latitude ?? null;
@@ -439,8 +436,11 @@ export default function QiblaScreen() {
           groundLift={homeSky?.groundLift ?? tabBarHeight}
         />
       </View>
-      {/* As Home: the words at the top left, the compass in the open sky, where you are in a row above the hills. */}
+      {/* As Home: where you are and which way to turn at the top left, the compass in the open sky, how far the Kaaba is above the hills. */}
       <View style={[styles.hero, { paddingHorizontal: gutter }]} accessibilityLiveRegion="polite">
+        <Text style={[styles.eyebrow, { color: ink.secondary }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+          {(!error && cityName) || ' '}
+        </Text>
         <Text style={[styles.heroText, { color: heroAccent ? ink.accent : ink.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} maxFontSizeMultiplier={1.3}>
           {hero.title}
         </Text>
@@ -461,17 +461,10 @@ export default function QiblaScreen() {
             restartNonce={restartNonce}
             textHex={ink.hex.text}
             secondaryHex={ink.hex.secondary}
-            markHex={ink.hex.secondary}
             hairlineHex={ink.hex.hairline}
             rimHex={ink.hex.track}
-            northHex={toneName === 'dark' ? colorTokens.light.danger : c.danger}
             accentHex={ink.hex.accent}
-            accentSoftHex={ink.hex.hairline}
             faceHex={face}
-            heroSize={typeTokens.scale.hero.size}
-            heroTracking={typeTokens.scale.hero.tracking}
-            headlineSize={typeTokens.scale.headline.size}
-            captionSize={typeTokens.scale.caption.size}
             subheadSize={typeTokens.scale.subhead.size}
             onStatus={setNative}
           />
@@ -490,7 +483,7 @@ export default function QiblaScreen() {
         )}
       </View>
 
-      {/* A note when the compass needs help, then where you are. Each note fades in as it takes the last one's place. */}
+      {/* A note when the compass needs help, then how far the Kaaba is. Each note fades in as it takes the last one's place. */}
       <View style={[styles.foot, { paddingHorizontal: gutter, paddingBottom: space.lg }]}>
         <FadeIn key={note} style={styles.noteBlock}>
           {error ? (
@@ -519,17 +512,10 @@ export default function QiblaScreen() {
             <Text style={[styles.infoText, { color: ink.secondary }]}>The compass is a little unsure. Move your phone in a figure 8 to sharpen it.</Text>
           ) : null}
         </FadeIn>
-        {!error && !!cityName && (
-          <View style={[styles.placeRow, { borderTopColor: ink.hairline }]}>
-            <Text style={[styles.cityText, { color: ink.text }]} numberOfLines={1}>
-              {cityName}
-            </Text>
-            {qibla.hasLocation && (
-              <Text style={[styles.distanceText, { color: ink.secondary }]} numberOfLines={1}>
-                {formatDistance(qibla.distanceKm, location?.countryCode)} to the Kaaba
-              </Text>
-            )}
-          </View>
+        {!error && qibla.hasLocation && (
+          <Text style={[styles.distanceText, { color: ink.secondary }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+            {formatDistance(qibla.distanceKm, location?.countryCode)} to the Kaaba
+          </Text>
         )}
       </View>
       <LocationSheet visible={locationSheetOpen} onClose={() => setLocationSheetOpen(false)} />
@@ -540,12 +526,12 @@ export default function QiblaScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: c.bg },
   hero: { paddingTop: space.lg },
+  eyebrow: { ...textStyle('caption'), textTransform: 'uppercase', marginBottom: space.xs },
   heroText: { ...textStyle('hero'), color: c.skyText },
   heroSub: { ...textStyle('title2'), color: c.skyText },
   middle: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   foot: { gap: space.md },
   noteBlock: { minHeight: 0 },
-  placeRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.md, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth },
 
   dialWrap: { width: DIAL + 24, height: DIAL + 24, alignItems: 'center', justifyContent: 'center' },
   // Concentric with the dial border (the rose is a child of `dial`, so no offset).
@@ -586,12 +572,8 @@ const styles = StyleSheet.create({
   readoutDeg: { ...textStyle('hero'), color: c.skyText, width: 190, textAlign: 'center' },
   readoutCard: { ...textStyle('subhead'), color: c.textSecondary },
 
-  balance: { height: INFO_H },
-  infoBlock: { alignItems: 'center', minHeight: INFO_H, gap: space.xs, paddingHorizontal: space.xxl },
   errorState: { alignItems: 'center', justifyContent: 'center', gap: space.lg },
   errorActions: { flexDirection: 'row', gap: space.md },
-  guideText: { ...textStyle('title2'), color: c.skyText, textAlign: 'center' },
-  cityText: { ...textStyle('headline'), color: c.skyText, flexShrink: 1 },
-  distanceText: { ...textStyle('footnote'), color: c.textSecondary },
+  distanceText: { ...textStyle('subhead'), color: c.textSecondary },
   infoText: { ...textStyle('subhead'), color: c.textSecondary, textAlign: 'center' },
 });

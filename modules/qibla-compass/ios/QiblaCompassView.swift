@@ -15,22 +15,16 @@ final class QiblaCompassProps: ExpoSwiftUI.ViewProps {
   @Field var active: Bool = true
   /// Bumped by "Try again": starts the compass afresh.
   @Field var restartNonce: Int = 0
-  /// The night palette, as #RRGGBB or #RRGGBBAA (from design/tokens.json).
+  /// The sky's tone, as #RRGGBB or #RRGGBBAA (from the sky palettes): text for the needle, notch, N
+  /// and the Kaaba; secondary for the marks and E S W; hairline for the glass; rim for the ring.
   @Field var textHex: String = "#FFFFFF"
   @Field var secondaryHex: String = "#FFFFFF"
-  @Field var markHex: String = "#FFFFFF"
   @Field var hairlineHex: String = "#FFFFFF"
   @Field var rimHex: String = "#FFFFFF"
-  @Field var northHex: String = "#FFFFFF"
   @Field var accentHex: String = "#FFFFFF"
-  @Field var accentSoftHex: String = "#FFFFFF"
-  /// The sky behind the middle of the dial: the disc the arrow sits on, and the Kaaba drawn on the accent.
+  /// The sky behind the middle of the dial: the small disc the Kaaba rides on.
   @Field var faceHex: String = "#100F22"
-  /// Type sizes and tracking (from the type scale), for a 324 point dial; scaled with it.
-  @Field var heroSize: Double = 64
-  @Field var heroTracking: Double = -2
-  @Field var headlineSize: Double = 17
-  @Field var captionSize: Double = 12
+  /// The letters' size (from the type scale), for a 324 point dial; scaled with it.
   @Field var subheadSize: Double = 15
   /// Status for the words under the dial: see QiblaCompassView.report().
   var onStatus = EventDispatcher()
@@ -161,9 +155,10 @@ final class CompassHeading: NSObject, ObservableObject, CLLocationManagerDelegat
   }
 }
 
-/// The Qibla compass: a rose that turns with the phone, the Kaaba just outside its ring at the Qibla's
-/// bearing with a line out to it, and the phone's arrow fixed in the middle. When the phone faces the
-/// Qibla, the rim and the arrow take the accent together, with one firm tap.
+/// The Qibla compass: a faint glass dial on the sky that turns with the phone, eight short marks and
+/// N E S W kept upright, the Kaaba riding the ring at the Qibla's bearing, and the phone's needle fixed
+/// pointing up under a small notch. Facing the Qibla, the ring fills with the accent from the notch
+/// both ways at once, the needle and the Kaaba take it too, and there is one firm tap.
 struct QiblaCompassView: ExpoSwiftUI.View {
   @ObservedObject var props: QiblaCompassProps
   @StateObject private var compass = CompassHeading()
@@ -171,6 +166,10 @@ struct QiblaCompassView: ExpoSwiftUI.View {
   @State private var aligned = false
   @State private var lastLock = Date.distantPast
   @State private var lastReport = ""
+  /// The heading the dial is drawn at: follows `compass.target`, but is set without a sweep when the
+  /// compass picks up again far from where it stopped (coming back to the tab).
+  @State private var shown: Double = 0
+  @State private var wasLive = false
   private let tap = UIImpactFeedbackGenerator(style: .medium)
 
   init(props: QiblaCompassProps) {
@@ -180,19 +179,15 @@ struct QiblaCompassView: ExpoSwiftUI.View {
   private struct Mark: Identifiable {
     let deg: Double
     let label: String
-    let cardinal: Bool
     var id: Double { deg }
   }
 
-  private static let marks: [Mark] = stride(from: 0, to: 360, by: 30).map { (d: Int) -> Mark in
-    switch d {
-    case 0: return Mark(deg: 0, label: "N", cardinal: true)
-    case 90: return Mark(deg: 90, label: "E", cardinal: true)
-    case 180: return Mark(deg: 180, label: "S", cardinal: true)
-    case 270: return Mark(deg: 270, label: "W", cardinal: true)
-    default: return Mark(deg: Double(d), label: String(d), cardinal: false)
-    }
-  }
+  private static let cardinals: [Mark] = [
+    Mark(deg: 0, label: "N"),
+    Mark(deg: 90, label: "E"),
+    Mark(deg: 180, label: "S"),
+    Mark(deg: 270, label: "W"),
+  ]
 
   private var heading: Double { compass.target ?? 0 }
   private var settled: Bool { compass.live }
@@ -200,7 +195,7 @@ struct QiblaCompassView: ExpoSwiftUI.View {
 
   var body: some View {
     GeometryReader { geo in
-      // Laid out for a 324 point square (a 300 point dial and room for the pointer), scaled to fit.
+      // Laid out for a 324 point square (a 300 point dial and room for the notch), scaled to fit.
       let k = min(geo.size.width, geo.size.height) / 324
       ZStack {
         dial(k: k)
@@ -213,6 +208,7 @@ struct QiblaCompassView: ExpoSwiftUI.View {
     .accessibilityAddTraits(.updatesFrequently)
     .onAppear {
       compass.declination = props.declination
+      follow()
       run()
     }
     .onDisappear { compass.stop() }
@@ -222,8 +218,14 @@ struct QiblaCompassView: ExpoSwiftUI.View {
       run()
     }
     .onChange(of: props.declination) { compass.declination = $0 }
-    .onChange(of: compass.target) { _ in update() }
-    .onChange(of: compass.live) { _ in update() }
+    .onChange(of: compass.target) { _ in
+      follow()
+      update()
+    }
+    .onChange(of: compass.live) { _ in
+      follow()
+      update()
+    }
     .onChange(of: compass.steady) { _ in update() }
     .onChange(of: compass.level) { _ in update() }
     .onChange(of: compass.stalled) { _ in report() }
@@ -233,126 +235,119 @@ struct QiblaCompassView: ExpoSwiftUI.View {
 
   // MARK: Drawing
 
-  /// The compass ring's radius, as a share of the dial's: the Kaaba rides just outside it.
-  private static let ring: CGFloat = 0.75
+  /// The ring's radius, as a share of the dial's: the notch sits just outside it.
+  private static let ring: CGFloat = 0.78
 
   @ViewBuilder
   private func dial(k: CGFloat) -> some View {
     let size = 300 * k
-    let r = size / 2
-    let ring = r * Self.ring
+    let ringR = size / 2 * Self.ring
     let text = Color(hexString: props.textHex)
     let accent = Color(hexString: props.accentHex)
+    let track = Color(hexString: props.rimHex)
+    let wash = Color(hexString: props.hairlineHex)
+    let line = 2 * k
     let fade: Animation = .easeInOut(duration: reduceMotion ? 0.15 : 0.3)
+    let sweep: Animation = .easeInOut(duration: reduceMotion ? 0.15 : 0.42)
+    // Half the ring each way from the top. Under Reduce Motion the accent ring is whole and fades.
+    let filled: CGFloat = (aligned || reduceMotion) ? 0.5 : 0
 
     ZStack {
-      rose(k: k, r: r)
-        .rotationEffect(.degrees(-heading))
-        .animation(reduceMotion ? .linear(duration: 0.08) : .interpolatingSpring(stiffness: 240, damping: 32), value: heading)
-
-      // The rim takes the accent when facing the Qibla.
+      // The glass: a faint wash of the sky's text tone, and one ring.
       Circle()
-        .stroke(accent, lineWidth: 2 * k)
-        .frame(width: ring * 2, height: ring * 2)
-        .opacity(aligned ? 1 : 0)
-
-      // The phone: an arrow, always up, on a disc of the sky so it stands clear of the rose. Always
-      // drawn, so coming back to the tab nothing blinks while the compass picks up again.
+        .fill(wash)
+        .frame(width: ringR * 2, height: ringR * 2)
       Circle()
-        .fill(Color(hexString: props.faceHex))
-        .frame(width: 42 * k, height: 42 * k)
-      Arrow()
+        .stroke(track, lineWidth: line)
+        .frame(width: ringR * 2, height: ringR * 2)
+
+      // Facing the Qibla, the ring fills with the accent out from the notch, both ways at once.
+      ZStack {
+        Circle()
+          .trim(from: 0, to: filled)
+          .stroke(accent, lineWidth: line)
+          .rotationEffect(.degrees(-90))
+        Circle()
+          .trim(from: 0, to: filled)
+          .stroke(accent, lineWidth: line)
+          .rotationEffect(.degrees(-90))
+          .scaleEffect(x: -1, y: 1)
+      }
+      .frame(width: ringR * 2, height: ringR * 2)
+      .opacity(reduceMotion ? (aligned ? 1 : 0) : 1)
+      .animation(sweep, value: aligned)
+
+      rose(k: k, ringR: ringR)
+        .rotationEffect(.degrees(-shown))
+        .animation(reduceMotion ? .linear(duration: 0.08) : .interpolatingSpring(stiffness: 240, damping: 32), value: shown)
+
+      // Where the phone points: a small notch outside the ring, and the needle, always up.
+      Notch()
+        .fill(text)
+        .frame(width: 12 * k, height: 9 * k)
+        .offset(y: -(ringR + 22 * k))
+      // The needle's round base sits on the centre of the dial.
+      Needle()
         .fill(aligned ? accent : text)
-        .frame(width: 25 * k, height: 31 * k)
-        .offset(y: -3.5 * k)
+        .frame(width: 18 * k, height: 78 * k)
+        .offset(y: -30 * k)
     }
     .frame(width: size, height: size)
     .animation(fade, value: aligned)
     .animation(fade, value: calibrating)
   }
 
-  /// The rose, drawn north-up and turned with the phone: fine ticks round the ring, longer at the
-  /// cardinals, a faint four-point rose inside an inner ring, the four letters, and the line out to
-  /// the Kaaba, which rides just outside the ring.
+  /// The turning part, drawn north-up: eight short marks inside the ring (longer at the cardinals),
+  /// N E S W kept upright, and the Kaaba on a small disc of the sky riding the ring at the Qibla.
   @ViewBuilder
-  private func rose(k: CGFloat, r: CGFloat) -> some View {
+  private func rose(k: CGFloat, ringR: CGFloat) -> some View {
+    let size = 300 * k
     let text = Color(hexString: props.textHex)
     let secondary = Color(hexString: props.secondaryHex)
-    let track = Color(hexString: props.rimHex)
-    let hairline = Color(hexString: props.hairlineHex)
     let accent = Color(hexString: props.accentHex)
-    // The rose is laid out on an 88 unit ring.
-    let u = r * Self.ring / 88
 
     ZStack {
-      Canvas { ctx, size in
-        let c = CGPoint(x: size.width / 2, y: size.height / 2)
+      Canvas { ctx, canvas in
+        let c = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
         func at(_ deg: Double, _ rad: CGFloat) -> CGPoint {
           let a = CGFloat(deg - 90) * .pi / 180
           return CGPoint(x: c.x + cos(a) * rad, y: c.y + sin(a) * rad)
         }
-        func spoke(_ deg: Double, _ from: CGFloat, _ to: CGFloat, _ color: Color, _ width: CGFloat) {
+        for i in 0..<8 {
+          let deg = Double(i * 45)
+          let cardinal = i % 2 == 0
           var p = Path()
-          p.move(to: at(deg, from))
-          p.addLine(to: at(deg, to))
-          ctx.stroke(p, with: .color(color), lineWidth: width)
-        }
-        // The ring itself, always there; it takes the accent when facing the Qibla.
-        ctx.stroke(Path(ellipseIn: CGRect(x: c.x - 88 * u, y: c.y - 88 * u, width: 176 * u, height: 176 * u)), with: .color(secondary.opacity(0.6)), lineWidth: 1.5 * u)
-        for i in 0..<120 {
-          let deg = Double(i * 3)
-          if i % 30 == 0 { spoke(deg, 74 * u, 88 * u, text, 2.2 * u) }
-          else if i % 5 == 0 { spoke(deg, 78 * u, 86 * u, secondary, 1.2 * u) }
-          else { spoke(deg, 80 * u, 86 * u, track, 0.8 * u) }
-        }
-        ctx.stroke(Path(ellipseIn: CGRect(x: c.x - 46 * u, y: c.y - 46 * u, width: 92 * u, height: 92 * u)), with: .color(hairline), lineWidth: max(1, u))
-        // Four points, each a lit half and a shaded half.
-        for n in 0..<4 {
-          let deg = Double(n * 90)
-          for (side, shade) in [(-1.0, 0.26), (1.0, 0.12)] {
-            var p = Path()
-            p.move(to: c)
-            p.addLine(to: at(deg, 44 * u))
-            p.addLine(to: at(deg + side * 45, 6 * u * 1.414))
-            p.closeSubpath()
-            ctx.fill(p, with: .color(text.opacity(shade)))
-          }
-        }
-        if props.hasLocation {
-          spoke(props.qiblaBearing, 24 * u, 86 * u, accent, (aligned ? 2 : 1.5) * u)
-          var tip = Path()
-          tip.move(to: at(props.qiblaBearing, 89 * u))
-          tip.addLine(to: at(props.qiblaBearing - 3.2, 97 * u))
-          tip.addLine(to: at(props.qiblaBearing + 3.2, 97 * u))
-          tip.closeSubpath()
-          ctx.fill(tip, with: .color(accent))
+          p.move(to: at(deg, ringR - (cardinal ? 17 : 12) * k))
+          p.addLine(to: at(deg, ringR - 6 * k))
+          ctx.stroke(p, with: .color(secondary), style: StrokeStyle(lineWidth: (cardinal ? 2 : 1.5) * k, lineCap: .round))
         }
       }
+      .frame(width: size, height: size)
 
-      ForEach(Self.marks.filter { $0.cardinal }) { (m: Mark) in
+      ForEach(Self.cardinals) { (m: Mark) in
         Text(m.label)
-          .font(.system(size: props.headlineSize * k, weight: .semibold))
-          .foregroundStyle(m.label == "N" ? Color(hexString: props.northHex) : text)
+          .font(.system(size: props.subheadSize * k, weight: m.label == "N" ? .bold : .semibold))
+          .foregroundStyle(m.label == "N" ? text : secondary)
           .fixedSize()
-          .rotationEffect(.degrees(heading - m.deg)) // stays upright as the rose turns
-          .offset(y: -62 * u)
+          .rotationEffect(.degrees(shown - m.deg)) // stays upright as the dial turns
+          .offset(y: -(ringR - 30 * k))
           .rotationEffect(.degrees(m.deg))
       }
 
       if props.hasLocation {
         ZStack {
-          Circle().fill(accent)
+          Circle().fill(Color(hexString: props.faceHex))
           kaaba
-            .frame(width: 13 * u, height: 13 * u)
-            .foregroundStyle(Color(hexString: props.faceHex))
+            .frame(width: 15 * k, height: 15 * k)
+            .foregroundStyle(aligned ? accent : text)
         }
-        .frame(width: 24 * u, height: 24 * u)
-        .rotationEffect(.degrees(heading - props.qiblaBearing))
-        .offset(y: -106 * u)
+        .frame(width: 30 * k, height: 30 * k)
+        .rotationEffect(.degrees(shown - props.qiblaBearing))
+        .offset(y: -ringR)
         .rotationEffect(.degrees(props.qiblaBearing))
       }
     }
-    .frame(width: 2 * r, height: 2 * r)
+    .frame(width: size, height: size)
   }
 
   @ViewBuilder
@@ -386,26 +381,40 @@ struct QiblaCompassView: ExpoSwiftUI.View {
     report()
   }
 
-  /// Facing the Qibla: only at the compass's best accuracy, with a little give on the way out so it
-  /// doesn't flicker at the edge. One firm tap on arriving, at most every second and a half.
+  /// Moves the dial to the compass's heading. When the compass comes back live (the tab opened again)
+  /// far from where it stopped, the dial is set there at once rather than springing the long way round.
+  private func follow() {
+    let next = compass.target ?? shown
+    if compass.live && !wasLive && abs(next - shown) > 30 {
+      var t = Transaction()
+      t.disablesAnimations = true
+      withTransaction(t) { shown = next }
+    } else if next != shown {
+      shown = next
+    }
+    wasLive = compass.live
+  }
+
+  /// Facing the Qibla: only at the compass's best accuracy. It locks within the tolerance and lets go
+  /// only past twice it, so it never chatters at the edge. One firm tap on arriving, at most every
+  /// second and a half.
   private func update() {
     let ok = props.active && compass.available && compass.steady && compass.level == 3 && props.hasLocation
     let off = abs(CompassHeading.turn(from: heading, to: props.qiblaBearing))
-    let now = ok && off < (aligned ? props.tolerance + 1.5 : props.tolerance)
+    let now = ok && off < (aligned ? props.tolerance * 2 : props.tolerance)
     if now != aligned {
       aligned = now
       if now && Date().timeIntervalSince(lastLock) > 1.5 {
         lastLock = Date()
         tap.impactOccurred()
         UIAccessibility.post(notification: .announcement, argument: "Facing the Qibla")
-      } else if ok && off < props.tolerance + 15 {
-        tap.prepare()
       }
     }
+    if !now && ok && off < props.tolerance + 15 { tap.prepare() }
     report()
   }
 
-  /// Tells JavaScript what the words under the dial need, only when something it shows has changed.
+  /// Tells JavaScript what the words around the dial need, only when something it shows has changed.
   private func report() {
     let deg = Int(CompassHeading.wrap(heading).rounded()) % 360
     let status: [String: Any] = [
@@ -424,13 +433,14 @@ struct QiblaCompassView: ExpoSwiftUI.View {
 
   private var spoken: String {
     if !compass.available {
-      return "Qibla is \(Int(props.qiblaBearing.rounded())) degrees from north, \(Self.cardinalWord(props.qiblaBearing).lowercased())."
+      return "Qibla is \(Self.cardinalWord(props.qiblaBearing).lowercased()), \(Int(props.qiblaBearing.rounded())) degrees from north."
     }
     if calibrating { return "Compass is calibrating." }
-    let deg = Int(CompassHeading.wrap(heading).rounded()) % 360
-    let dir = Self.cardinalWord(heading).lowercased()
-    if aligned { return "Facing the Qibla. Heading \(deg) degrees, \(dir)." }
-    return "Heading \(deg) degrees, \(dir)." + (props.hasLocation ? " Qibla is at \(Int(props.qiblaBearing.rounded())) degrees." : "")
+    if aligned { return "Facing the Qibla." }
+    guard props.hasLocation else { return "Heading \(Self.cardinalWord(heading).lowercased())." }
+    let turn = CompassHeading.turn(from: heading, to: props.qiblaBearing)
+    let by = max(5, Int((abs(turn) / 5).rounded()) * 5)
+    return "Turn \(turn > 0 ? "right" : "left") about \(by) degrees to face the Qibla."
   }
 
   private static let words = ["North", "North-east", "East", "South-east", "South", "South-west", "West", "North-west"]
@@ -440,14 +450,40 @@ struct QiblaCompassView: ExpoSwiftUI.View {
   }
 }
 
-/// The phone's arrow: a point up, its tail notched.
-private struct Arrow: Shape {
+/// The lubber notch: a small point down at the top of the dial, where the phone points.
+private struct Notch: Shape {
   func path(in rect: CGRect) -> Path {
     var p = Path()
+    p.move(to: CGPoint(x: rect.minX, y: rect.minY))
+    p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+    p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+    p.closeSubpath()
+    return p
+  }
+}
+
+/// The phone's needle: a soft teardrop, round at the base and tapering to a point at the top.
+private struct Needle: Shape {
+  func path(in rect: CGRect) -> Path {
+    let rad = rect.width / 2
+    let cy = rect.maxY - rad
+    let shoulder = rect.minY + (cy - rect.minY) * 0.55
+    // Control length for a quarter circle drawn as a cubic.
+    let kappa: CGFloat = 0.5523
+    var p = Path()
     p.move(to: CGPoint(x: rect.midX, y: rect.minY))
-    p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-    p.addLine(to: CGPoint(x: rect.midX, y: rect.minY + rect.height * 0.79))
-    p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+    p.addQuadCurve(to: CGPoint(x: rect.maxX, y: cy), control: CGPoint(x: rect.maxX, y: shoulder))
+    p.addCurve(
+      to: CGPoint(x: rect.midX, y: rect.maxY),
+      control1: CGPoint(x: rect.maxX, y: cy + rad * kappa),
+      control2: CGPoint(x: rect.midX + rad * kappa, y: rect.maxY)
+    )
+    p.addCurve(
+      to: CGPoint(x: rect.minX, y: cy),
+      control1: CGPoint(x: rect.midX - rad * kappa, y: rect.maxY),
+      control2: CGPoint(x: rect.minX, y: cy + rad * kappa)
+    )
+    p.addQuadCurve(to: CGPoint(x: rect.midX, y: rect.minY), control: CGPoint(x: rect.minX, y: shoulder))
     p.closeSubpath()
     return p
   }
