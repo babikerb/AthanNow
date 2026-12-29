@@ -115,35 +115,16 @@ struct QuranSearchView: ExpoSwiftUI.View {
       .environment(\.colorScheme, props.dark ? .dark : .light)
   }
 
+  /// The search sheet: a still header, the title at the left and a round close at the right, the field
+  /// under it focused as the sheet opens, and the results below. Nothing moves when the field gains or
+  /// loses focus (the system's search bar folds the title away and back, which jumps in a sheet).
   private var screenBody: some View {
-    let bg = Color(hexString: props.backgroundHex)
     let c = content
-    return NavigationStack {
-      SearchList(content: c, colors: colors, rowBackground: bg, onSelect: { props.onSelect(["id": $0]) }, onClear: { props.onClear() })
-        .background(bg.ignoresSafeArea())
-        .overlay {
-          if let e = c.empty { SearchEmptyView(empty: e, colors: colors) }
-        }
-        .navigationTitle("Search")
-        .navigationBarTitleDisplayMode(.large)
-        .toolbar {
-          if props.closable {
-            ToolbarItem(placement: .navigationBarTrailing) {
-              Button {
-                props.onClose()
-              } label: {
-                Image(systemName: "xmark")
-              }
-              .accessibilityLabel("Close")
-            }
-          }
-        }
-        .modifier(SearchBar(text: $text, prompt: props.placeholder, nonce: props.queryNonce))
-    }
-    .tint(colors.accent)
-    .environment(\.colorScheme, props.dark ? .dark : .light)
-    .onChange(of: text) { props.onQuery(["text": $0]) }
-    .onChange(of: props.queryNonce) { _ in text = props.query }
+    return SearchSheet(props: props, content: c, colors: colors, text: $text)
+      .tint(colors.accent)
+      .environment(\.colorScheme, props.dark ? .dark : .light)
+      .onChange(of: text) { props.onQuery(["text": $0]) }
+      .onChange(of: props.queryNonce) { _ in text = props.query }
   }
 
   private var colors: SearchColors {
@@ -163,28 +144,82 @@ struct SearchColors {
   let accent: Color
 }
 
-/// The system's search bar, always shown; on iOS 17 and later active from the start (the keyboard up),
-/// and again when a recent search is put into it.
-private struct SearchBar: ViewModifier {
+private struct SearchSheet: View {
+  @ObservedObject var props: QuranSearchProps
+  let content: SearchContent
+  let colors: SearchColors
   @Binding var text: String
-  let prompt: String
-  let nonce: Int
-  @State private var active = false
+  @FocusState private var focused: Bool
 
-  func body(content: Content) -> some View {
-    if #available(iOS 17.0, *) {
-      content
-        .searchable(text: $text, isPresented: $active, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
-        .autocorrectionDisabled()
-        .textInputAutocapitalization(.never)
-        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { active = true } }
-        .onChange(of: nonce) { _ in active = true }
-    } else {
-      content
-        .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
-        .autocorrectionDisabled()
-        .textInputAutocapitalization(.never)
+  /// The least a control is to tap (the app's TOUCH_TARGET).
+  private let target: CGFloat = 44
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      VStack(alignment: .leading, spacing: 0) {
+      HStack(alignment: .center) {
+        Text("Search")
+          .font(.system(size: Theme.Size.title1, weight: .bold))
+          .foregroundColor(colors.ink)
+          .accessibilityAddTraits(.isHeader)
+        Spacer(minLength: Theme.Space.md)
+        if props.closable {
+          Button { props.onClose() } label: {
+            Image(systemName: "xmark")
+              .font(.system(size: Theme.Size.body, weight: .semibold))
+              .foregroundColor(colors.accent)
+              .frame(width: target, height: target)
+              .background(colors.secondary.opacity(0.14), in: Circle())
+              .contentShape(Circle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel("Close")
+        }
+      }
+      .padding(.top, Theme.Space.xl)
+
+      HStack(spacing: Theme.Space.sm) {
+        Image(systemName: "magnifyingglass")
+          .font(.system(size: Theme.Size.body, weight: .medium))
+          .foregroundColor(colors.secondary)
+        TextField("", text: $text, prompt: Text(props.placeholder).foregroundColor(colors.secondary))
+          .font(.system(size: Theme.Size.body))
+          .foregroundColor(colors.ink)
+          .focused($focused)
+          .submitLabel(.search)
+          .autocorrectionDisabled()
+          .textInputAutocapitalization(.never)
+          .accessibilityLabel("Search the Quran")
+        if !text.isEmpty {
+          Button { text = "" } label: {
+            Image(systemName: "xmark.circle.fill")
+              .foregroundColor(colors.secondary)
+              .frame(width: target, height: target)
+              .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel("Clear")
+        }
+      }
+      .padding(.leading, Theme.Space.md)
+      .padding(.trailing, text.isEmpty ? Theme.Space.md : 0)
+      .frame(height: target)
+      .background(colors.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
+      .contentShape(Rectangle())
+      .onTapGesture { focused = true }
+      .padding(.top, Theme.Space.md)
+      .padding(.bottom, Theme.Space.sm)
+      }
+      .padding(.horizontal, Theme.Space.lg)
+
+      SearchList(content: content, colors: colors, rowBackground: colors.background, onSelect: { props.onSelect(["id": $0]) }, onClear: { props.onClear() })
+        .overlay {
+          if let e = content.empty { SearchEmptyView(empty: e, colors: colors) }
+        }
     }
+    .background(colors.background.ignoresSafeArea())
+    .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { focused = true } }
+    .onChange(of: props.queryNonce) { _ in focused = true }
   }
 }
 

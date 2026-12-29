@@ -25,6 +25,14 @@ import { space } from '../theme/theme';
 // The Qibla instrument is always night, in either app appearance (BRAND.md), so it reads the dark tokens directly.
 const c = colorTokens.dark;
 
+/** "#RRGGBB" or "rgba(r,g,b,a)" as "#RRGGBBAA": the native compass reads hex only. */
+function toHex(color: string): string {
+  const m = color.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+))?\s*\)/);
+  if (!m) return color;
+  const h = (n: number) => Math.round(Math.max(0, Math.min(255, n))).toString(16).padStart(2, '0');
+  return `#${h(+m[1])}${h(+m[2])}${h(+m[3])}${h((m[4] === undefined ? 1 : +m[4]) * 255)}`.toUpperCase();
+}
+
 // The tab bar's Kaaba (scripts/draw-kaaba.py): one design everywhere.
 const KAABA = require('../../assets/kaaba-tab.png');
 const KAABA_SIZE = 22;
@@ -273,7 +281,10 @@ export default function QiblaScreen() {
   const homeSky = useHomeSky();
   const period = homeSky?.period ?? 'night';
   const toneName = SCENES[period].full.tone;
-  const ink = SKY_TONES[toneName];
+  const ink = useMemo(() => {
+    const tone = SKY_TONES[toneName];
+    return { ...tone, hex: Object.fromEntries(Object.entries(tone).map(([k, v]) => [k, toHex(v)])) as Record<keyof typeof tone, string> };
+  }, [toneName]);
   // The sky about the middle of the screen, where the dial is: the disc under its arrow.
   const face = SCENES[period].full.sky.reduce((best, stop) => (Math.abs(stop[1] - 0.45) < Math.abs(best[1] - 0.45) ? stop : best))[0];
   useFocusedStatusBar(toneName === 'dark' ? 'dark' : 'light');
@@ -399,14 +410,14 @@ export default function QiblaScreen() {
           width={width}
           height={height}
           layout="full"
-          clearTop={insets.top}
-          zone={{ top: insets.top + space.lg, bottom: insets.top + space.lg + INFO_H }}
+          clearTop={homeSky?.clearTop ?? insets.top}
+          zone={homeSky?.zone}
           arc={homeSky?.arc}
           lights={homeSky?.lights}
           weather={homeSky?.weather}
           blend={homeSky?.blend}
           moon={homeSky?.moon}
-          groundLift={tabBarHeight}
+          groundLift={homeSky?.groundLift ?? tabBarHeight}
         />
       </View>
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false} bounces={false}>
@@ -423,14 +434,14 @@ export default function QiblaScreen() {
                 declination={qibla.declination}
                 active={focused}
                 restartNonce={restartNonce}
-                textHex={ink.text}
-                secondaryHex={ink.secondary}
-                markHex={ink.secondary}
-                hairlineHex={ink.hairline}
-                rimHex={ink.track}
+                textHex={ink.hex.text}
+                secondaryHex={ink.hex.secondary}
+                markHex={ink.hex.secondary}
+                hairlineHex={ink.hex.hairline}
+                rimHex={ink.hex.track}
                 northHex={toneName === 'dark' ? colorTokens.light.danger : c.danger}
-                accentHex={ink.accent}
-                accentSoftHex={ink.hairline}
+                accentHex={ink.hex.accent}
+                accentSoftHex={ink.hex.hairline}
                 faceHex={face}
                 heroSize={typeTokens.scale.hero.size}
                 heroTracking={typeTokens.scale.hero.tracking}

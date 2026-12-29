@@ -256,17 +256,15 @@ struct QiblaCompassView: ExpoSwiftUI.View {
         .frame(width: ring * 2, height: ring * 2)
         .opacity(aligned ? 1 : 0)
 
-      // The phone: an arrow, always up, on a disc of the sky so it stands clear of the rose.
-      if !compass.available || !calibrating {
-        Circle()
-          .fill(Color(hexString: props.faceHex))
-          .frame(width: 42 * k, height: 42 * k)
-        Arrow()
-          .fill(aligned ? accent : text)
-          .frame(width: 25 * k, height: 31 * k)
-          .offset(y: -3.5 * k)
-          .transition(.opacity)
-      }
+      // The phone: an arrow, always up, on a disc of the sky so it stands clear of the rose. Always
+      // drawn, so coming back to the tab nothing blinks while the compass picks up again.
+      Circle()
+        .fill(Color(hexString: props.faceHex))
+        .frame(width: 42 * k, height: 42 * k)
+      Arrow()
+        .fill(aligned ? accent : text)
+        .frame(width: 25 * k, height: 31 * k)
+        .offset(y: -3.5 * k)
     }
     .frame(width: size, height: size)
     .animation(fade, value: aligned)
@@ -299,7 +297,8 @@ struct QiblaCompassView: ExpoSwiftUI.View {
           p.addLine(to: at(deg, to))
           ctx.stroke(p, with: .color(color), lineWidth: width)
         }
-        ctx.stroke(Path(ellipseIn: CGRect(x: c.x - 88 * u, y: c.y - 88 * u, width: 176 * u, height: 176 * u)), with: .color(track), lineWidth: max(1, u))
+        // The ring itself, always there; it takes the accent when facing the Qibla.
+        ctx.stroke(Path(ellipseIn: CGRect(x: c.x - 88 * u, y: c.y - 88 * u, width: 176 * u, height: 176 * u)), with: .color(secondary.opacity(0.6)), lineWidth: 1.5 * u)
         for i in 0..<120 {
           let deg = Double(i * 3)
           if i % 30 == 0 { spoke(deg, 74 * u, 88 * u, text, 2.2 * u) }
