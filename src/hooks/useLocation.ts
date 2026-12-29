@@ -414,12 +414,16 @@ export function useLocationState() {
   }, [travelKey]);
 
   const cityName = location.city;
+  // No real place yet: the times are the stand-in Mecca's, and the app says so wherever times show.
+  const isDefault =
+    hasRestored && !location.isManual && location.latitude === DEFAULT_LOCATION.latitude && location.longitude === DEFAULT_LOCATION.longitude;
 
   return {
     location,
     cityName,
     status,
     hasRestored,
+    isDefault,
     permission,
     approximate,
     recents,

@@ -8,6 +8,7 @@ import { Swatch } from '../design/Swatch';
 import { colorTokens } from '../design/tokens.generated';
 import { useOnboarding } from '../context/OnboardingContext';
 import { Appearance, AsrMadhab, PrayerKey, useSettings } from '../context/SettingsContext';
+import { LocationNudge } from '../components/LocationNudge';
 import { LocationSheet } from '../components/LocationSheet';
 import { Sheet } from '../components/Sheet';
 import { haptic, withTap } from '../design/haptics';
@@ -212,6 +213,7 @@ export default function SettingsScreen() {
     <>
       <ScreenContainer title="Settings" sticky>
         {/* As the Settings app: few groups under their headers, each row led by its icon on a tile, the words short. */}
+        <LocationNudge style={{ marginBottom: dt.spacing.lg }} />
         <SectionHeader title="Prayer times" />
         <ListGroup dividerInset={rowInset}>
           <ListRow icon="location.fill" tile={palette.tiles.green} title="Location" value={cityName.split(',')[0]} onPress={() => setLocationSheetOpen(true)} />

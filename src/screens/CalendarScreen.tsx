@@ -17,6 +17,7 @@ import { getPrayerTimes } from '../utils/prayerEngine';
 import { smooth } from '../design/motion';
 import { formatClock, formatClockShort, formatDayHeading, localDayAnchor, ordinal } from '../utils/time';
 import { radius, space, textStyle } from '../theme/theme';
+import { LocationNudge } from '../components/LocationNudge';
 
 const COLUMNS: { id: string; label: string }[] = [
   { id: 'fajr', label: 'Fajr' },
@@ -208,6 +209,7 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
         ))}
       </View>
 
+      <LocationNudge style={{ marginHorizontal: gutter, marginVertical: t.spacing.md }} />
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={{ paddingBottom: (inSheet ? insets.bottom : tabBarHeight) + t.spacing.xl }}
