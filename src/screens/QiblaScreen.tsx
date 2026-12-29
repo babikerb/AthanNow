@@ -11,6 +11,9 @@ import { FadeIn } from '../design/Skeleton';
 import { useTheme as useDesignTheme } from '../design/theme';
 import { colorTokens, textStyle, typeTokens } from '../design/tokens';
 import { LocationSheet } from '../components/LocationSheet';
+import SkyScene from '../components/SkyScene';
+import { useHomeSky } from '../components/sky/homeSky';
+import { SCENES, SKY_TONES } from '../components/sky/palettes';
 import { useLocation } from '../context/LocationContext';
 import { useSettings } from '../context/SettingsContext';
 import { useQibla } from '../hooks/useQibla';
@@ -266,7 +269,14 @@ function Compass({
 export default function QiblaScreen() {
   const { cityName, status, location, hasRestored, permission } = useLocation();
   const [locationSheetOpen, setLocationSheetOpen] = useState(false);
-  useFocusedStatusBar('light');
+  // Home's sky for this moment behind the compass, and everything on it in the sky's tone, as Home sets it.
+  const homeSky = useHomeSky();
+  const period = homeSky?.period ?? 'night';
+  const toneName = SCENES[period].full.tone;
+  const ink = SKY_TONES[toneName];
+  // The sky about the middle of the screen, where the dial is: the disc under its arrow.
+  const face = SCENES[period].full.sky.reduce((best, stop) => (Math.abs(stop[1] - 0.45) < Math.abs(best[1] - 0.45) ? stop : best))[0];
+  useFocusedStatusBar(toneName === 'dark' ? 'dark' : 'light');
   const latitude = location?.latitude ?? null;
   const longitude = location?.longitude ?? null;
   // The compass only runs while this tab is on screen.
@@ -281,6 +291,8 @@ export default function QiblaScreen() {
   const settled = native ? native.settled : qibla.settled;
   const accuracy = native ? native.accuracy : qibla.headingAccuracy;
   const stalled = native ? native.stalled : qibla.stalled;
+  // Which way to turn, in words, for the line under the dial.
+  const guide = (turnBy: number) => (Math.abs(turnBy) < 1 ? '' : turnBy > 0 ? 'Turn right' : 'Turn left');
   const tryAgain = () => (hasNativeCompass ? setRestartNonce((n) => n + 1) : qibla.restart());
   // Unresolved location (denied, failed, or never resolved) must not present Mecca's bearing as the user's.
   const error = status === 'denied' || status === 'error' || (status === 'idle' && hasRestored && !location?.isManual);
@@ -369,7 +381,7 @@ export default function QiblaScreen() {
   }, [error, focused]);
 
   // Scale the 324pt dial down on narrow phones instead of letting it overflow.
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const dialScale = Math.min(1, (width - 16) / (DIAL + 24));
 
   // Which note is under the dial.
@@ -380,7 +392,23 @@ export default function QiblaScreen() {
   const tabBarHeight = useTabBarHeight();
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top, paddingBottom: tabBarHeight }]}>
+    <View style={[styles.container, { backgroundColor: SCENES[period].full.sky[0][0], paddingTop: insets.top, paddingBottom: tabBarHeight }]}>
+      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        <SkyScene
+          period={period}
+          width={width}
+          height={height}
+          layout="full"
+          clearTop={insets.top}
+          zone={{ top: insets.top + space.lg, bottom: insets.top + space.lg + INFO_H }}
+          arc={homeSky?.arc}
+          lights={homeSky?.lights}
+          weather={homeSky?.weather}
+          blend={homeSky?.blend}
+          moon={homeSky?.moon}
+          groundLift={tabBarHeight}
+        />
+      </View>
       <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false} bounces={false}>
         <>
             {/* As much room over the dial as the words take under it: the dial itself sits in the middle
@@ -395,14 +423,15 @@ export default function QiblaScreen() {
                 declination={qibla.declination}
                 active={focused}
                 restartNonce={restartNonce}
-                textHex={c.skyText}
-                secondaryHex={c.textSecondary}
-                markHex={c.skyTextSecondary}
-                hairlineHex={c.hairline}
-                rimHex={c.skyHairline}
-                northHex={c.danger}
-                accentHex={c.accent}
-                accentSoftHex={c.accentSoft}
+                textHex={ink.text}
+                secondaryHex={ink.secondary}
+                markHex={ink.secondary}
+                hairlineHex={ink.hairline}
+                rimHex={ink.track}
+                northHex={toneName === 'dark' ? colorTokens.light.danger : c.danger}
+                accentHex={ink.accent}
+                accentSoftHex={ink.hairline}
+                faceHex={face}
                 heroSize={typeTokens.scale.hero.size}
                 heroTracking={typeTokens.scale.hero.tracking}
                 headlineSize={typeTokens.scale.headline.size}
@@ -428,39 +457,43 @@ export default function QiblaScreen() {
             <FadeIn key={note} style={styles.infoBlock}>
               {error ? (
                 <View style={styles.errorState}>
-                  <Text style={styles.infoText}>The Qibla depends on where you are. Choose your city to see it.</Text>
+                  <Text style={[styles.infoText, { color: ink.secondary }]}>The Qibla depends on where you are. Choose your city to see it.</Text>
                   <View style={styles.errorActions}>
                     <Button label="Choose city" variant="secondary" onPress={() => setLocationSheetOpen(true)} />
                     {permission === 'denied' && <Button label="Turn on location" variant="secondary" onPress={() => Linking.openSettings().catch(() => {})} />}
                   </View>
                 </View>
               ) : compassUnavailable ? (
-                <Text style={styles.infoText}>
+                <Text style={[styles.infoText, { color: ink.secondary }]}>
                   This device has no compass. Hold it with the top pointing north; the Qibla is{' '}
                   {qibla.toleranceDeg >= 30 ? 'in every direction from here' : `${toCardinal(qibla.qiblaBearing)}, ${Math.round(qibla.qiblaBearing)}° from north`}.
                 </Text>
               ) : stalled ? (
                 <View style={styles.errorState}>
-                  <Text style={styles.infoText}>The compass isn’t answering. Check it in Apple’s Compass app, then try again.</Text>
+                  <Text style={[styles.infoText, { color: ink.secondary }]}>The compass isn’t answering. Check it in Apple’s Compass app, then try again.</Text>
                   <Button label="Try again" variant="secondary" onPress={tryAgain} />
                 </View>
               ) : slow && settling ? (
-                <Text style={styles.infoText}>Finding your direction. Hold your phone flat, away from magnets and metal.</Text>
+                <Text style={[styles.infoText, { color: ink.secondary }]}>Finding your direction. Hold your phone flat, away from magnets and metal.</Text>
               ) : slow && calibrating ? (
-                <Text style={styles.infoText}>Move your phone in a figure 8 a few times to calibrate the compass. Keep away from magnets and metal.</Text>
+                <Text style={[styles.infoText, { color: ink.secondary }]}>Move your phone in a figure 8 a few times to calibrate the compass. Keep away from magnets and metal.</Text>
               ) : slow && lowAccuracy ? (
-                <Text style={styles.infoText}>The compass is a little unsure. Move your phone in a figure 8 to sharpen it.</Text>
+                <Text style={[styles.infoText, { color: ink.secondary }]}>The compass is a little unsure. Move your phone in a figure 8 to sharpen it.</Text>
               ) : qibla.toleranceDeg >= 30 ? (
-                <Text style={styles.infoText}>Every direction faces the Qibla here.</Text>
+                <Text style={[styles.infoText, { color: ink.secondary }]}>Every direction faces the Qibla here.</Text>
               ) : (
-                !!cityName && (
-                  <>
-                    <Text style={styles.cityText}>{cityName}</Text>
-                    {qibla.hasLocation && (
-                      <Text style={styles.distanceText}>{formatDistance(qibla.distanceKm, location?.countryCode)} to the Kaaba</Text>
-                    )}
-                  </>
-                )
+                <>
+                  {/* Which way to turn, in words, where the dial used to show degrees. */}
+                  {qibla.hasLocation && !calibrating && (
+                    <Text style={[styles.guideText, { color: aligned ? ink.accent : ink.text }]} maxFontSizeMultiplier={1.4}>
+                      {aligned ? 'Facing the Qibla' : guide(turn) || 'Facing the Qibla'}
+                    </Text>
+                  )}
+                  {!!cityName && <Text style={[styles.cityText, { color: ink.secondary }]}>{cityName}</Text>}
+                  {!!cityName && qibla.hasLocation && (
+                    <Text style={[styles.distanceText, { color: ink.tertiary }]}>{formatDistance(qibla.distanceKm, location?.countryCode)} to the Kaaba</Text>
+                  )}
+                </>
               )}
             </FadeIn>
         </>
@@ -517,7 +550,8 @@ const styles = StyleSheet.create({
   infoBlock: { alignItems: 'center', minHeight: INFO_H, gap: space.xs, paddingHorizontal: space.xxl },
   errorState: { alignItems: 'center', justifyContent: 'center', gap: space.lg },
   errorActions: { flexDirection: 'row', gap: space.md },
-  cityText: { ...textStyle('title3'), color: c.skyText },
+  guideText: { ...textStyle('title2'), color: c.skyText, textAlign: 'center' },
+  cityText: { ...textStyle('subhead'), color: c.skyText },
   distanceText: { ...textStyle('footnote'), color: c.textSecondary },
   infoText: { ...textStyle('subhead'), color: c.textSecondary, textAlign: 'center' },
 });

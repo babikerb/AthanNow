@@ -35,6 +35,8 @@ type NativeProps = {
   northHex: string;
   accentHex: string;
   accentSoftHex: string;
+  /** The sky behind the middle of the dial (the disc under the arrow). */
+  faceHex?: string;
   heroSize: number;
   heroTracking: number;
   headlineSize: number;

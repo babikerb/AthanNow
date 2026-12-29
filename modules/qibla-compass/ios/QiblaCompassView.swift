@@ -24,6 +24,8 @@ final class QiblaCompassProps: ExpoSwiftUI.ViewProps {
   @Field var northHex: String = "#FFFFFF"
   @Field var accentHex: String = "#FFFFFF"
   @Field var accentSoftHex: String = "#FFFFFF"
+  /// The sky behind the middle of the dial: the disc the arrow sits on, and the Kaaba drawn on the accent.
+  @Field var faceHex: String = "#100F22"
   /// Type sizes and tracking (from the type scale), for a 324 point dial; scaled with it.
   @Field var heroSize: Double = 64
   @Field var heroTracking: Double = -2
@@ -231,93 +233,124 @@ struct QiblaCompassView: ExpoSwiftUI.View {
 
   // MARK: Drawing
 
+  /// The compass ring's radius, as a share of the dial's: the Kaaba rides just outside it.
+  private static let ring: CGFloat = 0.75
+
   @ViewBuilder
   private func dial(k: CGFloat) -> some View {
     let size = 300 * k
     let r = size / 2
+    let ring = r * Self.ring
     let text = Color(hexString: props.textHex)
     let accent = Color(hexString: props.accentHex)
     let fade: Animation = .easeInOut(duration: reduceMotion ? 0.15 : 0.3)
 
     ZStack {
-      // The fixed cross, hairline until facing the Qibla, then the soft accent.
-      ZStack {
-        Rectangle().frame(width: 1, height: size - 8 * k)
-        Rectangle().frame(width: size - 8 * k, height: 1)
-      }
-      .foregroundStyle(aligned ? Color(hexString: props.accentSoftHex) : Color(hexString: props.hairlineHex))
-
       rose(k: k, r: r)
         .rotationEffect(.degrees(-heading))
         .animation(reduceMotion ? .linear(duration: 0.08) : .interpolatingSpring(stiffness: 240, damping: 32), value: heading)
 
-      // The rim: a hairline, and the accent ring over it when facing the Qibla.
-      Circle().strokeBorder(Color(hexString: props.rimHex), lineWidth: 1)
-      Circle().strokeBorder(accent, lineWidth: 2).opacity(aligned ? 1 : 0)
+      // The rim takes the accent when facing the Qibla.
+      Circle()
+        .stroke(accent, lineWidth: 2 * k)
+        .frame(width: ring * 2, height: ring * 2)
+        .opacity(aligned ? 1 : 0)
 
-      // The reading fades in with the first heading, and out when it's lost.
-      ZStack { readout(k: k) }
-        .animation(fade, value: calibrating)
+      // The phone: an arrow, always up, on a disc of the sky so it stands clear of the rose.
+      if !compass.available || !calibrating {
+        Circle()
+          .fill(Color(hexString: props.faceHex))
+          .frame(width: 42 * k, height: 42 * k)
+        Arrow()
+          .fill(aligned ? accent : text)
+          .frame(width: 25 * k, height: 31 * k)
+          .offset(y: -3.5 * k)
+          .transition(.opacity)
+      }
     }
     .frame(width: size, height: size)
-    .overlay(alignment: .top) {
-      // The fixed pointer above the dial: north-red, the accent when facing the Qibla.
-      Pointer()
-        .fill(aligned ? accent : Color(hexString: props.northHex))
-        .frame(width: 18 * k, height: 16 * k)
-        .offset(y: -12 * k)
-    }
     .animation(fade, value: aligned)
-    .foregroundStyle(text)
+    .animation(fade, value: calibrating)
   }
 
-  /// Ticks, marks and the Kaaba, drawn north-up; the whole rose turns with the phone.
+  /// The rose, drawn north-up and turned with the phone: fine ticks round the ring, longer at the
+  /// cardinals, a faint four-point rose inside an inner ring, the four letters, and the line out to
+  /// the Kaaba, which rides just outside the ring.
   @ViewBuilder
   private func rose(k: CGFloat, r: CGFloat) -> some View {
-    let mark = Color(hexString: props.markHex)
-    let secondary = Color(hexString: props.secondaryHex)
-    let rimHairline = Color(hexString: props.rimHex)
     let text = Color(hexString: props.textHex)
+    let secondary = Color(hexString: props.secondaryHex)
+    let track = Color(hexString: props.rimHex)
+    let hairline = Color(hexString: props.hairlineHex)
+    let accent = Color(hexString: props.accentHex)
+    // The rose is laid out on an 88 unit ring.
+    let u = r * Self.ring / 88
 
     ZStack {
       Canvas { ctx, size in
         let c = CGPoint(x: size.width / 2, y: size.height / 2)
-        for i in 0..<72 {
-          let deg = Double(i * 5)
-          let cardinal = i % 18 == 0
-          let major = i % 6 == 0
-          let len = (cardinal ? 14 : major ? 10 : 5) * k
-          let width = (cardinal ? 2 : 1) * k
+        func at(_ deg: Double, _ rad: CGFloat) -> CGPoint {
           let a = CGFloat(deg - 90) * .pi / 180
-          let outer = r - 4 * k
+          return CGPoint(x: c.x + cos(a) * rad, y: c.y + sin(a) * rad)
+        }
+        func spoke(_ deg: Double, _ from: CGFloat, _ to: CGFloat, _ color: Color, _ width: CGFloat) {
           var p = Path()
-          p.move(to: CGPoint(x: c.x + cos(a) * outer, y: c.y + sin(a) * outer))
-          p.addLine(to: CGPoint(x: c.x + cos(a) * (outer - len), y: c.y + sin(a) * (outer - len)))
-          ctx.stroke(p, with: .color(cardinal ? text : major ? secondary : rimHairline), lineWidth: width)
+          p.move(to: at(deg, from))
+          p.addLine(to: at(deg, to))
+          ctx.stroke(p, with: .color(color), lineWidth: width)
+        }
+        ctx.stroke(Path(ellipseIn: CGRect(x: c.x - 88 * u, y: c.y - 88 * u, width: 176 * u, height: 176 * u)), with: .color(track), lineWidth: max(1, u))
+        for i in 0..<120 {
+          let deg = Double(i * 3)
+          if i % 30 == 0 { spoke(deg, 74 * u, 88 * u, text, 2.2 * u) }
+          else if i % 5 == 0 { spoke(deg, 78 * u, 86 * u, secondary, 1.2 * u) }
+          else { spoke(deg, 80 * u, 86 * u, track, 0.8 * u) }
+        }
+        ctx.stroke(Path(ellipseIn: CGRect(x: c.x - 46 * u, y: c.y - 46 * u, width: 92 * u, height: 92 * u)), with: .color(hairline), lineWidth: max(1, u))
+        // Four points, each a lit half and a shaded half.
+        for n in 0..<4 {
+          let deg = Double(n * 90)
+          for (side, shade) in [(-1.0, 0.26), (1.0, 0.12)] {
+            var p = Path()
+            p.move(to: c)
+            p.addLine(to: at(deg, 44 * u))
+            p.addLine(to: at(deg + side * 45, 6 * u * 1.414))
+            p.closeSubpath()
+            ctx.fill(p, with: .color(text.opacity(shade)))
+          }
+        }
+        if props.hasLocation {
+          spoke(props.qiblaBearing, 24 * u, 86 * u, accent, (aligned ? 2 : 1.5) * u)
+          var tip = Path()
+          tip.move(to: at(props.qiblaBearing, 89 * u))
+          tip.addLine(to: at(props.qiblaBearing - 3.2, 97 * u))
+          tip.addLine(to: at(props.qiblaBearing + 3.2, 97 * u))
+          tip.closeSubpath()
+          ctx.fill(tip, with: .color(accent))
         }
       }
 
-      ForEach(Self.marks) { (m: Mark) in
-        // A mark the Kaaba sits on is left out, so the two never draw over each other.
-        if !(props.hasLocation && abs(CompassHeading.turn(from: m.deg, to: props.qiblaBearing)) < 14) {
-          Text(m.label)
-            .font(.system(size: (m.cardinal ? props.headlineSize : props.captionSize) * k, weight: m.cardinal ? .semibold : .medium))
-            .monospacedDigit()
-            .foregroundStyle(m.label == "N" ? Color(hexString: props.northHex) : m.cardinal ? text : mark)
-            .fixedSize()
-            .rotationEffect(.degrees(heading - m.deg)) // stays upright as the rose turns
-            .offset(y: -(r - 32 * k))
-            .rotationEffect(.degrees(m.deg))
-        }
+      ForEach(Self.marks.filter { $0.cardinal }) { (m: Mark) in
+        Text(m.label)
+          .font(.system(size: props.headlineSize * k, weight: .semibold))
+          .foregroundStyle(m.label == "N" ? Color(hexString: props.northHex) : text)
+          .fixedSize()
+          .rotationEffect(.degrees(heading - m.deg)) // stays upright as the rose turns
+          .offset(y: -62 * u)
+          .rotationEffect(.degrees(m.deg))
       }
 
       if props.hasLocation {
-        kaaba
-          .frame(width: 22 * k, height: 22 * k)
-          .foregroundStyle(aligned ? Color(hexString: props.accentHex) : text)
-          .rotationEffect(.degrees(heading - props.qiblaBearing))
-          .offset(y: -(r - 30 * k))
-          .rotationEffect(.degrees(props.qiblaBearing))
+        ZStack {
+          Circle().fill(accent)
+          kaaba
+            .frame(width: 13 * u, height: 13 * u)
+            .foregroundStyle(Color(hexString: props.faceHex))
+        }
+        .frame(width: 24 * u, height: 24 * u)
+        .rotationEffect(.degrees(heading - props.qiblaBearing))
+        .offset(y: -106 * u)
+        .rotationEffect(.degrees(props.qiblaBearing))
       }
     }
     .frame(width: 2 * r, height: 2 * r)
@@ -343,35 +376,6 @@ struct QiblaCompassView: ExpoSwiftUI.View {
     }
     return nil
   }()
-
-  @ViewBuilder
-  private func readout(k: CGFloat) -> some View {
-    let hero = Font.system(size: props.heroSize * k, weight: .semibold).monospacedDigit()
-    let sub = Font.system(size: props.subheadSize * k, weight: .medium)
-    if !compass.available {
-      // No compass: the dial stays north-up, so the Kaaba already sits at its bearing. Say it.
-      VStack(spacing: 0) {
-        Text("\(Int(CompassHeading.wrap(props.qiblaBearing).rounded()) % 360)°").font(hero).tracking(props.heroTracking * k)
-        Text(Self.cardinalWord(props.qiblaBearing)).font(sub).foregroundStyle(Color(hexString: props.secondaryHex))
-      }
-    } else if !calibrating {
-      let deg = Int(CompassHeading.wrap(heading).rounded()) % 360
-      VStack(spacing: 0) {
-        Text("\(deg)°")
-          .font(hero)
-          .tracking(props.heroTracking * k)
-          .foregroundStyle(aligned ? Color(hexString: props.accentHex) : Color(hexString: props.textHex))
-          .lineLimit(1)
-          .minimumScaleFactor(0.5)
-          .frame(width: 190 * k)
-        // Said in words as well as colour, so it doesn't rest on colour alone.
-        Text(aligned ? "Facing the Qibla" : Self.cardinalWord(heading))
-          .font(sub)
-          .foregroundStyle(Color(hexString: props.secondaryHex))
-      }
-      .transition(.opacity)
-    }
-  }
 
   // MARK: State
 
@@ -437,13 +441,14 @@ struct QiblaCompassView: ExpoSwiftUI.View {
   }
 }
 
-/// The fixed pointer: a triangle pointing down at the rim.
-private struct Pointer: Shape {
+/// The phone's arrow: a point up, its tail notched.
+private struct Arrow: Shape {
   func path(in rect: CGRect) -> Path {
     var p = Path()
-    p.move(to: CGPoint(x: rect.minX, y: rect.minY))
-    p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-    p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+    p.move(to: CGPoint(x: rect.midX, y: rect.minY))
+    p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+    p.addLine(to: CGPoint(x: rect.midX, y: rect.minY + rect.height * 0.79))
+    p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
     p.closeSubpath()
     return p
   }
