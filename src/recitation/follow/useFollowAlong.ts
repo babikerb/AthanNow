@@ -23,6 +23,7 @@ import { AppState } from 'react-native';
 
 import { haptic } from '../../design/haptics';
 import { recordRecitation, type Slip } from './history';
+import { Locator, warmLocator } from './locate';
 import { settledStatus } from './settle';
 import { harakatSlips } from './harakat';
 import { downloadModel, loadModel, loadVowelModel, modelDownloaded, vowelModelDownloaded } from './model';
@@ -46,6 +47,12 @@ export type BeginOptions = {
   until?: { surah: number; ayah: number };
   /** "Hasbuk" spoken as it ends (the start tone always plays from memory). */
   endCue?: boolean;
+  /**
+   * The reciter began somewhere else: heard, but found nowhere among the words, before any have
+   * settled. Called with where in the Quran they are (see Locator), for the reader to go there and
+   * follow from it. Only at the start: once following has settled, going off is the reciter's slip.
+   */
+  onElsewhere?: (at: { surah: number; ayah: number }) => void;
 };
 
 /** What the follower is doing, for the readout in development builds. */
@@ -346,6 +353,10 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
         };
         keepAhead();
         let offFor = 0;
+        // Where in the Quran a reciter is who began off these words (see BeginOptions.onElsewhere).
+        const locator = opts.onElsewhere ? new Locator() : null;
+        if (locator) warmLocator();
+        let locating = false;
         const slipCount = (st: Status[]) => st.filter((x, i) => (x === 'missed' || x === 'wrong') && !(i > 0 && (st[i - 1] === 'missed' || st[i - 1] === 'wrong'))).length;
         while (live()) {
           const t = Date.now();
@@ -370,6 +381,18 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
               } else devSend(devSession, i, '', got.text, info);
             }
             const tr = session.tracker;
+            if (locator && !locating && tr.begun < 0 && tr.placed === false && session.hearings > before && got.text) {
+              locating = true;
+              locator
+                .hear(got.text)
+                .then((at) => {
+                  if (at && live() && session.tracker.begun < 0) opts.onElsewhere?.(at);
+                })
+                .catch(() => {})
+                .finally(() => {
+                  locating = false;
+                });
+            }
             // Words reached: where their audio starts. Words settled: their harakat, a few at a time.
             for (let i = Math.max(0, tr.begun); i <= Math.min(tr.saying, list.length - 1); i++) {
               if (!wordFrom.has(i)) wordFrom.set(i, Math.max(0, got.total - WORD_LEAD_S * SAMPLE_RATE));

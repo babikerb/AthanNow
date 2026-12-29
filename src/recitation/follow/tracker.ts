@@ -168,8 +168,16 @@ export class Tracker {
   private judged = 0;
   /** Whether the surah's own words open with the Bismillah (Al-Fatihah): then it is never taken out. */
   private readonly ownBismillah: boolean;
+  /**
+   * Held at a mistake: the reciter moves on only over words said right, in order. A word said wrong, or
+   * left out, is marked where it is and the reciter stays on it (the marker on the last word said right)
+   * until it is said right; then they go on, the mark kept. Nothing is passed over, so nothing ahead is
+   * guessed at.
+   */
+  readonly hold: boolean;
 
-  constructor(words: ExpectedWord[], start = 0) {
+  constructor(words: ExpectedWord[], start = 0, { hold = false }: { hold?: boolean } = {}) {
+    this.hold = hold;
     this.words = words;
     this.keys = words.map((w) => w.key);
     this.cursor = start;
@@ -241,6 +249,8 @@ export class Tracker {
     // hole in it.
     const alone = (e: number) => this.status[e] === "missed" && this.runAt(e) >= Tracker.RUN && cur.get(e + 1)?.kind !== "ok";
     for (const [e, s] of cur) {
+      // Held, a word behind the reciter was passed only once said right: its mark is what was said first.
+      if (this.hold) break;
       if (s.kind === "ok" && e < this.cursor && this.status[e] !== "ok" && this.status[e] !== "todo" && !this.harakat.has(e) && okBefore(e) && !alone(e)) {
         this.status[e] = "ok";
         this.heardAs.delete(e);
@@ -256,8 +266,9 @@ export class Tracker {
       this.judged = Math.max(this.judged, this.begun);
     }
     let result: { flagged: number[]; from: number } | null = null;
+    if (this.hold && this.begun >= 0) result = this.holdAt(cur, sure, final);
     let next = this.cursor;
-    if (sure.length) {
+    if (sure.length && !this.hold) {
       const okAt = (e: number) => cur.get(e)?.kind === "ok" || this.prev.get(e)?.kind === "ok" || this.seen.has(e);
       next = Math.max(...sure) + 1;
       // Words heard past a gap (words not heard) count only once something more has been heard after
@@ -276,7 +287,7 @@ export class Tracker {
         if (after.length < 2 || (edge >= heard.length && !changed)) next = gap;
       }
     }
-    if (sure.length && next > this.cursor) {
+    if (sure.length && next > this.cursor && !this.hold) {
       const flagged: number[] = [];
       for (let e = this.cursor; e < next; e++) {
         const now = cur.get(e), before = this.prev.get(e);
@@ -372,6 +383,8 @@ export class Tracker {
       const s = this.prev.get(k);
       if (!s) break;
       if (s.kind === "wrong") {
+        // Held, never past a word said wrong.
+        if (this.hold) break;
         if (changed < 0) (changed = k), (after = 0);
       } else if (changed < 0) lead = k + 1;
       else if (s.end < heard.length && ++after >= 2) (lead = k + 1), (changed = -1);
@@ -380,6 +393,42 @@ export class Tracker {
     const last = lead > 0 ? this.prev.get(lead - 1) : undefined;
     this.saying = !final && last && last.end >= heard.length ? lead - 1 : lead;
     return result;
+  }
+
+  /**
+   * Held (see hold): the reciter moves on over the words from the cursor said right, in order. The word
+   * they stop at is marked once it's clear: heard as something else in two hearings in a row (wrong), or
+   * not heard at all while the words after it are (left out: missed). A word the model left out of one
+   * hearing but heard right in another was said: it doesn't hold the reciter up. Returns the word newly
+   * marked, for a second hearing to check (see confirm).
+   */
+  private holdAt(cur: Map<number, Seen>, sure: number[], final: boolean): { flagged: number[]; from: number } | null {
+    const said = new Set(sure);
+    const after = (e: number) => sure.some((k) => k > e);
+    for (let e = this.cursor; e < this.keys.length; e++) {
+      // Said now, or heard right in an earlier hearing with the word after it said now: the model left
+      // it out of this one. In order only, so a word of a skipped ayah heard in the next (لم in ولم)
+      // doesn't count.
+      const heardRight = said.has(e) || (said.has(e + 1) && this.seen.has(e));
+      if (heardRight) {
+        // Said right now: a mark from before stays (it was said wrong first); a doubt goes.
+        if (this.status[e] === "todo" || this.status[e] === "unsure") this.status[e] = "ok";
+        this.cursor = e + 1;
+        continue;
+      }
+      if (this.status[e] !== "todo") return null;
+      const now = cur.get(e), before = this.prev.get(e);
+      if (now?.kind === "wrong" && (final || before?.kind === "wrong")) {
+        this.status[e] = "wrong";
+        this.heardAs.set(e, now.text);
+        this.firstSim.set(e, now.sim);
+      } else if (!now && after(e)) {
+        this.status[e] = "missed";
+      } else return null;
+      const heardOk = [...cur].filter(([, s]) => s.kind === "ok").map(([k]) => k);
+      return { flagged: [e], from: Math.min(e, ...heardOk) };
+    }
+    return null;
   }
 
   /** What a word was most often heard as, and in how many hearings: those heard as something alike
@@ -581,6 +630,9 @@ export class Tracker {
       if (okNow.has(e) || close) {
         this.status[e] = "unsure";
         this.heardAs.delete(e);
+        // Held there, the reciter goes on: the second hearing heard it said (or near enough that the
+        // model, not the reciter, is more likely the one that slipped).
+        if (this.hold && e === this.cursor) this.cursor = e + 1;
       }
     }
   }

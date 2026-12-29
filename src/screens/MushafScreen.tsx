@@ -497,8 +497,16 @@ function Reader({ display }: { display: Display }) {
     setFromMemory(memory);
     // A fresh start, as the first time: the last recitation's marks and place go first.
     follow.clear();
-    // On a page with more than one surah, the reciter may begin in any of them.
-    void follow.begin(first.surah, first.ayah, memory, Math.max(first.surah, ...surahsOnPage(pageRef.current)));
+    // On a page with more than one surah, the reciter may begin in any of them. Begun on another page
+    // altogether (on Al-Ikhlas, reciting Maryam): the reader goes to the page they're reciting and
+    // follows from there.
+    const elsewhere = (at: { surah: number; ayah: number }) => {
+      const page = pageForAyah(at.surah, at.ayah);
+      if (!page || page === pageRef.current) return;
+      leapTo(page);
+      void follow.begin(at.surah, at.ayah, memory, Math.max(at.surah, ...surahsOnPage(page)), { onElsewhere: elsewhere });
+    };
+    void follow.begin(first.surah, first.ayah, memory, Math.max(first.surah, ...surahsOnPage(pageRef.current)), { onElsewhere: elsewhere });
   };
   const toggleFollow = () => {
     if (!listening) return startFollow(true);

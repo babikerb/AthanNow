@@ -138,6 +138,11 @@ async function buildIndex(): Promise<IndexedAyah[]> {
   return indexPromise;
 }
 
+/** The whole mushaf's ayahs in order, Uthmani text (loaded once, as for search). */
+export async function allAyahs(): Promise<AyahHit[]> {
+  return buildIndex();
+}
+
 /** Loads the search corpus ahead of the first search (from the cache, or once from the network). */
 export function warmSearchIndex(): void {
   buildIndex().catch(() => {});

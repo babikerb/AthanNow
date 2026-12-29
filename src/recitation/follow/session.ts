@@ -33,7 +33,8 @@ export class FollowSession<Clip> {
   seconds = 0;
 
   constructor(words: ExpectedWord[], start: number, private hear: Hear<Clip>) {
-    this.tracker = new Tracker(words, start);
+    // Held at a mistake: the reciter goes on only once the word is said right.
+    this.tracker = new Tracker(words, start, { hold: true });
   }
 
   /**
