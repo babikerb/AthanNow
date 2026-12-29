@@ -7,7 +7,7 @@ import { IconTarget } from '../../design/IconButton';
 import { PressableScale } from '../../design/PressableScale';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
-import { control, radius, space, TOUCH_TARGET } from '../../theme/theme';
+import { radius, space, TOUCH_TARGET } from '../../theme/theme';
 
 /** The thin bar of how far along: a 2 point track in the sky's tone, filled in its text tone. */
 export function ProgressBar({ step, total, track, fill }: { step: number; total: number; track: string; fill: string }) {
@@ -65,29 +65,35 @@ export function TextAction({ label, onPress, color, hint, inline }: { label: str
 }
 
 /**
- * One choice on the sky: a radio glyph, the words, and an optional time or a control at the end. The
- * chosen one sits on the sky's veil; the others on the open sky.
+ * One choice on the sky: a radio glyph, the words, and an optional time at the end. The chosen one
+ * sits on the sky's veil. A row led by its own control (a preview's play) has no radio: the veil and
+ * a check at the end mark the choice, and VoiceOver reaches the control as the row's action.
  */
 export function ChoiceRow({
   title,
   detail,
   trailing,
   leading,
+  leadingAction,
   selected,
   onPress,
   tone,
   veil,
   hint,
+  compact,
 }: {
   title: string;
   detail?: string;
   trailing?: string;
   leading?: React.ReactNode;
+  /** What the leading control does, for VoiceOver (it can't reach a control inside the row). */
+  leadingAction?: { label: string; onPress: () => void };
   selected: boolean;
   onPress: () => void;
   tone: { text: string; secondary: string };
   veil: string;
   hint?: string;
+  compact?: boolean;
 }) {
   const icon: SFSymbol = selected ? 'checkmark.circle.fill' : 'circle';
   return (
@@ -98,28 +104,38 @@ export function ChoiceRow({
       accessibilityLabel={[title, detail, trailing].filter(Boolean).join(', ')}
       accessibilityHint={hint}
       accessibilityState={{ checked: selected, selected }}
+      accessibilityActions={leadingAction ? [{ name: 'activate' }, { name: 'magicTap' }, { name: 'leading', label: leadingAction.label }] : undefined}
+      onAccessibilityAction={
+        leadingAction
+          ? (e) => {
+              const name = e.nativeEvent.actionName;
+              if (name === 'activate') onPress();
+              else leadingAction.onPress();
+            }
+          : undefined
+      }
       scaleTo={0.985}
     >
-      <View style={[styles.choice, { backgroundColor: selected ? veil : 'transparent' }]}>
-        {leading ?? (
-          <SymbolView name={icon} size={22} tintColor={selected ? tone.text : tone.secondary} style={styles.radio} />
-        )}
+      <View style={[styles.choice, compact && styles.choiceCompact, { backgroundColor: selected ? veil : 'transparent' }]}>
+        {leading ?? <SymbolView name={icon} size={22} tintColor={selected ? tone.text : tone.secondary} style={styles.radio} />}
         <View style={styles.choiceText}>
-          <Text variant="headline" maxFontSizeMultiplier={1.3} style={{ color: tone.text }}>
+          <Text variant="headline" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ color: tone.text }}>
             {title}
           </Text>
           {detail ? (
-            <Text variant="footnote" maxFontSizeMultiplier={1.3} style={{ color: tone.secondary }}>
+            <Text variant="footnote" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ color: tone.secondary }}>
               {detail}
             </Text>
           ) : null}
         </View>
         {trailing ? (
-          <Text variant="headline" maxFontSizeMultiplier={1.3} style={{ color: tone.text, fontVariant: ['tabular-nums'] }}>
+          <Text variant="headline" maxFontSizeMultiplier={1.2} style={{ color: tone.text, fontVariant: ['tabular-nums'] }}>
             {trailing}
           </Text>
         ) : null}
-        {leading ? <SymbolView name={icon} size={22} tintColor={selected ? tone.text : tone.secondary} style={styles.radio} /> : null}
+        {leading ? (
+          <View style={styles.radio}>{selected ? <SymbolView name="checkmark" size={17} weight="semibold" tintColor={tone.text} style={styles.radio} /> : null}</View>
+        ) : null}
       </View>
     </PressableScale>
   );
@@ -153,7 +169,8 @@ const styles = StyleSheet.create({
   textActionInline: { alignSelf: 'flex-start' },
   inlineInner: { paddingHorizontal: 0, alignItems: 'flex-start' },
   textActionInner: { minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET, paddingHorizontal: space.lg, alignItems: 'center', justifyContent: 'center' },
-  choice: { minHeight: control.bar, flexDirection: 'row', alignItems: 'center', gap: space.md, borderRadius: radius.lg, borderCurve: 'continuous', paddingHorizontal: space.md, paddingVertical: space.sm },
+  choice: { minHeight: TOUCH_TARGET, flexDirection: 'row', alignItems: 'center', gap: space.md, borderRadius: radius.lg, borderCurve: 'continuous', paddingHorizontal: space.md, paddingVertical: space.xs },
+  choiceCompact: { paddingVertical: space.xxs },
   choiceText: { flex: 1, gap: space.xxs },
   radio: { width: space.xxl, height: space.xxl },
   edge: { position: 'absolute', left: 0, width: space.xl },

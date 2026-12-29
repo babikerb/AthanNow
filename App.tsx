@@ -16,7 +16,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 SplashScreen.preventAutoHideAsync();
 
 // Providers
-import { OnboardingProvider } from './src/context/OnboardingContext';
+import { OnboardingProvider, useOnboarding } from './src/context/OnboardingContext';
 import { LocationProvider } from './src/context/LocationContext';
 import { SettingsProvider, useSettings } from './src/context/SettingsContext';
 import { ThemeProvider } from './src/context/ThemeContext';
@@ -101,12 +101,13 @@ function useOpenAyahFromNotification(ready: boolean) {
  * How many of the other tabs are built ahead: none while the launch plays, then one at a time once
  * it's done. Opened for the first time, a tab is already drawn rather than an empty screen while it's
  * built. Nothing in a tab runs (compass, speech model, status bar) until it's the one on screen.
+ * Held while the setup is up, then picked up where it left off.
  */
 function useTabsAhead(launched: boolean) {
   const [ahead, setAhead] = useState(0);
   useEffect(() => {
     if (!launched) return;
-    const ids = [1, 2, 3, 4].map((n) => setTimeout(() => setAhead(n), n * 400));
+    const ids = [1, 2, 3, 4].map((n) => setTimeout(() => setAhead((a) => Math.max(a, n)), n * 400));
     return () => ids.forEach(clearTimeout);
   }, [launched]);
   return ahead;
@@ -130,7 +131,10 @@ function MainTabs({ launched }: { launched: boolean }) {
     requestOpenInQuran(to);
     navigateToTab('Quran');
   }, []);
-  const ahead = useTabsAhead(launched);
+  // Not while the setup plays over Home: building tabs under it is what makes it stutter.
+  const { active: onboardingActive } = useOnboarding();
+  const { onboardingComplete } = useSettings();
+  const ahead = useTabsAhead(launched && !onboardingActive && onboardingComplete);
   return (
     // The app's ground behind the tabs, so one still being built is never black.
     <View style={{ flex: 1, backgroundColor: c.bg }}>

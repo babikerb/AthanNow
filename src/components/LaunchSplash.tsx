@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, StyleSheet, useWindowDimensions } from 'react-native';
 
 import SkyScene from './SkyScene';
+import { useSettings } from '../context/SettingsContext';
 import { useHomeSky } from './sky/homeSky';
 import { INK } from './sky/palettes';
 
@@ -19,7 +20,12 @@ const MAX_WAIT_MS = 1200;
  */
 export function LaunchSplash({ onDone }: { onDone: () => void }) {
   const { width, height } = useWindowDimensions();
-  const sky = useHomeSky();
+  // On the first run the setup opens on a sky of its own: Home's here would only cut to it. The
+  // ink just fades straight to the setup. Read once, at launch.
+  const { onboardingComplete } = useSettings();
+  const [firstRun] = useState(!onboardingComplete);
+  const homeSky = useHomeSky();
+  const sky = firstRun ? null : homeSky;
   const [done, setDone] = useState(false);
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
@@ -37,7 +43,7 @@ export function LaunchSplash({ onDone }: { onDone: () => void }) {
       if (started.current) return;
       started.current = true;
       const reduce = await AccessibilityInfo.isReduceMotionEnabled().catch(() => false);
-      const out = Animated.timing(fade, { toValue: 0, duration: reduce ? 300 : 520, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
+      const out = Animated.timing(fade, { toValue: 0, duration: reduce || firstRun ? 300 : 520, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
       const anim =
         !withSky || reduce
           ? out
@@ -51,10 +57,14 @@ export function LaunchSplash({ onDone }: { onDone: () => void }) {
         onDoneRef.current();
       });
     };
+    if (firstRun) {
+      run(false);
+      return;
+    }
     if (sky) run(true);
     const t = setTimeout(() => run(false), MAX_WAIT_MS);
     return () => clearTimeout(t);
-  }, [sky, reveal, fade]);
+  }, [sky, firstRun, reveal, fade]);
 
   if (done) return null;
 

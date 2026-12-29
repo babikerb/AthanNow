@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, findNodeHandle, Linking, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, findNodeHandle, Linking, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -16,14 +16,14 @@ import { distanceKm } from '../hooks/useLocation';
 import { useStatusBarOverride } from '../hooks/useStatusBar';
 import { control, palette, space, TOUCH_TARGET } from '../theme/theme';
 import { playAthanPreview, stopAthanPreview } from '../utils/athanPreview';
-import { CALC_METHODS, calcMethodForCountry } from '../utils/calcMethodDefaults';
+import { calcMethodForCountry } from '../utils/calcMethodDefaults';
 import { getNotificationPermissionState, requestNotificationPermissionState } from '../utils/notifications';
 import { getPrayerTimes } from '../utils/prayerEngine';
-import { formatClock, localDayAnchor } from '../utils/time';
+import { formatClock, formatClockShort, localDayAnchor } from '../utils/time';
 import { formatDistance } from '../utils/units';
 import { LocationSheet } from './LocationSheet';
 import { BackButton, ChoiceRow, EdgeSwipe, ProgressBar, TextAction } from './onboarding/Chrome';
-import { countdown, homeArc, KAABA, nextIndex, periodNow, prevIndex, Step, STEP_ARC, STEP_SKY, STEPS, sunArc } from './onboarding/logic';
+import { countdown, homeArc, isCompact, KAABA, nextIndex, periodNow, prevIndex, STEP_ARC, STEP_SKY, STEPS, sunArc, zoneHeight } from './onboarding/logic';
 import { OnboardingSky } from './onboarding/OnboardingSky';
 import { QiblaLine } from './onboarding/QiblaLine';
 import type { ScenePeriod } from './SkyScene';
@@ -42,14 +42,13 @@ import { HILLS_UNITS } from './sky/SkyIllustration';
  *  notifications on)  7 Home: the next prayer, then Begin.
  */
 
-// Text grows with Dynamic Type up to this factor; past what fits, the step scrolls.
-const MAX_SCALE = 1.3;
+// How far each kind of text grows with Dynamic Type. Past what fits, the step's words step down a size
+// (compact) so every step fits the room it has.
+const SCALE = { headline: 1.15, body: 1.2, footnote: 1.3 };
 // The sky's own crossfade between steps (shorter than Home's slow one: a step is a moment).
 const SKY_FADE_MS = 900;
-// Rows of today's times lighting up one after another.
+// Today's times lighting up one after another.
 const ROW_STAGGER = 40;
-// Prayer rows before notifications are on.
-const DIM = 0.45;
 
 type Notif = 'unknown' | 'undetermined' | 'asking' | 'granted' | 'denied';
 
@@ -59,7 +58,7 @@ export function Onboarding() {
   const { active, mode, finish } = useOnboarding();
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const settings = useSettings();
   const { location, status, permission, hasRestored, refreshLocation } = useLocation();
   const homeSky = useHomeSky();
@@ -69,23 +68,31 @@ export function Onboarding() {
   const [skyIndex, setSkyIndex] = useState(0);
   // The step whose tone the chrome and status bar are in: it changes with the sky half way through its fade.
   const [toneIndex, setToneIndex] = useState(0);
-  const step = STEPS[index];
   const [citySheet, setCitySheet] = useState(false);
   const [notif, setNotif] = useState<Notif>('unknown');
   const [playing, setPlaying] = useState<string | null>(null);
   const [previewsOff, setPreviewsOff] = useState(false);
-  const [moveMs, setMoveMs] = useState(SKY_FADE_MS);
-  const [now, setNow] = useState(new Date());
+  // The sun glides to the chosen Asr time; between steps it rides the sky's crossfade instead.
+  const [glideMs, setGlideMs] = useState(0);
+  const [now, setNow] = useState(() => new Date());
+  // The step's words came out taller than their room: smaller words, until the step changes.
+  const [overflowed, setOverflowed] = useState(false);
 
   const fade = useRef(new Animated.Value(1)).current;
-  const head = useRef(new Animated.Value(1)).current;
-  const body = useRef(new Animated.Value(1)).current;
+  // The words leaving: up a little going on, down a little going back.
+  const shift = useRef(new Animated.Value(0)).current;
+  // The words coming in: hidden until the first layout, so they and the sky appear together.
+  const head = useRef(new Animated.Value(0)).current;
+  const body = useRef(new Animated.Value(0)).current;
   // Leaving: the whole of onboarding fades away over Home, never cut.
   const leave = useRef(new Animated.Value(1)).current;
-  const rows = useRef(Array.from({ length: 5 }, () => new Animated.Value(DIM))).current;
+  const rows = useRef(Array.from({ length: 5 }, () => new Animated.Value(0))).current;
   const headRef = useRef<View>(null);
   const busy = useRef(false);
   const leaving = useRef(false);
+  const entered = useRef(false);
+  // 1 going on, -1 going back.
+  const dir = useRef(1);
 
   const focusHeadline = useCallback(() => {
     setTimeout(() => {
@@ -95,36 +102,51 @@ export function Onboarding() {
   }, []);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      // Ready for a replay: the words wait for the next first layout.
+      entered.current = false;
+      head.setValue(0);
+      body.setValue(0);
+      return;
+    }
     setIndex(0);
     setSkyIndex(0);
     setToneIndex(0);
     setNotif('unknown');
+    setOverflowed(false);
     busy.current = false;
     fade.setValue(1);
-    head.setValue(0);
-    body.setValue(0);
-    // The first words come in as every step's do: up a little, the line under them a moment later.
-    const show = (v: Animated.Value) => Animated.timing(v, { toValue: 1, duration: t.motion.duration.standard, easing: Easing.out(Easing.cubic), useNativeDriver: true });
-    Animated.stagger(t.reduceMotion ? 0 : ROW_STAGGER, [show(head), show(body)]).start();
+    shift.setValue(0);
     // What notifications are already allowed, read without asking: the prompt waits for a tap.
     getNotificationPermissionState()
       .then((p) => {
         const granted = p.status === 'granted';
-        rows.forEach((r) => r.setValue(granted ? 1 : DIM));
+        rows.forEach((r) => r.setValue(granted ? 1 : 0));
         setNotif(granted ? 'granted' : p.canAskAgain ? 'undetermined' : 'denied');
       })
       .catch(() => setNotif('undetermined'));
-    focusHeadline();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
-  // The clock the last screen counts down by.
+  // The first words come in once the screen is laid out, as every step's do: up a little, the line
+  // under them a moment later.
+  const firstLayout = () => {
+    if (entered.current) return;
+    entered.current = true;
+    const show = (v: Animated.Value) => Animated.timing(v, { toValue: 1, duration: t.motion.duration.standard, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    Animated.stagger(t.reduceMotion ? 0 : ROW_STAGGER, [show(head), show(body)]).start();
+    focusHeadline();
+  };
+
+  const step = STEPS[index];
+  // The clock the last screen counts down by: it only ticks there.
+  const onHome = active && step === 'home';
   useEffect(() => {
-    if (!active) return;
+    if (!onHome) return;
+    setNow(new Date());
     const id = setInterval(() => setNow(new Date()), 30000);
     return () => clearInterval(id);
-  }, [active]);
+  }, [onHome]);
 
   useEffect(() => () => stopAthanPreview(), []);
 
@@ -148,7 +170,7 @@ export function Onboarding() {
   // Today's times where the user is, with their method and Asr.
   const tz = location.timezone;
   const coords = useMemo(() => ({ latitude: location.latitude, longitude: location.longitude }), [location.latitude, location.longitude]);
-  const dayKey = localDayAnchor(now, tz).getTime();
+  const dayKey = useMemo(() => localDayAnchor(now, tz).getTime(), [now, tz]);
   const times = useMemo(() => {
     try {
       return getPrayerTimes(coords, new Date(dayKey), settings.calcMethod, settings.asrMadhab, now);
@@ -180,22 +202,20 @@ export function Onboarding() {
   const toneOf = (i: number) => SCENES[periodOf(i)].full.tone;
 
   // ---- Layout: the chrome, the words under it, the open sky, the hills, the buttons on the ink ground ----
+  // The open sky is one fixed height for the whole flow, and each step's words
+  // are written to fit the room above it (and step down a size when they don't).
+  const compact = isCompact(height, fontScale, overflowed);
   const gutter = width <= 375 ? t.spacing.xl : t.spacing.xxl;
-  const footerH = insets.bottom + t.spacing.lg + control.round + space.xxs + t.spacing.xs + TOUCH_TARGET;
+  // The primary button, then the secondary's slot, kept even when empty so the button never moves.
+  const footerH = insets.bottom + t.spacing.lg + control.round + space.xxs + TOUCH_TARGET;
   const hillsH = Math.round((HILLS_UNITS * width) / 390);
   const chromeH = insets.top + TOUCH_TARGET;
-  const contentTop = chromeH + t.spacing.lg;
+  const contentTop = chromeH + (compact ? t.spacing.sm : t.spacing.lg);
   const hillsTop = height - footerH - hillsH;
-  // The open sky the sun and moon move in, the same on every step so nothing jumps.
-  const zoneH = Math.round(Math.min(space.giant * 3 + space.xxl, Math.max(space.huge * 2 + space.lg, (hillsTop - contentTop) * 0.36)));
-  const baseZone = useMemo(() => ({ top: hillsTop + t.spacing.sm - zoneH, bottom: hillsTop + t.spacing.sm }), [hillsTop, zoneH, t.spacing.sm]);
-  // The last step takes Home's open sky, where Home's sun and moon are, with the words under it as on Home.
-  const homeZone = homeSky?.zone && homeSky.zone.bottom < hillsTop && homeSky.zone.top > chromeH ? homeSky.zone : null;
-  const homeZoneMemo = useMemo(() => (homeZone ? { top: homeZone.top, bottom: homeZone.bottom } : null), [homeZone?.top, homeZone?.bottom]); // eslint-disable-line react-hooks/exhaustive-deps
+  const zoneH = zoneHeight(height, hillsTop - chromeH - t.spacing.lg, { short: space.giant + space.huge, min: space.giant * 2, max: space.giant * 3 });
+  const zone = useMemo(() => ({ top: hillsTop - zoneH, bottom: hillsTop + t.spacing.sm }), [hillsTop, zoneH, t.spacing.sm]);
+  const wordsBudget = zone.top - contentTop - (compact ? t.spacing.md : t.spacing.lg);
   const skyStep = STEPS[skyIndex];
-  const skyZone = skyStep === 'home' && homeZoneMemo ? homeZoneMemo : baseZone;
-  const textTop = step === 'home' && homeZoneMemo ? homeZoneMemo.bottom + t.spacing.lg : contentTop;
-  const textBottom = step === 'home' && homeZoneMemo ? hillsTop : baseZone.top;
 
   const skyPeriod = periodOf(skyIndex);
   const asrAt = asrTimes[settings.asrMadhab];
@@ -208,6 +228,7 @@ export function Onboarding() {
   const latitude = location.latitude;
   const ownMoon = useMemo(() => moonPhase(new Date(dayKey), latitude), [dayKey, latitude]);
   const moon = homeSky?.moon ?? ownMoon;
+  const onHomeSky = skyStep === 'home';
 
   const tones = t.highContrast ? SKY_TONES_STRONG : SKY_TONES;
   const tone = tones[toneOf(index)];
@@ -224,6 +245,7 @@ export function Onboarding() {
   const enter = (delay: number) => {
     head.setValue(0);
     body.setValue(0);
+    shift.setValue(0);
     fade.setValue(1);
     const show = (v: Animated.Value) => Animated.timing(v, { toValue: 1, duration: t.motion.duration.standard, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true });
     Animated.stagger(t.reduceMotion ? 0 : ROW_STAGGER, [show(head), show(body)]).start(() => {
@@ -236,14 +258,19 @@ export function Onboarding() {
     if (busy.current || leaving.current || to === index) return;
     busy.current = true;
     stopAthanPreview();
-    setPlaying(null);
-    setMoveMs(SKY_FADE_MS);
-    setSkyIndex(to);
+    if (playing) setPlaying(null);
+    if (glideMs) setGlideMs(0);
+    dir.current = to > index ? 1 : -1;
+    // The new sky mounts a frame later, so its layers don't land in the same frame as the words' fade.
+    requestAnimationFrame(() => setSkyIndex(to));
     // Where the words change tone, they wait for the sky to be on its way first.
     const flip = toneOf(to) !== toneOf(index);
     const delay = flip && !t.reduceMotion ? SKY_FADE_MS / 2 - t.motion.duration.micro : 0;
-    Animated.timing(fade, { toValue: 0, duration: t.motion.duration.micro, useNativeDriver: true }).start(() => {
+    const out = Animated.timing(fade, { toValue: 0, duration: t.motion.duration.micro, useNativeDriver: true });
+    const lift = Animated.timing(shift, { toValue: -t.spacing.sm * dir.current, duration: t.motion.duration.micro, useNativeDriver: true });
+    (t.reduceMotion ? out : Animated.parallel([out, lift])).start(() => {
       setIndex(to);
+      setOverflowed(false);
       if (delay > 0) setTimeout(() => setToneIndex(to), delay);
       else setToneIndex(to);
       enter(delay);
@@ -258,7 +285,7 @@ export function Onboarding() {
     stopAthanPreview();
     haptic.success();
     settings.update({ onboardingComplete: true });
-    // The words and buttons go first, then the sky fades to show Home under it.
+    // The words and buttons go first, then the sky opens out a little as it fades to show Home under it.
     const end = () => {
       finish();
       leaving.current = false;
@@ -283,16 +310,17 @@ export function Onboarding() {
         return;
       }
       setNotif('granted');
-      // Today's times light up one by one, with one light tap at the end.
+      haptic.success();
+      // Today's times light up one by one.
       const lights = rows.map((r) => Animated.timing(r, { toValue: 1, duration: t.motion.duration.standard, useNativeDriver: true }));
-      (t.reduceMotion ? Animated.parallel(lights) : Animated.stagger(ROW_STAGGER, lights)).start(() => haptic.light());
+      (t.reduceMotion ? Animated.parallel(lights) : Animated.stagger(ROW_STAGGER * 2, lights)).start();
     } catch {
       setNotif('denied');
     }
   };
 
   const chooseAsr = (m: AsrMadhab) => {
-    setMoveMs(t.motion.duration.emphasis);
+    setGlideMs(t.motion.duration.emphasis);
     if (m !== settings.asrMadhab) settings.update({ asrMadhab: m });
   };
 
@@ -325,43 +353,42 @@ export function Onboarding() {
   };
 
   // ---- The step ----
+  const headVariant = compact ? 'title1' : 'display';
   let headline: React.ReactNode = null;
   let headlineLabel = '';
-  let headlineVariant: 'display' | 'title1' = 'title1';
   let bodyText: string | null = null;
+  let payoff: React.ReactNode = null;
   let content: React.ReactNode = null;
   let primary: { label: string; onPress: () => void; loading?: boolean } = { label: 'Continue', onPress: next };
   let secondary: { label: string; onPress: () => void } | null = null;
 
-  const line = (text: string, color = tone.secondary, variant: 'body' | 'footnote' | 'headline' = 'body') => (
-    <Text variant={variant} maxFontSizeMultiplier={MAX_SCALE} style={{ color }}>
+  const line = (text: string, color = tone.secondary, variant: 'body' | 'footnote' | 'title3' = compact ? 'footnote' : 'body') => (
+    <Text variant={variant} maxFontSizeMultiplier={variant === 'footnote' ? SCALE.footnote : SCALE.body} style={{ color }}>
       {text}
     </Text>
   );
 
   switch (step) {
     case 'welcome':
-      headlineVariant = 'display';
       headlineLabel = 'Every prayer, on time.';
-      headline = headlineLabel;
-      bodyText = 'Prayer times, the Qibla and the Quran, wherever you are.';
+      headline = 'Every prayer,\non time.';
+      bodyText = 'Times, the Qibla and the Quran, wherever you are.';
       primary = { label: 'Get started', onPress: next };
       if (mode === 'replay') secondary = { label: 'Close', onPress: finish };
       break;
 
     case 'promise':
-      headlineLabel = 'No ads. No accounts. Nothing leaves your phone.';
+      headlineLabel = 'No ads. No account. Nothing leaves your phone.';
       headline = (
         <>
-          <Text variant="title1" maxFontSizeMultiplier={MAX_SCALE} style={{ color: tone.secondary }}>
-            {'No ads. No accounts.\n'}
+          <Text variant={headVariant} maxFontSizeMultiplier={SCALE.headline} style={{ color: tone.secondary }}>
+            {'No ads. No account.\n'}
           </Text>
-          <Text variant="title1" maxFontSizeMultiplier={MAX_SCALE} style={{ color: tone.text }}>
+          <Text variant={headVariant} maxFontSizeMultiplier={SCALE.headline} style={{ color: tone.text }}>
             Nothing leaves your phone.
           </Text>
         </>
       );
-      bodyText = 'Prayer times and the Qibla are worked out on your phone.';
       break;
 
     case 'location': {
@@ -370,16 +397,10 @@ export function Onboarding() {
       if (located) {
         const km = distanceKm(location, KAABA);
         const where = km < 5 ? `${location.city}, by the Kaaba` : `${location.city}, ${formatDistance(km, location.countryCode)} to the Kaaba`;
-        const method = CALC_METHODS.find((m) => m.key === settings.calcMethod)?.label;
-        content = (
-          <View style={{ gap: t.spacing.sm }}>
-            {line(where, tone.text, 'headline')}
-            {method ? line(`Times by ${method}. Change in Settings.`, tone.secondary, 'footnote') : null}
-          </View>
-        );
+        payoff = line(where, tone.text, 'title3');
         secondary = { label: 'Choose a different city', onPress: () => setCitySheet(true) };
       } else if (locationOff) {
-        bodyText = 'Location is off. Choose your city instead, or do it later from Home.';
+        bodyText = 'Location is off. Choose your city, or do it later from Home.';
         primary = { label: 'Choose a city', onPress: () => setCitySheet(true) };
         // Never a dead end (no location and no network for the city search): carry on, and Home asks again.
         secondary = { label: 'Not now', onPress: next };
@@ -387,18 +408,22 @@ export function Onboarding() {
         bodyText = "We couldn't find you just now. Try again, or choose your city.";
         primary = { label: 'Choose a city', onPress: () => setCitySheet(true) };
         secondary = { label: 'Try again', onPress: () => refreshLocation() };
+      } else if (status === 'loading') {
+        bodyText = 'Finding you…';
+        primary = { label: 'Use my location', onPress: () => refreshLocation(), loading: true };
+        secondary = { label: 'Choose a city', onPress: () => setCitySheet(true) };
       } else {
-        bodyText = 'Your times and the Qibla, worked out for where you are. Your location stays on this phone.';
-        primary = { label: 'Use my location', onPress: () => refreshLocation(), loading: status === 'loading' };
+        bodyText = 'Your times and the Qibla, worked out for where you are.';
+        primary = { label: 'Use my location', onPress: () => refreshLocation() };
         secondary = { label: 'Choose a city', onPress: () => setCitySheet(true) };
       }
       break;
     }
 
     case 'asr': {
-      headlineLabel = 'When does your Asr begin?';
+      headlineLabel = 'When do you pray Asr?';
       headline = headlineLabel;
-      bodyText = 'Schools differ by about an hour. Pick the one you follow.';
+      bodyText = 'Schools differ by about an hour.';
       const option = (m: AsrMadhab, title: string, detail: string) => (
         <ChoiceRow
           key={m}
@@ -409,6 +434,7 @@ export function Onboarding() {
           onPress={() => chooseAsr(m)}
           tone={tone}
           veil={veil}
+          compact={compact}
         />
       );
       content = (
@@ -428,31 +454,40 @@ export function Onboarding() {
     }
 
     case 'athan': {
-      headlineLabel = "We'll call you to each prayer.";
+      headlineLabel = notif === 'granted' ? "You'll hear every athan." : 'Never miss a prayer.';
       headline = headlineLabel;
-      const five = (times?.listRows ?? []).filter((r) => r.id !== 'sunrise');
+      const five = (times?.listRows ?? []).filter((r) => r.id !== 'sunrise').slice(0, 5);
+      if (notif === 'denied') {
+        payoff = (
+          <View style={{ gap: t.spacing.xxs, alignItems: 'flex-start' }}>
+            {line('Notifications are off. Turn them on in Settings.')}
+            <TextAction inline label="Open Settings" color={tone.text} onPress={() => Linking.openSettings().catch(() => {})} />
+          </View>
+        );
+      } else {
+        bodyText = 'The athan at every prayer, even with the app closed.';
+      }
+      // Today's five times in one row, lighting up one by one once the athan is on.
       content = (
-        <View style={{ gap: t.spacing.lg }}>
-          {notif === 'denied' ? (
-            <View style={{ gap: t.spacing.xs, alignItems: 'flex-start' }}>
-              {line('Notifications are off. You can turn them on in Settings.')}
-              <TextAction inline label="Open Settings" color={tone.text} onPress={() => Linking.openSettings().catch(() => {})} />
-            </View>
-          ) : (
-            line('The athan at every prayer, even with the app closed.')
-          )}
-          <View accessible accessibilityLabel={five.map((r) => `${r.label} ${clock(r.time)}`).join(', ')}>
-            {five.map((r, i) => (
-              <Animated.View key={r.id} style={[styles.timeRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: tone.hairline }, { opacity: rows[i] }]}>
-                <Text variant="body" maxFontSizeMultiplier={MAX_SCALE} style={{ color: tone.text }}>
+        <View accessible accessibilityLabel={five.map((r) => `${r.label} ${clock(r.time)}`).join(', ')} style={styles.strip}>
+          {five.map((r, i) => {
+            const cell = (name: string, time: string) => (
+              <>
+                <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={SCALE.footnote} style={{ color: name }}>
                   {r.label}
                 </Text>
-                <Text variant="body" maxFontSizeMultiplier={MAX_SCALE} style={{ color: tone.text, fontVariant: ['tabular-nums'] }}>
-                  {clock(r.time)}
+                <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={SCALE.body} style={{ color: time, fontVariant: ['tabular-nums'] }}>
+                  {formatClockShort(r.time, settings.use24Hour, tz)}
                 </Text>
-              </Animated.View>
-            ))}
-          </View>
+              </>
+            );
+            return (
+              <View key={r.id} style={[styles.cell, { gap: t.spacing.xxs }]}>
+                {cell(tone.tertiary, tone.secondary)}
+                <Animated.View style={[StyleSheet.absoluteFill, styles.cellLit, { gap: t.spacing.xxs, opacity: rows[i] }]}>{cell(tone.secondary, tone.text)}</Animated.View>
+              </View>
+            );
+          })}
         </View>
       );
       if (notif === 'granted' || notif === 'denied') {
@@ -467,7 +502,6 @@ export function Onboarding() {
     case 'sound': {
       headlineLabel = 'What should you hear?';
       headline = headlineLabel;
-      bodyText = previewsOff ? "Previews aren't available right now." : 'More voices in Settings.';
       const play = (id: string, name: string) => {
         const on = playing === id;
         return (
@@ -479,21 +513,26 @@ export function Onboarding() {
         );
       };
       content = (
-        <View accessibilityRole="radiogroup" style={{ gap: t.spacing.xs }}>
-          <ChoiceRow title="Notification only" detail="No sound" selected={selectedSound === 'silent'} onPress={() => chooseSound('silent')} tone={tone} veil={veil} />
-          {voices.map((v) => (
-            <ChoiceRow
-              key={v.id}
-              title={v.region ? `Athan from ${v.region}` : 'Athan'}
-              detail={v.name}
-              leading={play(v.id, v.name)}
-              selected={selectedSound === v.id}
-              onPress={() => chooseSound(v.id)}
-              tone={tone}
-              veil={veil}
-              hint="Selects it and plays a preview"
-            />
-          ))}
+        <View style={{ gap: compact ? t.spacing.xs : t.spacing.sm }}>
+          <View accessibilityRole="radiogroup" style={{ gap: t.spacing.xs }}>
+            <ChoiceRow title="Notification only" detail="No sound" selected={selectedSound === 'silent'} onPress={() => chooseSound('silent')} tone={tone} veil={veil} compact={compact} />
+            {voices.map((v) => (
+              <ChoiceRow
+                key={v.id}
+                title={v.region ? `Athan from ${v.region}` : 'Athan'}
+                detail={v.name}
+                leading={play(v.id, v.name)}
+                leadingAction={{ label: playing === v.id ? 'Stop preview' : 'Play preview', onPress: () => togglePreview(v.id) }}
+                selected={selectedSound === v.id}
+                onPress={() => chooseSound(v.id)}
+                tone={tone}
+                veil={veil}
+                hint="Selects it and plays a preview"
+                compact={compact}
+              />
+            ))}
+          </View>
+          {line(previewsOff ? "Previews aren't available right now." : 'More voices in Settings.', tone.secondary, 'footnote')}
         </View>
       );
       break;
@@ -504,43 +543,51 @@ export function Onboarding() {
         const at = times.nextPrayerTime;
         const tomorrow = !times.listRows.some((r) => r.label === times.nextPrayer && r.time > now);
         headlineLabel = `${times.nextPrayer} in ${countdown(now, at)}`;
-        bodyText = `At ${clock(at)}${tomorrow ? ' tomorrow' : ''} in ${location.city}.`;
+        bodyText = `${clock(at)}${tomorrow ? ' tomorrow' : ''} in ${location.city}.`;
       } else {
         headlineLabel = "You're all set.";
       }
-      headlineVariant = 'display';
       headline = headlineLabel;
       primary = { label: 'Begin', onPress: done };
       break;
     }
   }
 
+  const said = payoff ?? (bodyText ? line(bodyText) : null);
+  const headGap = compact ? t.spacing.md : t.spacing.lg;
+  const bodyGap = compact ? t.spacing.lg : t.spacing.xxl;
+
+  // The words coming in: up from below going on, down from above going back.
   const rise = (v: Animated.Value) =>
-    t.reduceMotion ? { opacity: v } : { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [t.spacing.sm, 0] }) }] };
+    t.reduceMotion ? { opacity: v } : { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [t.spacing.sm * dir.current, 0] }) }] };
+  const away = t.reduceMotion ? { opacity: fade } : { opacity: fade, transform: [{ translateY: shift }] };
+  const skyScale = leave.interpolate({ inputRange: [0, 1], outputRange: [1.03, 1] });
 
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, styles.root, { backgroundColor: ground, opacity: leave }]} accessibilityViewIsModal>
-      <View style={StyleSheet.absoluteFill}>
+    <Animated.View onLayout={firstLayout} style={[StyleSheet.absoluteFill, styles.root, { backgroundColor: ground, opacity: leave }]} accessibilityViewIsModal>
+      <Animated.View style={[StyleSheet.absoluteFill, !t.reduceMotion && { transform: [{ scale: skyScale }] }]}>
         <OnboardingSky
           period={skyPeriod}
           arc={skyArc}
-          zone={skyZone}
-          moveMs={moveMs}
+          zone={zone}
+          glideMs={glideMs}
           width={width}
           height={height}
           clearTop={chromeH}
           groundLift={footerH}
-          blend={skyStep === 'home' ? homeSky?.blend : null}
+          blend={onHomeSky ? homeSky?.blend : null}
+          lights={onHomeSky ? homeSky?.lights : undefined}
+          weather={onHomeSky ? homeSky?.weather : null}
           moon={moon}
           fadeMs={SKY_FADE_MS}
           reduceMotion={t.reduceMotion}
         />
-      </View>
+      </Animated.View>
 
       {/* The line to Makkah across the open sky, once there's a place. */}
       {step === 'location' && located ? (
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: fade }]}>
-          <QiblaLine key={`${location.latitude},${location.longitude}`} width={width} zone={baseZone} gutter={gutter} color={tone.text} band={t.c.accent} drawMs={SKY_FADE_MS} reduceMotion={t.reduceMotion} />
+          <QiblaLine key={`${location.latitude},${location.longitude}`} width={width} zone={zone} gutter={gutter} color={tone.text} band={t.c.accent} drawMs={SKY_FADE_MS} reduceMotion={t.reduceMotion} />
         </Animated.View>
       ) : null}
 
@@ -550,21 +597,28 @@ export function Onboarding() {
         <ProgressBar step={index + 1} total={STEPS.length} track={chromeTone.track} fill={chromeTone.text} />
       </View>
 
-      {/* The step's words, under the chrome; they scroll if a small phone can't hold them. */}
-      <Animated.View style={[styles.content, { top: textTop, bottom: height - textBottom, opacity: fade }]}>
-        <ScrollView showsVerticalScrollIndicator={false} bounces={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: t.spacing.lg }}>
+      {/* The step's words, under the chrome and above the open sky, sized to fit the room there. */}
+      <Animated.View style={[styles.content, { top: contentTop }, away]}>
+        <View
+          style={{ paddingHorizontal: gutter }}
+          onLayout={(e) => {
+            if (!compact && e.nativeEvent.layout.height > wordsBudget) setOverflowed(true);
+          }}
+        >
           <Animated.View style={rise(head)}>
             <View ref={headRef} accessible accessibilityRole="header" accessibilityLabel={headlineLabel}>
-              <Text variant={headlineVariant} maxFontSizeMultiplier={MAX_SCALE} style={{ color: tone.text }}>
+              <Text variant={headVariant} maxFontSizeMultiplier={SCALE.headline} lineBreakStrategyIOS="push-out" style={{ color: tone.text }}>
                 {headline}
               </Text>
             </View>
           </Animated.View>
-          <Animated.View style={[rise(body), { marginTop: t.spacing.md, gap: t.spacing.xxl }]}>
-            {bodyText ? line(bodyText) : null}
-            {content}
-          </Animated.View>
-        </ScrollView>
+          {said || content ? (
+            <Animated.View style={[rise(body), { marginTop: said ? headGap : bodyGap }]}>
+              {said}
+              {content ? <View style={{ marginTop: said ? bodyGap : 0 }}>{content}</View> : null}
+            </Animated.View>
+          ) : null}
+        </View>
       </Animated.View>
 
       {/* The buttons on the ink ground under the skyline (always the dark theme's, as the ground is). */}
@@ -596,10 +650,12 @@ const styles = StyleSheet.create({
   root: { zIndex: 100 },
   topBar: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: space.xs },
   backSpace: { width: TOUCH_TARGET, height: TOUCH_TARGET },
-  content: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },
-  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, justifyContent: 'flex-end', gap: space.xs },
-  secondary: { minHeight: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
-  timeRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: space.huge - space.sm },
+  content: { position: 'absolute', left: 0, right: 0 },
+  footer: { position: 'absolute', left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' },
+  secondary: { height: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
+  strip: { flexDirection: 'row' },
+  cell: { flex: 1, alignItems: 'flex-start' },
+  cellLit: { alignItems: 'flex-start' },
   play: { width: TOUCH_TARGET, height: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
   playGlyph: { width: space.xxxl, height: space.xxxl },
 });

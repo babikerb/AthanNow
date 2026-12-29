@@ -69,6 +69,20 @@ export function periodNow(now: Date, currentPrayer: string, currentStart: Date |
   return ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'].includes(p) ? p : 'night';
 }
 
+/**
+ * The height of the open sky the sun and moon move in, the same on every step: a set share of the
+ * room between the words' top and the hills, held between `min` and `max`; `short` on a short phone.
+ */
+export function zoneHeight(screenH: number, open: number, sizes: { short: number; min: number; max: number }): number {
+  if (screenH < 700) return Math.min(sizes.short, Math.max(0, open));
+  return Math.round(Math.min(sizes.max, Math.max(sizes.min, open * 0.36)));
+}
+
+/** Small words: a short phone, large text, or words that came out taller than their room. */
+export function isCompact(screenH: number, fontScale: number, overflowed: boolean): boolean {
+  return screenH < 700 || fontScale > 1.2 || overflowed;
+}
+
 /** "6h 12m", "32m", rounded up so it never reads 0 before the time. */
 export function countdown(now: Date, at: Date): string {
   const mins = Math.max(1, Math.ceil((at.getTime() - now.getTime()) / 60000));

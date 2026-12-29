@@ -1,75 +1,70 @@
-import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import { Animated, Easing } from 'react-native';
 
 import SkyScene, { ScenePeriod } from '../SkyScene';
 import type { SkyBlend } from '../sky/blend';
 import type { MoonPhase } from '../sky/moon';
+import type { SkyLights } from '../sky/skyStage';
+import type { SkyWeather } from '../sky/weather';
 
 interface Props {
   period: ScenePeriod;
   /** Where the sun or moon should be along its arc. */
   arc: number;
-  /** The open sky it moves in. */
+  /** The open sky it moves in: one for the whole flow. */
   zone: { top: number; bottom: number };
-  /** How long the sun or moon takes to get to a new place. */
-  moveMs: number;
+  /**
+   * Glide the sun to a new arc under the same sky (the Asr choice) over this long, rather than
+   * carrying it across in the step's crossfade. 0 puts it straight there.
+   */
+  glideMs: number;
   width: number;
   height: number;
   clearTop: number;
   groundLift: number;
   blend?: SkyBlend | null;
+  lights?: SkyLights;
+  weather?: SkyWeather | null;
   moon?: MoonPhase;
   fadeMs: number;
   reduceMotion: boolean;
 }
 
-type Drawn = { arc: number; top: number; bottom: number };
-
 /**
- * Onboarding's one sky, mounted for the whole flow. The period crossfades in SkyScene itself; the sun
- * or moon glides to its next place (and the open sky to its next shape) rather than jumping, so the
- * day seems to pass. Only this component redraws while it glides. Reduce Motion puts it straight there.
+ * Onboarding's one sky, mounted for the whole flow. A new step's sky crossfades in SkyScene itself,
+ * with the sun or moon already in its new place, so nothing is redrawn frame by frame. Only the Asr
+ * choice, which keeps the same sky, glides the sun to the chosen time.
  */
-function OnboardingSkyImpl({ period, arc, zone, moveMs, width, height, clearTop, groundLift, blend, moon, fadeMs, reduceMotion }: Props) {
-  const [drawn, setDrawn] = useState<Drawn>({ arc, top: zone.top, bottom: zone.bottom });
-  const drawnRef = useRef(drawn);
-  drawnRef.current = drawn;
+function OnboardingSkyImpl({ period, arc, zone, glideMs, width, height, clearTop, groundLift, blend, lights, weather, moon, fadeMs, reduceMotion }: Props) {
+  const [gliding, setGliding] = useState<number | null>(null);
+  const last = useRef({ arc, period });
   const v = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
-    const from = drawnRef.current;
-    const to: Drawn = { arc, top: zone.top, bottom: zone.bottom };
-    if (from.arc === to.arc && from.top === to.top && from.bottom === to.bottom) return;
+    const from = last.current;
+    last.current = { arc, period };
+    if (from.arc === arc) return;
     v.stopAnimation();
-    if (reduceMotion) {
-      setDrawn(to);
+    if (!glideMs || reduceMotion || from.period !== period) {
+      setGliding(null);
       return;
     }
     v.setValue(0);
     const id = v.addListener(({ value }) => {
-      const k = value;
-      const next: Drawn = {
-        // Steps of 1/600 of the arc and whole points: no redraw for a change nobody could see.
-        arc: Math.round((from.arc + (to.arc - from.arc) * k) * 600) / 600,
-        top: Math.round(from.top + (to.top - from.top) * k),
-        bottom: Math.round(from.bottom + (to.bottom - from.bottom) * k),
-      };
-      const cur = drawnRef.current;
-      if (next.arc !== cur.arc || next.top !== cur.top || next.bottom !== cur.bottom) setDrawn(next);
+      // Steps of 1/300 of the arc: no redraw for a change nobody could see.
+      const next = Math.round((from.arc + (arc - from.arc) * value) * 300) / 300;
+      setGliding((cur) => (cur === next ? cur : next));
     });
-    Animated.timing(v, { toValue: 1, duration: moveMs, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start(({ finished }) => {
+    Animated.timing(v, { toValue: 1, duration: glideMs, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start(() => {
       v.removeListener(id);
-      if (finished) setDrawn(to);
+      setGliding(null);
     });
     return () => {
       v.removeListener(id);
       v.stopAnimation();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [arc, zone.top, zone.bottom]);
-
-  // The same object until it moves, so the sky isn't redrawn for nothing.
-  const drawnZone = useMemo(() => ({ top: drawn.top, bottom: drawn.bottom }), [drawn.top, drawn.bottom]);
+  }, [arc, period]);
 
   return (
     <SkyScene
@@ -78,8 +73,10 @@ function OnboardingSkyImpl({ period, arc, zone, moveMs, width, height, clearTop,
       height={height}
       layout="full"
       clearTop={clearTop}
-      zone={drawnZone}
-      arc={drawn.arc}
+      zone={zone}
+      arc={gliding ?? arc}
+      lights={gliding == null ? lights : undefined}
+      weather={weather}
       groundLift={groundLift}
       blend={blend}
       moon={moon}

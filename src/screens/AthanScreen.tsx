@@ -17,6 +17,7 @@ import { useSkyWeather } from '../components/sky/weather';
 import { moonPhase } from '../components/sky/moon';
 import { SCENES, SKY_TONES, SKY_TONES_STRONG } from '../components/sky/palettes';
 import { useLocation } from '../context/LocationContext';
+import { useOnboarding } from '../context/OnboardingContext';
 import { useSettings } from '../context/SettingsContext';
 import { haptic, withTap } from '../design/haptics';
 import { Text } from '../design/Text';
@@ -115,13 +116,25 @@ export default function AthanScreen() {
     lastGpsCity.current = location.city;
   }, [hasRestored, location.isManual, location.city, status]);
 
+  // While the setup is over Home, Home holds still under it: no clock, no rescheduling on each choice
+  // made there. First run counts from launch, before the setup has even opened.
+  const onboarding = useOnboarding();
+  const setupUp = onboarding.active || !settings.onboardingComplete;
+  // On the first run Home's sky isn't drawn under the setup's own; it shows the moment the setup is
+  // done and starts fading away to it.
+  const skyHidden = !settings.onboardingComplete;
+
   // Gate on `hasRestored`: `location` is seeded with Mecca, and scheduling off that seed before the
-  // saved city is read back would book a week of Mecca athans.
-  useNotificationScheduler(hasRestored ? location : null, settings);
+  // saved city is read back would book a week of Mecca athans. Held while the setup is up, then
+  // booked once with what was chosen there (and the permission it may have granted).
+  useNotificationScheduler(hasRestored && !setupUp ? location : null, settings);
 
   // The clock ticks only while Home is on screen and the app is open: Home stays mounted behind the
   // other tabs, and a whole Home redrawn every second there is time taken from them.
-  const focused = useIsFocused();
+  // Covered by the setup counts as away, until the first run's setup is done and fading to Home, so
+  // the sky it reveals is the one for now.
+  const covered = onboarding.active && !(onboarding.mode === 'initial' && settings.onboardingComplete);
+  const focused = useIsFocused() && !covered;
   const [active, setActive] = useState(AppState.currentState === 'active');
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => setActive(state === 'active'));
@@ -487,7 +500,7 @@ export default function AthanScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: SCENES[period].full.sky[0][0] }]}>
-      <View style={StyleSheet.absoluteFill}>
+      <View style={[StyleSheet.absoluteFill, skyHidden && styles.hidden]}>
         <SkyScene key={skyKey} period={period} width={winW} height={winH} layout="full" clearTop={chromeH} zone={zone ?? undefined} arc={arc} lights={lights} weather={weather} arrival={arrival} groundLift={groundLift} instant={debugSwitch} blend={blend} moon={moon} />
       </View>
 
@@ -879,6 +892,7 @@ function DevClock({ shift, onShift, gutter }: { shift: number; onShift: (minutes
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  hidden: { opacity: 0 },
   flex: { flex: 1 },
   flexShrink: { flexShrink: 1 },
   spread: { flex: 1, minHeight: space.lg },

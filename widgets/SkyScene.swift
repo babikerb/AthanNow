@@ -121,13 +121,13 @@ struct SkyInk {
 
 let SKY_INKS: [String: SkyInk] = [
   "light": SkyInk(text: Color(dtHex: 0xF2EDF6), secondary: Color(.sRGB, red: 0.949, green: 0.929, blue: 0.965, opacity: 0.78), tertiary: Color(.sRGB, red: 0.949, green: 0.929, blue: 0.965, opacity: 0.55), hairline: Color(.sRGB, red: 0.949, green: 0.929, blue: 0.965, opacity: 0.16), track: Color(.sRGB, red: 0.949, green: 0.929, blue: 0.965, opacity: 0.22), accent: Color(dtHex: 0xDCD6FF)),
-  "dark": SkyInk(text: Color(dtHex: 0x17121F), secondary: Color(.sRGB, red: 0.09, green: 0.071, blue: 0.122, opacity: 0.72), tertiary: Color(.sRGB, red: 0.09, green: 0.071, blue: 0.122, opacity: 0.5), hairline: Color(.sRGB, red: 0.09, green: 0.071, blue: 0.122, opacity: 0.14), track: Color(.sRGB, red: 0.09, green: 0.071, blue: 0.122, opacity: 0.16), accent: Color(dtHex: 0x2E2470)),
+  "dark": SkyInk(text: Color(dtHex: 0x17121F), secondary: Color(.sRGB, red: 0.09, green: 0.071, blue: 0.122, opacity: 0.72), tertiary: Color(.sRGB, red: 0.09, green: 0.071, blue: 0.122, opacity: 0.5), hairline: Color(.sRGB, red: 0.09, green: 0.071, blue: 0.122, opacity: 0.14), track: Color(.sRGB, red: 0.09, green: 0.071, blue: 0.122, opacity: 0.16), accent: Color(dtHex: 0x17121F)),
 ]
 
 /// The same under Increase Contrast: nothing on the sky is faint.
 let SKY_INKS_STRONG: [String: SkyInk] = [
   "light": SkyInk(text: Color(dtHex: 0xFFFFFF), secondary: Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 0.94), tertiary: Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 0.82), hairline: Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 0.4), track: Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 0.4), accent: Color(dtHex: 0xEEEAFF)),
-  "dark": SkyInk(text: Color(dtHex: 0x0B0810), secondary: Color(.sRGB, red: 0.043, green: 0.031, blue: 0.063, opacity: 0.92), tertiary: Color(.sRGB, red: 0.043, green: 0.031, blue: 0.063, opacity: 0.8), hairline: Color(.sRGB, red: 0.043, green: 0.031, blue: 0.063, opacity: 0.36), track: Color(.sRGB, red: 0.043, green: 0.031, blue: 0.063, opacity: 0.34), accent: Color(dtHex: 0x1C1450)),
+  "dark": SkyInk(text: Color(dtHex: 0x0B0810), secondary: Color(.sRGB, red: 0.043, green: 0.031, blue: 0.063, opacity: 0.92), tertiary: Color(.sRGB, red: 0.043, green: 0.031, blue: 0.063, opacity: 0.8), hairline: Color(.sRGB, red: 0.043, green: 0.031, blue: 0.063, opacity: 0.36), track: Color(.sRGB, red: 0.043, green: 0.031, blue: 0.063, opacity: 0.34), accent: Color(dtHex: 0x0B0810)),
 ]
 
 /// Minutes the sky takes to turn into each scene (src/components/sky/blend.ts).

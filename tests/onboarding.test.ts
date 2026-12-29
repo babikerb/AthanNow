@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { countdown, curvePoints, dashedPath, homeArc, nextIndex, periodNow, prevIndex, STEPS, sunArc } from '../src/components/onboarding/logic.ts';
+import { countdown, curvePoints, dashedPath, homeArc, isCompact, nextIndex, periodNow, prevIndex, STEPS, sunArc, zoneHeight } from '../src/components/onboarding/logic.ts';
 
 const at = (i: number) => STEPS[i];
 
@@ -47,4 +47,19 @@ test('the dashed line draws as far as it has got', () => {
   const half = dashedPath(pts, 4, 6, 0.5).split('M').length;
   const full = dashedPath(pts, 4, 6, 1).split('M').length;
   assert.ok(full > half && half > 2);
+});
+
+test('the open sky is one height for the whole flow, smaller on a short phone', () => {
+  const sizes = { short: 112, min: 128, max: 192 };
+  assert.equal(zoneHeight(852, 502, sizes), 181);
+  assert.equal(zoneHeight(932, 700, sizes), 192);
+  assert.equal(zoneHeight(800, 200, sizes), 128);
+  assert.equal(zoneHeight(667, 394, sizes), 112);
+});
+
+test('compact on a short phone, with large text, or once the words overflowed', () => {
+  assert.equal(isCompact(852, 1, false), false);
+  assert.equal(isCompact(667, 1, false), true);
+  assert.equal(isCompact(852, 1.3, false), true);
+  assert.equal(isCompact(852, 1, true), true);
 });

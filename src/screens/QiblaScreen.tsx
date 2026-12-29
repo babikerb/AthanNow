@@ -2,7 +2,7 @@ import { useIsFocused } from '@react-navigation/native';
 import { SymbolView } from 'expo-symbols';
 import { hasNativeCompass, QiblaCompass, type CompassStatus } from 'qibla-compass';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Linking, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, Animated, Linking, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '../design/Button';
@@ -14,6 +14,7 @@ import { LocationSheet } from '../components/LocationSheet';
 import SkyScene from '../components/SkyScene';
 import { useHomeSky } from '../components/sky/homeSky';
 import { SCENES, SKY_TONES } from '../components/sky/palettes';
+import { HILLS_UNITS } from '../components/sky/SkyIllustration';
 import { useLocation } from '../context/LocationContext';
 import { useSettings } from '../context/SettingsContext';
 import { useQibla } from '../hooks/useQibla';
@@ -39,6 +40,12 @@ const KAABA_SIZE = 22;
 
 /** How long the compass may take before the screen says how to help it. */
 const SLOW_MS = 2500;
+
+/** Where the words at the top end (pt from the top of the screen), kept across visits so the sky never jumps. */
+let lastHeroBottom: number | null = null;
+
+/** Room kept under the dial for a note (three lines of it), so the compass doesn't move when one appears. */
+const NOTE_RESERVE = typeTokens.scale.subhead.line * 3 + space.md;
 
 const DIAL = 300;
 const R = DIAL / 2;
@@ -386,9 +393,7 @@ export default function QiblaScreen() {
     warned.current = error;
   }, [error, focused]);
 
-  // Scale the 324pt dial down on narrow phones instead of letting it overflow.
   const { width, height } = useWindowDimensions();
-  const dialScale = Math.min(1, (width - 16) / (DIAL + 24));
 
   // The words at the top: which way to turn, or that you're facing it. While the compass picks up again
   // (each time the tab opens) the last words stay, so nothing blinks or moves.
@@ -407,9 +412,16 @@ export default function QiblaScreen() {
   const hero = fresh ?? lastHero.current ?? { title: 'Qibla', sub: 'Finding your direction', accent: false };
   const heroAccent = hero.accent;
 
-  // The compass fills the width it has, up to a size that still leaves the words room on a small phone.
-  const gutter = width <= 375 ? space.lg : space.xl;
-  const dialSize = Math.min(width - gutter * 2, height * 0.46, 380);
+  const { reduceMotion, motion } = useDesignTheme();
+  // Facing it is said with a check as well as the accent: on a light sky the accent is the text's own colour.
+  const check = useRef(new Animated.Value(heroAccent ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.timing(check, {
+      toValue: heroAccent ? 1 : 0,
+      duration: reduceMotion ? motion.duration.reducedFade : motion.duration.standard,
+      useNativeDriver: true,
+    }).start();
+  }, [heroAccent, reduceMotion, motion, check]);
 
   // Which note is under the dial.
   const note = error ? 'error' : compassUnavailable ? 'none' : stalled ? 'stalled' : slow && settling ? 'settling' : slow && calibrating ? 'calibrating' : slow && lowAccuracy ? 'unsure' : 'place';
@@ -417,6 +429,33 @@ export default function QiblaScreen() {
   // No header on this screen: the compass is the entire point, so it gets the space.
   const insets = useSafeAreaInsets();
   const tabBarHeight = useTabBarHeight();
+  const gutter = width <= 375 ? space.lg : space.xl;
+
+  // Where the words end, measured, so the clouds and the sun keep to the sky under them. Rounded and set
+  // only when it changes, so a layout pass never loops; the last one is kept so a revisit starts there.
+  const [heroBottom, setHeroBottom] = useState<number>(
+    () => lastHeroBottom ?? insets.top + space.lg + typeTokens.scale.caption.line + space.xs + typeTokens.scale.hero.line + typeTokens.scale.title2.line,
+  );
+  const onHeroLayout = (e: LayoutChangeEvent) => {
+    const bottom = Math.round(e.nativeEvent.layout.y + e.nativeEvent.layout.height);
+    lastHeroBottom = bottom;
+    setHeroBottom((prev) => (prev === bottom ? prev : bottom));
+  };
+  // Home's sky as it is, with its open sky moved down under the words (the same height as Home's).
+  const skyTop = heroBottom + space.md;
+  const zoneHeight = homeSky?.zone ? Math.max(0, homeSky.zone.bottom - homeSky.zone.top) : 0;
+  const zone = homeSky?.zone ? { top: skyTop, bottom: skyTop + zoneHeight } : undefined;
+  const groundLift = homeSky?.groundLift ?? tabBarHeight;
+
+  // The hills' ridge, from the bottom of the screen: the notes sit in clear sky above it.
+  const ridge = groundLift + Math.round((HILLS_UNITS * width) / 390);
+  const footPad = Math.max(space.lg, ridge - tabBarHeight + space.md);
+  // The compass fills the width it has, and on a short phone the height between the words and the notes.
+  const fitHeight = height - skyTop - ridge - space.md - NOTE_RESERVE - space.md;
+  const dialSize = Math.round(Math.max(width * 0.5, Math.min(width - gutter * 2, fitHeight, 380)));
+  // The JavaScript compass (older builds) scales its fixed dial to the same size.
+  const dialScale = Math.min(1, dialSize / (DIAL + 24));
+  const distance = !error && qibla.hasLocation ? `${formatDistance(qibla.distanceKm, location?.countryCode)} to the Kaaba` : null;
 
   return (
     <View style={[styles.container, { backgroundColor: SCENES[period].full.sky[0][0], paddingTop: insets.top, paddingBottom: tabBarHeight }]}>
@@ -426,27 +465,48 @@ export default function QiblaScreen() {
           width={width}
           height={height}
           layout="full"
-          clearTop={homeSky?.clearTop ?? insets.top}
-          zone={homeSky?.zone}
+          clearTop={skyTop}
+          zone={zone}
           arc={homeSky?.arc}
           lights={homeSky?.lights}
           weather={homeSky?.weather}
           blend={homeSky?.blend}
           moon={homeSky?.moon}
-          groundLift={homeSky?.groundLift ?? tabBarHeight}
+          groundLift={groundLift}
         />
       </View>
-      {/* As Home: where you are and which way to turn at the top left, the compass in the open sky, how far the Kaaba is above the hills. */}
-      <View style={[styles.hero, { paddingHorizontal: gutter }]} accessibilityLiveRegion="polite">
-        <Text style={[styles.eyebrow, { color: ink.secondary }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
-          {(!error && cityName) || ' '}
-        </Text>
+      {/* As Home: where you are, how far the Kaaba is and which way to turn at the top left, the compass in the open sky. */}
+      <View style={[styles.hero, { paddingHorizontal: gutter }]} accessibilityLiveRegion="polite" onLayout={onHeroLayout}>
+        {/* The distance goes on with the city, or as a whole under it when the two don't fit on one line. */}
+        <View style={styles.eyebrowRow}>
+          {(!distance || (!error && cityName)) && (
+            <Text style={[styles.eyebrow, { color: ink.secondary }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+              {(!error && cityName ? `${cityName}${distance ? ',' : ''}` : null) || ' '}
+            </Text>
+          )}
+          {distance && (
+            <Text style={[styles.eyebrow, { color: ink.secondary }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+              {distance}
+            </Text>
+          )}
+        </View>
         <Text style={[styles.heroText, { color: heroAccent ? ink.accent : ink.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} maxFontSizeMultiplier={1.3}>
           {hero.title}
         </Text>
-        <Text style={[styles.heroSub, { color: heroAccent ? ink.accent : ink.secondary }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
-          {hero.sub}
-        </Text>
+        {/* The check trails the words and is always laid out, so nothing moves when it fades in. */}
+        <View style={styles.subRow}>
+          <Text style={[styles.heroSub, styles.subText, { color: heroAccent ? ink.accent : ink.secondary }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+            {hero.sub}
+          </Text>
+          <Animated.View style={{ opacity: check }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            <SymbolView
+              name="checkmark.circle.fill"
+              size={typeTokens.scale.title2.size}
+              tintColor={ink.accent}
+              style={{ width: typeTokens.scale.title2.size, height: typeTokens.scale.title2.size }}
+            />
+          </Animated.View>
+        </View>
       </View>
 
       <View style={styles.middle}>
@@ -483,8 +543,8 @@ export default function QiblaScreen() {
         )}
       </View>
 
-      {/* A note when the compass needs help, then how far the Kaaba is. Each note fades in as it takes the last one's place. */}
-      <View style={[styles.foot, { paddingHorizontal: gutter, paddingBottom: space.lg }]}>
+      {/* A note when the compass needs help, in clear sky above the hills. Each note fades in as it takes the last one's place. */}
+      <View style={[styles.foot, { paddingHorizontal: gutter, paddingBottom: footPad }]}>
         <FadeIn key={note} style={styles.noteBlock}>
           {error ? (
             <View style={styles.errorState}>
@@ -512,11 +572,6 @@ export default function QiblaScreen() {
             <Text style={[styles.infoText, { color: ink.secondary }]}>The compass is a little unsure. Move your phone in a figure 8 to sharpen it.</Text>
           ) : null}
         </FadeIn>
-        {!error && qibla.hasLocation && (
-          <Text style={[styles.distanceText, { color: ink.secondary }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
-            {formatDistance(qibla.distanceKm, location?.countryCode)} to the Kaaba
-          </Text>
-        )}
       </View>
       <LocationSheet visible={locationSheetOpen} onClose={() => setLocationSheetOpen(false)} />
     </View>
@@ -526,7 +581,10 @@ export default function QiblaScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: c.bg },
   hero: { paddingTop: space.lg },
-  eyebrow: { ...textStyle('caption'), textTransform: 'uppercase', marginBottom: space.xs },
+  eyebrowRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xs, marginBottom: space.xs },
+  eyebrow: { ...textStyle('caption'), textTransform: 'uppercase', flexShrink: 1 },
+  subRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  subText: { flexShrink: 1 },
   heroText: { ...textStyle('hero'), color: c.skyText },
   heroSub: { ...textStyle('title2'), color: c.skyText },
   middle: { flex: 1, alignItems: 'center', justifyContent: 'center' },
@@ -574,6 +632,5 @@ const styles = StyleSheet.create({
 
   errorState: { alignItems: 'center', justifyContent: 'center', gap: space.lg },
   errorActions: { flexDirection: 'row', gap: space.md },
-  distanceText: { ...textStyle('subhead'), color: c.textSecondary },
   infoText: { ...textStyle('subhead'), color: c.textSecondary, textAlign: 'center' },
 });

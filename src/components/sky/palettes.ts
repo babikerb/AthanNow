@@ -36,13 +36,13 @@ export type SkyTone = 'light' | 'dark';
 /** Text colours for text drawn straight on the sky. */
 export const SKY_TONES: Record<SkyTone, { text: string; secondary: string; tertiary: string; hairline: string; track: string; accent: string }> = {
   light: { text: '#F2EDF6', secondary: 'rgba(242,237,246,0.78)', tertiary: 'rgba(242,237,246,0.55)', hairline: 'rgba(242,237,246,0.16)', track: 'rgba(242,237,246,0.22)', accent: '#DCD6FF' },
-  dark: { text: '#17121F', secondary: 'rgba(23,18,31,0.72)', tertiary: 'rgba(23,18,31,0.5)', hairline: 'rgba(23,18,31,0.14)', track: 'rgba(23,18,31,0.16)', accent: '#2E2470' },
+  dark: { text: '#17121F', secondary: 'rgba(23,18,31,0.72)', tertiary: 'rgba(23,18,31,0.5)', hairline: 'rgba(23,18,31,0.14)', track: 'rgba(23,18,31,0.16)', accent: '#17121F' },
 };
 
 /** The same tones under Increase Contrast: nothing on the sky is faint. */
 export const SKY_TONES_STRONG: Record<SkyTone, (typeof SKY_TONES)['light']> = {
   light: { text: '#FFFFFF', secondary: 'rgba(255,255,255,0.94)', tertiary: 'rgba(255,255,255,0.82)', hairline: 'rgba(255,255,255,0.4)', track: 'rgba(255,255,255,0.4)', accent: '#EEEAFF' },
-  dark: { text: '#0B0810', secondary: 'rgba(11,8,16,0.92)', tertiary: 'rgba(11,8,16,0.8)', hairline: 'rgba(11,8,16,0.36)', track: 'rgba(11,8,16,0.34)', accent: '#1C1450' },
+  dark: { text: '#0B0810', secondary: 'rgba(11,8,16,0.92)', tertiary: 'rgba(11,8,16,0.8)', hairline: 'rgba(11,8,16,0.36)', track: 'rgba(11,8,16,0.34)', accent: '#0B0810' },
 };
 
 // Coordinates are in the scene's 390 x 340 viewBox.
