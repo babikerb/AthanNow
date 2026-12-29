@@ -1,0 +1,160 @@
+import { SymbolView } from 'expo-symbols';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { Animated, Easing, PanResponder, StyleSheet, View } from 'react-native';
+import type { SFSymbol } from 'sf-symbols-typescript';
+
+import { IconTarget } from '../../design/IconButton';
+import { PressableScale } from '../../design/PressableScale';
+import { Text } from '../../design/Text';
+import { useTheme } from '../../design/theme';
+import { control, radius, space, TOUCH_TARGET } from '../../theme/theme';
+
+/** The thin bar of how far along: a 2 point track in the sky's tone, filled in its text tone. */
+export function ProgressBar({ step, total, track, fill }: { step: number; total: number; track: string; fill: string }) {
+  const t = useTheme();
+  const v = useRef(new Animated.Value(step / total)).current;
+  useEffect(() => {
+    Animated.timing(v, { toValue: step / total, duration: t.reduceMotion ? 0 : t.motion.duration.emphasis, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [step, total, v, t.reduceMotion, t.motion.duration.emphasis]);
+  return (
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={`Step ${step} of ${total}`}
+      accessibilityValue={{ min: 0, max: total, now: step }}
+      style={[styles.track, { backgroundColor: track }]}
+    >
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: fill, transformOrigin: 'left', transform: [{ scaleX: v }] }]} />
+    </View>
+  );
+}
+
+/** A back chevron in the sky's tone, the glyph alone in a 44 point target. */
+export function BackButton({ onPress, color }: { onPress: () => void; color: string }) {
+  return (
+    <PressableScale haptic="select" onPress={onPress} accessibilityRole="button" accessibilityLabel="Back" hitSlop={space.xs}>
+      <IconTarget>
+        <SymbolView name="chevron.left" size={20} weight="semibold" tintColor={color} style={styles.glyph} />
+      </IconTarget>
+    </PressableScale>
+  );
+}
+
+/** A secondary action as words alone, in a 44 point target. */
+export function TextAction({ label, onPress, color, hint, inline }: { label: string; onPress: () => void; color: string; hint?: string; inline?: boolean }) {
+  return (
+    <PressableScale
+      haptic="select"
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      // Inline: lined up with the words above it, the target reaching out past the word.
+      hitSlop={inline ? { left: space.md, right: space.md } : undefined}
+      style={inline ? styles.textActionInline : styles.textAction}
+    >
+      {({ pressed }) => (
+        <View style={[styles.textActionInner, inline && styles.inlineInner, { opacity: pressed ? 0.6 : 1 }]}>
+          <Text variant="subhead" maxFontSizeMultiplier={1.3} style={{ color, fontWeight: '600', textAlign: inline ? 'left' : 'center' }}>
+            {label}
+          </Text>
+        </View>
+      )}
+    </PressableScale>
+  );
+}
+
+/**
+ * One choice on the sky: a radio glyph, the words, and an optional time or a control at the end. The
+ * chosen one sits on the sky's veil; the others on the open sky.
+ */
+export function ChoiceRow({
+  title,
+  detail,
+  trailing,
+  leading,
+  selected,
+  onPress,
+  tone,
+  veil,
+  hint,
+}: {
+  title: string;
+  detail?: string;
+  trailing?: string;
+  leading?: React.ReactNode;
+  selected: boolean;
+  onPress: () => void;
+  tone: { text: string; secondary: string };
+  veil: string;
+  hint?: string;
+}) {
+  const icon: SFSymbol = selected ? 'checkmark.circle.fill' : 'circle';
+  return (
+    <PressableScale
+      haptic="select"
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityLabel={[title, detail, trailing].filter(Boolean).join(', ')}
+      accessibilityHint={hint}
+      accessibilityState={{ checked: selected, selected }}
+      scaleTo={0.985}
+    >
+      <View style={[styles.choice, { backgroundColor: selected ? veil : 'transparent' }]}>
+        {leading ?? (
+          <SymbolView name={icon} size={22} tintColor={selected ? tone.text : tone.secondary} style={styles.radio} />
+        )}
+        <View style={styles.choiceText}>
+          <Text variant="headline" maxFontSizeMultiplier={1.3} style={{ color: tone.text }}>
+            {title}
+          </Text>
+          {detail ? (
+            <Text variant="footnote" maxFontSizeMultiplier={1.3} style={{ color: tone.secondary }}>
+              {detail}
+            </Text>
+          ) : null}
+        </View>
+        {trailing ? (
+          <Text variant="headline" maxFontSizeMultiplier={1.3} style={{ color: tone.text, fontVariant: ['tabular-nums'] }}>
+            {trailing}
+          </Text>
+        ) : null}
+        {leading ? <SymbolView name={icon} size={22} tintColor={selected ? tone.text : tone.secondary} style={styles.radio} /> : null}
+      </View>
+    </PressableScale>
+  );
+}
+
+/**
+ * A swipe in from the left edge goes back, as in a navigation stack: a thin strip down the left side
+ * that answers only to a sideways drag, so taps near the edge still reach what's under it.
+ */
+export function EdgeSwipe({ onBack, enabled, top, bottom }: { onBack: () => void; enabled: boolean; top: number; bottom: number }) {
+  const back = useRef(onBack);
+  back.current = onBack;
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_e, g) => g.dx > space.sm && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+        onPanResponderRelease: (_e, g) => {
+          if (g.dx > space.huge || g.vx > 0.5) back.current();
+        },
+      }),
+    [],
+  );
+  if (!enabled) return null;
+  return <View {...responder.panHandlers} style={[styles.edge, { top, bottom }]} />;
+}
+
+const styles = StyleSheet.create({
+  track: { flex: 1, height: space.xxs, borderRadius: radius.pill, overflow: 'hidden' },
+  glyph: { width: space.xxl, height: space.xxl },
+  textAction: { alignSelf: 'center' },
+  textActionInline: { alignSelf: 'flex-start' },
+  inlineInner: { paddingHorizontal: 0, alignItems: 'flex-start' },
+  textActionInner: { minHeight: TOUCH_TARGET, minWidth: TOUCH_TARGET, paddingHorizontal: space.lg, alignItems: 'center', justifyContent: 'center' },
+  choice: { minHeight: control.bar, flexDirection: 'row', alignItems: 'center', gap: space.md, borderRadius: radius.lg, borderCurve: 'continuous', paddingHorizontal: space.md, paddingVertical: space.sm },
+  choiceText: { flex: 1, gap: space.xxs },
+  radio: { width: space.xxl, height: space.xxl },
+  edge: { position: 'absolute', left: 0, width: space.xl },
+});
