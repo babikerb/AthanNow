@@ -155,13 +155,13 @@ for (const [vName, v] of Object.entries(variants)) {
     need(contrast(P.glyphQuiet, P[sName]) >= 3, `paper: glyphQuiet on ${sName} = ${contrast(P.glyphQuiet, P[sName]).toFixed(2)} (<3)`);
   }
 }
-// surface steps (dark): tonal charcoal
+// surface steps (dark): the sky's violet ink, in tonal steps
 {
   const ks = ['bg', 'surface1', 'surface2', 'surface3'];
   const labs = ks.map((k) => toOKLab(C.dark[k]));
   for (let i = 1; i < labs.length; i++) need(labs[i].L - labs[i - 1].L >= 0.028, `dark surface step ${ks[i - 1]}->${ks[i]} dL=${(labs[i].L - labs[i - 1].L).toFixed(3)} (<0.028)`);
   labs.forEach((l, i) => {
-    // Charcoal: near neutral, so its hue hardly shows; any tint stays cool (blue to violet).
+    // Near neutral, tinted toward the sky's ink (violet, hue ~300) so every tab reads as one room at dusk; any tint stays cool (blue to violet).
     need(l.C <= 0.015 || (l.h >= 240 && l.h <= 305), `dark ${ks[i]} hue ${l.h.toFixed(0)} outside 240-305`);
     need(l.C <= 0.045, `dark ${ks[i]} chroma ${l.C.toFixed(3)} > 0.045`);
   });
@@ -334,6 +334,17 @@ for (const [rule, c] of tajweedRules)
     const ratio = contrast(v.dark ? c.dark : c.light, v.bg);
     if (ratio < 3) { console.error(`tajweed ${rule} on ${pageName} = ${ratio.toFixed(2)} (<3)`); process.exit(1); }
   }
+// The reader's own page colours: every tone of text and the recited words read on their page.
+const readerPages = Object.entries(P.reader.pages).filter(([k]) => k !== '$comment');
+for (const [pageName, v] of readerPages) {
+  for (const [tone, ink] of Object.entries(v.ink)) {
+    const ratio = contrast(ink, v.bg);
+    if (ratio < 4.5) { console.error(`reader page ${pageName}: ${tone} ink on bg = ${ratio.toFixed(2)} (<4.5)`); process.exit(1); }
+  }
+  const ratio = contrast(v.recited, v.bg);
+  if (ratio < 4.5) { console.error(`reader page ${pageName}: recited on bg = ${ratio.toFixed(2)} (<4.5)`); process.exit(1); }
+}
+const readerPageSwift = readerPages.map(([k, v]) => `    static let ${k} = ReaderPage(background: Theme.color(${swiftHex(v.bg)}), standard: Theme.color(${swiftHex(v.ink.standard)}), soft: Theme.color(${swiftHex(v.ink.soft)}), warm: Theme.color(${swiftHex(v.ink.warm)}), quiet: Theme.color(${swiftHex(v.quiet)}), recited: Theme.color(${swiftHex(v.recited)}), frame: Theme.color(${swiftHex(v.frame)}), band: Theme.color(${swiftHex(v.band)}), ornament: Theme.color(${swiftHex(v.ornament)}), dark: ${v.dark})`).join('\n');
 const swiftConst = (name, hex) => `  static let ${name} = Theme.color(${swiftHex(hex)})`;
 const pageSwift = Object.entries(P.page).map(([k, v]) => `    static let ${k} = PagePalette(background: Theme.color(${swiftHex(v.bg)}), ink: Theme.color(${swiftHex(v.text)}), accent: Theme.color(${swiftHex(v.accent)}), recited: Theme.color(${swiftHex(v.recited)}), dark: ${v.dark})`).join('\n');
 const A = tokens.type.arabic;
@@ -381,6 +392,30 @@ ${swiftConst('startDark', P.reader.startDark).replace('  static', '    static')}
 ${swiftConst('endLight', P.reader.endLight).replace('  static', '    static')}
 ${swiftConst('endDark', P.reader.endDark).replace('  static', '    static')}
 ${swiftConst('markerLabel', P.reader.markerLabel).replace('  static', '    static')}
+
+    /// The reader's own page colours, drawn when the app sends none: a page, its text in each tone,
+    /// quieter text, recited words, and the surah band's lines, fill and ornament.
+    struct ReaderPage {
+      let background: Color
+      let standard: Color
+      let soft: Color
+      let warm: Color
+      let quiet: Color
+      let recited: Color
+      let frame: Color
+      let band: Color
+      let ornament: Color
+      let dark: Bool
+      /// The text in a tone: "soft", "warm", or standard for anything else.
+      func ink(_ tone: String) -> Color {
+        switch tone {
+        case "soft": return soft
+        case "warm": return warm
+        default: return standard
+        }
+      }
+    }
+${readerPageSwift}
   }
 
   /// The letters a tajweed rule colours, on a light page and a dark one.

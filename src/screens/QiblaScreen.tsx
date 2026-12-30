@@ -1,296 +1,98 @@
 import { useIsFocused } from '@react-navigation/native';
 import { SymbolView } from 'expo-symbols';
-import { hasNativeCompass, QiblaCompass, type CompassStatus } from 'qibla-compass';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Linking, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { AccessibilityInfo, Animated, Linking, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '../design/Button';
+import { Glass, GlassButton } from '../design/Glass';
 import { haptic } from '../design/haptics';
 import { FadeIn } from '../design/Skeleton';
-import { useTheme as useDesignTheme } from '../design/theme';
-import { colorTokens, textStyle, typeTokens } from '../design/tokens';
+import { Text } from '../design/Text';
+import { SchemeOverride, useTheme } from '../design/theme';
 import { LocationSheet } from '../components/LocationSheet';
+import { hasNativeCompass, QIBLA_COMPASS_SIZE, QiblaCompass, qiblaInk, qiblaRingRadius, skyFace, type CompassStatus, type QiblaInk } from '../components/qibla/QiblaCompass';
 import SkyScene from '../components/SkyScene';
+import { accentFor } from '../components/sky/blend';
 import { useHomeSky } from '../components/sky/homeSky';
-import { SCENES, SKY_TONES } from '../components/sky/palettes';
-import { HILLS_UNITS } from '../components/sky/SkyIllustration';
+import { SCENES } from '../components/sky/palettes';
 import { useLocation } from '../context/LocationContext';
 import { useSettings } from '../context/SettingsContext';
 import { useQibla } from '../hooks/useQibla';
 import { useFocusedStatusBar } from '../hooks/useStatusBar';
-import { useTabBarHeight } from '../hooks/useTabBarHeight';
+import { useTabBarClearance, useTabBarHeight } from '../hooks/useTabBarHeight';
 import { formatDistance } from '../utils/units';
-import { space } from '../theme/theme';
-
-// The Qibla instrument is always night, in either app appearance (BRAND.md), so it reads the dark tokens directly.
-const c = colorTokens.dark;
-
-/** "#RRGGBB" or "rgba(r,g,b,a)" as "#RRGGBBAA": the native compass reads hex only. */
-function toHex(color: string): string {
-  const m = color.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+))?\s*\)/);
-  if (!m) return color;
-  const h = (n: number) => Math.round(Math.max(0, Math.min(255, n))).toString(16).padStart(2, '0');
-  return `#${h(+m[1])}${h(+m[2])}${h(+m[3])}${h((m[4] === undefined ? 1 : +m[4]) * 255)}`.toUpperCase();
-}
-
-// The tab bar's Kaaba (scripts/draw-kaaba.py): one design everywhere.
-const KAABA = require('../../assets/kaaba-tab.png');
-const KAABA_SIZE = 22;
+import { radius, space, TOUCH_TARGET, type as typeScale } from '../theme/theme';
+import { FIXED_MAX_SCALE, SKY_PILL_GLYPH, SKY_PILL_TEXT } from './AthanScreen';
 
 /** How long the compass may take before the screen says how to help it. */
 const SLOW_MS = 2500;
 
-/** Where the words at the top end (pt from the top of the screen), kept across visits so the sky never jumps. */
-let lastHeroBottom: number | null = null;
+/** The open sky under the top block before Home has drawn its own (Home publishes the real one). */
+const MIN_ZONE = space.xxxl;
 
-/** Room kept under the dial for a note (three lines of it), so the compass doesn't move when one appears. */
-const NOTE_RESERVE = typeTokens.scale.subhead.line * 3 + space.md;
+/** Room kept at the foot for a note (two lines, or a line and a button, on glass), so the compass never moves when one appears. */
+const NOTE_RESERVE = TOUCH_TARGET + space.md * 2;
 
-const DIAL = 300;
-const R = DIAL / 2;
-
-// Fine ticks every 5°.
-const TICKS = Array.from({ length: 72 }, (_, i) => i * 5);
-// Labelled marks every 30°: letters at the cardinals, degree numbers elsewhere.
-const MARKS = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((deg) => ({
-  deg,
-  label: deg === 0 ? 'N' : deg === 90 ? 'E' : deg === 180 ? 'S' : deg === 270 ? 'W' : String(deg),
-  cardinal: deg % 90 === 0,
-}));
+/** The top block and the words, as last laid out, kept across visits so nothing jumps on a revisit. */
+let lastTopH: number | null = null;
+let lastHeroH: number | null = null;
 
 const CARDINAL_8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-const CARDINAL_WORDS: Record<string, string> = { N: 'north', NE: 'north-east', E: 'east', SE: 'south-east', S: 'south', SW: 'south-west', W: 'west', NW: 'north-west' };
-const cardinalWord = (code: string) => {
-  const w = CARDINAL_WORDS[code] ?? code;
-  return w.charAt(0).toUpperCase() + w.slice(1);
-};
-
 function toCardinal(deg: number): string {
   return CARDINAL_8[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
 }
 
-function toDeg(value: Animated.Value | Animated.AnimatedNode): Animated.AnimatedInterpolation<string> {
-  return (value as Animated.Value).interpolate({
-    inputRange: [-3600, 3600],
-    outputRange: ['-3600deg', '3600deg'],
-    extrapolate: 'extend',
-  });
-}
-
 /**
- * The rotating rose (ticks, marks, Qibla marker). Memoised: it depends only on the heading *animated value* (stable), the
- * Qibla bearing and the lock animation values, so a new heading reading re-renders only the readout, not ~90 views.
- * The aligned state is a native-driver opacity crossfade between two stacked elements (no JS-driven colour or width).
+ * A note on the sky's glass, as Home's ayah of the day: the glass forms when there's something to say
+ * and dissolves when there isn't; the words fade in as each note takes the last one's place.
  */
-const Rose = React.memo(function Rose({
-  headingAnim,
-  qiblaBearing,
-  hasLocation,
-  lock,
-  under,
-}: {
-  headingAnim: Animated.Value;
-  qiblaBearing: number;
-  hasLocation: boolean;
-  lock: Animated.Value;
-  under: Animated.AnimatedInterpolation<number>;
-}) {
-  const dialSpin = useMemo(() => toDeg(headingAnim), [headingAnim]);
-  // Keep every labelled mark upright as the dial turns.
-  const counters = useMemo(() => MARKS.map(({ deg }) => toDeg(Animated.subtract(new Animated.Value(-deg), headingAnim))), [headingAnim]);
-  // The Kaaba marker stays upright too.
-  const kaabaUpright = useMemo(() => toDeg(Animated.subtract(new Animated.Value(-qiblaBearing), headingAnim)), [qiblaBearing, headingAnim]);
-  const ticks = useMemo(
-    () =>
-      TICKS.map((deg) => {
-        const isCard = deg % 90 === 0;
-        const isMajor = deg % 30 === 0;
-        const h = isCard ? 14 : isMajor ? 10 : 5;
-        const w = isCard ? 2 : 1;
-        const bg = isCard ? c.skyText : isMajor ? c.textSecondary : c.skyHairline;
-        return (
-          <View
-            key={deg}
-            style={{
-              position: 'absolute',
-              width: w,
-              height: h,
-              backgroundColor: bg,
-              top: R - h / 2,
-              left: R - w / 2,
-              transform: [{ rotate: `${deg}deg` }, { translateY: -(R - h / 2 - 4) }],
-            }}
-          />
-        );
-      }),
-    [],
-  );
-
-  return (
-    <Animated.View style={[styles.fill, { transform: [{ rotate: dialSpin }] }]}>
-      {ticks}
-
-      {/* A mark the Kaaba sits on is left out, so the two never draw over each other. */}
-      {MARKS.map((m, i) => (hasLocation && Math.abs(((((m.deg - qiblaBearing) % 360) + 540) % 360) - 180) < 14 ? null : (
-        <View
-          key={m.deg}
-          style={{
-            position: 'absolute',
-            width: 34,
-            height: 22,
-            top: R - 11,
-            left: R - 17,
-            alignItems: 'center',
-            justifyContent: 'center',
-            transform: [{ rotate: `${m.deg}deg` }, { translateY: -(R - 32) }],
-          }}
-        >
-          <Animated.Text
-            allowFontScaling={false}
-            style={[m.cardinal ? styles.markLetter : styles.markNumber, m.label === 'N' && { color: c.danger }, { transform: [{ rotate: counters[i] }] }]}
-          >
-            {m.label}
-          </Animated.Text>
-        </View>
-      )))}
-
-      {/* Qibla marker riding the rim at the Qibla bearing: the Kaaba glyph, light until facing it, then in the accent. */}
-      {hasLocation && (
-        <View
-          style={{
-            position: 'absolute',
-            width: 40,
-            height: 40,
-            top: R - 20,
-            left: R - 20,
-            alignItems: 'center',
-            justifyContent: 'center',
-            transform: [{ rotate: `${qiblaBearing}deg` }, { translateY: -(R - 30) }],
-          }}
-        >
-          <Animated.View style={[styles.kaabaBox, { transform: [{ rotate: kaabaUpright }] }]}>
-            <Animated.Image source={KAABA} style={[styles.kaaba, { tintColor: c.skyText, opacity: under }]} />
-            <Animated.Image source={KAABA} style={[styles.kaabaLocked, { tintColor: c.accent, opacity: lock }]} />
-          </Animated.View>
-        </View>
-      )}
-    </Animated.View>
-  );
-});
-
-/** The centre readout: the only part that re-renders on every heading reading. */
-function Readout({ heading, qiblaBearing, unavailable, calibrating, aligned, lock, under }: { heading: number; qiblaBearing: number; unavailable: boolean; calibrating: boolean; aligned: boolean; lock: Animated.Value; under: Animated.AnimatedInterpolation<number> }) {
-  if (unavailable) {
-    // No compass: the dial stays north-up, so the Kaaba marker already sits at the true bearing. Show it statically.
-    return (
-      <>
-        <Text style={styles.readoutDeg} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} maxFontSizeMultiplier={1.2}>
-          {Math.round(qiblaBearing)}°
-        </Text>
-        <Text style={styles.readoutCard} maxFontSizeMultiplier={1.2}>{cardinalWord(toCardinal(qiblaBearing))}</Text>
-      </>
-    );
-  }
-  if (calibrating) return null;
-  const deg = `${Math.round(heading)}°`;
-  return (
-    <>
-      <View>
-        <Animated.Text style={[styles.readoutDeg, { opacity: under }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} maxFontSizeMultiplier={1.2}>
-          {deg}
-        </Animated.Text>
-        <Animated.Text style={[styles.readoutDeg, styles.stack, { color: c.accent, opacity: lock }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} maxFontSizeMultiplier={1.2}>
-          {deg}
-        </Animated.Text>
-      </View>
-      {/* Said in words as well as colour, so it doesn't rest on colour alone. */}
-      <Text style={styles.readoutCard} maxFontSizeMultiplier={1.2}>{aligned ? 'Facing the Qibla' : cardinalWord(toCardinal(heading))}</Text>
-    </>
-  );
-}
-
-function Compass({
-  headingAnim,
-  heading,
-  qiblaBearing,
-  isAligned,
-  hasLocation,
-  calibrating,
-  unavailable,
-}: {
-  headingAnim: Animated.Value;
-  heading: number;
-  qiblaBearing: number;
-  isAligned: boolean;
-  hasLocation: boolean;
-  calibrating: boolean;
-  unavailable: boolean;
-}) {
-  // One warm moment: the accent appears only when the phone is facing the Qibla, earned with a short native-driver
-  // crossfade (ring, lubber, crosshair, the Kaaba marker taking the accent, readout) instead of an instant swap.
-  const { reduceMotion, motion } = useDesignTheme();
-  const lock = useRef(new Animated.Value(isAligned ? 1 : 0)).current;
+function NoteCard({ note, scheme, children }: { note: string | null; scheme: 'light' | 'dark'; children: React.ReactNode }) {
+  const t = useTheme();
+  // Mounted with no glass, then the glass forms (glass that is there at once never forms).
+  const [formed, setFormed] = useState(false);
+  const [held, setHeld] = useState<{ note: string; children: React.ReactNode } | null>(note ? { note, children } : null);
   useEffect(() => {
-    Animated.timing(lock, {
-      toValue: isAligned ? 1 : 0,
-      duration: reduceMotion ? motion.duration.reducedFade : motion.duration.standard,
-      useNativeDriver: true,
-    }).start();
-  }, [isAligned, reduceMotion, lock, motion]);
-
-  // Underlays vanish at the very end of the crossfade so anti-aliased edges never fringe through the accent copy.
-  // Memoised so the memoised Rose receives a stable prop and skips re-render on every heading change.
-  const under = useMemo(() => lock.interpolate({ inputRange: [0, 0.85, 1], outputRange: [1, 1, 0] }), [lock]);
-
-  const a11yLabel = unavailable
-    ? `Qibla is ${Math.round(qiblaBearing)} degrees from north, ${CARDINAL_WORDS[toCardinal(qiblaBearing)]}.`
-    : calibrating
-      ? 'Compass is calibrating.'
-      : isAligned
-        ? `Facing the Qibla. Heading ${Math.round(heading)} degrees, ${CARDINAL_WORDS[toCardinal(heading)]}.`
-        : `Heading ${Math.round(heading)} degrees, ${CARDINAL_WORDS[toCardinal(heading)]}.${hasLocation ? ` Qibla is at ${Math.round(qiblaBearing)} degrees.` : ''}`;
-
+    if (note) {
+      setHeld({ note, children });
+      const id = requestAnimationFrame(() => setFormed(true));
+      return () => cancelAnimationFrame(id);
+    }
+    setFormed(false);
+    // The last words stay while the glass dissolves.
+    const id = setTimeout(() => setHeld(null), 400);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [note]);
+  // The same note's words can change (a button appears): keep them current.
+  const content = note ? children : held?.children;
+  if (!held && !note) return null;
   return (
-    <View style={styles.dialWrap} accessible accessibilityRole="image" accessibilityLabel="Qibla compass" accessibilityValue={{ text: a11yLabel }}>
-      {/* Fixed lubber pointer at the top: north-red until the Qibla is locked, then the accent (stacked, opacity crossfade) */}
-      <Animated.View style={[styles.lubber, { borderTopColor: c.danger, opacity: under }]} />
-      <Animated.View style={[styles.lubber, { borderTopColor: c.accent, opacity: lock }]} />
-
-      <View style={styles.dial}>
-        {/* Fixed crosshair */}
-        <Animated.View style={[styles.crossV, { backgroundColor: c.hairline, opacity: under }]} />
-        <Animated.View style={[styles.crossH, { backgroundColor: c.hairline, opacity: under }]} />
-        <Animated.View style={[styles.crossV, { backgroundColor: c.accentSoft, opacity: lock }]} />
-        <Animated.View style={[styles.crossH, { backgroundColor: c.accentSoft, opacity: lock }]} />
-
-        <Rose headingAnim={headingAnim} qiblaBearing={qiblaBearing} hasLocation={hasLocation} lock={lock} under={under} />
-
-        {/* Aligned ring: constant width, fades in over the hairline ring */}
-        <Animated.View pointerEvents="none" style={[styles.ring, { opacity: lock }]} />
-
-        {/* Fixed center heading readout */}
-        <View style={styles.readout} pointerEvents="none">
-          <Readout heading={heading} qiblaBearing={qiblaBearing} unavailable={unavailable} calibrating={calibrating} aligned={isAligned} lock={lock} under={under} />
-        </View>
-      </View>
-    </View>
+    <SchemeOverride scheme={scheme}>
+      <Glass shown={formed && !!note} style={[styles.note, { borderRadius: radius.card, paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.md }]}>
+        <FadeIn key={note ?? held?.note} when={formed && !!note}>
+          {content}
+        </FadeIn>
+      </Glass>
+    </SchemeOverride>
   );
 }
 
 export default function QiblaScreen() {
-  const { cityName, status, location, hasRestored, permission } = useLocation();
+  const t = useTheme();
+  const { cityName, location, hasRestored, permission, isDefault } = useLocation();
   const [locationSheetOpen, setLocationSheetOpen] = useState(false);
   // Home's sky for this moment behind the compass, and everything on it in the sky's tone, as Home sets it.
   const homeSky = useHomeSky();
   const period = homeSky?.period ?? 'night';
+  const blend = homeSky?.blend ?? null;
   const toneName = SCENES[period].full.tone;
-  const ink = useMemo(() => {
-    const tone = SKY_TONES[toneName];
-    return { ...tone, hex: Object.fromEntries(Object.entries(tone).map(([k, v]) => [k, toHex(v)])) as Record<keyof typeof tone, string> };
-  }, [toneName]);
-  // The sky about the middle of the screen, where the dial is: the disc the Kaaba rides on.
-  const face = SCENES[period].full.sky.reduce((best, stop) => (Math.abs(stop[1] - 0.45) < Math.abs(best[1] - 0.45) ? stop : best))[0];
+  const ink = useMemo<QiblaInk>(() => {
+    const base = qiblaInk(toneName, t.highContrast);
+    return blend && !t.highContrast ? { ...base, accent: accentFor(period, blend.to, blend.colorK) } : base;
+  }, [toneName, t.highContrast, blend, period]);
+  // The buttons' glass, in the sky's light or dark, as Home's.
+  const glassScheme = toneName === 'light' ? 'dark' : 'light';
   useFocusedStatusBar(toneName === 'dark' ? 'dark' : 'light');
   const latitude = location?.latitude ?? null;
   const longitude = location?.longitude ?? null;
@@ -307,8 +109,9 @@ export default function QiblaScreen() {
   const accuracy = native ? native.accuracy : qibla.headingAccuracy;
   const stalled = native ? native.stalled : qibla.stalled;
   const tryAgain = () => (hasNativeCompass ? setRestartNonce((n) => n + 1) : qibla.restart());
-  // Unresolved location (denied, failed, or never resolved) must not present Mecca's bearing as the user's.
-  const error = status === 'denied' || status === 'error' || (status === 'idle' && hasRestored && !location?.isManual);
+  // Only while the times are still Mecca's stand-in (no real place yet): its bearing must never pass
+  // as the user's. A saved city, or a last fix, still gets the compass if a fresh fix fails.
+  const error = isDefault;
   // Only native code can tell that a device has no magnetometer at all (a Wi-Fi iPad).
   const compassUnavailable = native?.available === false;
   // Accuracy levels from expo-location: 3 within 20 degrees, 2 within 35, 1 within 50, 0 worse.
@@ -395,77 +198,94 @@ export default function QiblaScreen() {
 
   const { width, height } = useWindowDimensions();
 
-  // The words at the top: which way to turn, or that you're facing it. While the compass picks up again
-  // (each time the tab opens) the last words stay, so nothing blinks or moves.
-  const fresh: { title: string; sub: string; accent: boolean } | null =
+  // The words, as Home's next prayer: which way to turn, or that you're facing it. While the compass
+  // picks up again (each time the tab opens) the last words stay, so nothing blinks or moves.
+  const fresh: { title: string; sub: string; facing: boolean } | null =
     error || compassUnavailable || stalled || !qibla.hasLocation
-      ? { title: 'Qibla', sub: qibla.hasLocation ? 'the way to the Kaaba' : 'Choose your city', accent: false }
+      ? { title: 'Qibla', sub: error || !qibla.hasLocation ? 'No location yet' : 'the way to the Kaaba', facing: false }
       : qibla.toleranceDeg >= 30
-        ? { title: 'Qibla', sub: 'Every direction faces it here', accent: false }
+        ? { title: 'Qibla', sub: 'Every direction faces it here', facing: false }
         : calibrating
           ? null
           : aligned
-            ? { title: 'Facing', sub: 'the Qibla', accent: true }
-            : { title: turn > 0 ? 'Turn right' : 'Turn left', sub: 'to face the Qibla', accent: false };
-  const lastHero = useRef<{ title: string; sub: string; accent: boolean } | null>(null);
+            ? { title: 'Facing', sub: 'the Qibla', facing: true }
+            : { title: turn > 0 ? 'Turn right' : 'Turn left', sub: `${Math.max(5, Math.round(Math.abs(turn) / 5) * 5)}° to face the Qibla`, facing: false };
+  const lastHero = useRef<{ title: string; sub: string; facing: boolean } | null>(null);
   if (fresh) lastHero.current = fresh;
-  const hero = fresh ?? lastHero.current ?? { title: 'Qibla', sub: 'Finding your direction', accent: false };
-  const heroAccent = hero.accent;
+  const hero = fresh ?? lastHero.current ?? { title: 'Qibla', sub: 'Finding your direction', facing: false };
 
-  const { reduceMotion, motion } = useDesignTheme();
-  // Facing it is said with a check as well as the accent: on a light sky the accent is the text's own colour.
-  const check = useRef(new Animated.Value(heroAccent ? 1 : 0)).current;
+  // Facing it is said with a check after the words; the words keep the sky's own ink, as Home's do.
+  const check = useRef(new Animated.Value(hero.facing ? 1 : 0)).current;
   useEffect(() => {
     Animated.timing(check, {
-      toValue: heroAccent ? 1 : 0,
-      duration: reduceMotion ? motion.duration.reducedFade : motion.duration.standard,
+      toValue: hero.facing ? 1 : 0,
+      duration: t.reduceMotion ? t.motion.duration.reducedFade : t.motion.duration.standard,
       useNativeDriver: true,
     }).start();
-  }, [heroAccent, reduceMotion, motion, check]);
+  }, [hero.facing, t.reduceMotion, t.motion, check]);
 
-  // Which note is under the dial.
-  const note = error ? 'error' : compassUnavailable ? 'none' : stalled ? 'stalled' : slow && settling ? 'settling' : slow && calibrating ? 'calibrating' : slow && lowAccuracy ? 'unsure' : 'place';
+  // Which note is at the foot, if any.
+  const note = error ? null : compassUnavailable ? 'none' : stalled ? 'stalled' : slow && settling ? 'settling' : slow && calibrating ? 'calibrating' : slow && lowAccuracy ? 'unsure' : null;
 
-  // No header on this screen: the compass is the entire point, so it gets the space.
   const insets = useSafeAreaInsets();
   const tabBarHeight = useTabBarHeight();
+  const clearance = useTabBarClearance();
   const gutter = width <= 375 ? space.lg : space.xl;
 
-  // Where the words end, measured, so the clouds and the sun keep to the sky under them. Rounded and set
-  // only when it changes, so a layout pass never loops; the last one is kept so a revisit starts there.
-  const [heroBottom, setHeroBottom] = useState<number>(
-    () => lastHeroBottom ?? insets.top + space.lg + typeTokens.scale.caption.line + space.xs + typeTokens.scale.hero.line + typeTokens.scale.title2.line,
-  );
-  const onHeroLayout = (e: LayoutChangeEvent) => {
-    const bottom = Math.round(e.nativeEvent.layout.y + e.nativeEvent.layout.height);
-    lastHeroBottom = bottom;
-    setHeroBottom((prev) => (prev === bottom ? prev : bottom));
+  // Layout, as Home's: the city and the line under it at the top, open sky for the clouds and the
+  // moon, the words, then the compass in the room left, and a note's place at the foot. One screen,
+  // never scrolling. The blocks are measured (set only when they change, so a layout pass never
+  // loops); until then, worked out from the type sizes.
+  const [topH, setTopH] = useState(() => lastTopH ?? insets.top + space.sm + TOUCH_TARGET + space.sm + typeScale.scale.footnote.line);
+  const [heroH, setHeroH] = useState(() => lastHeroH ?? typeScale.scale.hero.line + typeScale.scale.title2.line);
+  const onTopLayout = (e: LayoutChangeEvent) => {
+    const h = Math.round(e.nativeEvent.layout.height);
+    lastTopH = h;
+    setTopH((v) => (v === h ? v : h));
   };
-  // Home's sky as it is, with its open sky moved down under the words (the same height as Home's).
-  const skyTop = heroBottom + space.md;
-  const zoneHeight = homeSky?.zone ? Math.max(0, homeSky.zone.bottom - homeSky.zone.top) : 0;
-  const zone = homeSky?.zone ? { top: skyTop, bottom: skyTop + zoneHeight } : undefined;
+  const onHeroLayout = (e: LayoutChangeEvent) => {
+    const h = Math.round(e.nativeEvent.layout.height);
+    lastHeroH = h;
+    setHeroH((v) => (v === h ? v : h));
+  };
+  // The sky is Home's exactly as Home draws it (published by Home): the same open sky, clouds, sun or
+  // moon and hills, so switching tabs changes nothing in it. The words start where Home's do, under
+  // that open sky, and the compass takes the room left.
+  const zone = homeSky?.zone ?? { top: topH, bottom: topH + MIN_ZONE * 2 };
+  const clearTop = homeSky?.clearTop ?? insets.top + space.sm + TOUCH_TARGET;
   const groundLift = homeSky?.groundLift ?? tabBarHeight;
+  const heroTop = Math.max(topH, zone.bottom);
+  const room = height - heroTop - heroH - space.lg - NOTE_RESERVE - space.md - clearance;
+  const dialMax = Math.min(width - gutter * 2, QIBLA_COMPASS_SIZE * 1.25);
+  const dialSize = Math.round(Math.max(width * 0.5, Math.min(dialMax, room)));
 
-  // The hills' ridge, from the bottom of the screen: the notes sit in clear sky above it.
-  const ridge = groundLift + Math.round((HILLS_UNITS * width) / 390);
-  const footPad = Math.max(space.lg, ridge - tabBarHeight + space.md);
-  // The compass fills the width it has, and on a short phone the height between the words and the notes.
-  const fitHeight = height - skyTop - ridge - space.md - NOTE_RESERVE - space.md;
-  const dialSize = Math.round(Math.max(width * 0.5, Math.min(width - gutter * 2, fitHeight, 380)));
-  // The JavaScript compass (older builds) scales its fixed dial to the same size.
-  const dialScale = Math.min(1, dialSize / (DIAL + 24));
+  // The sky where the Kaaba rides the top of the ring (where it is when you face it): the small disc
+  // it sits on, so the ring stops under it without a mark of its own.
+  const [middle, setMiddle] = useState<{ y: number; h: number } | null>(null);
+  const onMiddleLayout = (e: LayoutChangeEvent) => {
+    const { y, height: h } = e.nativeEvent.layout;
+    setMiddle((m) => (m && Math.abs(m.y - y) < 1 && Math.abs(m.h - h) < 1 ? m : { y, h }));
+  };
+  const kaabaY = middle ? middle.y + middle.h / 2 - qiblaRingRadius(dialSize) : heroTop + heroH + space.lg;
+  const face = skyFace(period, Math.max(0, Math.min(1, kaabaY / height)), blend);
+
   const distance = !error && qibla.hasLocation ? `${formatDistance(qibla.distanceKm, location?.countryCode)} to the Kaaba` : null;
+  const bearing = !error && qibla.hasLocation && qibla.toleranceDeg < 30 ? `${Math.round(qibla.qiblaBearing)}° from north` : null;
+  const cityLabel = error || !cityName ? 'Choose city' : cityName;
+
+  const openLocation = () => setLocationSheetOpen(true);
+  const textOn = { color: ink.text };
+  const textSoft = { color: ink.secondary };
 
   return (
-    <View style={[styles.container, { backgroundColor: SCENES[period].full.sky[0][0], paddingTop: insets.top, paddingBottom: tabBarHeight }]}>
+    <View style={[styles.container, { backgroundColor: SCENES[period].full.sky[0][0] }]}>
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
         <SkyScene
           period={period}
           width={width}
           height={height}
           layout="full"
-          clearTop={skyTop}
+          clearTop={clearTop}
           zone={zone}
           arc={homeSky?.arc}
           lights={homeSky?.lights}
@@ -475,103 +295,122 @@ export default function QiblaScreen() {
           groundLift={groundLift}
         />
       </View>
-      {/* As Home: where you are, how far the Kaaba is and which way to turn at the top left, the compass in the open sky. */}
-      <View style={[styles.hero, { paddingHorizontal: gutter }]} accessibilityLiveRegion="polite" onLayout={onHeroLayout}>
-        {/* The distance goes on with the city, or as a whole under it when the two don't fit on one line. */}
-        <View style={styles.eyebrowRow}>
-          {(!distance || (!error && cityName)) && (
-            <Text style={[styles.eyebrow, { color: ink.secondary }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
-              {(!error && cityName ? `${cityName}${distance ? ',' : ''}` : null) || ' '}
-            </Text>
-          )}
-          {distance && (
-            <Text style={[styles.eyebrow, { color: ink.secondary }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
-              {distance}
-            </Text>
-          )}
+
+      {/* As Home: the city on the sky's glass, and under it how far the Kaaba is and its bearing. */}
+      <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: gutter, gap: space.sm }} onLayout={onTopLayout}>
+        <View style={styles.chrome}>
+          <SchemeOverride scheme={glassScheme}>
+            {hasRestored ? (
+              <GlassButton onPress={openLocation} label={`${cityLabel}, location`} hint="Changes the city" style={[styles.skyButton, styles.shrink]}>
+                <View style={styles.pill}>
+                  <SymbolView
+                    name={error ? 'location.slash.fill' : location?.isManual ? 'mappin.circle.fill' : 'location.fill'}
+                    size={SKY_PILL_GLYPH}
+                    weight="semibold"
+                    tintColor={ink.text}
+                    style={{ width: space.lg, height: space.lg }}
+                  />
+                  <Text variant="subhead" numberOfLines={1} style={[textOn, SKY_PILL_TEXT]}>
+                    {cityLabel}
+                  </Text>
+                </View>
+              </GlassButton>
+            ) : (
+              <View style={styles.skyButton} />
+            )}
+          </SchemeOverride>
         </View>
-        <Text style={[styles.heroText, { color: heroAccent ? ink.accent : ink.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} maxFontSizeMultiplier={1.3}>
+        <View style={styles.metaLine} accessible accessibilityLabel={[distance, bearing].filter(Boolean).join(', ') || undefined}>
+          <Text variant="footnote" numberOfLines={1} style={[textOn, styles.shrink]}>
+            {distance ?? ' '}
+          </Text>
+          {bearing ? (
+            <Text variant="footnote" numberOfLines={1} style={[textSoft, styles.shrink]}>
+              {bearing}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+
+      {/* Home's open sky, for the clouds and the moon: nothing is laid over it. */}
+      <View style={{ height: heroTop - topH }} />
+
+      {/* The words, in Home's hero: which way to turn, then what for. */}
+      <View style={{ paddingHorizontal: gutter }} accessibilityLiveRegion="polite" onLayout={onHeroLayout}>
+        <Text variant="hero" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={textOn}>
           {hero.title}
         </Text>
         {/* The check trails the words and is always laid out, so nothing moves when it fades in. */}
         <View style={styles.subRow}>
-          <Text style={[styles.heroSub, styles.subText, { color: heroAccent ? ink.accent : ink.secondary }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+          <Text variant="title2" numberOfLines={1} maxFontSizeMultiplier={FIXED_MAX_SCALE} style={[textOn, styles.shrink]}>
             {hero.sub}
           </Text>
           <Animated.View style={{ opacity: check }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <SymbolView
               name="checkmark.circle.fill"
-              size={typeTokens.scale.title2.size}
-              tintColor={ink.accent}
-              style={{ width: typeTokens.scale.title2.size, height: typeTokens.scale.title2.size }}
+              size={typeScale.scale.title2.size}
+              tintColor={ink.text}
+              style={{ width: typeScale.scale.title2.size, height: typeScale.scale.title2.size }}
             />
           </Animated.View>
         </View>
       </View>
 
-      <View style={styles.middle}>
-        {error ? null : hasNativeCompass ? (
+      <View style={[styles.middle, { marginTop: space.lg }]} onLayout={onMiddleLayout}>
+        {error ? (
+          // No place, no Qibla: say so in clear sky, with the ways to give it one.
+          <FadeIn style={[styles.errorState, { paddingHorizontal: gutter }]}>
+            <Text variant="subhead" style={[textSoft, styles.center]}>
+              The Qibla depends on where you are.
+            </Text>
+            <SchemeOverride scheme={glassScheme}>
+              <View style={styles.actions}>
+                <Button label="Choose city" variant="secondary" onPress={openLocation} />
+                {permission === 'denied' && <Button label="Turn on location" variant="secondary" onPress={() => Linking.openSettings().catch(() => {})} />}
+              </View>
+            </SchemeOverride>
+          </FadeIn>
+        ) : (
           <QiblaCompass
+            qibla={qibla}
             size={dialSize}
-            qiblaBearing={qibla.qiblaBearing}
-            hasLocation={qibla.hasLocation}
-            tolerance={qibla.toleranceDeg}
-            declination={qibla.declination}
+            ink={ink}
+            face={face}
             active={focused}
+            aligned={aligned}
+            unavailable={compassUnavailable}
             restartNonce={restartNonce}
-            textHex={ink.hex.text}
-            secondaryHex={ink.hex.secondary}
-            hairlineHex={ink.hex.hairline}
-            rimHex={ink.hex.track}
-            accentHex={ink.hex.accent}
-            faceHex={face}
-            subheadSize={typeTokens.scale.subhead.size}
             onStatus={setNative}
           />
-        ) : (
-          <View style={{ transform: [{ scale: dialScale }] }}>
-            <Compass
-              headingAnim={qibla.headingAnim}
-              heading={qibla.heading}
-              qiblaBearing={qibla.qiblaBearing}
-              isAligned={aligned}
-              hasLocation={qibla.hasLocation}
-              calibrating={calibrating}
-              unavailable={compassUnavailable}
-            />
-          </View>
         )}
       </View>
 
-      {/* A note when the compass needs help, in clear sky above the hills. Each note fades in as it takes the last one's place. */}
-      <View style={[styles.foot, { paddingHorizontal: gutter, paddingBottom: footPad }]}>
-        <FadeIn key={note} style={styles.noteBlock}>
-          {error ? (
-            <View style={styles.errorState}>
-              <Text style={[styles.infoText, { color: ink.secondary }]}>The Qibla depends on where you are. Choose your city to see it.</Text>
-              <View style={styles.errorActions}>
-                <Button label="Choose city" variant="secondary" onPress={() => setLocationSheetOpen(true)} />
-                {permission === 'denied' && <Button label="Turn on location" variant="secondary" onPress={() => Linking.openSettings().catch(() => {})} />}
+      {/* A note when the compass needs help, on glass where Home keeps its ayah of the day. It sits in
+          its own place, so the compass doesn't move when one appears. */}
+      <View style={[styles.foot, { marginTop: space.md, marginBottom: clearance, paddingHorizontal: gutter }]}>
+        <View style={[styles.noteAnchor, { left: gutter, right: gutter }]}>
+          <NoteCard note={note} scheme={glassScheme}>
+            {note === 'none' ? (
+              <Text variant="footnote" maxFontSizeMultiplier={FIXED_MAX_SCALE}>
+                This device has no compass. Hold it with the top pointing north; the Qibla is{' '}
+                {qibla.toleranceDeg >= 30 ? 'in every direction from here' : `${toCardinal(qibla.qiblaBearing)}, ${Math.round(qibla.qiblaBearing)}° from north`}.
+              </Text>
+            ) : note === 'stalled' ? (
+              <View style={styles.noteRow}>
+                <Text variant="footnote" maxFontSizeMultiplier={FIXED_MAX_SCALE} style={styles.flex}>
+                  The compass isn’t answering. Check it in Apple’s Compass app, then try again.
+                </Text>
+                <Button label="Try again" variant="secondary" compact onPress={tryAgain} />
               </View>
-            </View>
-          ) : compassUnavailable ? (
-            <Text style={[styles.infoText, { color: ink.secondary }]}>
-              This device has no compass. Hold it with the top pointing north; the Qibla is{' '}
-              {qibla.toleranceDeg >= 30 ? 'in every direction from here' : `${toCardinal(qibla.qiblaBearing)}, ${Math.round(qibla.qiblaBearing)}° from north`}.
-            </Text>
-          ) : stalled ? (
-            <View style={styles.errorState}>
-              <Text style={[styles.infoText, { color: ink.secondary }]}>The compass isn’t answering. Check it in Apple’s Compass app, then try again.</Text>
-              <Button label="Try again" variant="secondary" onPress={tryAgain} />
-            </View>
-          ) : slow && settling ? (
-            <Text style={[styles.infoText, { color: ink.secondary }]}>Hold your phone flat, away from magnets and metal.</Text>
-          ) : slow && calibrating ? (
-            <Text style={[styles.infoText, { color: ink.secondary }]}>Move your phone in a figure 8 a few times to calibrate the compass. Keep away from magnets and metal.</Text>
-          ) : slow && lowAccuracy ? (
-            <Text style={[styles.infoText, { color: ink.secondary }]}>The compass is a little unsure. Move your phone in a figure 8 to sharpen it.</Text>
-          ) : null}
-        </FadeIn>
+            ) : note === 'settling' ? (
+              <Text variant="footnote" maxFontSizeMultiplier={FIXED_MAX_SCALE}>Hold your phone flat, away from magnets and metal.</Text>
+            ) : note === 'calibrating' ? (
+              <Text variant="footnote" maxFontSizeMultiplier={FIXED_MAX_SCALE}>Move your phone in a figure 8 a few times to calibrate it. Keep away from magnets and metal.</Text>
+            ) : note === 'unsure' ? (
+              <Text variant="footnote" maxFontSizeMultiplier={FIXED_MAX_SCALE}>The compass is a little unsure. Move your phone in a figure 8 to sharpen it.</Text>
+            ) : null}
+          </NoteCard>
+        </View>
       </View>
       <LocationSheet visible={locationSheetOpen} onClose={() => setLocationSheetOpen(false)} />
     </View>
@@ -579,58 +418,21 @@ export default function QiblaScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: c.bg },
-  hero: { paddingTop: space.lg },
-  eyebrowRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xs, marginBottom: space.xs },
-  eyebrow: { ...textStyle('caption'), textTransform: 'uppercase', flexShrink: 1 },
+  container: { flex: 1 },
+  chrome: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: space.md },
+  skyButton: { height: TOUCH_TARGET, paddingHorizontal: space.lg, borderRadius: radius.pill },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 },
+  metaLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: space.md },
+  shrink: { flexShrink: 1 },
+  flex: { flex: 1 },
+  center: { textAlign: 'center' },
   subRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  subText: { flexShrink: 1 },
-  heroText: { ...textStyle('hero'), color: c.skyText },
-  heroSub: { ...textStyle('title2'), color: c.skyText },
   middle: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  foot: { gap: space.md },
-  noteBlock: { minHeight: 0 },
-
-  dialWrap: { width: DIAL + 24, height: DIAL + 24, alignItems: 'center', justifyContent: 'center' },
-  // Concentric with the dial border (the rose is a child of `dial`, so no offset).
-  fill: { position: 'absolute', top: 0, left: 0, width: DIAL, height: DIAL },
-  lubber: {
-    position: 'absolute',
-    top: 0,
-    zIndex: 10,
-    width: 0,
-    height: 0,
-    borderLeftWidth: 9,
-    borderRightWidth: 9,
-    borderTopWidth: 16,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
-  },
-  dial: {
-    width: DIAL,
-    height: DIAL,
-    borderRadius: R,
-    borderWidth: 1,
-    borderColor: c.skyHairline,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  crossV: { position: 'absolute', width: 1, height: DIAL - 8, backgroundColor: c.hairline },
-  crossH: { position: 'absolute', height: 1, width: DIAL - 8, backgroundColor: c.hairline },
-  markLetter: { ...textStyle('headline'), color: c.skyText },
-  markNumber: { ...textStyle('caption'), color: c.skyTextSecondary },
-  kaabaBox: { width: KAABA_SIZE, height: KAABA_SIZE },
-  kaaba: { width: KAABA_SIZE, height: KAABA_SIZE, resizeMode: 'contain' },
-  kaabaLocked: { position: 'absolute', top: 0, left: 0, width: KAABA_SIZE, height: KAABA_SIZE, resizeMode: 'contain' },
-  // Aligned ring overlay: same circle as the dial, accent, fades in (the base hairline ring never changes width).
-  ring: { position: 'absolute', top: -1, left: -1, width: DIAL, height: DIAL, borderRadius: R, borderWidth: 2, borderColor: c.accent },
-  // Second copy of an element stacked exactly on the first (crossfaded with opacity).
-  stack: { position: 'absolute', top: 0, left: 0, right: 0 },
-  readout: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
-  readoutDeg: { ...textStyle('hero'), color: c.skyText, width: 190, textAlign: 'center' },
-  readoutCard: { ...textStyle('subhead'), color: c.textSecondary },
-
+  foot: { height: NOTE_RESERVE },
+  // The note grows up from the foot (over the compass's own margin) rather than pushing anything.
+  noteAnchor: { position: 'absolute', bottom: 0 },
+  note: { borderCurve: 'continuous' },
+  noteRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   errorState: { alignItems: 'center', justifyContent: 'center', gap: space.lg },
-  errorActions: { flexDirection: 'row', gap: space.md },
-  infoText: { ...textStyle('subhead'), color: c.textSecondary, textAlign: 'center' },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.md },
 });

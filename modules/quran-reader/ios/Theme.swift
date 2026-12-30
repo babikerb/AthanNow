@@ -73,6 +73,33 @@ enum Theme {
     static let endLight = Theme.color(0xA33F3FFF)
     static let endDark = Theme.color(0xE08A8AFF)
     static let markerLabel = Theme.color(0xF6EFDCFF)
+
+    /// The reader's own page colours, drawn when the app sends none: a page, its text in each tone,
+    /// quieter text, recited words, and the surah band's lines, fill and ornament.
+    struct ReaderPage {
+      let background: Color
+      let standard: Color
+      let soft: Color
+      let warm: Color
+      let quiet: Color
+      let recited: Color
+      let frame: Color
+      let band: Color
+      let ornament: Color
+      let dark: Bool
+      /// The text in a tone: "soft", "warm", or standard for anything else.
+      func ink(_ tone: String) -> Color {
+        switch tone {
+        case "soft": return soft
+        case "warm": return warm
+        default: return standard
+        }
+      }
+    }
+    static let night = ReaderPage(background: Theme.color(0x000000FF), standard: Theme.color(0xF4F3F8FF), soft: Theme.color(0xC9C6D3FF), warm: Theme.color(0xF1E3C8FF), quiet: Theme.color(0x6E6A7CFF), recited: Theme.color(0xC9C0F7FF), frame: Theme.color(0x6B6779FF), band: Theme.color(0x1C1B22FF), ornament: Theme.color(0x8C889BFF), dark: true)
+    static let charcoal = ReaderPage(background: Theme.color(0x1C1C1FFF), standard: Theme.color(0xF4F3F8FF), soft: Theme.color(0xC9C6D3FF), warm: Theme.color(0xF1E3C8FF), quiet: Theme.color(0x6E6A7CFF), recited: Theme.color(0xC9C0F7FF), frame: Theme.color(0x6B6779FF), band: Theme.color(0x2A2930FF), ornament: Theme.color(0x8C889BFF), dark: true)
+    static let sepia = ReaderPage(background: Theme.color(0xF4ECD8FF), standard: Theme.color(0x2B2118FF), soft: Theme.color(0x5E5244FF), warm: Theme.color(0x4A3220FF), quiet: Theme.color(0xA79A82FF), recited: Theme.color(0x4A3F9AFF), frame: Theme.color(0xC6B795FF), band: Theme.color(0xEADFC4FF), ornament: Theme.color(0x9C8A63FF), dark: false)
+    static let paper = ReaderPage(background: Theme.color(0xF8F8FCFF), standard: Theme.color(0x1D1B26FF), soft: Theme.color(0x4A4756FF), warm: Theme.color(0x3B2A1EFF), quiet: Theme.color(0xA6A2B4FF), recited: Theme.color(0x4A3F9AFF), frame: Theme.color(0xB3AFC3FF), band: Theme.color(0xECEAF3FF), ornament: Theme.color(0x8F8AA3FF), dark: false)
   }
 
   /// The letters a tajweed rule colours, on a light page and a dark one.

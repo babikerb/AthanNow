@@ -6,7 +6,7 @@ import type { SFSymbol } from 'sf-symbols-typescript';
 import { Glass, GlassButton } from './Glass';
 import { PressableScale } from './PressableScale';
 import { useTheme } from './theme';
-import { radius, space } from '../theme/theme';
+import { radius, space, type } from '../theme/theme';
 
 /** Apple's minimum touch target: every icon control is at least this big to tap. */
 export const TOUCH_TARGET = 44;
@@ -19,7 +19,7 @@ export function IconTarget({ children }: { children: React.ReactNode }) {
 /** The symbol inside a round glass button, the same size everywhere. */
 function Glyph({ name, accent, disabled }: { name: SFSymbol; accent?: boolean; disabled?: boolean }) {
   const t = useTheme();
-  return <SymbolView name={name} size={17} weight="semibold" tintColor={accent ? t.c.onAccent : disabled ? t.c.glyphQuiet : t.c.text} style={{ width: space.xl, height: space.xl }} />;
+  return <SymbolView name={name} size={type.scale.body.size} weight="semibold" tintColor={accent ? t.c.onAccent : disabled ? t.c.glyphQuiet : t.c.text} style={{ width: space.xl, height: space.xl }} />;
 }
 
 /**
@@ -65,7 +65,7 @@ export function IconButton({
   const accent = tint === 'accent' && !disabled;
   if (plain) {
     return (
-      <PressableScale haptic="select" onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled }}>
+      <PressableScale onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled }}>
         <IconTarget>
           <Glyph name={name} disabled={disabled} />
         </IconTarget>

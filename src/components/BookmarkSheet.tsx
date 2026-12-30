@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import React from 'react';
-import { Alert, ScrollView, View } from 'react-native';
+import { Alert, ScrollView, type StyleProp, View, type ViewStyle } from 'react-native';
 
 import { getSurah } from '../data/surahs';
 import { SwipeList } from '../design/SwipeList';
@@ -82,19 +82,30 @@ export function BookmarkList({ bookmarks, onOpen, onRemove, onRename }: { bookma
   );
 }
 
+/** The glyph an empty list shows over its words: one size, one quiet colour, everywhere. */
+export const EMPTY_GLYPH_SIZE = space.xxl + space.xs;
+
+/** No bookmarks yet: the ribbon, and how to save one. */
+export function NoBookmarks({ style }: { style?: StyleProp<ViewStyle> }) {
+  const t = useTheme();
+  return (
+    <View style={[{ alignItems: 'center', gap: t.spacing.sm }, style]}>
+      <SymbolView name="bookmark.fill" size={EMPTY_GLYPH_SIZE} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
+      <Text variant="headline">No bookmarks yet</Text>
+      <Text variant="subhead" color="textSecondary" style={{ textAlign: 'center' }}>
+        Tap the bookmark on a page to save your place.
+      </Text>
+    </View>
+  );
+}
+
 /** Your bookmarks, most recent first, each opening its page. */
 function BookmarkSheetBody({ visible, onClose, bookmarks, onSelect, onRemove, onRename }: BookmarkSheetProps) {
   const t = useTheme();
   return (
     <Sheet visible={visible} onClose={onClose} title="Bookmarks" subtitle={bookmarks.length ? `${bookmarks.length} saved` : undefined}>
       {bookmarks.length === 0 ? (
-        <View style={{ alignItems: 'center', gap: t.spacing.sm, paddingTop: t.spacing.xxxl, paddingHorizontal: t.spacing.xxxl }}>
-          <SymbolView name="bookmark.fill" size={28} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
-          <Text variant="headline">No bookmarks yet</Text>
-          <Text variant="subhead" color="textSecondary" style={{ textAlign: 'center' }}>
-            Tap the bookmark on a page to save your place.
-          </Text>
-        </View>
+        <NoBookmarks style={{ paddingTop: t.spacing.xxxl, paddingHorizontal: t.spacing.xxxl }} />
       ) : (
         <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: t.spacing.huge }}>
           <BookmarkList

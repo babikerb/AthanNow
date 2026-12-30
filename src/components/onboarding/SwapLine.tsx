@@ -10,13 +10,15 @@ interface Props<K extends string> {
   color: string;
   variant: TypeVariant;
   maxFontSizeMultiplier: number;
+  /** Tabular figures (a distance, a time), so digits don't shift as the line changes. */
+  tabular?: boolean;
 }
 
 /**
  * One line of words that crossfades between a few set sentences. All of them are laid over each
  * other, with the longest holding the height, so a swap never moves anything around it.
  */
-export function SwapLine<K extends string>({ lines, current, color, variant, maxFontSizeMultiplier }: Props<K>) {
+export function SwapLine<K extends string>({ lines, current, color, variant, maxFontSizeMultiplier, tabular }: Props<K>) {
   const t = useTheme();
   const keys = Object.keys(lines) as K[];
   const values = useRef(new Map<K, Animated.Value>()).current;
@@ -39,7 +41,7 @@ export function SwapLine<K extends string>({ lines, current, color, variant, max
 
   const longest = keys.reduce((a, b) => (lines[b].length > lines[a].length ? b : a), keys[0]);
   const text = (s: string) => (
-    <Text variant={variant} maxFontSizeMultiplier={maxFontSizeMultiplier} style={{ color }}>
+    <Text variant={variant} maxFontSizeMultiplier={maxFontSizeMultiplier} style={[{ color }, tabular && styles.tabular]}>
       {s}
     </Text>
   );
@@ -64,4 +66,5 @@ export function SwapLine<K extends string>({ lines, current, color, variant, max
 
 const styles = StyleSheet.create({
   hold: { opacity: 0 },
+  tabular: { fontVariant: ['tabular-nums'] },
 });

@@ -2,14 +2,18 @@ import { DatePicker, Host } from '@expo/ui/swift-ui';
 import { labelsHidden } from '@expo/ui/swift-ui/modifiers';
 import { SymbolView } from 'expo-symbols';
 import React from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { Divider } from './Divider';
 import { PressableScale } from './PressableScale';
 import { Text } from './Text';
 import { useTheme } from './theme';
-import { palette, radius, space } from '../theme/theme';
+import { Toggle } from './Toggle';
+import { palette, radius, space, TOUCH_TARGET, type } from '../theme/theme';
+
+/** From this text size up, a row's value goes under its title (and wraps) rather than being cut short. */
+const STACK_FONT_SCALE = 1.5;
 
 /** An icon tile's side: a little under the row's text height and padding, as the Settings app's. */
 const TILE = space.xxxl - space.xxs;
@@ -23,7 +27,7 @@ export function SectionHeader({ title, action, onAction }: { title: string; acti
         {title}
       </Text>
       {action ? (
-        <PressableScale onPress={onAction} haptic="select" hitSlop={12} accessibilityRole="button" accessibilityLabel={action}>
+        <PressableScale onPress={onAction} hitSlop={12} accessibilityRole="button" accessibilityLabel={action}>
           <Text variant="footnote" color="textSecondary">
             {action}
           </Text>
@@ -87,10 +91,17 @@ export interface ListRowProps {
 /** 44pt minimum row: optional leading SF Symbol, title/subtitle, value and chevron. */
 export function ListRow({ title, subtitle, icon, tile, leading, value, accessory, onPress, destructive, selected, expanded, accessibilityHint }: ListRowProps) {
   const t = useTheme();
+  const { fontScale } = useWindowDimensions();
+  // At the largest text sizes the value sits under the title, left-aligned and wrapping.
+  const stack = !!value && !accessory && fontScale >= STACK_FONT_SCALE;
+  // A switch at the end: VoiceOver reads the row as the switch alone, its title as the switch's label
+  // and its line under as the hint, rather than the words and then the switch again.
+  const toggle = React.isValidElement<React.ComponentProps<typeof Toggle>>(accessory) && accessory.type === Toggle ? accessory : null;
+  const end = toggle ? React.cloneElement(toggle, { label: toggle.props.label || title, hint: toggle.props.hint ?? subtitle }) : accessory;
   const body = (pressed: boolean) => (
     <View
       style={{
-        minHeight: 44,
+        minHeight: TOUCH_TARGET,
         paddingHorizontal: t.spacing.lg,
         paddingVertical: space.md,
         flexDirection: 'row',
@@ -102,12 +113,16 @@ export function ListRow({ title, subtitle, icon, tile, leading, value, accessory
       {leading}
       {icon && tile ? (
         <View style={{ width: TILE, height: TILE, borderRadius: radius.sm, borderCurve: 'continuous', backgroundColor: tile, alignItems: 'center', justifyContent: 'center' }}>
-          <SymbolView name={icon} size={17} weight="medium" tintColor={palette.tiles.glyph} style={{ width: space.xl, height: space.xl }} />
+          <SymbolView name={icon} size={type.scale.body.size} weight="medium" tintColor={palette.tiles.glyph} style={{ width: space.xl, height: space.xl }} />
         </View>
-      ) : icon ? <SymbolView name={icon} size={20} type="hierarchical" tintColor={destructive ? t.c.danger : t.c.textSecondary} style={{ width: 24, height: 24 }} /> : null}
+      ) : icon ? <SymbolView name={icon} size={type.scale.title3.size} type="hierarchical" tintColor={destructive ? t.c.danger : t.c.textSecondary} style={{ width: space.xxl, height: space.xxl }} /> : null}
       {/* With a value beside it, the title keeps its words whole and the value gives way (shortened at
           its end), as the Settings app's rows do. */}
-      <View style={value && !accessory ? { flexShrink: 0, maxWidth: '65%' } : { flex: 1 }}>
+      <View
+        style={value && !accessory && !stack ? { flexShrink: 0, maxWidth: '65%' } : { flex: 1 }}
+        accessibilityElementsHidden={!!toggle}
+        importantForAccessibility={toggle ? 'no-hide-descendants' : 'auto'}
+      >
         <Text variant="body" color={destructive ? 'danger' : 'text'}>
           {title}
         </Text>
@@ -116,15 +131,20 @@ export function ListRow({ title, subtitle, icon, tile, leading, value, accessory
             {subtitle}
           </Text>
         ) : null}
+        {stack ? (
+          <Text variant="body" color="textSecondary">
+            {value}
+          </Text>
+        ) : null}
       </View>
-      {accessory ?? (
+      {end ?? (
         <>
-          {value ? (
+          {value && !stack ? (
             <Text variant="body" color="textSecondary" numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>
               {value}
             </Text>
           ) : null}
-          {onPress ? <SymbolView name="chevron.right" size={13} weight="semibold" tintColor={t.c.glyphQuiet} /> : null}
+          {onPress ? <SymbolView name="chevron.right" size={type.scale.footnote.size} weight="semibold" tintColor={t.c.glyphQuiet} /> : null}
         </>
       )}
     </View>
@@ -134,7 +154,8 @@ export function ListRow({ title, subtitle, icon, tile, leading, value, accessory
     <PressableScale
       onPress={onPress}
       scaleTo={1}
-      haptic="select"
+      // A row that goes somewhere is quiet, as the system's lists are; a choice in a picker ticks.
+      haptic={selected !== undefined ? 'select' : 'none'}
       accessibilityRole="button"
       accessibilityLabel={[title, subtitle, value].filter(Boolean).join(', ')}
       accessibilityHint={accessibilityHint}
@@ -152,7 +173,7 @@ export function ListRow({ title, subtitle, icon, tile, leading, value, accessory
 export function TimeRow({ title, value, onChange }: { title: string; value: Date; onChange: (date: Date) => void }) {
   const t = useTheme();
   return (
-    <View style={{ minHeight: 44, paddingHorizontal: t.spacing.lg, paddingVertical: space.sm, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md }}>
+    <View style={{ minHeight: TOUCH_TARGET, paddingHorizontal: t.spacing.lg, paddingVertical: space.sm, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md }}>
       <Text variant="body" style={{ flex: 1 }}>
         {title}
       </Text>

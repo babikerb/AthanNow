@@ -40,10 +40,10 @@ export function Card({
   );
 }
 
-/** The small uppercase line that heads a card or a group: quiet, tracked out. */
+/** The small line that heads a card or a group: quiet, in sentence case, a touch heavier. */
 export function Caption({ children, header, style }: { children: React.ReactNode; header?: boolean; style?: StyleProp<ViewStyle> }) {
   return (
-    <Text variant="caption" color="textSecondary" header={header} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[{ textTransform: 'uppercase', letterSpacing: 0.8 }, style as object]}>
+    <Text variant="caption" color="textSecondary" header={header} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[{ fontWeight: '600' }, style as object]}>
       {children}
     </Text>
   );

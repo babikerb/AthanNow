@@ -256,7 +256,7 @@ export function useQuranSearch({ active, initialQuery, onClose, currentSurahId, 
       sections.length || searching
         ? null
         : failed
-          ? { title: 'Search needs a connection the first time', symbol: 'wifi.slash', message: 'Ayah search downloads the Quran once, then works offline.' }
+          ? { title: 'Ayah search needs the internet once', symbol: 'wifi.slash', message: "It downloads the Quran's text one time, then works offline. Surah names, pages and 2:255 work now." }
           : { title: 'Nothing found', symbol: 'magnifyingglass', message: 'Try a surah name, a reference like 2:255, a page, or another word.' };
     // One heading, "Results", over the first group; no counts, and none over the rest.
     const titled = sections.map((x, i) => ({ ...x, title: i === 0 ? 'Results' : '' }));

@@ -1,21 +1,37 @@
 import { SymbolView } from 'expo-symbols';
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, Easing, PanResponder, StyleSheet, View } from 'react-native';
+import { Animated, PanResponder, StyleSheet, View } from 'react-native';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { IconTarget } from '../../design/IconButton';
 import { PressableScale } from '../../design/PressableScale';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
-import { radius, space, TOUCH_TARGET } from '../../theme/theme';
+import { radius, space, TOUCH_TARGET, type as typeScale } from '../../theme/theme';
 
-/** The thin bar of how far along: a 2 point track in the sky's tone, filled in its text tone. */
+// The bar's fill moving on: a little firmer than the words' own spring.
+const BAR_SPRING = { damping: 24, stiffness: 180, mass: 1 };
+// Symbol sizes, from the type scale: the back chevron and the radio, then the check beside a row's own control.
+const GLYPH = typeScale.scale.title3.size;
+const CHECK = typeScale.scale.headline.size;
+
+/**
+ * The thin bar of how far along: a 2 point track in the sky's tone, filled in its text tone. It
+ * fills from nothing when it first appears, and springs on as each step leaves (at once under
+ * Reduce Motion).
+ */
 export function ProgressBar({ step, total, track, fill }: { step: number; total: number; track: string; fill: string }) {
   const t = useTheme();
-  const v = useRef(new Animated.Value(step / total)).current;
+  const v = useRef(new Animated.Value(t.reduceMotion ? step / total : 0)).current;
   useEffect(() => {
-    Animated.timing(v, { toValue: step / total, duration: t.reduceMotion ? 0 : t.motion.duration.emphasis, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-  }, [step, total, v, t.reduceMotion, t.motion.duration.emphasis]);
+    if (t.reduceMotion) {
+      v.setValue(step / total);
+      return;
+    }
+    const run = Animated.spring(v, { toValue: step / total, ...BAR_SPRING, useNativeDriver: true });
+    run.start();
+    return () => run.stop();
+  }, [step, total, v, t.reduceMotion]);
   return (
     <View
       accessible
@@ -34,7 +50,7 @@ export function BackButton({ onPress, color }: { onPress: () => void; color: str
   return (
     <PressableScale haptic="select" onPress={onPress} accessibilityRole="button" accessibilityLabel="Back" hitSlop={space.xs}>
       <IconTarget>
-        <SymbolView name="chevron.left" size={20} weight="semibold" tintColor={color} style={styles.glyph} />
+        <SymbolView name="chevron.left" size={GLYPH} weight="semibold" tintColor={color} style={styles.glyph} />
       </IconTarget>
     </PressableScale>
   );
@@ -65,9 +81,10 @@ export function TextAction({ label, onPress, color, hint, inline }: { label: str
 }
 
 /**
- * One choice on the sky: a radio glyph, the words, and an optional time at the end. The chosen one
- * sits on the sky's veil. A row led by its own control (a preview's play) has no radio: the veil and
- * a check at the end mark the choice, and VoiceOver reaches the control as the row's action.
+ * One choice on the sky: a radio glyph, the words, and an optional time at the end (title3, tabular
+ * figures). The chosen one sits on the sky's veil, its mark in the step's one accent. A row led by
+ * its own control (a preview's play) has no radio: the veil and a check at the end mark the choice,
+ * and VoiceOver reaches the control as the row's action.
  */
 export function ChoiceRow({
   title,
@@ -79,6 +96,7 @@ export function ChoiceRow({
   onPress,
   tone,
   veil,
+  accent,
   hint,
   compact,
 }: {
@@ -92,10 +110,13 @@ export function ChoiceRow({
   onPress: () => void;
   tone: { text: string; secondary: string };
   veil: string;
+  /** The chosen mark's colour (the step's one accent); the text tone without it. */
+  accent?: string;
   hint?: string;
   compact?: boolean;
 }) {
   const icon: SFSymbol = selected ? 'checkmark.circle.fill' : 'circle';
+  const mark = accent ?? tone.text;
   return (
     <PressableScale
       haptic="select"
@@ -117,7 +138,7 @@ export function ChoiceRow({
       scaleTo={0.985}
     >
       <View style={[styles.choice, compact && styles.choiceCompact, { backgroundColor: selected ? veil : 'transparent' }]}>
-        {leading ?? <SymbolView name={icon} size={22} tintColor={selected ? tone.text : tone.secondary} style={styles.radio} />}
+        {leading ?? <SymbolView name={icon} size={GLYPH} tintColor={selected ? mark : tone.secondary} style={styles.radio} />}
         <View style={styles.choiceText}>
           <Text variant="headline" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ color: tone.text }}>
             {title}
@@ -129,12 +150,12 @@ export function ChoiceRow({
           ) : null}
         </View>
         {trailing ? (
-          <Text variant="headline" maxFontSizeMultiplier={1.2} style={{ color: tone.text, fontVariant: ['tabular-nums'] }}>
+          <Text variant="title3" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ color: tone.text, fontVariant: ['tabular-nums'] }}>
             {trailing}
           </Text>
         ) : null}
         {leading ? (
-          <View style={styles.radio}>{selected ? <SymbolView name="checkmark" size={17} weight="semibold" tintColor={tone.text} style={styles.radio} /> : null}</View>
+          <View style={styles.radio}>{selected ? <SymbolView name="checkmark" size={CHECK} weight="semibold" tintColor={mark} style={styles.radio} /> : null}</View>
         ) : null}
       </View>
     </PressableScale>

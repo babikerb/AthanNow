@@ -19,7 +19,7 @@ const OPENS_SURAH = new Set(PAGES.filter((p) => firstAyahOnPage(p)?.ayah === 1))
 const Tile = memo(function Tile({ page, current, onPress }: { page: number; current: boolean; onPress: (p: number) => void }) {
   const t = useTheme();
   return (
-    <PressableScale scaleTo={0.9} onPress={() => onPress(page)} accessibilityRole="button" accessibilityLabel={`Page ${page}`} accessibilityState={{ selected: current }}>
+    <PressableScale scaleTo={0.9} haptic="select" onPress={() => onPress(page)} accessibilityRole="button" accessibilityLabel={`Page ${page}`} accessibilityState={{ selected: current }}>
       <View style={{ width: TILE, height: STRIP, alignItems: 'center', justifyContent: 'center' }}>
         <View
           style={{

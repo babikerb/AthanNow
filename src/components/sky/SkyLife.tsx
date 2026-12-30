@@ -35,6 +35,8 @@ interface Props {
   layer?: 'all' | 'sky' | 'ground';
   /** Changes when a prayer comes in by day: a flock lifts off the hills and crosses the sky. */
   arrival?: number;
+  /** Hold everything still (as under Reduce Motion), e.g. while the sky is hidden. */
+  still?: boolean;
 }
 
 /**
@@ -49,7 +51,7 @@ interface Props {
  * on (and go off) one by one. Every animation runs on the native driver. With Reduce Motion they hold still (lights and mist
  * still show), and nothing moves while Home is off screen.
  */
-function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, windowsLit, blend, weather, layer = 'all', arrival = 0 }: Props) {
+function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, windowsLit, blend, weather, layer = 'all', arrival = 0, still: hold = false }: Props) {
   const scene = SCENES[period];
   const next = blend ? SCENES[blend.to] : scene;
   const k = blend ? blend.k : 0;
@@ -57,7 +59,7 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, window
   const weight = (a: boolean, b: boolean, at = k) => lerp(a ? 1 : 0, b ? 1 : 0, at);
   const { reduceMotion } = useTheme();
   const focused = useFocusedSafe();
-  const still = reduceMotion || !focused;
+  const still = reduceMotion || !focused || hold;
   const starCount = Math.max(scene.stars, next.stars);
   const stars = useMemo(() => starPoints(starCount, width, height, clearTop, groundLift), [starCount, width, height, clearTop, groundLift]);
   // Cloud and fog hide the stars as they would.

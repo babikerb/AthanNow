@@ -47,6 +47,22 @@ interface Props {
   blend?: SkyBlend | null;
   /** The moon's phase (default: today's, seen from the north). */
   moon?: MoonPhase;
+  /**
+   * Full layout: hold the stars, clouds, birds and weather still (default false). For a sky kept
+   * mounted but out of sight, so its loops stop running.
+   */
+  still?: boolean;
+  /**
+   * Full layout: draw the sun and moon on a layer of their own, moved by this (pt, native-driven
+   * values welcome) on the sky on show. Lets a caller glide them without redrawing the sky.
+   */
+  sunShift?: { x: Animated.Value | Animated.AnimatedInterpolation<number> | number; y: Animated.Value | Animated.AnimatedInterpolation<number> | number };
+}
+
+/** What a sky draws its sun and moon from; a sky being left keeps its own. */
+interface Lit {
+  arc?: number;
+  lights?: SkyLights;
 }
 
 // What is left of a fade whose colours had to stop short for the text.
@@ -60,6 +76,8 @@ interface Layer {
   left?: SkyBlend | null;
   /** Finishing a fade: its windows are already lit. */
   arrived?: boolean;
+  /** Set on a layer being left: the sun and moon it had, so they stay put while it fades. */
+  lit?: Lit;
 }
 
 /**
@@ -67,7 +85,7 @@ interface Layer {
  * next sky in place, so the prayer itself passes without a change. A period change with no blend behind it crossfades
  * the whole illustration once (shortened under Reduce Motion) and snaps if the app has just resumed.
  */
-function SkyScene({ period, width, height, clearTop, layout, zone, arc, lights, weather, arrival, groundLift, instant, fadeMs, windowsLit, blend, moon }: Props) {
+function SkyScene({ period, width, height, clearTop, layout, zone, arc, lights, weather, arrival, groundLift, instant, fadeMs, windowsLit, blend, moon, still, sunShift }: Props) {
   const { motion, reduceMotion } = useTheme();
   const recentlyResumed = useResumeSnap();
   const nextId = useRef(1);
@@ -83,6 +101,9 @@ function SkyScene({ period, width, height, clearTop, layout, zone, arc, lights, 
   useEffect(() => {
     if (shown.current === period) lastBlend.current = blend ?? null;
   });
+  // The sun and moon last drawn for the sky on show, likewise kept for a sky being left.
+  const lastLit = useRef<Lit>({ arc, lights });
+  const litBefore = lastLit.current;
 
   useEffect(() => () => layersRef.current.forEach((l) => l.v.stopAnimation()), []);
 
@@ -90,6 +111,7 @@ function SkyScene({ period, width, height, clearTop, layout, zone, arc, lights, 
     if (period === shown.current) return;
     const was = shown.current;
     const from = lastBlend.current;
+    const lit = lastLit.current;
     shown.current = period;
     lastBlend.current = blend ?? null;
     const arriving = from?.to === period && from.k > 0.9;
@@ -105,7 +127,7 @@ function SkyScene({ period, width, height, clearTop, layout, zone, arc, lights, 
     }
     // The new scene fades in over the old one, which stays opaque underneath so nothing flashes through.
     const layer: Layer = { id: nextId.current++, period, v: new Animated.Value(0), arrived: arriving };
-    setLayers([...layersRef.current.slice(-1).map((l) => ({ ...l, left: from })), layer]);
+    setLayers([...layersRef.current.slice(-1).map((l) => ({ ...l, left: from, lit: l.lit ?? lit })), layer]);
     Animated.timing(layer.v, {
       toValue: 1,
       duration: reduceMotion ? motion.duration.reducedFade : arriving ? FINISH_MS : fadeMs ?? motion.duration.skyCrossfade,
@@ -117,19 +139,34 @@ function SkyScene({ period, width, height, clearTop, layout, zone, arc, lights, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [period]);
 
+  // After the period effect, so a sky being left above still has the sun it was drawn with.
+  useEffect(() => {
+    lastLit.current = { arc, lights };
+  });
+
   return (
     <View style={{ width, height }} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {layers.map((l) => {
         // A layer still on the previous period (leaving, or about to be moved on) keeps the fade it had reached.
-        const at = l.period === period ? blend : l.left ?? reached;
+        const current = l.period === period;
+        const at = current ? blend : l.left ?? reached;
+        // Its own sun and moon too: a new step's arc never moves the sky it is leaving.
+        const own = l.lit ?? (current ? { arc, lights } : litBefore);
+        const shift = sunShift && current && l === layers[layers.length - 1] ? sunShift : null;
         return (
           <Animated.View key={l.id} style={[StyleSheet.absoluteFill, { opacity: l.v }]}>
             {layout === 'full' ? (
               <>
                 {/* The sky, its sun and moon, stars, clouds and birds, shifting with the phone's tilt. */}
                 <TiltView amount={reduceMotion ? 0 : TILT} style={StyleSheet.absoluteFill}>
-                  <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} arc={arc} lights={lights} weather={weather} groundLift={groundLift} blend={at} moon={today} part="sky" bleed={BLEED} />
-                  <SkyLife layer="sky" period={l.period} width={width} height={height} clearTop={clearTop ?? 0} groundLift={groundLift ?? 0} zone={zone} blend={at} weather={weather} />
+                  <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} arc={own.arc} lights={own.lights} weather={weather} groundLift={groundLift} blend={at} moon={today} part="sky" bodies={!sunShift} bleed={BLEED} />
+                  {sunShift ? (
+                    // The sun and moon alone, so a glide moves this layer on the native side and redraws nothing.
+                    <Animated.View style={[StyleSheet.absoluteFill, shift && { transform: [{ translateX: shift.x }, { translateY: shift.y }] }]}>
+                      <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} arc={own.arc} lights={own.lights} weather={weather} groundLift={groundLift} blend={at} moon={today} part="bodies" bleed={BLEED} />
+                    </Animated.View>
+                  ) : null}
+                  <SkyLife layer="sky" period={l.period} width={width} height={height} clearTop={clearTop ?? 0} groundLift={groundLift ?? 0} zone={zone} blend={at} weather={weather} still={still} />
                 </TiltView>
                 {/* The hills and the skyline in front, still, with the weather falling over them. */}
                 <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} groundLift={groundLift} blend={at} moon={today} part="ground" />
@@ -145,10 +182,11 @@ function SkyScene({ period, width, height, clearTop, layout, zone, arc, lights, 
                   blend={at}
                   weather={weather}
                   arrival={arrival}
+                  still={still}
                 />
               </>
             ) : (
-              <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout={layout} zone={zone} arc={arc} groundLift={groundLift} blend={at} moon={today} />
+              <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout={layout} zone={zone} arc={own.arc} groundLift={groundLift} blend={at} moon={today} />
             )}
           </Animated.View>
         );

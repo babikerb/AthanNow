@@ -2,7 +2,8 @@ import React from 'react';
 import { Animated, RefreshControl, ScrollView, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useTabBarClearance } from '../hooks/useTabBarHeight';
+import { EdgeFade } from '../components/quran/EdgeFade';
+import { useTabBarClearance, useTabBarHeight } from '../hooks/useTabBarHeight';
 import { ScreenHeader, useHeaderScroll, type HeaderAction } from './ScreenHeader';
 import { Text } from './Text';
 import { useTheme } from './theme';
@@ -32,10 +33,15 @@ export function ScreenContainer({ title, subtitle, right, actions, scroll = true
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const tabBarClear = useTabBarClearance();
+  const tabBarHeight = useTabBarHeight();
   const { width } = useWindowDimensions();
   const gutter = width <= 375 ? t.spacing.lg : t.spacing.xl; // 16 on SE-width, 20 otherwise
   const bottom = tabBarInset ? tabBarClear : insets.bottom + t.spacing.xxl;
   const header_ = useHeaderScroll();
+  // Over a tab bar, the content fades into the page's ground as it runs under the floating bar
+  // (functional, as the reader's edge fade), and the scroll bar stops above it.
+  const fade = tabBarInset ? <EdgeFade edge="bottom" height={tabBarHeight + t.spacing.xxl} solid={0} color={t.c.bg} /> : null;
+  const indicator = tabBarInset ? { bottom: tabBarHeight } : undefined;
 
   const header =
     title || right ? (
@@ -73,6 +79,7 @@ export function ScreenContainer({ title, subtitle, right, actions, scroll = true
           style={{ flex: 1 }}
           onScroll={header_.onScroll}
           scrollEventThrottle={16}
+          scrollIndicatorInsets={indicator}
           contentContainerStyle={[{ paddingHorizontal: gutter, paddingBottom: bottom }, contentStyle]}
           contentInsetAdjustmentBehavior="never"
           automaticallyAdjustKeyboardInsets
@@ -82,21 +89,26 @@ export function ScreenContainer({ title, subtitle, right, actions, scroll = true
         >
           {children}
         </Animated.ScrollView>
+        {fade}
       </View>
     );
   }
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: t.c.bg }}
-      contentContainerStyle={[pad, { paddingBottom: bottom }, contentStyle]}
-      contentInsetAdjustmentBehavior="never"
-      automaticallyAdjustKeyboardInsets
-      keyboardDismissMode="interactive"
-      keyboardShouldPersistTaps="handled"
-      refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={t.c.textSecondary} /> : undefined}
-    >
-      {header}
-      {children}
-    </ScrollView>
+    <View style={{ flex: 1, backgroundColor: t.c.bg }}>
+      <ScrollView
+        style={{ flex: 1, backgroundColor: t.c.bg }}
+        scrollIndicatorInsets={indicator}
+        contentContainerStyle={[pad, { paddingBottom: bottom }, contentStyle]}
+        contentInsetAdjustmentBehavior="never"
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+        refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={t.c.textSecondary} /> : undefined}
+      >
+        {header}
+        {children}
+      </ScrollView>
+      {fade}
+    </View>
   );
 }

@@ -485,13 +485,17 @@ struct SkySceneView: View {
 
 /// Home's sky as a whole widget's background, as Home's full layout draws it: the sky's gradient from
 /// top to bottom, its stars and clouds, the real sun or moon kept to the zone given (shares of the widget's
-/// width and height, clear of the text; nil for none), and the hills low along the bottom edge.
+/// width and height, clear of the text; nil for none). No hills: squeezed into a widget they read as an
+/// odd strip, so the sky runs to the bottom edge as Home's page does.
 struct SkyFullView: View {
   let period: String
   var fade: SkyFade? = nil
   var date: Date = Date()
   var lights: (sun: SkyLight, moon: SkyLight)? = nil
   var zone: CGRect? = nil
+  /// Where stars may show, as shares of the widget's width and height: the open sky clear of the text.
+  /// A star whose place falls outside every one of these is left out, so none ever lands on a word.
+  var open: [CGRect] = []
 
   var body: some View {
     GeometryReader { geo in
@@ -500,37 +504,39 @@ struct SkyFullView: View {
       let scene = SKY_SCENES[period] ?? SKY_SCENES["night"]!
       let next = fade.flatMap { SKY_SCENES[$0.to] }
       let k = next == nil ? 0 : fade!.k
-      // The hills (199 to 340 of the authored box) set into a low strip along the bottom.
-      let ground = min(h * 0.12, 28)
-      let sy = ground / 141
-      let tg = CGAffineTransform(translationX: 0, y: h - 340 * sy).scaledBy(x: w / 390, y: sy)
       ZStack {
         LinearGradient(stops: scene.full, startPoint: .top, endPoint: .bottom)
         if let next {
           // The next sky coming in over this one.
           LinearGradient(stops: next.full, startPoint: .top, endPoint: .bottom).opacity(k)
         }
-        stars(scene, w, h - ground).opacity(1 - k)
-        if let next { stars(next, w, h - ground).opacity(k) }
-        if scene.clouds { clouds(w, h - ground).opacity(next == nil || next!.clouds ? 1 : 1 - k) }
-        if let next, next.clouds, !scene.clouds { clouds(w, h - ground).opacity(k) }
+        stars(scene, w, h).opacity(1 - k)
+        if let next { stars(next, w, h).opacity(k) }
+        if scene.clouds { clouds(w, h).opacity(next == nil || next!.clouds ? 1 : 1 - k) }
+        if let next, next.clouds, !scene.clouds { clouds(w, h).opacity(k) }
         if let zone { bodies(scene, next, k, zone, w, h) }
-        hills(scene, tg).opacity(next != nil && next!.ridges.count != 3 ? 1 - k : 1)
-        if let next { hills(next, tg).opacity(k) }
-        front().applying(tg).fill(SKY_INK)
       }
     }
   }
 
-  /// The stars spread over the open sky, as Home spreads them between its text and the hills.
-  private func stars(_ scene: SkyScenePalette, _ w: CGFloat, _ sky: CGFloat) -> some View {
-    ZStack {
-      ForEach(0..<scene.stars, id: \\.self) { i in
+  /// Where a star of the field sits in a widget this size.
+  private func starPoint(_ st: (CGFloat, CGFloat, CGFloat, Double), _ w: CGFloat, _ h: CGFloat) -> CGPoint {
+    CGPoint(x: st.0 / 390 * w, y: 6 + (st.1 - 56) / 130 * h * 0.8)
+  }
+
+  /// The stars, only those that fall in the open sky (\`open\`), so they stay off the text.
+  private func stars(_ scene: SkyScenePalette, _ w: CGFloat, _ h: CGFloat) -> some View {
+    let areas = open.map { CGRect(x: $0.minX * w, y: $0.minY * h, width: $0.width * w, height: $0.height * h) }
+    let shown: [Int] = (0..<scene.stars).filter { i in
+      let p = starPoint(STAR_FIELD[i], w, h)
+      return areas.contains { $0.contains(p) }
+    }
+    return ZStack {
+      ForEach(shown, id: \\.self) { i in
         let st = STAR_FIELD[i]
-        let x = st.0 / 390 * w
-        let y = 6 + (st.1 - 56) / 130 * sky * 0.8
+        let p = starPoint(st, w, h)
         let r = st.2 * 0.8
-        Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
+        Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2))
           .fill(Color.white.opacity(st.3 * scene.starOpacity))
       }
     }
@@ -587,16 +593,6 @@ struct SkyFullView: View {
         Path(ellipseIn: CGRect(x: z.midX - r, y: z.midY - r, width: r * 2, height: r * 2)).fill(color)
       case let .crescent(_, _, _, color, _):
         moon.moonShape(z.midX, z.midY, r * 0.85).fill(color)
-      }
-    }
-  }
-
-  private func hills(_ scene: SkyScenePalette, _ t: CGAffineTransform) -> some View {
-    ZStack {
-      if scene.ridges.count == 3 {
-        ridgeFar().applying(t).fill(scene.ridges[0])
-        ridgeMid().applying(t).fill(scene.ridges[1])
-        ridgeNear().applying(t).fill(scene.ridges[2])
       }
     }
   }

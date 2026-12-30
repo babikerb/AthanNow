@@ -16,7 +16,7 @@ import { importantDateFor } from '../utils/islamicDates';
 import { getPrayerTimes } from '../utils/prayerEngine';
 import { smooth } from '../design/motion';
 import { formatClock, formatClockShort, formatDayHeading, localDayAnchor, ordinal } from '../utils/time';
-import { radius, space, textStyle } from '../theme/theme';
+import { radius, space, textStyle, TOUCH_TARGET } from '../theme/theme';
 
 const COLUMNS: { id: string; label: string }[] = [
   { id: 'fajr', label: 'Fajr' },
@@ -181,7 +181,7 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
       </View>}
 
       {/* Month switcher. */}
-      <View style={[styles.monthBar, { paddingHorizontal: gutter - 10 }]}>
+      <View style={[styles.monthBar, { paddingHorizontal: gutter - space.md }]}>
         <View style={styles.chevron}>
           <IconButton name="chevron.left" label="Previous month" onPress={() => goMonth(-1)} />
         </View>
@@ -234,13 +234,13 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
               {/* Two lines: the day (its date bold), then the Hijri date. */}
               <View style={styles.dateCol}>
                 <View style={styles.dateLine}>
-                  <Text variant="headline" color={r.isToday ? 'accentText' : 'text'} maxFontSizeMultiplier={1.2} style={styles.tabular}>
+                  <Text variant="headline" color="text" maxFontSizeMultiplier={1.2} style={styles.tabular}>
                     {r.date.getDate()}
                   </Text>
-                  <Text variant="caption2" color={r.isToday ? 'accentText' : 'textSecondary'} maxFontSizeMultiplier={1.2}>
+                  <Text variant="caption2" color="textSecondary" maxFontSizeMultiplier={1.2}>
                     {r.weekday}
                   </Text>
-                  {r.occasion && <View style={[styles.occasionDot, { backgroundColor: c.accent }]} />}
+                  {r.occasion && <View style={[styles.occasionDot, { backgroundColor: c.info }]} />}
                 </View>
                 <Text variant="caption2" color="textTertiary" numberOfLines={1} maxFontSizeMultiplier={1.2}>
                   {r.hijriShort} {r.hijriDay}
@@ -273,7 +273,7 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
             </Text>
             {occasions.map((r) => (
               <View key={r.date.toDateString()} style={styles.occasionRow}>
-                <View style={[styles.occasionDot, { backgroundColor: c.accent }]} />
+                <View style={[styles.occasionDot, { backgroundColor: c.info }]} />
                 <Text variant="subhead" style={styles.flexShrink}>
                   {r.occasion}
                 </Text>
@@ -296,7 +296,7 @@ const styles = StyleSheet.create({
   flexShrink: { flexShrink: 1 },
   titleBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: space.sm },
   monthBar: { flexDirection: 'row', alignItems: 'center', paddingBottom: space.sm },
-  chevron: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  chevron: { width: TOUCH_TARGET, height: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
   monthTitle: { flex: 1, alignItems: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
   headerRow: { paddingVertical: space.sm },

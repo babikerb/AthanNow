@@ -14,14 +14,18 @@ import { Text } from "../../design/Text";
 import { FadeIn, Skeleton, SkeletonGroup } from "../../design/Skeleton";
 import { useTheme } from "../../design/theme";
 import { type Bookmark } from "../../hooks/useBookmarks";
-import { BookmarkList, bookmarkTitle } from "../BookmarkSheet";
-import { useTabBarClearance } from "../../hooks/useTabBarHeight";
+import { BookmarkList, bookmarkTitle, NoBookmarks } from "../BookmarkSheet";
+import { useTabBarClearance, useTabBarHeight } from "../../hooks/useTabBarHeight";
 import { firstAyahOnPage, pageForAyah, surahsOnPage } from "../../quran/pageLayout";
 import type { QuranProgress } from "../../quran/useQuranProgress";
 import { useRecitation } from "../../recitation/RecitationProvider";
-import { arabicStyle, radius, space, TOUCH_TARGET } from "../../theme/theme";
+import { arabicStyle, radius, space, TOUCH_TARGET, type as typeScale } from "../../theme/theme";
+import { EdgeFade } from "./EdgeFade";
 import { JUZ_START } from "../../utils/mushaf";
 import { GoalRings } from "./GoalRings";
+
+/** The surah and juz numbers' column: wide enough for "114", right-aligned against the title. */
+const NUMBER_COLUMN = space.xxl;
 
 type Tab = "surah" | "juz" | "bookmarks";
 
@@ -73,6 +77,7 @@ function QuranHomeBody({
 }) {
   const t = useTheme();
   const tabBarClear = useTabBarClearance();
+  const tabBarHeight = useTabBarHeight();
   const { onScroll, scrolled } = useHeaderScroll();
   const { width } = useWindowDimensions();
   const gutter = width <= 375 ? t.spacing.lg : t.spacing.xl;
@@ -100,7 +105,7 @@ function QuranHomeBody({
           ...(hasSearchBar ? [] : [{ icon: "magnifyingglass", label: "Search the Quran", onPress: () => onSearch("") } as HeaderAction]),
           goal
             ? {
-                content: <GoalRings progress={[progress.fraction]} size={22} stroke={3} dark={dark} />,
+                content: <GoalRings progress={[progress.fraction]} size={space.xl + space.xxs} stroke={3} dark={dark} />,
                 label: "Goal",
                 hint: `${progress.done ? "Done today" : `${progress.readToday} of ${goal.pages} pages today`}. Opens your goal`,
                 onPress: onOpenGoals,
@@ -115,6 +120,7 @@ function QuranHomeBody({
         stickyHeaderIndices={[1]}
         contentContainerStyle={{ paddingBottom: tabBarClear }}
         contentInsetAdjustmentBehavior="never"
+        scrollIndicatorInsets={{ bottom: tabBarHeight }}
       >
         <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.xs, gap: t.spacing.md }}>
           <ContinueRow pageColors={pageColors} lastPage={lastPage} started={started} ready={ready} onContinue={onContinue} onOpenPage={onOpenPage} />
@@ -134,7 +140,7 @@ function QuranHomeBody({
           />
           {hasSearchBar ? (
             <SearchBar
-              placeholder={tab === "surah" ? "Surah, or words in an ayah" : tab === "juz" ? "Juz, or words in an ayah" : "Bookmarks"}
+              placeholder={tab === "bookmarks" ? "Bookmarks" : "Search the Quran"}
               tint={t.c.accentText}
               clearNonce={clearNonce}
               onChangeText={setTyped}
@@ -154,7 +160,7 @@ function QuranHomeBody({
               lay out (114 surahs) at the moment of the tap. */}
           <View style={{ display: tab === "surah" ? "flex" : "none" }}>
             {surahs.length ? (
-            <ListGroup dividerInset={t.spacing.lg + space.xxxl + t.spacing.md}>
+            <ListGroup dividerInset={t.spacing.lg + NUMBER_COLUMN + t.spacing.md}>
               {surahs.map((s) => (
                 <SurahRow key={s.id} surah={s} onOpen={onOpenSurah} />
               ))}
@@ -165,7 +171,7 @@ function QuranHomeBody({
           </View>
           <View style={{ display: tab === "juz" ? "flex" : "none" }}>
             {juzs.length ? (
-            <ListGroup dividerInset={t.spacing.lg + space.xxxl + t.spacing.md}>
+            <ListGroup dividerInset={t.spacing.lg + NUMBER_COLUMN + t.spacing.md}>
               {juzs.map((j) => (
                 <IndexRow
                   key={j.juz}
@@ -187,17 +193,13 @@ function QuranHomeBody({
           ) : query ? (
             <NoMatch what="bookmark" query={query} />
           ) : (
-            <View style={{ alignItems: "center", gap: t.spacing.sm, paddingVertical: t.spacing.xxxl, paddingHorizontal: t.spacing.xl }}>
-              <SymbolView name="bookmark.fill" size={28} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
-              <Text variant="headline">No bookmarks yet</Text>
-              <Text variant="subhead" color="textSecondary" style={{ textAlign: "center" }}>
-                Tap the bookmark on a page to save your place.
-              </Text>
-            </View>
+            <NoBookmarks style={{ paddingVertical: t.spacing.xxxl, paddingHorizontal: t.spacing.xl }} />
           )}
           </View>
         </View>
       </Animated.ScrollView>
+      {/* The list fades out under the floating tab bar rather than running behind it. */}
+      <EdgeFade edge="bottom" color={t.c.bg} height={tabBarHeight + space.xxl} solid={tabBarHeight} />
     </View>
   );
 }
@@ -242,7 +244,7 @@ function NoMatch({ what, query }: { what: string; query: string }) {
 /** The number before a row's title, as a quiet figure in a fixed column so the titles line up. */
 function RowNumber({ n }: { n: number }) {
   return (
-    <Text variant="subhead" color="textTertiary" style={{ width: space.xxxl, fontVariant: ["tabular-nums"] }}>
+    <Text variant="subhead" color="textTertiary" maxFontSizeMultiplier={1.3} style={{ minWidth: NUMBER_COLUMN, textAlign: "right", fontVariant: ["tabular-nums"] }}>
       {n}
     </Text>
   );
@@ -260,7 +262,7 @@ const SurahRow = React.memo(function SurahRow({ surah, onOpen }: { surah: Surah;
       title={surah.transliteration}
       subtitle={`${surah.translation}, ${surah.totalVerses} ayahs`}
       accessory={
-        <RNText style={{ ...arabicStyle("name"), color: t.c.text }} accessible={false}>
+        <RNText style={{ ...arabicStyle("name"), color: t.c.text }} maxFontSizeMultiplier={1.4} accessible={false}>
           {surah.arabicName}
         </RNText>
       }
@@ -348,7 +350,7 @@ function ContinueRow({ pageColors, lastPage, started, ready, onContinue, onOpenP
             <Skeleton on="surface1" width="50%" height={t.spacing.md} />
           </SkeletonGroup>
         )}
-        <SymbolView name="chevron.right" size={14} weight="semibold" tintColor={t.c.glyphQuiet} style={{ width: space.lg, height: space.lg }} />
+        <SymbolView name="chevron.right" size={typeScale.scale.footnote.size} weight="semibold" tintColor={t.c.glyphQuiet} style={{ width: space.lg, height: space.lg }} />
       </Card>
     </PressableScale>
   );

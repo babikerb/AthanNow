@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { cardinalWord, countdown, facingQibla, homeArc, isCompact, nextIndex, periodNow, prevIndex, STEPS, sunArc, wrap180, zoneHeight } from '../src/components/onboarding/logic.ts';
+import { cardinalWord, compassSide, countdown, facingQibla, homeArc, isCompact, nextIndex, periodNow, prevIndex, progressOf, STEPS, sunArc, wrap180 } from '../src/components/onboarding/logic.ts';
 
 const at = (i: number) => STEPS[i];
 
 test('the sound step is shown only with notifications on, both ways', () => {
   const athan = STEPS.indexOf('athan');
   assert.equal(at(nextIndex(athan, true)), 'sound');
-  assert.equal(at(nextIndex(athan, false)), 'home');
-  const home = STEPS.indexOf('home');
+  assert.equal(at(nextIndex(athan, false)), 'ready');
+  const home = STEPS.indexOf('ready');
   assert.equal(at(prevIndex(home, true)), 'sound');
   assert.equal(at(prevIndex(home, false)), 'athan');
   assert.equal(nextIndex(home, true), home);
@@ -38,7 +38,9 @@ test('the countdown reads hours and minutes, never zero', () => {
   const now = new Date('2026-06-01T10:00:00Z');
   assert.equal(countdown(now, new Date('2026-06-01T16:12:00Z')), '6h 12m');
   assert.equal(countdown(now, new Date('2026-06-01T11:00:00Z')), '1h');
-  assert.equal(countdown(now, new Date('2026-06-01T10:00:10Z')), '1m');
+  assert.equal(countdown(now, new Date('2026-06-01T10:09:05Z')), '9m 05s');
+  assert.equal(countdown(now, new Date('2026-06-01T10:00:10Z')), '10s');
+  assert.equal(countdown(now, new Date('2026-06-01T10:00:00Z')), '1s');
 });
 
 test('bearings fold the short way round', () => {
@@ -65,17 +67,24 @@ test('facing the Qibla holds on until twice the tolerance', () => {
   assert.equal(facingQibla(358, 2, 5, false), true);
 });
 
-test('the open sky is one height for the whole flow, smaller on a short phone', () => {
-  const sizes = { short: 112, min: 128, max: 192 };
-  assert.equal(zoneHeight(852, 502, sizes), 181);
-  assert.equal(zoneHeight(932, 700, sizes), 192);
-  assert.equal(zoneHeight(800, 200, sizes), 128);
-  assert.equal(zoneHeight(667, 394, sizes), 112);
+test('the bar counts only the steps shown, with none on the welcome or the last screen', () => {
+  const i = (s: string) => STEPS.indexOf(s as never);
+  assert.equal(progressOf(i('welcome'), true), null);
+  assert.equal(progressOf(i('ready'), true), null);
+  assert.deepEqual(progressOf(i('qibla'), false), { step: 1, total: 3 });
+  assert.deepEqual(progressOf(i('athan'), false), { step: 3, total: 3 });
+  assert.deepEqual(progressOf(i('athan'), true), { step: 3, total: 4 });
+  assert.deepEqual(progressOf(i('sound'), true), { step: 4, total: 4 });
 });
 
-test('compact on a short phone, with large text, or once the words overflowed', () => {
-  assert.equal(isCompact(852, 1, false), false);
-  assert.equal(isCompact(667, 1, false), true);
-  assert.equal(isCompact(852, 1.3, false), true);
-  assert.equal(isCompact(852, 1, true), true);
+test('compact on a short phone or with large text', () => {
+  assert.equal(isCompact(852, 1), false);
+  assert.equal(isCompact(667, 1), true);
+  assert.equal(isCompact(852, 1.3), true);
+});
+
+test('the compass fits the width less its margins and its room', () => {
+  assert.equal(compassSide(390, 48, 400), 294);
+  assert.equal(compassSide(375, 48, 161.6), 161);
+  assert.equal(compassSide(390, 48, -10), 0);
 });

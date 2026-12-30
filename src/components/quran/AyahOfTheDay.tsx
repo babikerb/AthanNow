@@ -1,5 +1,5 @@
 import { ayahImageFile, ayahText, canSharePassageImage, copyText, passageImageFile } from 'quran-reader';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Share, Text as RNText, View } from 'react-native';
 
 import { getSurah } from '../../data/surahs';
@@ -10,6 +10,8 @@ import { arabicStyle } from '../../theme/theme';
 import { Sheet } from '../Sheet';
 import { useTheme } from '../../design/theme';
 import { haptic } from '../../design/haptics';
+import { navigateToTab } from '../../navigation/navigationRef';
+import { requestOpenAyah } from '../../navigation/openAyah';
 
 // The day's ayah is one ayah that is a whole sentence on its own (read from the translation's own
 // sentences: the ayah before it ends its sentence, and so does it). Days of the Islamic year and
@@ -245,6 +247,14 @@ export function AyahOfTheDaySheet({ visible, onClose, dark }: { visible: boolean
   const t = useTheme();
   const a = useAyahOfTheDay(dark);
   const [copied, setCopied] = useState(false);
+  // Read in the Quran: the sheet goes first, then the Quran tab opens on the ayah (not under a closing sheet).
+  const readAfterClose = useRef(false);
+  const onClosed = () => {
+    if (!readAfterClose.current) return;
+    readAfterClose.current = false;
+    requestOpenAyah(a.surahId, a.ayah);
+    navigateToTab('Quran');
+  };
   useEffect(() => {
     if (!copied) return;
     const id = setTimeout(() => setCopied(false), 1500);
@@ -255,13 +265,22 @@ export function AyahOfTheDaySheet({ visible, onClose, dark }: { visible: boolean
   }, [visible]);
   return (
     // Opens as tall as the day's ayah needs: its Arabic, meaning and buttons, all in view.
-    <Sheet size="fit" visible={visible} onClose={onClose} title="Ayah of the day" subtitle={a.occasion ? `${a.title} ${a.ref}, ${a.occasion.toLowerCase()}` : `${a.title} ${a.ref}`}>
+    <Sheet size="fit" visible={visible} onClose={onClose} onClosed={onClosed} title="Ayah of the day" subtitle={a.occasion ? `${a.title} ${a.ref}, ${a.occasion.toLowerCase()}` : `${a.title} ${a.ref}`}>
       <View style={{ paddingHorizontal: t.spacing.xl, paddingTop: t.spacing.xs, paddingBottom: t.spacing.xxl, gap: t.spacing.lg }}>
         <RNText style={{ ...arabicStyle('ayahLarge'), color: t.c.text, textAlign: 'right', writingDirection: 'rtl' }}>{a.arabic}</RNText>
         <Text variant="body" color="textSecondary">
           {a.translation}
         </Text>
         <ListGroup>
+          <ListRow
+            title="Read in the Quran"
+            icon="book.fill"
+            accessibilityHint="Opens this ayah on its page in the Quran"
+            onPress={() => {
+              readAfterClose.current = true;
+              onClose();
+            }}
+          />
           <ListRow
             title={copied ? 'Copied' : 'Copy'}
             icon={copied ? 'checkmark' : 'doc.on.doc.fill'}

@@ -38,13 +38,13 @@ export function Swatch({
         <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: chosen ? (on?.accent ?? t.c.accent) : (on?.hairline ?? t.c.hairline), alignItems: 'center', justifyContent: 'center' }}>
           <View style={{ width: inner, height: inner, borderRadius: inner / 2, overflow: 'hidden', flexDirection: 'row' }}>
             <View style={{ flex: 1, backgroundColor: fill, alignItems: split ? 'flex-end' : 'center', justifyContent: 'center' }}>
-              <Text variant="subhead" style={{ fontWeight: '600', color: ink }}>
+              <Text variant="subhead" maxFontSizeMultiplier={1.2} style={{ fontWeight: '600', color: ink }}>
                 {split ? 'A' : 'Aa'}
               </Text>
             </View>
             {split ? (
               <View style={{ flex: 1, backgroundColor: split.fill, alignItems: 'flex-start', justifyContent: 'center' }}>
-                <Text variant="subhead" style={{ fontWeight: '600', color: split.ink }}>
+                <Text variant="subhead" maxFontSizeMultiplier={1.2} style={{ fontWeight: '600', color: split.ink }}>
                   a
                 </Text>
               </View>

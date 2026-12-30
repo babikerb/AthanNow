@@ -142,7 +142,6 @@ function MainTabs({ launched }: { launched: boolean }) {
         <Tab.Navigator
           tabBarActiveTintColor={TAB_ACTIVE}
           tabBarInactiveTintColor={TAB_INACTIVE}
-          hapticFeedbackEnabled
           tabBarHidden={immersive}
           minimizeBehavior={EXPLORE_ENABLED && tab === 'Explore' ? 'onScrollDown' : 'never'}
         >

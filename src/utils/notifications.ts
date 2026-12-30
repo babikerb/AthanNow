@@ -267,7 +267,8 @@ async function rescheduleNotificationsImpl(coords: Coords, settings: Settings): 
   if (booked.length < items.length && athans.length) {
     const lastAthan = athans[athans.length - 1].date;
     await Notifications.scheduleNotificationAsync({
-      content: { title: 'Keep your athan times coming', body: 'Open MyDeen so the next days of prayer times can be set.', sound: 'default' },
+      // It comes just after the last athan booked, so there are none after it until the app is opened.
+      content: { title: 'Your athans are paused', body: 'Open MyDeen to keep them coming.', sound: 'default' },
       trigger: dateTrigger(new Date(lastAthan.getTime() + 10 * 60_000)),
     });
   }

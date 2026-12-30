@@ -1,47 +1,58 @@
-# BRAND.md — AthanNow (Phase 2)
+# BRAND.md — MyDeen (AthanNow)
 
-**Thesis:** *A quiet room at dusk.* Ink-dark surfaces step up tonally, one warm apricot light marks what matters, and the sky does the talking.
+**Thesis:** *A quiet room at dusk.* Ink-dark surfaces tinted toward the sky's own violet ink step up tonally, one soft lavender light marks what matters, and the sky does the talking.
 
-**Personality:** reverent · calm · precise · warm · unhurried.
-**Colour decision:** supersedes the old green brand (`#315C46` / `#4FAE86`) and near-black neutrals. Green is removed everywhere (no leftover hex).
+**Personality:** reverent, calm, precise, warm, unhurried.
+**Source of truth:** every value below lives in `design/tokens.json`; `node scripts/sync-tokens.mjs` checks the rules here (contrast, surface steps, sky guard-rails) and generates `src/design/tokens.generated.ts`, `widgets/DesignTokens.swift` and `modules/quran-reader/ios/Theme.swift`. If this file and the tokens disagree, the tokens win.
 
-## 1. Palette (contrast ratios computed; all body text ≥ 4.5:1 on the surfaces it is allowed on)
+## 1. Palette (contrast ratios computed by the token validator; all body text at least 4.5:1 on the surfaces it is allowed on)
 ### Dark (default, priority)
+The surfaces share the hue the sky ramps settle into at their foot (OKLCH h 300), so Home's sky, Qibla and every other tab read as one room at dusk.
 | Token | Hex | Notes |
 |---|---|---|
-| `bg` | `#17121F` | near-black ink, never "purple UI" |
-| `surface1` | `#1E1828` | grouped list rows, cards |
-| `surface2` | `#261F33` | raised: sheets, inputs, pressed rows |
-| `surface3` | `#30283F` | highest: popovers, selected chip |
-| `hairline` | `rgba(255,255,255,0.08)` (range .06–.10) | all borders/dividers; never solid grey |
-| `text` | `#EDE8F2` | 15.3:1 on bg. Never `#FFFFFF`. |
-| `textSecondary` | `#9C93AB` | 6.3:1 bg, 4.8:1 surface3 |
-| `textTertiary` | `#8A819B` | 5.0:1 bg, 4.7:1 s1. **Only on bg/surface1, never over the Home sky** (sky screens use `skyTextSecondary` only). On s2/s3 use secondary. |
-| `glyphQuiet` | `#6E6680` | **chevrons and decorative dividers only** (3.4:1, meets 3:1 non-text). Disabled controls use `textTertiary`, never this. |
-| `accent` | `#F2C14E` | sunlit gold (Oct 2026 refresh, the sun on the arc); ink text on accent fill passes AA (checked by `npm run tokens`) |
-| `accentSoft` | accent @ 14% | selected wash on *surfaces* (lists/segments), never decoration |
-| `skyFill` / `skyHairline` / `skyWash` | sky-text @ 10% / 16% / 8% | translucent fills on the always-night sky (location pill, progress track, current-row wash). Home's current row uses `skyWash` (8%) + a 3pt `accent` tick; not `accentSoft`. |
-| `success` | `#7FB89A` · `warning #D9A25E` · `danger #E08A8A` · `info #8FA6D6` | desaturated; ≥ 6.2:1 on every dark surface |
-### Light (secondary, lavender paper)
-bg `#F3F0F7` · s1 `#FAF8FC` · s2 `#E9E4F0` · s3 `#DED7E8` · hairline ink@10% · text `#1F1A28` (15:1) · secondary `#5E566E` (6.1:1) · tertiary `#6A6179` (≥4.5:1, validator will confirm) · accent: fills/large `#B8742F`; accent *text* = deepest same-hue (OKLCH h≈64°) value reaching ≥4.5:1 on bg/s1 (token validator picks it, expected ≈`#9A5F24`), one hue family with the dark-mode apricot · semantic darkened ~25%.
+| `bg` | `#15101D` | near-black violet ink, the sky's bottom stop; never "purple UI" |
+| `surface1` | `#1D1827` | grouped list rows, cards |
+| `surface2` | `#272132` | raised: sheets, inputs, pressed rows |
+| `surface3` | `#312A3E` | highest: popovers, selected control |
+| `hairline` | `#FFFFFF14` (white 8%) | dividers at `StyleSheet.hairlineWidth`; never a solid grey border |
+| `text` | `#F3EEE2` | 16.1:1 on bg, 11.9:1 on surface3. Never `#FFFFFF`. |
+| `textSecondary` | `#A7AEBA` | 8.4:1 on bg, 6.1:1 on surface3 |
+| `textTertiary` | `#99A0AC` | 7.1:1 on bg, 6.6:1 on surface1. **Only on bg/surface1, never over the sky** (sky screens use `skyTextSecondary`). |
+| `glyphQuiet` | `#70767F` | **chevrons and decorative dividers only** (4.1:1 on bg, 3.8:1 on surface1; meets 3:1 non-text). Disabled controls use `textTertiary`. |
+| `accent` / `accentText` | `#C9C0F7` | soft lavender, 11.0:1 on bg; `onAccent` `#080F1D` on it 11.3:1 |
+| `accentSoft` | accent at 14% | selected wash on surfaces (lists, segments), never decoration |
+| `skyText` / `skyTextSecondary` | `#F2EDF6` / at 82% | text on the always-night sky, validated against every stage with its scrim |
+| `skyFill` / `skyHairline` / `skyWash` | sky text at 10% / 16% / 8% | translucent fills on the sky (location control, progress track, current-row wash) |
+| `success` `#7FB89A`, `warning` `#D9A25E`, `danger` `#E08A8A`, `info` `#7FA7C7` | | desaturated; at least 5.3:1 on every dark surface |
+
+### Light (secondary, warm paper)
+bg `#F4EDDC`, surface1 `#FAF5E9`, surface2 `#EAE2CF`, surface3 `#DFD5BF`, hairline ink at 11%, text `#2B251C` (13.0:1 on bg), secondary `#5C5345` (6.5:1), tertiary `#655C4D` (5.6:1), glyphQuiet `#8A8170`. Accent `#5B4FB0` (fills, `onAccent` white 6.6:1), accent text `#4A3F9A` (7.3:1 on bg): the same lavender family as dark, deepened. Semantic: success `#2F7050`, warning `#7E5410`, danger `#A33F3F`, info `#3B6584`, each at least 4.5:1 on bg, surface1 and surface2.
+
 ### Surface step rule (verified in OKLab)
-bg L .195 → s1 .224 → s2 .257 → s3 .296 (ΔL .029/.033/.039; hue 299–301°; chroma .027–.042). Rule: adjacent surface steps ΔL ≥ 0.029 and all neutral surfaces stay within hue 295–305°, chroma ≤ 0.045, so it reads as ink, not a "purple theme". Rows are separated by the tonal step *and* the hairline; the token validator enforces.
+bg L .186, surface1 .222, surface2 .262, surface3 .302 (steps .036 / .040 / .040), hue 299 to 302, chroma .027 / .030 / .032 / .037. Rule: adjacent dark surface steps differ by at least 0.028 L, every dark surface is either near neutral (C at most .015) or tinted cool (h 240 to 305), and chroma stays at or under .045, so it reads as ink, not a "purple theme". Rows are separated by the tonal step and the hairline.
+
 ### Accent budget (enforceable)
-Accent may appear as (a) **one** filled/large element per screen: the primary button, or on Home the thin progress rule; (b) small state markers: active tab tint, selected check/radio, toggle-on, current-prayer row marker + `accentSoft` wash, Qibla "aligned". Never on body text, decorative icons, borders, or card backgrounds. `palette` SF Symbol rendering (accent + secondary) is used only for the Qibla needle glyph; everything else is `hierarchical`.
+Accent may appear as (a) **one** filled or large element per screen: the primary button, or on Home the thin progress rule; (b) small state markers: active tab tint, selected check, toggle on, the next prayer's row marker with `accentSoft` wash, Qibla aligned. Never on body text, decorative icons, borders or card backgrounds.
+
 ### Increase Contrast
-Hairline → 18% (dark) / 22% (light), secondary/tertiary text step one tone toward primary, accent unchanged. Provided as asset-catalog high-contrast variants in Phase 3.
+Hairline to 18% (dark) / 22% (light); secondary, tertiary and quiet glyphs step one tone toward the text colour; accent unchanged. Generated as the `darkHC` / `lightHC` variants.
+
 ### Always-night surfaces
-Home (sky) and Qibla are permanently dark and use sky-text tokens: `skyText #F2EDF6`, `skyTextSecondary` = text @ 82%. Quran reading surface uses the *paper* palette: `#F4EFE8` page / `#2E2833` ink (warm, lavender-neutral; replaces `#F6F1E5`/`#3A3128`).
+Home and Qibla always show the night sky (the same drawing, `src/components/sky/`, and the same ramps in the widgets) and use the sky-text tokens.
+
+### The Quran reader
+Its pages come from `palette.page` (white, cream, charcoal, dusk, midnight: background, ink, accent, recited) and, where the app sends no colours, the reader's own `palette.reader.pages` (night, charcoal, sepia, paper, with standard, soft and warm text tones). Recited words take the accent family (`#C9C0F7` on dark pages, `#4A3F9A` on light ones); every tone of text and the recited colour hold 4.5:1 on their page, tajweed colours 3:1. The listening capsule shows the reciter is heard with one ring in the page's ink that opens and thickens with the voice: no glow, no blur, no gradient.
 
 ## 2. Typography
-**Pairing:** **Fraunces** (static `Fraunces_600SemiBold` from `@expo-google-fonts/fraunces` 0.4.x; the variable opsz axis is NOT used) for **display, title1 and hero numerals only**; title2 and below are SF Pro (avoids a fussy mix); **SF Pro** (system) for everything else; **Amiri Quran** unchanged for scripture. Delivered via `@expo-google-fonts/fraunces` + `expo-font` (JS-side font files, no native API change). Widgets bundle the same TTF (Phase 8i, logged).
-**Scale** (pt, line, tracking): caption2 11/14/+0.2 · caption 12/16/+0.2 · footnote 13/18/0 · subhead 15/20/0 · body 17/24/0 · bodyEmph 17/24 semi · headline 17/22 semi · title3 20/26/-0.2 · title2 24/30/-0.4 · title1 30/36/-0.6 (Fraunces) · display 40/44/-1.0 (Fraunces) · hero 64/68/-2.0 (Fraunces, countdown only).
-Rules: **Phase 3 gate:** verify on device that Fraunces gives lining + tabular figures with `fontVariant: ['lining-nums','tabular-nums']`; if not, the countdown digits fall back to SF Pro Semibold tabular so they never jitter (Fraunces stays for words/titles). Large titles tight tracking; labels/eyebrows and prayer-name labels may be uppercase +0.8 at caption2/footnote only (sentence case applies to prose); **tabular numerals** (`fontVariant: ['tabular-nums']`) for every time/countdown/count; all text scales with Dynamic Type (`allowFontScaling`, no hard cap except documented fixed-budget zones on Home which use a 1.3 cap and `maxFontSizeMultiplier`).
+**One family:** the **system face** (SF Pro) for everything in English, display and hero numerals included (`type.families.display` and `text` are both `System`). **KFGQPC Hafs**, the mushaf's own face, for all Arabic (`arabicStyle(...)` in React Native, `Theme.Arabic` in SwiftUI).
+**Scale** (pt size / line / tracking, weight): caption2 11/14/+0.2 600, caption 12/16/+0.2 500, footnote 13/18 500, subhead 15/20 500, body 17/24 400, bodyEmph 17/24 600, headline 17/22 600, title3 20/26/-0.2 600, title2 24/30/-0.4 700, title1 34/41/+0.4 700, display 40/44/-1.0 600, hero 64/68/-2.0 600 (countdown only).
+Arabic sizes (size / line): caption 16/26, small 20/36, name 22/40, ayah 24/46, ayahLarge 26/50.
+Rules: **tabular numerals** for every time, countdown and count; labels may be uppercase +0.8 at caption2/footnote only (prose is sentence case); all text scales with Dynamic Type, except documented fixed-budget zones on Home which cap at 1.3.
 
 ## 3. Spacing, radii, surfaces
-4-pt grid: 4 8 12 16 20 24 32. Screen gutter 20 (16 on SE width). 
+4-pt grid: 2 4 8 12 16 20 24 32 48 64 (`xxs` to `giant`). Screen gutter 20 (16 on SE width). 
 Radii (all `borderCurve: 'continuous'`): chip/control/button 12 · row group/card 20 · feature card 24 · sheet 32 (top) · pill = full. Radii vary by role — no one-size card.
-**Surface model:** depth = tonal step bg → s1 → s2 → s3 + 1px hairline. **No drop shadows** except the unavoidable system shadow of native sheets. Inset-grouped lists on s1; sheets on s2; selected/pressed on s3 or accentSoft. Blur only for: tab bar and sheets over the sky.
+**Surface model:** depth = tonal step bg → s1 → s2 → s3 + a hairline (`StyleSheet.hairlineWidth`), never a 1 point border round a container. **No drop shadows** except the unavoidable system shadow of native sheets. Inset-grouped lists on s1; sheets on s2; selected/pressed on s3 or accentSoft. Blur only for: tab bar and sheets over the sky.
 
 ## 4. Iconography (SF Symbols via expo-symbols)
 One weight (**regular**; **semibold** for active tab), `hierarchical` rendering for informational glyphs, `palette` (accent+secondary) only for the single key icon per screen. Fill variant = active/selected. Tint from tokens only. No emoji, no custom SVG icons except the existing celestial art and the Qibla instrument. Retained tabs: Athan `moon.stars` (fill active), Calendar `calendar`, Quran `book` (fill active), Qibla `location.north.circle`→ `safari` (fill active), Settings `gearshape`.
@@ -73,7 +84,7 @@ Every data surface defines: skeleton (surface2 → surface3 low-contrast shimmer
 
 ### Home Dynamic Type budget
 Fixed-budget zones keep `NO_SCROLL_FONT_CAP` 1.3. Countdown: `numberOfLines={1}` + `adjustsFontSizeToFit` (min scale .6). Degradation order when height is short (SE, large type): (1) drop Arabic prayer names, (2) hide progress rule, (3) drop Hijri subline, (4) row height shrinks to a 36pt minimum. Past rows: muted time text + VoiceOver "passed" (not opacity alone).
-**Home hierarchy:** countdown (hero) › next-prayer name + "at 3:42 PM" (title3/subhead) › list. Accent on Home = progress rule + the **next** prayer's row marker (3pt tick + skyWash). **The apricot row marker means "next prayer" on every surface** (Home, Calendar, in-app widgets, WidgetKit); the "Now · <prayer>" eyebrow names the current prayer; passed rows (including the current one) are dimmed. After Isha nothing is marked in the app (tomorrow's Fajr is not in today's list; WidgetKit's rolling list does mark it). Between midnight and Fajr the eyebrow reads "Overnight".
+**Home hierarchy:** countdown (hero) › next-prayer name + "at 3:42 PM" (title3/subhead) › list. Accent on Home = progress rule + the **next** prayer's row marker (3pt tick + skyWash). **The accent row marker means "next prayer" on every surface** (Home, Calendar, in-app widgets, WidgetKit); the "Now · <prayer>" eyebrow names the current prayer; passed rows (including the current one) are dimmed. After Isha nothing is marked in the app (tomorrow's Fajr is not in today's list; WidgetKit's rolling list does mark it). Between midnight and Fajr the eyebrow reads "Overnight".
 **Settings appearance note** (one line): "Home and Qibla always show the night sky; Appearance changes everything else."
 **Tabs: decided** native `react-native-bottom-tabs`, token-styled; labels over the Dhuhr sky verified ≥4.5:1 in Phase 5.
 
@@ -86,7 +97,7 @@ Stops authored in OKLCH, output hex, 6–8 stops/stage. Guard-rails (token valid
 - Crossfade 4 s once at stage boundary (see Motion).
 
 ## 11. Anti-AI checklist (PART 7) — enforced per screen
-No neon purple→pink/blue→purple gradients · no gradient text · no glows on UI (celestial-body glow in the sky art is the one exception) · no sparkle motifs · blur only tab bar + sheets · varied card roles/radii · no emoji icons · Fraunces + SF pairing · no centered-hero-plus-3-cards · accent ≤ 1 primary use per screen region · no filler copy.
+No neon purple→pink/blue→purple gradients · no gradient text · no glows on UI (celestial-body glow in the sky art is the one exception) · no sparkle motifs · blur only tab bar + sheets · varied card roles/radii · no emoji icons · one system face for English, KFGQPC Hafs for Arabic · no centered-hero-plus-3-cards · accent ≤ 1 primary use per screen region · no filler copy.
 Pass criteria: a stranger shown a screenshot should not be able to say "template".
 
 ## 11b. Sky ramp construction

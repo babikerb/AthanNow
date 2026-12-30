@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SymbolView } from 'expo-symbols';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Animated, AppState, Easing, Pressable, ScrollView, StyleSheet, Text as RNText, View } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, Easing, Pressable, ScrollView, StyleSheet, Text as RNText, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ayahText, HAFS_FONT, passageWords } from 'quran-reader';
 import { micCue } from 'recitation-mic';
@@ -21,7 +21,8 @@ import { surahWords } from '../../recitation/follow/words';
 import { holdRecitation, useRecitation } from '../../recitation/RecitationProvider';
 import { createTestVoice } from '../../recitation/testVoice';
 import { ensureFont, fetchMushafPage, glyph } from '../../utils/mushaf';
-import { arabicStyle, control, radius, space } from '../../theme/theme';
+import { arabicStyle, control, radius, space, type as typeScale } from '../../theme/theme';
+import { EMPTY_GLYPH_SIZE } from '../BookmarkSheet';
 import { GlassButton } from '../../design/Glass';
 import { SheetHeader } from '../Sheet';
 
@@ -538,6 +539,14 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
 
   const statusColor = !showing || showing.kind === 'skipped' ? t.c.textSecondary : showing.kind === 'clean' ? t.c.success : t.c.danger;
 
+  // VoiceOver hears how it's going and the count as they change (live regions are Android's alone).
+  useEffect(() => {
+    if (range && status) AccessibilityInfo.announceForAccessibility(status);
+  }, [range, status]);
+  useEffect(() => {
+    if (range && counting != null) AccessibilityInfo.announceForAccessibility(String(counting));
+  }, [range, counting]);
+
   // The follower's index for each word of the card, to read its status.
   const indexOf = useMemo(() => {
     const m = new Map<number, number>();
@@ -657,7 +666,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
               <Text variant="footnote" color="textSecondary" numberOfLines={1} style={{ flexShrink: 1 }}>
                 {placeHidden ? 'Surah hidden' : placeOf(round)}
               </Text>
-              <SymbolView name={placeHidden ? 'eye.slash.fill' : 'eye.fill'} size={13} tintColor={t.c.glyphQuiet} style={{ width: space.lg, height: space.lg }} />
+              <SymbolView name={placeHidden ? 'eye.slash.fill' : 'eye.fill'} size={typeScale.scale.footnote.size} tintColor={t.c.glyphQuiet} style={{ width: space.lg, height: space.lg }} />
             </Pressable>
           )
         }
@@ -690,7 +699,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
             <ScrollView ref={scroller} onLayout={(e) => (layout.current.view = e.nativeEvent.layout.height)} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingVertical: t.spacing.lg }} showsVerticalScrollIndicator={false}>
               {stuck ? (
                 <View style={{ alignItems: 'center', gap: t.spacing.lg, paddingHorizontal: t.spacing.xl }}>
-                  <SymbolView name="wifi.slash" size={28} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
+                  <SymbolView name="wifi.slash" size={EMPTY_GLYPH_SIZE} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
                   <Text variant="body" color="textSecondary" style={{ textAlign: 'center' }}>
                     This passage needs a connection the first time. Check you're online and try again.
                   </Text>
@@ -710,7 +719,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
             {counting != null ? (
               <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
                 <FadeIn key={counting}>
-                  <Text variant="display" accessibilityLiveRegion="assertive">
+                  <Text variant="display">
                     {String(counting)}
                   </Text>
                 </FadeIn>
@@ -728,15 +737,15 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
               longPressLabel="Peek at the rest of the ayah"
               style={{ width: control.roundLarge, height: control.roundLarge, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}
             >
-              <SymbolView name="eye.fill" size={18} weight="semibold" tintColor={t.c.text} style={{ width: space.xxl, height: space.xxl }} />
+              <SymbolView name="eye.fill" size={space.lg + space.xxs} weight="semibold" tintColor={t.c.text} style={{ width: space.xxl, height: space.xxl }} />
             </GlassButton>
-            <View accessible accessibilityLiveRegion="polite" accessibilityLabel={status} style={{ flex: 1, alignItems: 'center' }}>
+            <View accessible accessibilityLabel={status} style={{ flex: 1, alignItems: 'center' }}>
               <Text variant="headline" numberOfLines={2} maxFontSizeMultiplier={1.3} style={{ color: statusColor, textAlign: 'center' }}>
                 {status}
               </Text>
             </View>
             <GlassButton onPress={() => void skip()} label={showing ? 'On to the next round' : 'Skip this round'} style={{ width: control.roundLarge, height: control.roundLarge, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' }}>
-              <SymbolView name="forward.end.fill" size={18} weight="semibold" tintColor={t.c.text} style={{ width: space.xxl, height: space.xxl }} />
+              <SymbolView name="forward.end.fill" size={space.lg + space.xxs} weight="semibold" tintColor={t.c.text} style={{ width: space.xxl, height: space.xxl }} />
             </GlassButton>
           </View>
         </View>

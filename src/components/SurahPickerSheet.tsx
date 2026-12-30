@@ -42,7 +42,7 @@ export const SurahPickerSheet = React.memo(function SurahPickerSheet({ visible, 
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <QuranSearch
         content={content}
-        placeholder="Ayah, surah, word"
+        placeholder="Search the Quran"
         query={put.text}
         queryNonce={put.nonce}
         colors={{ bg: t.c.bg, text: t.c.text, secondary: t.c.textSecondary, accent: t.c.accentText }}

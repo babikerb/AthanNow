@@ -45,8 +45,13 @@ interface Props {
   lights?: SkyLights;
   /** Full layout: the weather outside, greying the sky and veiling the sun and moon as it does. */
   weather?: SkyWeather | null;
-  /** Full layout: draw only the sky (with the sun and moon), only the ground (hills and skyline), or both. */
-  part?: 'all' | 'sky' | 'ground';
+  /**
+   * Full layout: draw only the sky (with the sun and moon), only the ground (hills and skyline), both,
+   * or only the sun and moon (on a clear canvas, laid over a sky drawn with `bodies={false}`).
+   */
+  part?: 'all' | 'sky' | 'ground' | 'bodies';
+  /** Draw the sun and moon with the sky (default true); false when they have a layer of their own. */
+  bodies?: boolean;
   /** Full layout, sky part: how far (pt) it runs past each edge, to have room to shift as the phone tilts. */
   bleed?: number;
   /** Full layout: raise the hills by this much (pt) so the skyline sits on top of the tab bar. */
@@ -142,6 +147,23 @@ export function starPoints(count: number, width: number, height: number, clearTo
   return STAR_FIELD.slice(0, count).map((st) => ({ x: st.x * s, y: (top + ((st.y - 56) / 130) * span) * s, r: st.r * s, o: st.o }));
 }
 
+/**
+ * Where (pt, in the scene's own frame) the sun or moon of `period` sits at `arc` along its path, or
+ * null where the arc doesn't place it (Maghrib, or no open sky). Only differences between two points
+ * are meaningful: they are what the body layer is moved by as it glides.
+ */
+export function arcPoint(period: ScenePeriod, arc: number, width: number, zone: { top: number; bottom: number } | undefined): { x: number; y: number } | null {
+  if (!zone || period === 'maghrib') return null;
+  const s = width / 390;
+  const r = SCENES[period].body.r;
+  const zTop = zone.top / s;
+  const zBottom = zone.bottom / s;
+  const zH = Math.max(0, zBottom - zTop);
+  const f = Math.min(1, Math.max(0, arc));
+  const pad = r + 6;
+  return { x: (28 + r + f * (390 - 56 - 2 * r)) * s, y: (zBottom - pad - Math.sin(Math.PI * f) * Math.max(0, zH - 2 * pad)) * s };
+}
+
 // How far the Maghrib sun drops to be gone behind the skyline (authored units).
 const SUN_SINK = 132;
 
@@ -154,7 +176,7 @@ interface DrawnBody {
   opacity: number;
 }
 
-function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'band', zone, arc, groundLift = 0, blend, moon, lights, weather, part = 'all', bleed = 0 }: Props) {
+function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'band', zone, arc, groundLift = 0, blend, moon, lights, weather, part = 'all', bodies: withBodies = true, bleed = 0 }: Props) {
   const scene = SCENES[period];
   const next = layout === 'full' && blend ? SCENES[blend.to] : null;
   const k = next ? blend!.k : 0;
@@ -237,9 +259,10 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
     const veil = Math.max(0.12, 1 - 0.85 * smooth(0.55, 1, weather.cloud) - 0.5 * weather.fog);
     bodies = bodies.map((b) => ({ ...b, opacity: b.opacity * veil }));
   }
-  const drawSky = part !== 'ground';
-  const drawGround = part !== 'sky';
-  const b = full && drawSky ? bleed / s : 0;
+  const drawSky = part === 'all' || part === 'sky';
+  const drawGround = part === 'all' || part === 'ground';
+  const drawBodies = part === 'bodies' || (drawSky && withBodies);
+  const b = full && (drawSky || part === 'bodies') ? bleed / s : 0;
   // Maghrib has no ridges, so there they fade instead of changing colour.
   const ridges = scene.ridges.length === 3 ? scene.ridges : next?.ridges.length === 3 ? next.ridges : null;
   const ridgeColor = (i: number) => (scene.ridges.length === 3 && next?.ridges.length === 3 ? mix(scene.ridges[i]!, next.ridges[i]!, k) : ridges![i]!);
@@ -279,7 +302,7 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
         </G>
       )}
 
-      {drawSky &&
+      {drawBodies &&
         bodies.map((b) =>
         b.kind === 'sun' ? (
           <Circle key="sun" cx={b.x} cy={b.y} r={b.r} fill={b.color} opacity={b.opacity} />

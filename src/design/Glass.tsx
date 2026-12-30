@@ -97,10 +97,7 @@ export function GlassButton({
       <AnimatedPressable
         disabled={disabled}
         accessibilityState={{ disabled }}
-        onPress={() => {
-          haptic.select();
-          onPress();
-        }}
+        onPress={onPress}
         onLongPress={
           onLongPress
             ? () => {

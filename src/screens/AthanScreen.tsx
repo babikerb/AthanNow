@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Easing, Linking, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, Easing, Linking, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type TextStyle } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -33,7 +33,7 @@ import { refreshWidgetData } from '../utils/widgetData';
 import { AyahOfTheDaySheet, useAyahOfTheDay } from '../components/quran/AyahOfTheDay';
 import { RamadanRing } from '../components/RamadanRing';
 import { ramadanStatus } from '../utils/islamicDates';
-import { arabicStyle, colors, motion, palette, radius, space, TOUCH_TARGET } from '../theme/theme';
+import { arabicStyle, colors, motion, palette, radius, space, TOUCH_TARGET, type as typeScale } from '../theme/theme';
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const DEBUG_PERIODS: ScenePeriod[] = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha', 'night'];
@@ -58,7 +58,11 @@ function countdownText(now: Date, at: Date): string {
 
 // Home is one fixed screen while text is up to this factor; past it (the accessibility sizes) the page
 // scrolls instead, and text grows up to LARGE_MAX_SCALE.
-const FIXED_MAX_SCALE = 1.35;
+export const FIXED_MAX_SCALE = 1.35;
+
+/** The sky's glass capsules (Home's city and month, Qibla's city): their words and glyph, shared so they never drift. */
+export const SKY_PILL_TEXT: TextStyle = { fontWeight: '600', flexShrink: 1 };
+export const SKY_PILL_GLYPH = typeScale.scale.subhead.size;
 const LARGE_MAX_SCALE = 2;
 // In the last minutes the page goes quiet: only the next prayer keeps its full strength.
 const QUIET_MS = 5 * 60 * 1000;
@@ -299,10 +303,8 @@ export default function AthanScreen() {
     return clamp((now.getTime() - currentStart.getTime()) / total, 0, 1);
   }, [prayerData, currentStart, overnight, now]);
 
-  const openLocation = () => {
-    haptic.light();
-    setLocationSheetOpen(true);
-  };
+  // GlassButton taps on its own: no second haptic here.
+  const openLocation = () => setLocationSheetOpen(true);
 
   const locationSheet = <LocationSheet visible={locationSheetOpen} onClose={() => setLocationSheetOpen(false)} />;
 
@@ -316,10 +318,11 @@ export default function AthanScreen() {
   const maxScale = large ? LARGE_MAX_SCALE : FIXED_MAX_SCALE;
   const fs = Math.min(fontScale, maxScale);
   const gutter = winW <= 375 ? t.spacing.lg : t.spacing.xl;
-  const chromeH = insets.top + 52;
   // Everything above the open sky (the buttons, the dates, the ayah line) as it was last laid out;
   // until then, worked out from the type sizes.
-  const topEstimate = insets.top + t.spacing.sm + 44 + t.spacing.sm + 18 * fs;
+  const topEstimate = insets.top + t.spacing.sm + TOUCH_TARGET + t.spacing.sm + typeScale.scale.footnote.line * fs;
+  // The clouds keep clear of the whole top block, the date line included (Qibla follows via publishHomeSky).
+  const chromeH = topH > 0 ? topH : topEstimate;
   // The ayah of the day, and the least room kept above it (the even share of what's left over).
   const ayahBlock = (ayahH || 52 * fs) + t.spacing.lg;
   const topBlock = topH || topEstimate;
@@ -496,12 +499,12 @@ export default function AthanScreen() {
 
   // Past the fixed size the page scrolls over the skyline, so the list takes a panel of its own sky.
   const skyNow = blend ? mixStops(SCENES[period].full.sky, SCENES[blend.to].full.sky, blend.colorK) : SCENES[period].full.sky;
-  const panel = large ? { backgroundColor: `${skyNow[Math.floor(skyNow.length / 2)][0]}F2`, borderRadius: t.radii.card } : null;
+  const panel = large ? { backgroundColor: skyNow[Math.floor(skyNow.length / 2)][0], borderRadius: t.radii.card } : null;
 
   return (
     <View style={[styles.container, { backgroundColor: SCENES[period].full.sky[0][0] }]}>
       <View style={[StyleSheet.absoluteFill, skyHidden && styles.hidden]}>
-        <SkyScene key={skyKey} period={period} width={winW} height={winH} layout="full" clearTop={chromeH} zone={zone ?? undefined} arc={arc} lights={lights} weather={weather} arrival={arrival} groundLift={groundLift} instant={debugSwitch} blend={blend} moon={moon} />
+        <SkyScene key={skyKey} period={period} width={winW} height={winH} layout="full" clearTop={chromeH} zone={zone ?? undefined} arc={arc} lights={lights} weather={weather} arrival={arrival} groundLift={groundLift} instant={debugSwitch} blend={blend} moon={moon} still={skyHidden} />
       </View>
 
       <HomePage scroll={scroll} minHeight={winH} ready={topH > 0 && ayahH > 0}>
@@ -521,8 +524,8 @@ export default function AthanScreen() {
                 <GlassButton onPress={openLocation} label={`${cityName}, location`} hint="Changes the city" style={[styles.skyButton, { flexShrink: 1 }]}>
                   {/* A glyph before its word, as the month's beside it: the pair reads as one set. */}
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 }}>
-                    <SymbolView name={location?.isManual ? 'mappin.circle.fill' : 'location.fill'} size={15} weight="semibold" tintColor={tone.text} style={{ width: space.lg, height: space.lg }} />
-                    <Text variant="subhead" numberOfLines={1} style={[styles.pillText, ink, { fontWeight: '600', flexShrink: 1 }]}>
+                    <SymbolView name={location?.isManual ? 'mappin.circle.fill' : 'location.fill'} size={SKY_PILL_GLYPH} weight="semibold" tintColor={tone.text} style={{ width: space.lg, height: space.lg }} />
+                    <Text variant="subhead" numberOfLines={1} style={[ink, SKY_PILL_TEXT]}>
                       {cityName}
                     </Text>
                   </View>
@@ -532,8 +535,8 @@ export default function AthanScreen() {
               )}
               <GlassButton onPress={() => setCalendarOpen(true)} label={`${monthName} prayer times`} hint="Shows the prayer times for every day of the month" style={styles.skyButton}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-                  <SymbolView name="calendar" size={15} weight="semibold" tintColor={tone.text} style={{ width: space.lg, height: space.lg }} />
-                  <Text variant="subhead" numberOfLines={1} style={[ink, { fontWeight: '600' }]}>
+                  <SymbolView name="calendar" size={SKY_PILL_GLYPH} weight="semibold" tintColor={tone.text} style={{ width: space.lg, height: space.lg }} />
+                  <Text variant="subhead" numberOfLines={1} style={[ink, SKY_PILL_TEXT]}>
                     {monthName}
                   </Text>
                 </View>
@@ -632,7 +635,7 @@ export default function AthanScreen() {
                     <Text maxFontSizeMultiplier={maxScale} variant={roomy ? 'title3' : 'body'} style={[strength, roomy && styles.regular]}>
                       {name}
                     </Text>
-                    <Text variant="footnote" maxFontSizeMultiplier={maxScale} numberOfLines={1} style={[ink3, arabicStyle('caption'), { lineHeight: Math.round(20 * fs) }]}>
+                    <Text variant="footnote" maxFontSizeMultiplier={maxScale} numberOfLines={1} style={[ink3, arabicStyle('caption'), { lineHeight: typeScale.arabic.caption.line * fs }]}>
                       {getCelestialConfig(row.id).arabicName}
                     </Text>
                   </View>
@@ -686,7 +689,7 @@ export default function AthanScreen() {
                 {ayahToday.translation.replace(/[\[\]]/g, '')}
               </Text>
             </View>
-            <SymbolView name="chevron.right" size={12} weight="semibold" tintColor={tone.secondary} style={{ width: space.md, height: space.md }} />
+            <SymbolView name="chevron.right" size={typeScale.scale.footnote.size} weight="semibold" tintColor={tone.secondary} style={{ width: typeScale.scale.footnote.size, height: typeScale.scale.footnote.size }} />
           </View>
           </GlassButton>
           </SchemeOverride>
@@ -736,6 +739,8 @@ function HomeToast({ notice, top, gutter, scheme, onGone }: { notice: HomeNotice
   const t = useTheme();
   const seen = useRef(new Set<string>());
   const [shown, setShown] = useState<HomeNotice | null>(null);
+  // The text of the notice up now, for the auto-dismiss decided after an async check.
+  const shownRef = useRef<string | null>(null);
   // Mounted with no glass, then the glass forms; away, it dissolves before it's taken off.
   const [formed, setFormed] = useState(false);
   const words = useRef(new Animated.Value(0)).current;
@@ -749,6 +754,7 @@ function HomeToast({ notice, top, gutter, scheme, onGone }: { notice: HomeNotice
     Animated.timing(words, { toValue: on ? 1 : 0, duration: on ? GLASS_FORM_MS + 80 : GLASS_FORM_MS - 80, easing: on ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic), useNativeDriver: true }).start();
 
   const away = () => {
+    shownRef.current = null;
     timers.current.forEach(clearTimeout);
     timers.current = [];
     setFormed(false);
@@ -766,6 +772,7 @@ function HomeToast({ notice, top, gutter, scheme, onGone }: { notice: HomeNotice
     timers.current.forEach(clearTimeout);
     timers.current = [];
     setShown(notice);
+    shownRef.current = notice.text;
     setFormed(false);
     words.setValue(0);
     // A frame with no glass first, so the glass forms rather than being there at once.
@@ -775,7 +782,12 @@ function HomeToast({ notice, top, gutter, scheme, onGone }: { notice: HomeNotice
     });
     AccessibilityInfo.announceForAccessibility(notice.text);
     // Long enough to read it and reach an action.
-    later(away, notice.actions.length > 1 ? 8000 : 4500);
+    // Under VoiceOver it stays until put away: there's no telling how long reaching an action takes.
+    const shownKey = key;
+    AccessibilityInfo.isScreenReaderEnabled().then((on) => {
+      // Only if this notice is still the one up (it may have been put away or replaced meanwhile).
+      if (!on && shownRef.current === shownKey) later(away, notice.actions.length > 1 ? 8000 : 4500);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   if (!shown) return null;
@@ -896,16 +908,12 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   flexShrink: { flexShrink: 1 },
   spread: { flex: 1, minHeight: space.lg },
-  bold: { fontWeight: '600' },
   regular: { fontWeight: '400' },
   figures: { fontVariant: ['tabular-nums'] },
   thirds: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.md },
   dateLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: space.md },
   chrome: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: space.md },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 32, flexShrink: 1 },
   skyButton: { height: TOUCH_TARGET, paddingHorizontal: space.lg, borderRadius: radius.pill },
-  pillText: { flexShrink: 1 },
-  dates: { alignItems: 'flex-end', flexShrink: 0, maxWidth: '50%' },
   quiet: { opacity: 0.72 },
   // The room above and below goes on the content: the glass doesn't keep vertical padding of its own.
   ayahTeaser: { flexDirection: 'row', alignItems: 'center', gap: space.sm, alignSelf: 'stretch', paddingVertical: space.md },
@@ -913,7 +921,7 @@ const styles = StyleSheet.create({
   devClock: { position: 'absolute', bottom: 4, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.sm, borderRadius: radius.sm, backgroundColor: colors.dark.scrim },
   devTrack: { width: 170, height: 28, justifyContent: 'center' },
   devThumb: { position: 'absolute', width: 4, height: 18, marginLeft: -2, borderRadius: radius.pill, backgroundColor: colors.dark.accent },
-  rule: { height: 2, borderRadius: 1, overflow: 'hidden' },
+  rule: { height: 2, borderRadius: radius.pill, overflow: 'hidden' },
   ruleFill: { height: '100%' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   prayerBox: { position: 'absolute', top: 0, borderRadius: radius.control, borderCurve: 'continuous' },

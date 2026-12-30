@@ -103,7 +103,7 @@ function ReaderSettingsBody({
   // Dividers start under the titles, past the icon tiles.
   const inset = t.spacing.lg + space.xxxl - space.xxs + t.spacing.md;
   return (
-    <View style={[StyleSheet.absoluteFill, { zIndex: 30 }]} accessibilityViewIsModal>
+    <View style={[StyleSheet.absoluteFill, { zIndex: 30 }]} accessibilityViewIsModal onAccessibilityEscape={onClose}>
     {shown ? (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: t.c.bg, paddingLeft: insets.left, paddingRight: insets.right }]}>
       <SheetHeader title="Reading settings" onBack={onClose} backLabel="Back to the page" top={insets.top + t.spacing.sm} />
@@ -151,7 +151,7 @@ function ReaderSettingsBody({
                 tile={palette.tiles.green}
                 title={l.name}
                 selected={chosen}
-                accessory={chosen ? <SymbolView name="checkmark" size={16} weight="semibold" tintColor={t.c.accentText} /> : <></>}
+                accessory={chosen ? <SymbolView name="checkmark" size={space.lg} weight="semibold" tintColor={t.c.accentText} /> : <></>}
                 onPress={() => !chosen && set({ view: l.id })}
               />
             );

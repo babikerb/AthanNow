@@ -9,6 +9,7 @@ export interface PressableScaleProps extends Omit<PressableProps, 'style' | 'chi
   style?: StyleProp<ViewStyle>;
   /** Scale while pressed; defaults to the control token (0.97). Use motion.press.row for rows. */
   scaleTo?: number;
+  /** None by default, as the system's lists and buttons: pass 'select' for a real choice (a picker's option). */
   haptic?: HapticKind;
   children?: React.ReactNode | ((state: { pressed: boolean }) => React.ReactNode);
 }
@@ -17,7 +18,7 @@ export interface PressableScaleProps extends Omit<PressableProps, 'style' | 'chi
 export function PressableScale({
   style,
   scaleTo,
-  haptic = 'select',
+  haptic = 'none',
   onPress,
   onPressIn,
   onPressOut,
@@ -28,7 +29,8 @@ export function PressableScale({
   const { motion, reduceMotion } = useTheme();
   const v = useRef(new Animated.Value(1)).current;
   const target = scaleTo ?? motion.press.control;
-  const scaleTo_ = (to: number) => Animated.timing(v, { toValue: to, duration: motion.duration.micro, useNativeDriver: true }).start();
+  // A snappy spring: in quickly on touch, and settling back with the faintest give.
+  const scaleTo_ = (to: number) => Animated.spring(v, { toValue: to, ...motion.spring.snappy, useNativeDriver: true }).start();
 
   return (
     <Animated.View style={[style, { transform: [{ scale: v }] }]}>

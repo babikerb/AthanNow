@@ -18,7 +18,7 @@ import {
 } from '@expo/ui/swift-ui/modifiers';
 import type { SFSymbol } from 'expo-symbols';
 import React from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { radius, space, type } from '../theme/theme';
 import { smooth } from './motion';
 import { useTheme } from './theme';
@@ -44,9 +44,18 @@ export interface SwipeRow {
  * so the swipe works inside a sheet (a swipe made in JavaScript loses to the sheet's own drag). Looks
  * as ListGroup: the raised surface, 12 pt corners, hairlines between rows. A full swipe deletes.
  */
+const MAX_SCALE = 1.6;
+/** A row's height at the standard text size: one line, or a title with a line under it. */
+const ROW_ONE_LINE = space.huge;
+const ROW_TWO_LINES = space.huge + space.md;
+
 export function SwipeList({ rows, onDelete, deleteLabel = 'Delete', corner = radius.control }: { rows: SwipeRow[]; onDelete: (key: string) => void; deleteLabel?: string; /** The group's corners, if not the list's 12 pt. */ corner?: number }) {
   const t = useTheme();
-  const rowH = (r: SwipeRow) => (r.subtitle ? 60 : 48);
+  // SwiftUI's fixed sizes don't follow Dynamic Type on their own: they grow with it here, held at
+  // 1.6x so the rows still fit a sheet. The rows' heights grow with them.
+  const { fontScale } = useWindowDimensions();
+  const s = Math.min(fontScale, MAX_SCALE);
+  const rowH = (r: SwipeRow) => Math.round((r.subtitle ? ROW_TWO_LINES : ROW_ONE_LINE) * s);
   const height = rows.reduce((n, r) => n + rowH(r), 0);
   if (!rows.length) return null;
   return (
@@ -64,16 +73,16 @@ export function SwipeList({ rows, onDelete, deleteLabel = 'Delete', corner = rad
             >
               <Button onPress={r.onPress} modifiers={[buttonStyle('plain'), accessibilityLabel(r.subtitle ? `${r.title}, ${r.subtitle}` : r.title)]}>
                 <HStack spacing={space.md} modifiers={[padding({ horizontal: space.lg }), frame({ height: rowH(r), maxWidth: Infinity }), backgroundOverlay({ color: t.c.surface1 })]}>
-                  {r.icon ? <Image systemName={r.icon} color={r.iconColor ?? t.c.textSecondary} size={17} modifiers={[frame({ width: space.xxl })]} /> : null}
+                  {r.icon ? <Image systemName={r.icon} color={r.iconColor ?? t.c.textSecondary} size={type.scale.body.size * s} modifiers={[frame({ width: space.xxl * s })]} /> : null}
                   <VStack alignment="leading" spacing={space.xxs}>
-                    <SwiftText modifiers={[font({ size: type.scale.body.size }), foregroundStyle(t.c.text), lineLimit(1)]}>{r.title}</SwiftText>
+                    <SwiftText modifiers={[font({ size: type.scale.body.size * s }), foregroundStyle(t.c.text), lineLimit(1)]}>{r.title}</SwiftText>
                     {r.subtitle ? (
-                      <SwiftText modifiers={[font({ size: type.scale.footnote.size, weight: 'medium' }), foregroundStyle(t.c.textSecondary), lineLimit(1)]}>{r.subtitle}</SwiftText>
+                      <SwiftText modifiers={[font({ size: type.scale.footnote.size * s, weight: 'medium' }), foregroundStyle(t.c.textSecondary), lineLimit(1)]}>{r.subtitle}</SwiftText>
                     ) : null}
                   </VStack>
                   <Spacer />
-                  {r.value ? <SwiftText modifiers={[font({ size: type.scale.body.size }), foregroundStyle(t.c.textSecondary), lineLimit(1)]}>{r.value}</SwiftText> : null}
-                  {r.checked ? <Image systemName="checkmark" color={t.c.accent} size={15} /> : null}
+                  {r.value ? <SwiftText modifiers={[font({ size: type.scale.body.size * s }), foregroundStyle(t.c.textSecondary), lineLimit(1)]}>{r.value}</SwiftText> : null}
+                  {r.checked ? <Image systemName="checkmark" color={t.c.accentText} modifiers={[font({ size: space.lg * s, weight: 'semibold' })]} /> : null}
                 </HStack>
               </Button>
               <SwipeActions.Actions edge="trailing">

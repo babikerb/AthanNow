@@ -99,7 +99,7 @@ import { RangeTestSheet } from "../components/quran/RangeTestSheet";
 import { RangeTestSession } from "../components/quran/RangeTestSession";
 import type { TestRange } from "../quran/ranges";
 import { useEvent } from "../hooks/useEvent";
-import { colors, control, palette, radius, space } from '../theme/theme';
+import { colors, control, palette, radius, space, TOUCH_TARGET } from '../theme/theme';
 
 const LAST_PAGE_KEY = "athannow.quran.lastpage.v1";
 const LAST_COLOR_KEY = "athannow.quran.lastcolor.v1";
@@ -473,7 +473,7 @@ function Reader({ display }: { display: Display }) {
 
   const playFrom = useCallback(
     (ref: AyahRef, onPage: number) => {
-      haptic.light();
+      // No haptic here: the player's play button gives its own; the ayah menu's gives one below.
       setFrom({ surah: ref.surah, ayah: ref.ayah, word: 1 });
       r.playSurah(ref.surah, ref.ayah - 1);
     },
@@ -529,7 +529,6 @@ function Reader({ display }: { display: Display }) {
   // The reciter starting to play (the player, or Play from here) ends reciting yourself: one voice at a time.
   useEffect(() => {
     if (r.isPlaying && listening) {
-      haptic.light();
       void follow.stop();
     }
   }, [r.isPlaying]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -603,9 +602,11 @@ function Reader({ display }: { display: Display }) {
         haptic.select();
         setMeaningAyah({ surah, ayah });
       } else if (action === "play") {
+        haptic.light();
         if (r.repeat === "ayah") r.setRepeat("off");
         playFrom({ surah, ayah }, onPage);
       } else if (action === "repeat") {
+        haptic.light();
         r.setRepeat("ayah");
         playFrom({ surah, ayah }, onPage);
       } else if (action === "recite") {
@@ -664,7 +665,7 @@ function Reader({ display }: { display: Display }) {
         />
       )}
       <MenuButton
-        label="Bookmarks"
+        label="All bookmarks"
         onPress={() => setBookmarksOpen(true)}
       />
     </>
@@ -799,7 +800,13 @@ function Reader({ display }: { display: Display }) {
   return (
     <View style={{ flex: 1 }}>
       {/* Its own layer: what stands above the list inside it stays under the reader. */}
-      <View style={{ flex: 1, zIndex: 0 }} collapsable={false}>
+      <View
+        style={{ flex: 1, zIndex: 0 }}
+        collapsable={false}
+        // Under the reader, the home is out of VoiceOver's reach: only the page is read.
+        accessibilityElementsHidden={reading}
+        importantForAccessibility={reading ? "no-hide-descendants" : "auto"}
+      >
       <QuranHome
         pageColors={homeColors}
         dark={appDark}
@@ -822,6 +829,8 @@ function Reader({ display }: { display: Display }) {
         <>
           {(
               <Animated.View
+                accessibilityViewIsModal
+                onAccessibilityEscape={closeReader}
                 style={[
                   StyleSheet.absoluteFill,
                   {
@@ -948,7 +957,7 @@ function Reader({ display }: { display: Display }) {
                 >
                   <View>
                   <GlassButton onPress={closeReader} label={"Quran home"} style={{ width: control.round, height: control.round, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
-                      <SymbolView name="chevron.backward" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                      <SymbolView name="chevron.backward" size={space.lg + space.xxs} weight="semibold" tintColor={pagePalette.text} style={{ width: space.xxl, height: space.xxl }} />
                   </GlassButton>
                   </View>
                   {/* The contents: the system's pull-down menu from the title, as the reciters are. */}
@@ -981,7 +990,7 @@ function Reader({ display }: { display: Display }) {
                   </Glass>
                   {/* Reading settings at the top right, as wide as back, so the title sits in the middle. */}
                   <GlassButton onPress={() => setDisplayOpen(true)} label="Reading settings" style={{ width: control.round, height: control.round, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
-                    <SymbolView name="gearshape.fill" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                    <SymbolView name="gearshape.fill" size={space.lg + space.xxs} weight="semibold" tintColor={pagePalette.text} style={{ width: space.xxl, height: space.xxl }} />
                   </GlassButton>
                 </View>
                 </SchemeOverride>
@@ -1040,7 +1049,7 @@ function Reader({ display }: { display: Display }) {
                               pageMark
                                 ? { label: "Remove bookmark", hint: `Takes the bookmark off page ${page}`, onPress: () => togglePage(page) }
                                 : { label: rowWidth < NARROW_ROW ? "Bookmark page" : "Bookmark this page", hint: `Saves your place at page ${page}`, onPress: () => togglePage(page) },
-                              { label: "View bookmarks", hint: "Opens all your bookmarks", onPress: () => setBookmarksOpen(true) },
+                              { label: "All bookmarks", hint: "Opens all your bookmarks", onPress: () => setBookmarksOpen(true) },
                             ]}
                           />
                         </GlassPresence>
@@ -1050,14 +1059,14 @@ function Reader({ display }: { display: Display }) {
                       <View pointerEvents="box-none" style={{ flex: 1, alignItems: "center" }}>
                         {followNote ? (
                           // Never wider than the room between the bookmark and the mic.
-                          <GlassButton onPress={onFollowNote} label={followNote} hint={marksShown ? "Takes the marks off the page. Tapping the page does too." : undefined} style={{ maxWidth: "100%", height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.md, alignItems: "center", justifyContent: "center" }}>
+                          <GlassButton onPress={onFollowNote} label={followNote} hint={marksShown ? "Takes the marks off the page. Tapping the page does too." : undefined} style={{ maxWidth: "100%", height: TOUCH_TARGET, borderRadius: radius.pill, paddingHorizontal: t.spacing.md, alignItems: "center", justifyContent: "center" }}>
                             <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontWeight: "600" }}>
                               {followNote}
                             </Text>
                           </GlassButton>
                         ) : null}
                         {!followNote && offRecitation && !playerAway ? (
-                          <GlassButton onPress={() => playingPage && jumpTo(playingPage)} label={`Back to the recitation, page ${playingPage}`} style={{ maxWidth: "100%", height: 44, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }}>
+                          <GlassButton onPress={() => playingPage && jumpTo(playingPage)} label={`Back to the recitation, page ${playingPage}`} style={{ maxWidth: "100%", height: TOUCH_TARGET, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }}>
                               <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontWeight: "600" }}>
                                 Back to the recitation
                               </Text>
@@ -1077,11 +1086,11 @@ function Reader({ display }: { display: Display }) {
                           longPressLabel="Peek at the rest of the ayah"
                           style={{ width: control.roundLarge, height: control.roundLarge, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}
                         >
-                          <SymbolView name="eye.fill" size={18} weight="semibold" tintColor={pagePalette.text} style={{ width: 22, height: 22 }} />
+                          <SymbolView name="eye.fill" size={space.lg + space.xxs} weight="semibold" tintColor={pagePalette.text} style={{ width: space.xxl, height: space.xxl }} />
                         </GlassButton>
                       ) : RECITATION_ENABLED && listening && hasListeningOrb ? null : RECITATION_ENABLED && canFollow && listening ? (
                         <GlassButton onPress={toggleFollow} label="Stop listening" tint={micRed} style={{ width: control.roundLarge, height: control.roundLarge, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
-                          <SymbolView name="stop.fill" size={18} weight="semibold" tintColor={onMicRed} style={{ width: 22, height: 22 }} />
+                          <SymbolView name="stop.fill" size={space.lg + space.xxs} weight="semibold" tintColor={onMicRed} style={{ width: space.xxl, height: space.xxl }} />
                         </GlassButton>
                       ) : RECITATION_ENABLED && canFollow ? (
                         // Reciting is a test from memory: on this page, or on a range a round at a time.
@@ -1206,7 +1215,7 @@ function followLabel(phase: FollowPhase, view: FollowView | null): string | null
     case "denied":
       return "Allow the microphone";
     case "error":
-      return "Tap to try again";
+      return "Couldn't listen. Tap to retry";
     default:
       return n ? toCheck : null;
   }

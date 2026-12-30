@@ -6,7 +6,7 @@
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "primaryColor": "#121316",
+    "primaryColor": "#15101D",
     "ios": {
       "icon": {
         "light": "./assets/icon.png",
@@ -75,7 +75,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#121316"
+          "backgroundColor": "#15101D"
         }
       ],
       [

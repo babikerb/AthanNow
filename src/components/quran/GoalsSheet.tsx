@@ -10,8 +10,9 @@ import { haptic } from '../../design/haptics';
 import { useTheme } from '../../design/theme';
 import { dayKey, GOAL_CHOICES, khatmLabel, pagesLabel, withPages } from '../../quran/goals';
 import type { QuranProgress } from '../../quran/useQuranProgress';
-import { space } from '../../theme/theme';
+import { space, TOUCH_TARGET } from '../../theme/theme';
 import { getNotificationPermissionState, requestNotificationPermissionState } from '../../utils/notifications';
+import { EMPTY_GLYPH_SIZE } from '../BookmarkSheet';
 import { Sheet } from '../Sheet';
 import { GoalRings } from './GoalRings';
 
@@ -62,7 +63,7 @@ function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean
           {goal ? (
             <GoalRings progress={[fraction]} size={space.giant * 2} dark={dark} />
           ) : (
-            <SymbolView name="book.pages.fill" size={40} tintColor={t.c.textSecondary} style={{ width: space.giant, height: space.giant }} />
+            <SymbolView name="book.pages.fill" size={EMPTY_GLYPH_SIZE} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
           )}
           <Text variant="title2" header style={{ textAlign: 'center', marginTop: t.spacing.sm }}>
             {headline}
@@ -87,8 +88,8 @@ function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean
                   }}
                 />
               ) : null}
-              <View style={{ minHeight: 44, paddingHorizontal: t.spacing.lg, justifyContent: 'center' }}>
-                <Host matchContents={{ vertical: true }} colorScheme={t.scheme} style={{ minHeight: 44 }}>
+              <View style={{ minHeight: TOUCH_TARGET, paddingHorizontal: t.spacing.lg, justifyContent: 'center' }}>
+                <Host matchContents={{ vertical: true }} colorScheme={t.scheme} style={{ minHeight: TOUCH_TARGET }}>
                   <Stepper
                     label={`${readToday} ${readToday === 1 ? 'page' : 'pages'} read`}
                     value={readToday}
@@ -115,7 +116,7 @@ function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean
               subtitle={khatmLabel(p)}
               selected={goal?.pages === p}
               onPress={() => choose(p)}
-              accessory={goal?.pages === p ? <SymbolView name="checkmark" size={16} weight="semibold" tintColor={t.c.accent} style={{ width: space.xl, height: space.xl }} /> : <View />}
+              accessory={goal?.pages === p ? <SymbolView name="checkmark" size={space.lg} weight="semibold" tintColor={t.c.accentText} style={{ width: space.xl, height: space.xl }} /> : <View />}
             />
           ))}
         </ListGroup>
@@ -135,7 +136,7 @@ function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean
                   accessory={<Toggle label="Streak reminder" value={goal.streakReminder !== false} onValueChange={(on) => setGoal({ ...goal, streakReminder: on })} />}
                 />
               ) : null}
-              {goal.reminder && blocked ? <ListRow title="Open Settings" onPress={() => Linking.openSettings().catch(() => {})} /> : null}
+              {goal.reminder && blocked ? <ListRow title="Notifications are off" value="Settings" onPress={() => Linking.openSettings().catch(() => {})} /> : null}
             </ListGroup>
 
             <View style={{ marginTop: t.spacing.xxl }}>

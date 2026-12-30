@@ -201,26 +201,48 @@ enum SkyZone {
   static let large = CGRect(x: 0.52, y: 0.11, width: 0.42, height: 0.24)
 }
 
+/// Where stars may show in each widget, as shares of its width and height: only the open sky between
+/// the words, so a star never lands on a name or a digit.
+enum SkyOpen {
+  /// Small: between the city and the next prayer's name, and the top right corner past the city.
+  static let small = [CGRect(x: 0.04, y: 0.22, width: 0.92, height: 0.24), CGRect(x: 0.62, y: 0.04, width: 0.34, height: 0.18)]
+  /// Medium: the left column between the city and the next prayer (the list fills the right).
+  static let medium = [CGRect(x: 0.04, y: 0.22, width: 0.42, height: 0.32)]
+  /// Large: between the header and the next prayer, and to the right of the next prayer above the list.
+  static let large = [CGRect(x: 0.04, y: 0.12, width: 0.92, height: 0.13), CGRect(x: 0.5, y: 0.12, width: 0.46, height: 0.31)]
+  /// Time Left: the four corners outside the ring.
+  static let ring = [
+    CGRect(x: 0.02, y: 0.02, width: 0.16, height: 0.16), CGRect(x: 0.82, y: 0.02, width: 0.16, height: 0.16),
+    CGRect(x: 0.02, y: 0.82, width: 0.16, height: 0.16), CGRect(x: 0.82, y: 0.82, width: 0.16, height: 0.16),
+  ]
+  /// The open app prompt: the sky above its line at the bottom.
+  static let prompt = [CGRect(x: 0.04, y: 0.04, width: 0.92, height: 0.5)]
+}
+
 extension View {
-  /// Home's sky for this moment behind the whole widget, its sun or moon kept to `zone`, and the
-  /// text set in the sky's tone.
-  func skyBackground(_ data: WidgetData, now: Date, zone: CGRect?) -> some View {
+  /// Home's sky for this moment behind the whole widget, its sun or moon kept to `zone`, its stars to
+  /// `open`, and the text set in the sky's tone.
+  func skyBackground(_ data: WidgetData, now: Date, zone: CGRect?, open: [CGRect]) -> some View {
     let sky = widgetSky(data, now: now)
-    return skyLayer(sky.period, zone: zone, fade: sky.fade, date: now, lights: sky.lights)
+    return skyLayer(sky.period, zone: zone, open: open, fade: sky.fade, date: now, lights: sky.lights)
   }
 
   /// A given sky (no prayer times to place it by).
-  func sceneBackground(period: String, zone: CGRect? = nil, date: Date = Date()) -> some View {
-    skyLayer(period, zone: zone, fade: nil, date: date, lights: nil)
+  func sceneBackground(period: String, zone: CGRect? = nil, open: [CGRect] = [], date: Date = Date()) -> some View {
+    skyLayer(period, zone: zone, open: open, fade: nil, date: date, lights: nil)
   }
 
   @ViewBuilder
-  private func skyLayer(_ period: String, zone: CGRect?, fade: SkyFade?, date: Date, lights: (sun: SkyLight, moon: SkyLight)?) -> some View {
+  private func skyLayer(_ period: String, zone: CGRect?, open: [CGRect], fade: SkyFade?, date: Date, lights: (sun: SkyLight, moon: SkyLight)?) -> some View {
     if #available(iOS 17.0, *) {
       // iOS 17+ insets content by the system margin; the background stays full-bleed.
-      self.modifier(SkyInkScopeRemovable(tone: skyTone(period, fade))).containerBackground(for: .widget) { SkyFullView(period: period, fade: fade, date: date, lights: lights, zone: zone) }
+      self.modifier(SkyInkScopeRemovable(tone: skyTone(period, fade))).containerBackground(for: .widget) {
+        SkyFullView(period: period, fade: fade, date: date, lights: lights, zone: zone, open: open)
+      }
     } else {
-      self.modifier(SkyInkScope(tone: skyTone(period, fade))).padding(16).background(SkyFullView(period: period, fade: fade, date: date, lights: lights, zone: zone))
+      self.modifier(SkyInkScope(tone: skyTone(period, fade))).padding(DTSpacing.lg).background(
+        SkyFullView(period: period, fade: fade, date: date, lights: lights, zone: zone, open: open)
+      )
     }
   }
 }
@@ -318,22 +340,11 @@ struct RingProvider: TimelineProvider {
 
 // MARK: - Views
 //
-// Home screen: the brand's sky band over ink, the next prayer and its countdown first, the day's six
-// prayers as quiet tiles with the one whose time we're in lit, as Home boxes it. Lock screen: the day across two widgets, each
-// prayer as a glyph, its name and its time, like the clock above them.
-// WidgetKit constraints: no animation, countdowns are Text(date, style: .timer).
-
-/// The SF Symbol for a prayer: the sun's place in the sky at that time.
-func prayerSymbol(_ name: String) -> String {
-  switch name.lowercased() {
-  case "fajr": return "sun.horizon.fill"
-  case "sunrise": return "sunrise"
-  case "dhuhr": return "sun.max"
-  case "asr": return "sun.min"
-  case "maghrib": return "sunset"
-  default: return "moon.stars"
-  }
-}
+// Home screen: Home's sky behind, the next prayer and its countdown first, the day's six prayers listed
+// as Home lists them (a name, the Arabic beside it where there's room, the time at the end; no glyphs),
+// the one whose time we're in lit, as Home boxes it. Lock screen: the same words, no glyphs: a name and a
+// time, the prayer whose time we're in set bolder and brighter; the day across two widgets in one even row.
+// WidgetKit constraints: no animation; countdowns step with the timeline's entries.
 
 /// Today's Hijri date, Umm al-Qura as in the app and written as Home writes it: "Rajab 17, 1448 AH".
 /// Given the day's Maghrib, it turns then, as the Islamic day does (and as Home's does).
@@ -405,7 +416,7 @@ struct OpenAppView: View {
       .font(DTFont.text(12))
       .foregroundColor(ink.secondary)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-      .sceneBackground(period: "night", zone: SkyZone.small)
+      .sceneBackground(period: "night", zone: SkyZone.small, open: SkyOpen.prompt)
   }
 }
 
@@ -434,8 +445,9 @@ private struct CityLabel: View {
   }
 }
 
-/// One prayer as a row, as Home lists them: its glyph and name, its time at the end. The one whose time
-/// we're in sits on a brighter wash, as Home boxes it; the next is set bright; passed ones are dimmed.
+/// One prayer as a row, as Home lists them: its name, the Arabic beside it (where there's room), its
+/// time at the end; no glyph. The one whose time we're in sits on a brighter wash, as Home boxes it; the
+/// next is set bright; passed ones are dimmed.
 private struct PrayerRow: View {
   @Environment(\.skyInk) private var ink
   let p: PrayerTime
@@ -444,20 +456,20 @@ private struct PrayerRow: View {
   let isPast: Bool
   let use24Hour: Bool
   let size: CGFloat
-  var symbol = true
+  var arabic = false
 
   var body: some View {
     let lit = current || isNext
-    HStack(spacing: DTSpacing.sm) {
-      if symbol {
-        Image(systemName: prayerSymbol(p.name))
-          .font(DTFont.text(size - 1, weight: .medium))
-          .frame(width: size + DTSpacing.xs)
-      }
+    HStack(alignment: .firstTextBaseline, spacing: DTSpacing.sm) {
       Text(displayName(p))
         .font(DTFont.text(size, weight: lit ? .semibold : .medium))
         .lineLimit(1)
         .minimumScaleFactor(0.85)
+      if arabic, let ar = ARABIC_NAMES[p.name.lowercased()] {
+        Text(ar)
+          .font(DTFont.text(size - 1))
+          .lineLimit(1)
+      }
       Spacer(minLength: DTSpacing.xs)
       // The time is never cut short: it keeps its width and the name gives way first.
       Text(timeString(Date(timeIntervalSince1970: p.time), use24Hour))
@@ -483,7 +495,7 @@ private struct PrayerList: View {
   let data: WidgetData
   let now: Date
   let size: CGFloat
-  var symbol = true
+  var arabic = false
 
   var body: some View {
     let next = nextPrayer(data, now: now)
@@ -497,7 +509,7 @@ private struct PrayerList: View {
           isPast: p.time <= now.timeIntervalSince1970 && !isNext,
           use24Hour: data.use24Hour ?? false,
           size: size,
-          symbol: symbol
+          arabic: arabic
         )
       }
     }
@@ -535,19 +547,20 @@ struct SmallView: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    .skyBackground(data, now: now, zone: SkyZone.small)
+    .skyBackground(data, now: now, zone: SkyZone.small, open: SkyOpen.small)
   }
 }
 
-/// Medium: the next prayer as Home leads with it (its name large, how long), and the day's prayers
-/// listed beside it.
+/// Medium: the next prayer as Home leads with it (the city over it, its name large, how long), and the
+/// day's prayers listed beside it. Two even halves: the list used to take every point and squeeze the
+/// left column out of sight, leaving only a wide empty inset.
 struct MediumView: View {
   @Environment(\.skyInk) private var ink
   let data: WidgetData
   let now: Date
   var body: some View {
     let next = nextPrayer(data, now: now)
-    HStack(alignment: .bottom, spacing: DTSpacing.lg) {
+    HStack(alignment: .top, spacing: DTSpacing.lg) {
       VStack(alignment: .leading, spacing: DTSpacing.xxs) {
         CityLabel(city: data.city, size: 12)
         Spacer(minLength: 0)
@@ -561,17 +574,18 @@ struct MediumView: View {
             .font(DTFont.text(14, weight: .semibold))
             .monospacedDigit()
             .lineLimit(1)
+            .minimumScaleFactor(0.8)
             .widgetAccentable()
         }
       }
-      .frame(maxHeight: .infinity, alignment: .leading)
-      // The list takes the room it needs first, so no name or time is cut short.
-      PrayerList(data: data, now: now, size: 12, symbol: false)
-        .frame(maxWidth: .infinity)
-        .layoutPriority(1)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+      // The rows' wash reaches past the text, as Home's box does, so the names line up with the margin.
+      PrayerList(data: data, now: now, size: 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, -DTSpacing.sm)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    .skyBackground(data, now: now, zone: SkyZone.medium)
+    .skyBackground(data, now: now, zone: SkyZone.medium, open: SkyOpen.medium)
   }
 }
 
@@ -603,7 +617,8 @@ struct LargeView: View {
           .lineLimit(1)
           .widgetAccentable()
       }
-      PrayerList(data: data, now: now, size: 14)
+      // As Home lists them: the English name, the Arabic beside it, the time; no glyphs.
+      PrayerList(data: data, now: now, size: 14, arabic: true)
         .frame(height: 150)
         .padding(.top, DTSpacing.md)
         .padding(.horizontal, -DTSpacing.sm)
@@ -611,7 +626,7 @@ struct LargeView: View {
         .padding(.top, DTSpacing.sm)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    .skyBackground(data, now: now, zone: SkyZone.large)
+    .skyBackground(data, now: now, zone: SkyZone.large, open: SkyOpen.large)
   }
 }
 
@@ -679,15 +694,17 @@ struct TimeLeftView: View {
     }
     .padding(DTSpacing.xxs)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .skyBackground(data, now: now, zone: nil)
+    .skyBackground(data, now: now, zone: nil, open: SkyOpen.ring)
   }
 }
 
 // MARK: - Lock-screen (accessory) views
 //
-// Lock-screen widgets render monochrome/vibrant, so gradients and custom colors
-// are ignored, the system tints everything. We keep these to crisp text and glyphs,
-// and rely on `.widgetAccentable()` for emphasis.
+// Lock-screen widgets render vibrant (or tinted), so gradients and custom colours are ignored and the
+// system tints everything. They read as Home does, in words only: a prayer's name and its time, no
+// glyphs. Emphasis is by weight and brightness alone: the prayer that leads (or whose time we're in)
+// is set bolder in the primary tone, the rest in the secondary tone; `.widgetAccentable()` marks it
+// where the system tints.
 
 // Lock-screen widgets must still declare a container background on iOS 17+.
 extension View {
@@ -701,59 +718,61 @@ extension View {
   }
 }
 
+/// The next prayer's name and its time, centred, as the clock's complications sit.
 struct CircularView: View {
   let data: WidgetData
   let now: Date
   var body: some View {
     let next = nextPrayer(data, now: now)
-    // Just the glyph and time, no ring behind it, so it sits on the wallpaper like the clock.
-    VStack(spacing: 1) {
-      Image(systemName: next.map { prayerSymbol($0.name) } ?? "moon.stars")
-        .font(.system(size: 14, weight: .semibold))
-        .widgetAccentable()
+    VStack(spacing: 0) {
       if let n = next {
         Text(displayName(n.name, n.date))
-          .font(.system(size: 11, weight: .semibold))
+          .font(DTFont.text(12, weight: .semibold))
           .lineLimit(1)
-          .minimumScaleFactor(0.6)
+          .minimumScaleFactor(0.7)
+          .widgetAccentable()
         Text(shortTime(n.date, data.use24Hour ?? false))
-          .font(.system(size: 14, weight: .bold))
+          .font(DTFont.text(17, weight: .bold))
           .monospacedDigit()
           .lineLimit(1)
-          .minimumScaleFactor(0.6)
+          .minimumScaleFactor(0.7)
       }
     }
-    .padding(2)
+    .padding(DTSpacing.xxs)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
     .accessoryContainer()
   }
 }
 
+/// As Home leads: the next prayer's name, how long until it, then its time.
 struct RectangularView: View {
   let data: WidgetData
   let now: Date
   var body: some View {
     let next = nextPrayer(data, now: now)
-    VStack(alignment: .leading, spacing: 1) {
-      HStack(spacing: 3) {
-        Image(systemName: next.map { prayerSymbol($0.name) } ?? "moon.stars").font(.system(size: 11, weight: .semibold))
-        Text(next.map { displayName($0.name, $0.date) } ?? "Athan").font(.system(size: 13, weight: .bold))
-      }
-      .widgetAccentable()
+    VStack(alignment: .leading, spacing: 0) {
       if let n = next {
-        Text(n.date, style: .timer)
-          .font(.system(size: 22, weight: .semibold))
+        Text(displayName(n.name, n.date))
+          .font(DTFont.text(17, weight: .bold))
+          .lineLimit(1)
+          .widgetAccentable()
+        (Text("in ") + countdown(now, n.date))
+          .font(DTFont.text(15, weight: .semibold))
           .monospacedDigit()
           .lineLimit(1)
-        Text("at " + timeString(n.date, data.use24Hour ?? false))
-          .font(.system(size: 11))
-          .foregroundColor(.secondary)
+        Text(timeString(n.date, data.use24Hour ?? false))
+          .font(DTFont.text(13, weight: .medium))
+          .monospacedDigit()
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
       }
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     .accessoryContainer()
   }
 }
 
+/// One line above the clock, as Home says it: "Fajr in 7h 54m".
 struct InlineView: View {
   let data: WidgetData
   let now: Date
@@ -761,34 +780,34 @@ struct InlineView: View {
     let next = nextPrayer(data, now: now)
     Group {
       if let n = next {
-        Label {
-          Text("\(displayName(n.name, n.date)) ") + Text(n.date, style: .timer)
-        } icon: {
-          Image(systemName: prayerSymbol(n.name))
-        }
+        Text("\(displayName(n.name, n.date)) in ") + countdown(now, n.date)
       } else {
-        Label("MyDeen", systemImage: "moon.stars.fill")
+        Text("MyDeen")
       }
     }
     .accessoryContainer()
   }
 }
 
-/// Above the clock, beside the system's date: the Hijri date.
+/// Above the clock, beside the system's date: the Hijri date, in words only.
 struct HijriInlineView: View {
   let now: Date
   var body: some View {
-    Label(hijriString(now), systemImage: "moon.fill")
+    Text(hijriString(now))
       .accessoryContainer()
   }
 }
 
 // MARK: - Split lock-screen widgets (a pair, meant to be added side by side)
 //
-// One widget covers the morning trio (Fajr, Sunrise, Dhuhr), the other the
-// afternoon/evening trio (Asr, Maghrib, Isha). Side by side under the clock they
-// show the whole day: each prayer a glyph, its name and its time. Next prayer
-// The prayer whose time we're in accented and bold, as Home boxes it; passed ones dimmed.
+// One widget covers the morning trio (Fajr, Sunrise, Dhuhr), the other the afternoon and evening trio
+// (Asr, Maghrib, Isha). Side by side under the clock they show the whole day as one row: each prayer
+// its name over its time, no glyph. The prayer whose time we're in is bolder and brighter, as Home
+// lights it; the rest sit in the secondary tone.
+//
+// One even row: each widget fills its whole width (content margins off, see `fullWidth()`), its three
+// columns `DTSpacing.md` apart, about the gap the system leaves between two lock screen widgets. So
+// Dhuhr to Asr is the same step as every other pair (it was wider: both margins plus the system's gap).
 
 private let MORNING_IDS: Set<String> = ["fajr", "sunrise", "dhuhr"]
 private let EVENING_IDS: Set<String> = ["asr", "maghrib", "isha"]
@@ -800,27 +819,23 @@ struct PrayerGroupRectangularView: View {
   var body: some View {
     // Today's prayers (the day-block `now` falls in) that belong to this group.
     let rows = dayPrayers(data, now: now).filter { ids.contains($0.name.lowercased()) }
-    HStack(alignment: .top, spacing: 0) {
+    HStack(alignment: .center, spacing: DTSpacing.md) {
       ForEach(rows, id: \.name) { p in
-        let isNext = isCurrent(p, data, now: now)
-        let isPast = p.time <= now.timeIntervalSince1970 && !isNext
-        VStack(spacing: 2) {
-          Image(systemName: prayerSymbol(p.name))
-            .font(.system(size: 14, weight: isNext ? .bold : .medium))
-            .frame(height: 17)
+        let lit = isCurrent(p, data, now: now)
+        VStack(spacing: DTSpacing.xxs) {
           Text(displayName(p))
-            .font(.system(size: 10, weight: isNext ? .bold : .medium))
+            .font(DTFont.text(11, weight: lit ? .semibold : .medium))
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            .minimumScaleFactor(0.8)
           Text(shortTime(Date(timeIntervalSince1970: p.time), data.use24Hour ?? false))
-            .font(.system(size: 13, weight: isNext ? .heavy : .semibold))
+            .font(DTFont.text(14, weight: lit ? .bold : .medium))
             .monospacedDigit()
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            .minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity)
-        .opacity(isPast ? 0.5 : 1)
-        .widgetAccentable(isNext)
+        .foregroundStyle(lit ? HierarchicalShapeStyle.primary : HierarchicalShapeStyle.secondary)
+        .widgetAccentable(lit)
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -835,7 +850,10 @@ struct AthanGroupWidgetView: View {
     if let data = entry.data, nextPrayer(data, now: entry.date) != nil {
       PrayerGroupRectangularView(data: data, ids: ids, now: entry.date)
     } else {
-      Label("Open MyDeen", systemImage: "moon.stars.fill").font(.caption2).accessoryContainer()
+      Text("Open MyDeen")
+        .font(DTFont.text(12, weight: .medium))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessoryContainer()
     }
   }
 }
@@ -852,6 +870,18 @@ struct TimeLeftWidgetView: View {
 }
 
 // MARK: - Widgets
+
+extension WidgetConfiguration {
+  /// The lock screen pair fill their whole width (no content margins, iOS 17+), so the step between
+  /// their columns matches the gap the system leaves between the two widgets.
+  func fullWidth() -> some WidgetConfiguration {
+    if #available(iOS 17.0, *) {
+      return self.contentMarginsDisabled()
+    } else {
+      return self
+    }
+  }
+}
 
 struct AthanWidget: Widget {
   var body: some WidgetConfiguration {
@@ -897,6 +927,7 @@ struct AthanMorningWidget: Widget {
     .configurationDisplayName("1/2 Prayers")
     .description("Fajr, Sunrise and Dhuhr. Pair with 2/2 Prayers for the full day.")
     .supportedFamilies([.accessoryRectangular])
+    .fullWidth()
   }
 }
 
@@ -908,6 +939,7 @@ struct AthanEveningWidget: Widget {
     .configurationDisplayName("2/2 Prayers")
     .description("Asr, Maghrib and Isha. Pair with 1/2 Prayers for the full day.")
     .supportedFamilies([.accessoryRectangular])
+    .fullWidth()
   }
 }
 

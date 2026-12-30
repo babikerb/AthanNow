@@ -110,23 +110,18 @@ struct ReaderTheme {
                        highlightColor: accentColor)
   }
 
-  /// A page colour and a text tone. Night and Charcoal are dark; Sepia and Paper are light.
+  /// A page colour and a text tone. Night and Charcoal are dark; Sepia and Paper are light. The colours
+  /// are palette.reader.pages in design/tokens.json (Theme.Reader).
   static func make(color: String, tone: String) -> ReaderTheme {
+    let page: Theme.Reader.ReaderPage
     switch color {
-    case "night", "charcoal":
-      let bg: UInt32 = color == "night" ? 0x000000 : 0x1C1C1F
-      let ink: UInt32 = tone == "soft" ? 0xC9C6D3 : tone == "warm" ? 0xF1E3C8 : 0xF4F3F8
-      return ReaderTheme(dark: true, background: Color(hex: bg), ink: Color(hex: ink), quiet: Color(hex: 0x6E6A7C), recited: Color(hex: 0xA5A1FF),
-                         frame: Color(hex: 0x6B6779), band: Color(hex: color == "night" ? 0x1C1B22 : 0x2A2930), ornament: Color(hex: 0x8C889B))
-    case "sepia":
-      let ink: UInt32 = tone == "soft" ? 0x5E5244 : tone == "warm" ? 0x4A3220 : 0x2B2118
-      return ReaderTheme(dark: false, background: Color(hex: 0xF4ECD8), ink: Color(hex: ink), quiet: Color(hex: 0xA79A82), recited: Color(hex: 0x4F3FB0),
-                         frame: Color(hex: 0xC6B795), band: Color(hex: 0xEADFC4), ornament: Color(hex: 0x9C8A63))
-    default:
-      let ink: UInt32 = tone == "soft" ? 0x4A4756 : tone == "warm" ? 0x3B2A1E : 0x1D1B26
-      return ReaderTheme(dark: false, background: Color(hex: 0xF8F8FC), ink: Color(hex: ink), quiet: Color(hex: 0xA6A2B4), recited: Color(hex: 0x4338CA),
-                         frame: Color(hex: 0xB3AFC3), band: Color(hex: 0xECEAF3), ornament: Color(hex: 0x8F8AA3))
+    case "night": page = Theme.Reader.night
+    case "charcoal": page = Theme.Reader.charcoal
+    case "sepia": page = Theme.Reader.sepia
+    default: page = Theme.Reader.paper
     }
+    return ReaderTheme(dark: page.dark, background: page.background, ink: page.ink(tone), quiet: page.quiet, recited: page.recited,
+                       frame: page.frame, band: page.band, ornament: page.ornament)
   }
 }
 

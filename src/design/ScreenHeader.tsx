@@ -3,7 +3,7 @@ import React, { useMemo, useRef } from 'react';
 import { Animated, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { radius, space, TOUCH_TARGET } from '../theme/theme';
+import { radius, space, TOUCH_TARGET, type } from '../theme/theme';
 import { GlassButton } from './Glass';
 import { IconButton } from './IconButton';
 import { Text } from './Text';
@@ -70,7 +70,7 @@ export function GlassCapsule({ text, icon, label, hint, onPress }: { text: strin
   return (
     <GlassButton onPress={onPress} label={label ?? text} hint={hint} style={{ height: TOUCH_TARGET, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-        {icon ? <SymbolView name={icon} size={15} weight="semibold" tintColor={t.c.text} style={{ width: space.lg, height: space.lg }} /> : null}
+        {icon ? <SymbolView name={icon} size={type.scale.subhead.size} weight="semibold" tintColor={t.c.text} style={{ width: space.lg, height: space.lg }} /> : null}
         <Text variant="subhead" numberOfLines={1} style={{ fontWeight: '600', maxWidth: space.giant * 2 }}>
           {text}
         </Text>

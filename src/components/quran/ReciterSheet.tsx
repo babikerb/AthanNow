@@ -7,7 +7,7 @@ import { useTheme } from '../../design/theme';
 import { useRecitation } from '../../recitation/RecitationProvider';
 import { loadReciterPictures, useReciterPictures } from '../../recitation/reciterPictures';
 import { RECITERS } from '../../recitation/reciters';
-import { TOUCH_TARGET } from '../../theme/theme';
+import { space, TOUCH_TARGET } from '../../theme/theme';
 import { Sheet } from '../Sheet';
 import { ReciterPicture } from './ReciterPicture';
 
@@ -31,7 +31,7 @@ export const ReciterSheet = React.memo(function ReciterSheet({ visible, onClose 
                 leading={<ReciterPicture reciter={x} size={TOUCH_TARGET} />}
                 title={x.name}
                 selected={chosen}
-                accessory={chosen ? <SymbolView name="checkmark" size={16} weight="semibold" tintColor={t.c.accentText} /> : <></>}
+                accessory={chosen ? <SymbolView name="checkmark" size={space.lg} weight="semibold" tintColor={t.c.accentText} /> : <></>}
                 onPress={() => {
                   if (!chosen) r.setReciter(x.id);
                   onClose();

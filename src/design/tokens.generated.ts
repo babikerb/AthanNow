@@ -2,10 +2,10 @@
 
 export const colorTokens = {
   "dark": {
-    "bg": "#121316",
-    "surface1": "#1A1B1F",
-    "surface2": "#232429",
-    "surface3": "#2C2E34",
+    "bg": "#15101D",
+    "surface1": "#1D1827",
+    "surface2": "#272132",
+    "surface3": "#312A3E",
     "hairline": "#FFFFFF14",
     "text": "#F3EEE2",
     "textSecondary": "#A7AEBA",
@@ -58,10 +58,10 @@ export const colorTokens = {
     "scrimBase": "#000000"
   },
   "darkHC": {
-    "bg": "#121316",
-    "surface1": "#1A1B1F",
-    "surface2": "#232429",
-    "surface3": "#2C2E34",
+    "bg": "#15101D",
+    "surface1": "#1D1827",
+    "surface2": "#272132",
+    "surface3": "#312A3E",
     "hairline": "#FFFFFF2E",
     "text": "#F3EEE2",
     "textSecondary": "#C6CBD3",
@@ -340,7 +340,7 @@ export const paletteTokens = {
     }
   },
   "reader": {
-    "chromeDark": "#1A1B1FF0",
+    "chromeDark": "#1D1827F0",
     "chromeLight": "#FAF5E9F0",
     "focusBand": "#9473DB",
     "pressBand": "#8E8E93",
@@ -352,7 +352,66 @@ export const paletteTokens = {
     "startDark": "#7FB89A",
     "endLight": "#A33F3F",
     "endDark": "#E08A8A",
-    "markerLabel": "#F6EFDC"
+    "markerLabel": "#F6EFDC",
+    "pages": {
+      "$comment": "The reader's own page colours, drawn when the app sends none (pageColor night, charcoal, sepia or paper): the page, its text in each tone (standard, soft, warm), quieter text, recited words (the app's accent family), and the surah band's lines, fill and ornament.",
+      "night": {
+        "bg": "#000000",
+        "ink": {
+          "standard": "#F4F3F8",
+          "soft": "#C9C6D3",
+          "warm": "#F1E3C8"
+        },
+        "quiet": "#6E6A7C",
+        "recited": "#C9C0F7",
+        "frame": "#6B6779",
+        "band": "#1C1B22",
+        "ornament": "#8C889B",
+        "dark": true
+      },
+      "charcoal": {
+        "bg": "#1C1C1F",
+        "ink": {
+          "standard": "#F4F3F8",
+          "soft": "#C9C6D3",
+          "warm": "#F1E3C8"
+        },
+        "quiet": "#6E6A7C",
+        "recited": "#C9C0F7",
+        "frame": "#6B6779",
+        "band": "#2A2930",
+        "ornament": "#8C889B",
+        "dark": true
+      },
+      "sepia": {
+        "bg": "#F4ECD8",
+        "ink": {
+          "standard": "#2B2118",
+          "soft": "#5E5244",
+          "warm": "#4A3220"
+        },
+        "quiet": "#A79A82",
+        "recited": "#4A3F9A",
+        "frame": "#C6B795",
+        "band": "#EADFC4",
+        "ornament": "#9C8A63",
+        "dark": false
+      },
+      "paper": {
+        "bg": "#F8F8FC",
+        "ink": {
+          "standard": "#1D1B26",
+          "soft": "#4A4756",
+          "warm": "#3B2A1E"
+        },
+        "quiet": "#A6A2B4",
+        "recited": "#4A3F9A",
+        "frame": "#B3AFC3",
+        "band": "#ECEAF3",
+        "ornament": "#8F8AA3",
+        "dark": false
+      }
+    }
   },
   "tajweed": {
     "$comment": "The letters a tajweed rule colours, on light and dark pages: the colours most printed tajweed mushafs use (the Dar al-Maarifah scheme), the faint ones a little deeper on light pages.",
@@ -378,13 +437,13 @@ export const paletteTokens = {
     }
   },
   "voiceOrb": {
-    "$comment": "The orb that moves with the reciter's voice: light of these colours turning inside a deep glass ball.",
-    "deep": "#160B3A",
-    "violet": "#7A4DFF",
-    "blue": "#2F8CFF",
-    "cyan": "#45E6EE",
-    "pink": "#F45FC8",
-    "core": "#FFFFFF"
+    "$comment": "Retired: the listening capsule now draws one ring in the page's ink and reads none of these. Kept, in the accent family, only because src/screens/MushafScreen.tsx still passes them as the native view's orb prop; delete once it stops.",
+    "deep": "#15101D",
+    "violet": "#C9C0F7",
+    "blue": "#C9C0F7",
+    "cyan": "#C9C0F7",
+    "pink": "#C9C0F7",
+    "core": "#F3EEE2"
   },
   "sky": {
     "cardOnDark": "#FFFFFF6B",
@@ -428,14 +487,14 @@ export const skyStages = {
       "#70405B",
       "#75435A",
       "#744358",
-      "#6D3F53",
-      "#61384D",
+      "#6C3F54",
+      "#60394E",
       "#523146",
-      "#422A3F",
-      "#332537",
-      "#251F2E",
-      "#1B1A24",
-      "#121316"
+      "#432A3E",
+      "#362336",
+      "#2A1D2E",
+      "#201727",
+      "#15101D"
     ],
     "scrimBottom": 0.15,
     "statusBarLight": true
@@ -462,15 +521,15 @@ export const skyStages = {
       "#AA5D54",
       "#AD6249",
       "#AC6541",
-      "#A5623C",
-      "#98583C",
-      "#854B3E",
+      "#A5623D",
+      "#98583E",
+      "#854B40",
       "#6E3D40",
-      "#57323F",
-      "#412A3A",
-      "#2D2332",
-      "#1F1C26",
-      "#121316"
+      "#58323D",
+      "#442838",
+      "#332031",
+      "#251929",
+      "#15101D"
     ],
     "scrimBottom": 0.36,
     "statusBarLight": true
@@ -497,15 +556,15 @@ export const skyStages = {
       "#4A647C",
       "#496179",
       "#475E75",
-      "#455870",
+      "#455970",
       "#405269",
-      "#3B4961",
+      "#3B4A60",
       "#354057",
-      "#2F374B",
-      "#282E3E",
-      "#202430",
-      "#1A1D24",
-      "#121316"
+      "#2F374C",
+      "#292D40",
+      "#232334",
+      "#1D1A2A",
+      "#15101D"
     ],
     "scrimBottom": 0.38,
     "statusBarLight": true
@@ -531,16 +590,16 @@ export const skyStages = {
       "#826272",
       "#89636B",
       "#8F6465",
-      "#92645D",
+      "#91645D",
       "#8D6054",
-      "#835749",
-      "#734A3F",
+      "#83574A",
+      "#734A40",
       "#623C37",
-      "#502F33",
-      "#3E2731",
-      "#2C202C",
-      "#1E1B24",
-      "#121316"
+      "#512F31",
+      "#41252E",
+      "#311D2B",
+      "#241826",
+      "#15101D"
     ],
     "scrimBottom": 0.26,
     "statusBarLight": true
@@ -568,14 +627,14 @@ export const skyStages = {
       "#833434",
       "#8A3931",
       "#893A2E",
-      "#80362A",
-      "#712E27",
+      "#80362B",
+      "#702E28",
       "#5E2627",
-      "#4C1F29",
-      "#3A1C2C",
-      "#291A2B",
-      "#1C1824",
-      "#121316"
+      "#4D1E27",
+      "#3D1A29",
+      "#2E1628",
+      "#221425",
+      "#15101D"
     ],
     "scrimBottom": 0.2,
     "statusBarLight": true
@@ -601,16 +660,16 @@ export const skyStages = {
       "#1D1729",
       "#1E182A",
       "#1F192C",
-      "#20192D",
+      "#20192C",
       "#20192D",
       "#20192C",
-      "#20182B",
+      "#1F192B",
       "#1E182A",
-      "#1C1727",
-      "#191624",
-      "#161620",
-      "#14151B",
-      "#121316"
+      "#1D1728",
+      "#1B1525",
+      "#191422",
+      "#171220",
+      "#15101D"
     ],
     "scrimBottom": 0.1,
     "statusBarLight": true

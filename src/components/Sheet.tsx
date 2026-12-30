@@ -48,7 +48,7 @@ export function SheetHeader({
 }) {
   const t = useTheme();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm, paddingHorizontal: t.spacing.xl, paddingTop: top ?? t.spacing.md, paddingBottom: t.spacing.md, minHeight: 52 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm, paddingHorizontal: t.spacing.xl, paddingTop: top ?? t.spacing.md, paddingBottom: t.spacing.md, minHeight: TOUCH_TARGET + t.spacing.sm }}>
       {onBack ? <SheetIconButton name="chevron.backward" label={backLabel} onPress={onBack} /> : null}
       <View style={{ flex: 1 }}>
         {typeof title === 'string' ? (
@@ -73,7 +73,7 @@ export function SheetHeader({
 /** A sheet's title: the app's display face, so every sheet reads as MyDeen's. */
 export function SheetTitle({ children }: { children: React.ReactNode }) {
   return (
-    <Text variant="title2" header numberOfLines={1} maxFontSizeMultiplier={1.4} style={{ letterSpacing: -0.2 }}>
+    <Text variant="title2" header numberOfLines={1} maxFontSizeMultiplier={1.4}>
       {children}
     </Text>
   );
@@ -97,7 +97,7 @@ export function SheetSearchField(props: TextInputProps) {
   const t = useTheme();
   const [focused, setFocused] = useState(false);
   return (
-    <View style={{ paddingHorizontal: t.spacing.lg, paddingBottom: t.spacing.md }}>
+    <View style={{ paddingHorizontal: t.spacing.xl, paddingBottom: t.spacing.md }}>
       <Glass
         interactive
         style={{
@@ -109,7 +109,7 @@ export function SheetSearchField(props: TextInputProps) {
           paddingHorizontal: t.spacing.lg,
         }}
       >
-        <SymbolView name="magnifyingglass" size={16} weight="semibold" tintColor={focused ? t.c.text : t.c.textTertiary} style={{ width: 20, height: 20 }} />
+        <SymbolView name="magnifyingglass" size={t.spacing.lg} weight="semibold" tintColor={focused ? t.c.text : t.c.textTertiary} style={{ width: t.spacing.xl, height: t.spacing.xl }} />
         <TextInput
           placeholderTextColor={t.c.textTertiary}
           keyboardAppearance={t.scheme}

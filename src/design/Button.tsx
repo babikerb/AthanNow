@@ -6,7 +6,7 @@ import type { SFSymbol } from 'sf-symbols-typescript';
 import { Glass, GLASS_FORM_MS } from './Glass';
 import { haptic } from './haptics';
 import { PressableScale } from './PressableScale';
-import { radiiTokens as radius } from './tokens.generated';
+import { controlTokens, radiiTokens as radius, typeTokens } from './tokens.generated';
 import { Text, type TextColor } from './Text';
 import { useTheme } from './theme';
 
@@ -42,8 +42,8 @@ export function Button({ label, onPress, variant = 'primary', icon, leading, loa
   }, [shown, words]);
   const content = (
     <Animated.View style={{ opacity: words, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: t.spacing.sm, flexShrink: 1 }}>
-      {leading && !loading ? leading : icon && !loading ? <SymbolView name={icon} size={18} tintColor={t.c[fg]} /> : null}
-      <Text variant={compact ? 'subhead' : 'headline'} color={inactive && !loading ? 'textTertiary' : fg} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ opacity: loading ? 0 : 1, textAlign: 'center', flexShrink: 1, fontWeight: compact ? '600' : undefined }}>
+      {leading && !loading ? leading : icon && !loading ? <SymbolView name={icon} size={typeTokens.scale.headline.size} tintColor={t.c[fg]} /> : null}
+      <Text variant={compact ? 'subhead' : 'headline'} color={inactive && !loading ? 'textTertiary' : fg} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.2} style={{ opacity: loading ? 0 : 1, textAlign: 'center', flexShrink: 1, fontWeight: compact ? '600' : undefined }}>
         {label}
       </Text>
       {loading ? <ActivityIndicator color={t.c[fg]} style={StyleSheet.absoluteFill} /> : null}
@@ -64,7 +64,7 @@ export function Button({ label, onPress, variant = 'primary', icon, leading, loa
         accessibilityState={{ disabled: !!inactive, busy: !!loading }}
         style={[{ alignSelf: fullWidth ? undefined : 'flex-start', width: fullWidth ? '100%' : undefined }, style]}
       >
-        {({ pressed }) => <View style={[inner, { minHeight: 44, opacity: pressed ? 0.6 : 1 }]}>{content}</View>}
+        {({ pressed }) => <View style={[inner, { minHeight: controlTokens.touch, opacity: pressed ? 0.6 : 1 }]}>{content}</View>}
       </PressableScale>
     );
   }
@@ -77,7 +77,7 @@ export function Button({ label, onPress, variant = 'primary', icon, leading, loa
       interactive={!inactive}
       tint={variant === 'primary' && !inactive ? t.c.accent : undefined}
       style={[
-        { minHeight: variant === 'primary' ? 50 : 44, borderRadius: radius.pill, borderCurve: 'continuous', overflow: 'hidden', alignSelf: fullWidth ? 'stretch' : 'flex-start' },
+        { minHeight: variant === 'primary' ? 50 : controlTokens.touch, borderRadius: radius.pill, borderCurve: 'continuous', overflow: 'hidden', alignSelf: fullWidth ? 'stretch' : 'flex-start' },
         style,
       ]}
     >
@@ -92,7 +92,7 @@ export function Button({ label, onPress, variant = 'primary', icon, leading, loa
         accessibilityLabel={label}
         accessibilityHint={accessibilityHint}
         accessibilityState={{ disabled: !!inactive, busy: !!loading }}
-        style={[inner, { flex: 1, minHeight: variant === 'primary' ? 50 : 44 }]}
+        style={[inner, { flex: 1, minHeight: variant === 'primary' ? 50 : controlTokens.touch }]}
       >
         {content}
       </Pressable>

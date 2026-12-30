@@ -8,7 +8,7 @@ import { View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { Text } from '../design/Text';
-import { space } from '../theme/theme';
+import { space, type as typeScale } from '../theme/theme';
 import type { RamadanStatus } from '../utils/islamicDates';
 
 /** The ring's size, and its line. */
@@ -24,7 +24,7 @@ export function RamadanRing({ status, text, secondary, track, accent }: { status
       ? `Ramadan, day ${status.day} of ${status.length}`
       : status.phase === 'tonight'
         ? 'Ramadan begins tonight'
-        : `Ramadan in ${status.days} days`;
+        : `Ramadan in ${status.days} ${status.days === 1 ? 'day' : 'days'}`;
   const below = status.phase === 'during' ? 'of Ramadan' : status.phase === 'tonight' ? 'Ramadan' : `${status.days === 1 ? 'day' : 'days'} to Ramadan`;
   return (
     <View accessible accessibilityRole="text" accessibilityLabel={label} style={{ alignItems: 'center', gap: space.xs }}>
@@ -46,7 +46,7 @@ export function RamadanRing({ status, text, secondary, track, accent }: { status
           ) : null}
         </Svg>
         {status.phase === 'tonight' ? (
-          <SymbolView name="moon.stars.fill" size={22} tintColor={accent} style={{ width: space.xxl, height: space.xxl }} />
+          <SymbolView name="moon.stars.fill" size={typeScale.scale.title3.size} tintColor={accent} style={{ width: space.xxl, height: space.xxl }} />
         ) : (
           <Text variant="headline" maxFontSizeMultiplier={1.2} style={{ color: text, fontVariant: ['tabular-nums'] }}>
             {status.phase === 'during' ? status.day : status.days}

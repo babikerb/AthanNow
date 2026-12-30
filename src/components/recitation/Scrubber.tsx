@@ -2,7 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { PanResponder, View } from 'react-native';
 
 import { useTheme } from '../../design/theme';
-import { radius } from '../../theme/theme';
+import { radius, space } from '../../theme/theme';
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -44,6 +44,7 @@ export function Scrubber({ progress, onSeek }: { progress: number; onSeek: (frac
       accessibilityValue={{ min: 0, max: 100, now: Math.round(shown * 100) }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(e) => onSeek(clamp(progress + (e.nativeEvent.actionName === 'increment' ? 0.05 : -0.05)))}
+      hitSlop={{ top: space.sm, bottom: space.sm }}
       style={{ height: 28, justifyContent: 'center' }}
       {...pan.panHandlers}
     >
