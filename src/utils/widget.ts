@@ -45,10 +45,42 @@ export async function updateWidgetData(
   // Where, to a hundredth of a degree (about a kilometre): for the real sun and moon in the widget's sky.
   const lat = where ? Math.round(where.latitude * 100) / 100 : undefined;
   const lon = where ? Math.round(where.longitude * 100) / 100 : undefined;
+  last = { city, times, use24Hour, lat, lon };
+  await write();
+}
+
+type WidgetWeather = {
+  cloud: number;
+  fall: 'none' | 'rain' | 'snow';
+  fallLevel: number;
+  fog: number;
+  wind: number;
+  windEast: number;
+};
+
+/** The last times written, so the weather can be added to them without the caller passing them again. */
+let last: { city: string; times: WidgetPrayer[]; use24Hour: boolean; lat?: number; lon?: number } | null = null;
+/** Home's live weather, stamped with when it was read (the widget lets it go after a few hours). */
+let weather: (WidgetWeather & { at: number }) | null = null;
+
+async function write(): Promise<void> {
+  if (!last) return;
   try {
-    await SharedGroupPreferences.setItem(KEY, JSON.stringify({ city, times, use24Hour, lat, lon }), APP_GROUP);
+    await SharedGroupPreferences.setItem(KEY, JSON.stringify(weather ? { ...last, weather } : last), APP_GROUP);
     reloadWidgets();
   } catch {
     // Native module/widget not in this build yet, or App Group unavailable.
   }
+}
+
+/** Gives the widgets the sky's weather as Home shows it (null when it's off or unknown). */
+export async function updateWidgetWeather(w: WidgetWeather | null): Promise<void> {
+  const next = w ? { ...w, at: Math.round(Date.now() / 1000) } : null;
+  const same = (weather === null && next === null) ||
+    (weather !== null && next !== null && weather.cloud === next.cloud && weather.fall === next.fall &&
+      weather.fallLevel === next.fallLevel && weather.fog === next.fog && weather.wind === next.wind &&
+      weather.windEast === next.windEast && next.at - weather.at < 3600);
+  if (same) return;
+  weather = next;
+  await write();
 }

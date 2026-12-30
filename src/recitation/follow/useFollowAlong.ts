@@ -189,10 +189,12 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
   const abort = useRef<AbortController | null>(null);
 
   const stop = useCallback(async () => {
-    run.current++;
+    const id = ++run.current;
     abort.current?.abort();
     abort.current = null;
     await stopMic().catch(() => {});
+    // Begun again while the microphone was stopping (the next question of a quiz): its phase is its own.
+    if (run.current !== id) return;
     setPhase((p) => (p.kind === 'listening' || p.kind === 'preparing' || p.kind === 'downloading' ? { kind: 'off' } : p));
   }, []);
 

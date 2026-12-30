@@ -20,6 +20,10 @@ public class RecitationMicModule: Module {
   // The harakat model on a queue of its own: an ayah's second or more never holds up the follower.
   private var vowels: VowelHearing?
   private let vowelQueue = DispatchQueue(label: "recitation.vowels", qos: .utility)
+  // Starting and stopping on a queue of their own: AVAudioEngine and the audio session can take a long
+  // while to let go, and on Expo's shared queue every other module's async call (the test voice's audio
+  // mode, haptics, the reader's words) waited behind them.
+  private let micQueue = DispatchQueue(label: "recitation.mic", qos: .userInitiated)
   // The test's cues: two soft notes rising as it starts, falling as it ends.
   private var tone: AVAudioPlayer?
 
@@ -42,11 +46,11 @@ public class RecitationMicModule: Module {
 
     AsyncFunction("start") { [weak self] in
       try self?.start()
-    }
+    }.runOnQueue(micQueue)
 
     AsyncFunction("stop") { [weak self] in
       self?.stop(reason: nil)
-    }
+    }.runOnQueue(micQueue)
 
     /// A cue for the test: "start", two soft rising notes; "end", the same two falling (in the session the
     /// microphone has open, so they play over the speaker while it listens).

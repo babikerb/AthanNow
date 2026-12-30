@@ -19,6 +19,16 @@ struct WidgetData: Codable {
   /// older app, then the sky goes by the prayer.
   let lat: Double?
   let lon: Double?
+  /// The weather outside as Home has it (clouds, rain, snow, fog), when it was read. Missing from an
+  /// older app, then the sky has the scene's own few clouds, as Home's does without the weather.
+  let weather: SkyWeather?
+}
+
+/// The weather to draw at `now`: only while it's fresh (a few hours from when it was read), so a week
+/// of baked entries never shows this morning's rain tonight.
+func widgetWeather(_ data: WidgetData, now: Date) -> SkyWeather? {
+  guard let w = data.weather, let at = w.at, abs(now.timeIntervalSince1970 - at) < 3 * 3600 else { return nil }
+  return w
 }
 
 func loadWidgetData() -> WidgetData? {
@@ -208,6 +218,19 @@ enum SkyZone {
   static let large = CGRect(x: 0.52, y: 0.11, width: 0.42, height: 0.24)
 }
 
+/// Where clouds gather in each widget, and rain and snow fall, as shares of its width and height: the
+/// open sky clear of the text. Home's clouds keep to the upper 62% of this, never down on the words.
+enum SkyClouds {
+  /// Small: across the widget, between the city and the next prayer's name.
+  static let small = CGRect(x: 0, y: 0.19, width: 1, height: 0.44)
+  /// Medium: the left column, between the city and the next prayer (the list fills the right).
+  static let medium = CGRect(x: 0, y: 0.21, width: 0.47, height: 0.5)
+  /// Large: across the widget, between the header and the next prayer.
+  static let large = CGRect(x: 0, y: 0.1, width: 1, height: 0.27)
+  /// The open app prompt: the sky above its line at the bottom.
+  static let prompt = CGRect(x: 0, y: 0.06, width: 1, height: 0.7)
+}
+
 /// Where stars may show in each widget, as shares of its width and height: only the open sky between
 /// the words, so a star never lands on a name or a digit.
 enum SkyOpen {
@@ -229,26 +252,27 @@ enum SkyOpen {
 extension View {
   /// Home's sky for this moment behind the whole widget, its sun or moon kept to `zone`, its stars to
   /// `open`, and the text set in the sky's tone.
-  func skyBackground(_ data: WidgetData, now: Date, zone: CGRect?, open: [CGRect]) -> some View {
+  /// Its clouds (and any rain or snow) keep to `clouds`; nil for none.
+  func skyBackground(_ data: WidgetData, now: Date, zone: CGRect?, open: [CGRect], clouds: CGRect? = nil) -> some View {
     let sky = widgetSky(data, now: now)
-    return skyLayer(sky.period, zone: zone, open: open, fade: sky.fade, date: now, lights: sky.lights)
+    return skyLayer(sky.period, zone: zone, open: open, clouds: clouds, weather: widgetWeather(data, now: now), fade: sky.fade, date: now, lights: sky.lights)
   }
 
   /// A given sky (no prayer times to place it by).
-  func sceneBackground(period: String, zone: CGRect? = nil, open: [CGRect] = [], date: Date = Date()) -> some View {
-    skyLayer(period, zone: zone, open: open, fade: nil, date: date, lights: nil)
+  func sceneBackground(period: String, zone: CGRect? = nil, open: [CGRect] = [], clouds: CGRect? = nil, date: Date = Date()) -> some View {
+    skyLayer(period, zone: zone, open: open, clouds: clouds, weather: nil, fade: nil, date: date, lights: nil)
   }
 
   @ViewBuilder
-  private func skyLayer(_ period: String, zone: CGRect?, open: [CGRect], fade: SkyFade?, date: Date, lights: (sun: SkyLight, moon: SkyLight)?) -> some View {
+  private func skyLayer(_ period: String, zone: CGRect?, open: [CGRect], clouds: CGRect?, weather: SkyWeather?, fade: SkyFade?, date: Date, lights: (sun: SkyLight, moon: SkyLight)?) -> some View {
     if #available(iOS 17.0, *) {
       // iOS 17+ insets content by the system margin; the background stays full-bleed.
       self.modifier(SkyInkScopeRemovable(tone: skyTone(period, fade))).containerBackground(for: .widget) {
-        SkyFullView(period: period, fade: fade, date: date, lights: lights, zone: zone, open: open)
+        SkyFullView(period: period, fade: fade, date: date, lights: lights, zone: zone, open: open, cloudBand: clouds, weather: weather)
       }
     } else {
       self.modifier(SkyInkScope(tone: skyTone(period, fade))).padding(DTSpacing.lg).background(
-        SkyFullView(period: period, fade: fade, date: date, lights: lights, zone: zone, open: open)
+        SkyFullView(period: period, fade: fade, date: date, lights: lights, zone: zone, open: open, cloudBand: clouds, weather: weather)
       )
     }
   }
@@ -478,7 +502,7 @@ struct OpenAppView: View {
       .font(DTFont.text(12))
       .foregroundColor(ink.secondary)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-      .sceneBackground(period: "night", zone: SkyZone.small, open: SkyOpen.prompt)
+      .sceneBackground(period: "night", zone: SkyZone.small, open: SkyOpen.prompt, clouds: SkyClouds.prompt)
   }
 }
 
@@ -611,7 +635,7 @@ struct SmallView: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    .skyBackground(data, now: now, zone: SkyZone.small, open: SkyOpen.small)
+    .skyBackground(data, now: now, zone: SkyZone.small, open: SkyOpen.small, clouds: SkyClouds.small)
   }
 }
 
@@ -649,7 +673,7 @@ struct MediumView: View {
         .padding(.horizontal, -DTSpacing.sm)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    .skyBackground(data, now: now, zone: SkyZone.medium, open: SkyOpen.medium)
+    .skyBackground(data, now: now, zone: SkyZone.medium, open: SkyOpen.medium, clouds: SkyClouds.medium)
   }
 }
 
@@ -690,7 +714,7 @@ struct LargeView: View {
         .padding(.top, DTSpacing.sm)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-    .skyBackground(data, now: now, zone: SkyZone.large, open: SkyOpen.large)
+    .skyBackground(data, now: now, zone: SkyZone.large, open: SkyOpen.large, clouds: SkyClouds.large)
   }
 }
 
@@ -1036,7 +1060,8 @@ private let SAMPLE = WidgetData(
   ],
   use24Hour: false,
   lat: nil,
-  lon: nil
+  lon: nil,
+  weather: nil
 )
 
 struct AthanWidget_Previews: PreviewProvider {

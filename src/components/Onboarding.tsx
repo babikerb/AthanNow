@@ -405,7 +405,9 @@ export function Onboarding() {
   // The instrument: a band of open sky for the sun over it, then the compass's dial as big as the
   // rest of the sky allows (its square's empty edges may run past the words' margins).
   const sunBand = compact ? space.xxxl : space.giant;
-  const dialTop = openTop + sunBand;
+  // Clear sky between the sun or moon and the compass's notch, so the pointer never sits under it.
+  const skyGap = compact ? space.xl : space.xxxl;
+  const dialTop = openTop + sunBand + skyGap;
   const dialRoom = hillsTop - space.sm - dialTop;
   const side = Math.min(width, compassSide(width, space.xl, dialRoom, DIAL_VISIBLE));
   const compassTop = dialTop + Math.max(0, (dialRoom - side * DIAL_VISIBLE) / 2) - (side * (1 - DIAL_VISIBLE)) / 2;

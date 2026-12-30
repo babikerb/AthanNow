@@ -23,7 +23,16 @@ const FADE_MS = 140;
 /** The recordings kept ready: this round's and the next's. */
 const KEEP = 2;
 
+/** A native call waited on no longer than this: the audio session, or a seek, that never answers
+ *  can't hold the test up. */
+const CALL_MS = 1500;
+/** Play is asked for again at most this many times when nothing moves. */
+const KICKS = 2;
+
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** A promise, or `fallback` once `ms` has gone by without it settling (or when it fails). */
+export const within = <T,>(p: Promise<T>, ms: number, fallback: T): Promise<T> =>
+  Promise.race([p.catch(() => fallback), wait(ms).then(() => fallback)]);
 
 export function createTestVoice() {
   const players = new Map<string, AudioPlayer>();
@@ -86,14 +95,15 @@ export function createTestVoice() {
         await wait(TICK_MS);
         if (!live()) return false;
       }
-      await p.seekTo(span.from / 1000, 0, 0);
+      await within(p.seekTo(span.from / 1000, 0, 0), CALL_MS, undefined);
       if (!live()) return false;
-      const mode = () => setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' });
+      const mode = () => within(setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' }), CALL_MS, undefined);
       await mode();
       if (!live()) return false;
       p.volume = 1;
       p.play();
       let kicked = Date.now();
+      let kicks = 0;
       let said = 0;
       let last = -1;
       let heard = false;
@@ -109,13 +119,15 @@ export function createTestVoice() {
           }
           last = at;
           moved = Date.now();
-        } else if (Date.now() - moved > WAIT_MS) {
+        } else if (Date.now() - moved > WAIT_MS || (kicks >= KICKS && Date.now() - moved > KICK_MS * (KICKS + 2))) {
           p.pause();
           return gone();
-        } else if (Date.now() - moved > KICK_MS && Date.now() - kicked > KICK_MS) {
-          // Stalled: the session may have been let go of by the microphone just after play. Again.
+        } else if (kicks < KICKS && Date.now() - moved > KICK_MS && Date.now() - kicked > KICK_MS) {
+          // Stalled: the session may have been let go of by the microphone just after play. Again, a
+          // couple of times at most (play takes the audio session on this thread).
           kicked = Date.now();
-          await mode().catch(() => {});
+          kicks++;
+          await mode();
           if (!live()) return false;
           p.play();
         }

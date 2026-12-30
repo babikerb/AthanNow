@@ -14,6 +14,7 @@ import { accentFor, blendAt, mixStops } from '../components/sky/blend';
 import { publishHomeSky } from '../components/sky/homeSky';
 import { skyLights, skyStage } from '../components/sky/skyStage';
 import { useSkyWeather } from '../components/sky/weather';
+import { updateWidgetWeather } from '../utils/widget';
 import { moonPhase } from '../components/sky/moon';
 import { SCENES, SKY_TONES, SKY_TONES_STRONG } from '../components/sky/palettes';
 import { useLocation } from '../context/LocationContext';
@@ -213,6 +214,8 @@ export default function AthanScreen() {
   const rawLights = location && !debugPeriod ? skyLights(now, location.latitude, location.longitude) : undefined;
   // Same object until one of them moves a step, so the sky isn't redrawn every second.
   const weather = useSkyWeather(location?.latitude, location?.longitude, hasRestored && settings.accessibility.skyWeather && !debugPeriod);
+  // The widgets draw the same weather as Home's sky.
+  useEffect(() => { void updateWidgetWeather(weather); }, [weather]);
   const lights = useMemo(() => rawLights, [rawLights?.sun.x, rawLights?.sun.h, rawLights?.moon.x, rawLights?.moon.h]); // eslint-disable-line react-hooks/exhaustive-deps
   const period = debugPeriod ?? stage.period;
   const turning = debugPeriod ? null : stage.blend;

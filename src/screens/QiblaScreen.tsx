@@ -33,6 +33,8 @@ const MIN_ZONE = space.xxxl;
 
 /** Room kept at the foot for a note (two lines, or a line and a button, on glass), so the compass never moves when one appears. */
 const NOTE_RESERVE = TOUCH_TARGET + space.md * 2;
+// Open sky between the words (and the sun or moon over them) and the compass's notch.
+const DIAL_GAP = space.xxxl;
 
 /** The top block and the words, as last laid out, kept across visits so nothing jumps on a revisit. */
 let lastTopH: number | null = null;
@@ -268,7 +270,7 @@ export default function QiblaScreen() {
   // The middle's height. The dial's drawing, not its square, is fitted: across, the Kaaba's reach
   // meets the gutters; down, the notch and the Kaaba stay inside the middle (the square's clear
   // corners may run over the margins, where a note can still grow up over them).
-  const room = height - heroTop - heroH - space.lg - NOTE_RESERVE - space.md - clearance;
+  const room = height - heroTop - heroH - DIAL_GAP - NOTE_RESERVE - space.md - clearance;
   const dialAcross = (width - gutter * 2) / DIAL_REACH_X;
   const dialDown = room / DIAL_REACH_Y;
   const dialSize = Math.round(Math.max(width * 0.5, Math.min(dialAcross, dialDown, QIBLA_COMPASS_SIZE * 1.5)));
@@ -280,7 +282,7 @@ export default function QiblaScreen() {
     const { y, height: h } = e.nativeEvent.layout;
     setMiddle((m) => (m && Math.abs(m.y - y) < 1 && Math.abs(m.h - h) < 1 ? m : { y, h }));
   };
-  const kaabaY = middle ? middle.y + middle.h / 2 - qiblaRingRadius(dialSize) : heroTop + heroH + space.lg;
+  const kaabaY = middle ? middle.y + middle.h / 2 - qiblaRingRadius(dialSize) : heroTop + heroH + DIAL_GAP;
   const face = skyFace(period, Math.max(0, Math.min(1, kaabaY / height)), blend);
 
   const distance = !error && qibla.hasLocation ? `${formatDistance(qibla.distanceKm, location?.countryCode)} to the Kaaba` : null;
@@ -354,7 +356,7 @@ export default function QiblaScreen() {
         </Text>
       </View>
 
-      <View style={[styles.middle, { marginTop: space.lg }]} onLayout={onMiddleLayout}>
+      <View style={[styles.middle, { marginTop: DIAL_GAP }]} onLayout={onMiddleLayout}>
         {error ? (
           // No place, no Qibla: say so in clear sky, with the ways to give it one.
           <FadeIn style={[styles.errorState, { paddingHorizontal: gutter }]}>

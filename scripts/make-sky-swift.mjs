@@ -23,6 +23,39 @@ const { FADE_MINUTES } = blendMod;
 
 const constPath = (name) => illustration.match(new RegExp(`const ${name} = '([^']+)'`))[1];
 
+// The weather's drawing (clouds, rain, snow, fog) is Home's own data, read from its source so the
+// widget's sky can't drift from it.
+const life = fs.readFileSync(path.join(root, 'src/components/sky/SkyLife.tsx'), 'utf8');
+/** The value of `const NAME(: type) = value;` in a source file, run as plain JS. */
+function constValue(src, name) {
+  const m = src.match(new RegExp(`const ${name}(?::[^=]+)? = ([\\s\\S]*?);\\r?\\n`));
+  if (!m) throw new Error(`make-sky-swift: const ${name} not found`);
+  return new Function(`return (${m[1]});`)();
+}
+/** A number out of a line of source, failing loudly if the line changed. */
+function grab(src, re, what) {
+  const m = src.match(re);
+  if (!m) throw new Error(`make-sky-swift: ${what} not found (its source changed; update the generator)`);
+  return m.slice(1).map(Number);
+}
+const PUFFS = constValue(illustration, 'PUFFS');
+const DEPTHS = constValue(illustration, 'DEPTHS');
+const CLOUD_SPOTS = constValue(illustration, 'CLOUD_SPOTS');
+const CLOUD_TINT = constValue(illustration, 'CLOUD_TINT');
+const DROPS = constValue(life, 'DROPS');
+const FOG_BANDS = constValue(life, 'FOG_BANDS');
+const [tintShade] = grab(illustration, /tint: mix\(CLOUD_TINT\[p\], WEATHER\.cloudShade, ([\d.]+) \* overcast\)/, 'cloudLook tint');
+const [alphaSunrise, alphaNight, alphaDay, alphaOvercast] = grab(
+  illustration,
+  /alpha: \(p === 'sunrise' \? ([\d.]+) : p === 'isha' \|\| p === 'night' \? ([\d.]+) : ([\d.]+)\) \+ ([\d.]+) \* overcast/,
+  'cloudLook alpha',
+);
+const { WEATHER } = mod;
+// sameLightGrey from SkyIllustration.tsx, run here to give each sky its grey (cloud and fog drain it).
+const greySrc = illustration.match(/export function sameLightGrey[\s\S]*?\r?\n}\r?\n/)[0];
+const sameLightGrey = new Function(`${ts.transpileModule(greySrc.replace('export ', ''), { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText}; return sameLightGrey;`)();
+const rgbHex = (c) => `SkyRGB(0x${c.replace('#', '').toUpperCase()})`;
+
 const n = (v) => (Number.isInteger(v) ? `${v}` : `${+v.toFixed(3)}`);
 const pt = (x, y) => `CGPoint(x: ${n(x)}, y: ${n(y)})`;
 
@@ -80,6 +113,7 @@ const sceneEntries = periods
     return `    "${k}": SkyScenePalette(
       sky: [${s.sky.map(hex).join(', ')}],
       full: [${s.full.sky.map(([c, o]) => `.init(color: ${hex(c)}, location: ${n(o)})`).join(', ')}],
+      fullGrey: [${s.full.sky.map(([c, o]) => `.init(color: ${hex(sameLightGrey(c))}, location: ${n(o)})`).join(', ')}],
       tone: "${s.full.tone}",
       ridges: [${s.ridges.map(hex).join(', ')}],
       body: ${body},
@@ -118,6 +152,9 @@ struct SkyScenePalette {
   let sky: [Color]
   /// Home's full-screen sky (the full layout), top to bottom.
   let full: [Gradient.Stop]
+  /// The same sky drained to greys as light as each stop (src/components/sky/SkyIllustration.tsx
+  /// sameLightGrey): cloud and fog mix it in, so the text on it reads as well as ever.
+  let fullGrey: [Gradient.Stop]
   /// Whether text on this sky is light or dark (SKY_INKS).
   let tone: String
   let ridges: [Color]
@@ -306,16 +343,196 @@ private func smooth(_ a: Double, _ b: Double, _ v: Double) -> Double {
   return k * k * (3 - 2 * k)
 }
 
-/// A cumulus: flat base plus uneven puffs, as one path so overlaps don't darken. (x, y) = left end of the base.
-private func cloud(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> Path {
-  var p = Path()
-  p.addRoundedRect(in: CGRect(x: x, y: y - h * 0.34, width: w, height: h * 0.34), cornerSize: CGSize(width: h * 0.17, height: h * 0.17))
-  let puffs: [(CGFloat, CGFloat, CGFloat)] = [(0.18, 0.34, 0.3), (0.4, 0.62, 0.42), (0.62, 0.6, 0.38), (0.82, 0.36, 0.26)]
-  for (fx, fy, fr) in puffs {
-    let r = h * fr * 1.25
-    p.addEllipse(in: CGRect(x: x + w * fx - r, y: y - h * fy - r * 0.8, width: r * 2, height: r * 1.8))
+// MARK: - Weather (src/components/sky/SkyIllustration.tsx clouds, SkyLife.tsx rain, snow and fog)
+
+/// A colour to mix in sRGB, as the app's \`mix\` does.
+struct SkyRGB {
+  let r: Double
+  let g: Double
+  let b: Double
+  init(_ v: UInt32) {
+    r = Double((v >> 16) & 0xFF) / 255
+    g = Double((v >> 8) & 0xFF) / 255
+    b = Double(v & 0xFF) / 255
   }
-  return p
+  init(r: Double, g: Double, b: Double) {
+    self.r = r
+    self.g = g
+    self.b = b
+  }
+  func mix(_ o: SkyRGB, _ k: Double) -> SkyRGB {
+    let k = min(1, max(0, k))
+    return SkyRGB(r: r + (o.r - r) * k, g: g + (o.g - g) * k, b: b + (o.b - b) * k)
+  }
+  var color: Color { Color(.sRGB, red: r, green: g, blue: b, opacity: 1) }
+}
+
+/// The weather outside, as the app reads it (src/components/sky/weather.ts), sent with the times.
+/// Every field is optional on the wire, so an odd value never costs the widget its times.
+struct SkyWeather: Codable {
+  /// 0 clear to 1 overcast.
+  let cloud: Double
+  /// "none", "rain" or "snow", and how hard (0 to 1).
+  let fall: String
+  let fallLevel: Double
+  /// 0 to 1.
+  let fog: Double
+  /// Metres a second, and the way it blows toward (east positive), -1 to 1.
+  let wind: Double
+  let windEast: Double
+  /// When it was read (epoch seconds): the widget lets it go once it's a few hours old.
+  let at: Double?
+
+  enum CodingKeys: String, CodingKey {
+    case cloud, fall, fallLevel, fog, wind, windEast, at
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    cloud = (try? c.decodeIfPresent(Double.self, forKey: .cloud)) ?? 0
+    fall = (try? c.decodeIfPresent(String.self, forKey: .fall)) ?? "none"
+    fallLevel = (try? c.decodeIfPresent(Double.self, forKey: .fallLevel)) ?? 0
+    fog = (try? c.decodeIfPresent(Double.self, forKey: .fog)) ?? 0
+    wind = (try? c.decodeIfPresent(Double.self, forKey: .wind)) ?? 0
+    windEast = (try? c.decodeIfPresent(Double.self, forKey: .windEast)) ?? 0
+    at = try? c.decodeIfPresent(Double.self, forKey: .at)
+  }
+}
+
+/// Sunlit cloud tops, the shade pulled in under a cloud, fog by day and night, rain, snow, stars (WEATHER).
+let SKY_CLOUD_LIGHT = ${rgbHex(WEATHER.cloudLight)}
+let SKY_CLOUD_SHADE = ${rgbHex(WEATHER.cloudShade)}
+let SKY_FOG_DAY = ${hex(WEATHER.fog.day)}
+let SKY_FOG_NIGHT = ${hex(WEATHER.fog.night)}
+let SKY_RAIN = ${hex(WEATHER.rain)}
+let SKY_SNOW = ${hex(WEATHER.snow)}
+let SKY_STAR = ${hex(WEATHER.star)}
+
+/// Clouds take the light of the sky they're in: white by day, warm at sunrise and sunset, slate at night.
+private let CLOUD_TINT: [String: SkyRGB] = [
+${Object.entries(CLOUD_TINT).map(([k, v]) => `  "${k}": ${rgbHex(v)},`).join('\n')}
+]
+
+/// Cloud shapes: puffs along a rounded base, as (across, as a share of the length; centre above the
+/// base and radius, as shares of the height). A heap, a long low bank, a tower.
+private let CLOUD_PUFFS: [[(CGFloat, CGFloat, CGFloat)]] = [
+${PUFFS.map((v) => `  [${v.map(([a, b, c]) => `(${n(a)}, ${n(b)}, ${n(c)})`).join(', ')}],`).join('\n')}
+]
+
+/// Three depths: far clouds small, faint and high; near ones big and solid.
+private let CLOUD_DEPTHS: [(h: CGFloat, a: Double)] = [
+${DEPTHS.map((d) => `  (h: ${n(d.h)}, a: ${n(d.a)}),`).join('\n')}
+]
+
+/// In the order they gather as the sky clouds over: x (scene units), how far down the cloud band
+/// (0 top, 1 bottom), length against height, depth (0 far, 2 near) and shape.
+private let CLOUD_SPOTS: [(x: CGFloat, f: CGFloat, w: CGFloat, z: Int, v: Int)] = [
+${CLOUD_SPOTS.map((c) => `  (x: ${n(c.x)}, f: ${n(c.f)}, w: ${n(c.w)}, z: ${c.z}, v: ${c.v}),`).join('\n')}
+]
+
+/// Each drop or flake: where across it falls, how quick, where in its fall it is, how near.
+private let FALL_DROPS: [(x: Double, t: Double, d: Double, z: Double)] = [
+${DROPS.map((p) => `  (x: ${n(p.x)}, t: ${n(p.t)}, d: ${n(p.d)}, z: ${n(p.z)}),`).join('\n')}
+]
+
+/// Fog's flat bands along the ridges (scene units of the 340 tall scene).
+private let FOG_BANDS: [(y: CGFloat, h: CGFloat, o: Double)] = [
+${FOG_BANDS.map((b) => `  (y: ${n(b.y)}, h: ${n(b.h)}, o: ${n(b.o)}),`).join('\n')}
+]
+
+/// A cloud's colour and strength for this sky (SkyIllustration.tsx cloudLook): heavier skies carry
+/// heavier, greyer clouds.
+func cloudLook(_ period: String, _ fade: SkyFade?, overcast: Double) -> (tint: SkyRGB, alpha: Double) {
+  func look(_ p: String) -> (tint: SkyRGB, alpha: Double) {
+    let tint = (CLOUD_TINT[p] ?? CLOUD_TINT["dhuhr"]!).mix(SKY_CLOUD_SHADE, ${n(tintShade)} * overcast)
+    let alpha = (p == "sunrise" ? ${n(alphaSunrise)} : p == "isha" || p == "night" ? ${n(alphaNight)} : ${n(alphaDay)}) + ${n(alphaOvercast)} * overcast
+    return (tint, alpha)
+  }
+  let a = look(period)
+  guard let fade else { return a }
+  let b = look(fade.to)
+  return (a.tint.mix(b.tint, fade.k), a.alpha + (b.alpha - a.alpha) * fade.k)
+}
+
+/// How many clouds for this much cover (SkyLife.tsx): more, and nearer ones, as the sky fills.
+func cloudCount(_ cover: Double) -> Int {
+  cover < 0.12 ? 0 : cover < 0.35 ? 2 : cover < 0.6 ? 4 : cover < 0.85 ? 5 : 7
+}
+
+/// One cloud laid out in the open sky (scene units): (x, y) the left end of its base.
+struct SkyCloudPlace {
+  let x: CGFloat
+  let y: CGFloat
+  let w: CGFloat
+  let h: CGFloat
+  let a: Double
+  let z: Int
+  let v: Int
+}
+
+/// The clouds for an open sky from \`zTop\`, \`zH\` tall (SkyIllustration.tsx cloudSet): kept to its
+/// upper part, never down where the words are.
+func cloudSet(_ zTop: CGFloat, _ zH: CGFloat) -> [SkyCloudPlace] {
+  let band = zH * 0.62
+  return CLOUD_SPOTS.map { c -> SkyCloudPlace in
+    let t = CLOUD_DEPTHS[c.z]
+    let h = max(8, min(t.h, zH * 0.22))
+    let top = zTop + h * 1.05
+    return SkyCloudPlace(x: c.x, y: top + c.f * max(0, band - h * 1.05), w: h * c.w, h: h, a: t.a, z: c.z, v: c.v)
+  }
+}
+
+/// A cloud's outline as separate parts (a capsule base and its puffs), \`grow\` wider all round.
+private func cloudParts(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ v: Int, grow: CGFloat = 0) -> [Path] {
+  let t = h * 0.42 + grow * 2
+  var parts = [Path(roundedRect: CGRect(x: x - grow, y: y + grow - t, width: w + grow * 2, height: t), cornerRadius: t / 2)]
+  for (cx, cy, r) in CLOUD_PUFFS[v % CLOUD_PUFFS.count] {
+    let rr = r * h + grow
+    parts.append(Path(ellipseIn: CGRect(x: x + cx * w - rr, y: y - cy * h - rr, width: rr * 2, height: rr * 2)))
+  }
+  return parts
+}
+
+/// Parts filled solid and flattened into one layer, so where they overlap never darkens.
+private func solid(_ parts: [Path], _ t: CGAffineTransform, _ color: Color) -> some View {
+  ZStack {
+    ForEach(parts.indices, id: \\.self) { i in
+      parts[i].applying(t).fill(color)
+    }
+  }
+  .compositingGroup()
+}
+
+/// One cloud as Home draws it, in flat layered tones: a faint wider rim that softens its edge, the
+/// body, a shaded base and sunlit tops. (x, y) is the left end of its base, in scene units drawn
+/// through \`t\`.
+struct SkyCloud: View {
+  let x: CGFloat
+  let y: CGFloat
+  let w: CGFloat
+  let h: CGFloat
+  var v: Int = 0
+  let tint: SkyRGB
+  let alpha: Double
+  let t: CGAffineTransform
+
+  var body: some View {
+    let puffs = CLOUD_PUFFS[v % CLOUD_PUFFS.count]
+    // The two highest puffs catch the light.
+    let tops = puffs.sorted { $0.1 + $0.2 > $1.1 + $1.2 }.prefix(2).map { p -> Path in
+      let r = p.2 * h * 0.62
+      return Path(ellipseIn: CGRect(x: x + p.0 * w - p.2 * h * 0.12 - r, y: y - p.1 * h - p.2 * h * 0.2 - r, width: r * 2, height: r * 2))
+    }
+    ZStack {
+      solid(cloudParts(x, y, w, h, v, grow: h * 0.1), t, tint.color).opacity(alpha * 0.28)
+      solid(cloudParts(x, y, w, h, v), t, tint.color).opacity(alpha)
+      Path(roundedRect: CGRect(x: x + w * 0.08, y: y - h * 0.26, width: w * 0.84, height: h * 0.26), cornerRadius: h * 0.13)
+        .applying(t)
+        .fill(tint.mix(SKY_CLOUD_SHADE, 0.35).color)
+        .opacity(alpha * 0.4)
+      solid(Array(tops), t, SKY_CLOUD_LIGHT.color).opacity(alpha * 0.42)
+    }
+  }
 }
 
 /// The illustration, authored on a 390 x 340 box and drawn like SVG \`xMidYMax slice\`:
@@ -352,11 +569,9 @@ struct SkySceneView: View {
         starField(scene, t).opacity(1 - k)
         if let next { starField(next, t).opacity(k) }
         if scene.clouds {
-          let tint = period == "sunrise" ? Color(dtHex: 0xF1C7B4) : Color.white
-          let alpha = period == "sunrise" ? 0.3 : 0.42
-          cloud(52, 156, 120, 26).applying(t).fill(tint.opacity(alpha))
-          cloud(70, 140, 50, 16).applying(t).fill(Color.white.opacity(alpha * 0.55))
-          cloud(236, 180, 110, 22).applying(t).fill(tint.opacity(alpha * 0.8))
+          let look = cloudLook(period, nil, overcast: 0)
+          SkyCloud(x: 52, y: 156, w: 120, h: 26, tint: look.tint, alpha: look.alpha, t: t)
+          SkyCloud(x: 236, y: 180, w: 110, h: 22, tint: look.tint, alpha: look.alpha * 0.8, t: t)
         }
         if let lights {
           realBodies(lights, visibleTop: 340 - geo.size.height / s, t)
@@ -378,7 +593,7 @@ struct SkySceneView: View {
         let st = STAR_FIELD[i]
         Path(ellipseIn: CGRect(x: st.0 - st.2, y: st.1 - st.2, width: st.2 * 2, height: st.2 * 2))
           .applying(t)
-          .fill(Color.white.opacity(st.3 * scene.starOpacity))
+          .fill(SKY_STAR.opacity(st.3 * scene.starOpacity))
       }
     }
   }
@@ -484,9 +699,11 @@ struct SkySceneView: View {
 }
 
 /// Home's sky as a whole widget's background, as Home's full layout draws it: the sky's gradient from
-/// top to bottom, its stars and clouds, the real sun or moon kept to the zone given (shares of the widget's
-/// width and height, clear of the text; nil for none). No hills: squeezed into a widget they read as an
-/// odd strip, so the sky runs to the bottom edge as Home's page does.
+/// top to bottom (drained toward grey under heavy cloud or fog), its stars, the weather's clouds, rain,
+/// snow and fog, and the real sun or moon over the clouds, kept to the zone given (shares of the
+/// widget's width and height, clear of the text; nil for none), veiled by heavy cloud. No hills:
+/// squeezed into a widget they read as an odd strip, so the sky runs to the bottom edge as Home's
+/// page does. Widgets can't animate, so everything is where it would be at one moment.
 struct SkyFullView: View {
   let period: String
   var fade: SkyFade? = nil
@@ -496,6 +713,11 @@ struct SkyFullView: View {
   /// Where stars may show, as shares of the widget's width and height: the open sky clear of the text.
   /// A star whose place falls outside every one of these is left out, so none ever lands on a word.
   var open: [CGRect] = []
+  /// The open sky the clouds keep to, and rain and snow fall through (shares of the widget's width and
+  /// height): clouds sit in its upper part, as Home's do, never down on the words; nil for none.
+  var cloudBand: CGRect? = nil
+  /// The weather outside when the app sent it lately; without it, the scene's own few clouds.
+  var weather: SkyWeather? = nil
 
   var body: some View {
     GeometryReader { geo in
@@ -504,17 +726,37 @@ struct SkyFullView: View {
       let scene = SKY_SCENES[period] ?? SKY_SCENES["night"]!
       let next = fade.flatMap { SKY_SCENES[$0.to] }
       let k = next == nil ? 0 : fade!.k
+      // Cloud and fog drain the colour from the sky without making it lighter or darker, hide the
+      // stars, and veil the sun and moon (SkyIllustration.tsx, SkyLife.tsx).
+      let grey = weather.map { min(0.7, smooth(0.45, 1, $0.cloud) * 0.6 + $0.fog * 0.35) } ?? 0
+      let clear = weather.map { max(0, 1 - $0.cloud * 1.1 - $0.fog) } ?? 1
+      let veil = weather.map { max(0.12, 1 - 0.85 * smooth(0.55, 1, $0.cloud) - 0.5 * $0.fog) } ?? 1
       ZStack {
         LinearGradient(stops: scene.full, startPoint: .top, endPoint: .bottom)
         if let next {
           // The next sky coming in over this one.
           LinearGradient(stops: next.full, startPoint: .top, endPoint: .bottom).opacity(k)
         }
-        stars(scene, w, h).opacity(1 - k)
-        if let next { stars(next, w, h).opacity(k) }
-        if scene.clouds { clouds(w, h).opacity(next == nil || next!.clouds ? 1 : 1 - k) }
-        if let next, next.clouds, !scene.clouds { clouds(w, h).opacity(k) }
-        if let zone { bodies(scene, next, k, zone, w, h) }
+        if grey > 0 {
+          ZStack {
+            LinearGradient(stops: scene.fullGrey, startPoint: .top, endPoint: .bottom)
+            if let next { LinearGradient(stops: next.fullGrey, startPoint: .top, endPoint: .bottom).opacity(k) }
+          }
+          .compositingGroup()
+          .opacity(grey)
+        }
+        if clear > 0 {
+          stars(scene, w, h).opacity((1 - k) * clear)
+          if let next { stars(next, w, h).opacity(k * clear) }
+        }
+        if let band = cloudBand {
+          let area = CGRect(x: band.minX * w, y: band.minY * h, width: band.width * w, height: band.height * h)
+          // Rain and snow come down out of the clouds (behind them) and are gone before the words.
+          if let wx = weather, wx.fall == "rain" || wx.fall == "snow" { falling(wx, area, w) }
+          clouds(scene, next, k, area, w)
+        }
+        if let zone { bodies(scene, next, k, zone, w, h).opacity(veil) }
+        if let wx = weather, wx.fog > 0 { fog(wx, scene, next, k, w, h) }
       }
     }
   }
@@ -537,20 +779,89 @@ struct SkyFullView: View {
         let p = starPoint(st, w, h)
         let r = st.2 * 0.8
         Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2))
-          .fill(Color.white.opacity(st.3 * scene.starOpacity))
+          .fill(SKY_STAR.opacity(st.3 * scene.starOpacity))
       }
     }
   }
 
-  private func clouds(_ w: CGFloat, _ sky: CGFloat) -> some View {
-    let tint = period == "sunrise" ? Color(dtHex: 0xF1C7B4) : Color.white
-    let alpha = period == "sunrise" ? 0.3 : 0.42
-    let s = w / 390
-    let t = CGAffineTransform(translationX: 0, y: sky * 0.72 - 180 * s).scaledBy(x: s, y: s)
+  /// Home's clouds laid out across \`area\` as across Home's open sky (390 scene units wide), far to near
+  /// so nearer ones pass in front: as many as the cover calls for, by day or night, greyer toward
+  /// overcast; without the weather, the scene's own three by day. A cloud is kept inside an edge of
+  /// the area that isn't the widget's own edge, so none strays over the words beside it.
+  @ViewBuilder
+  private func clouds(_ scene: SkyScenePalette, _ next: SkyScenePalette?, _ k: Double, _ area: CGRect, _ w: CGFloat) -> some View {
+    let shown: Double = weather != nil ? 1 : (scene.clouds ? 1 - k : 0) + ((next ?? scene).clouds ? k : 0)
+    let count = weather.map { cloudCount($0.cloud) } ?? 3
+    if shown > 0, count > 0, area.width > 0, area.height > 0 {
+      let overcast = weather.map { smooth(0.5, 1, $0.cloud) } ?? 0
+      let lead = k < 0.5 || fade == nil ? period : fade!.to
+      let look = weather != nil ? cloudLook(period, fade, overcast: overcast) : cloudLook(scene.clouds ? period : lead, scene.clouds ? fade : nil, overcast: 0)
+      let s = area.width / 390
+      let t = CGAffineTransform(translationX: area.minX, y: area.minY).scaledBy(x: s, y: s)
+      let keepLeft = area.minX > 1
+      let keepRight = area.maxX < w - 1
+      let placed = Array(cloudSet(0, area.height / s).prefix(count).enumerated())
+        .sorted { ($0.element.z, $0.offset) < ($1.element.z, $1.offset) }
+        .map { $0.element }
+      ZStack {
+        ForEach(placed.indices, id: \\.self) { i in
+          let c = placed[i]
+          let rim = c.h * 0.1
+          let x0 = keepRight ? min(c.x, 390 - c.w - rim) : c.x
+          let x = keepLeft ? max(x0, rim) : x0
+          SkyCloud(x: x, y: c.y, w: c.w, h: c.h, v: c.v, tint: look.tint, alpha: look.alpha * c.a, t: t)
+        }
+      }
+      .opacity(shown)
+    }
+  }
+
+  /// Rain (short thin drops, all slanting the way the wind blows) or snow (small flakes), as hard as
+  /// it's coming down, each where it is in its fall: in out of the clouds at the top of \`area\` and
+  /// gone over its lower part (SkyLife.tsx Falling, held still).
+  private func falling(_ wx: SkyWeather, _ area: CGRect, _ w: CGFloat) -> some View {
+    let rain = wx.fall == "rain"
+    let windEast = wx.windEast * min(1, wx.wind / 8)
+    let span = area.height
+    // Fewer in a smaller sky than Home's.
+    let full = rain ? 16 + 34 * wx.fallLevel : 12 + 28 * wx.fallLevel
+    let count = span < 40 ? 0 : min(FALL_DROPS.count, Int((full * Double(min(1, 0.3 + area.width / 390))).rounded()))
+    // A slant even in still air, so rain never reads as straight lines; with the wind, its way.
+    let slant: CGFloat = abs(windEast) < 0.15 ? 0.12 : CGFloat(max(-0.4, min(0.4, windEast * 0.4)))
     return ZStack {
-      cloud(52, 156, 120, 26).applying(t).fill(tint.opacity(alpha))
-      cloud(70, 140, 50, 16).applying(t).fill(Color.white.opacity(alpha * 0.55))
-      cloud(236, 180, 110, 22).applying(t).fill(tint.opacity(alpha * 0.8))
+      ForEach(0..<count, id: \\.self) { i in
+        let p = FALL_DROPS[i]
+        let size = CGFloat(rain ? 6 + 5 * p.z : 2 + 2.5 * p.z) * 0.8
+        let peak = rain ? 0.18 + 0.22 * p.z : 0.45 + 0.4 * p.z
+        let dx: CGFloat = rain ? span * tan(slant) : CGFloat(windEast * 30)
+        let o = p.d < 0.12 ? peak * p.d / 0.12 : p.d <= 0.6 ? peak : peak * (1 - p.d) / 0.4
+        let across: CGFloat = CGFloat(p.x) * (area.width + 40) - 20
+        let drift: CGFloat = dx * (CGFloat(p.d) - 0.5)
+        let cx: CGFloat = area.minX + across + drift
+        let cy: CGFloat = area.minY - size / 2 + span * CGFloat(p.d)
+        let turn = CGAffineTransform(translationX: cx, y: cy).rotated(by: -slant)
+        Path(roundedRect: CGRect(x: rain ? -0.5 : -size / 2, y: -size / 2, width: rain ? 1 : size, height: size), cornerRadius: rain ? 0.5 : size / 2)
+          .applying(turn)
+          .fill(rain ? SKY_RAIN : SKY_SNOW)
+          .opacity(o)
+      }
+    }
+  }
+
+  /// Fog: a light haze over the whole sky, thickest in flat bands low down where Home's lie over the
+  /// hills; a little lighter than Home's, behind the day's prayers.
+  private func fog(_ wx: SkyWeather, _ scene: SkyScenePalette, _ next: SkyScenePalette?, _ k: Double, _ w: CGFloat, _ h: CGFloat) -> some View {
+    let p = k < 0.5 || fade == nil ? period : fade!.to
+    let color = p == "isha" || p == "night" || p == "fajr" ? SKY_FOG_NIGHT : SKY_FOG_DAY
+    let s = w / 390
+    return ZStack {
+      Rectangle().fill(color).opacity(0.12 * wx.fog)
+      ForEach(FOG_BANDS.indices, id: \\.self) { i in
+        let b = FOG_BANDS[i]
+        Path(roundedRect: CGRect(x: -w * 0.25, y: h * b.y / 340 - b.h * s / 2, width: w * 1.5, height: b.h * s), cornerRadius: b.h * s / 2)
+          .fill(color)
+          .opacity(b.o * 0.7 * wx.fog)
+      }
     }
   }
 
