@@ -1,5 +1,6 @@
 import type { SFSymbol } from 'sf-symbols-typescript';
 import { CalculationMethod, Coordinates, HighLatitudeRule, Madhab, PrayerTimes } from 'adhan';
+import { formatHijri } from './hijri';
 
 
 /**
@@ -145,10 +146,6 @@ export function lastThirdStart(maghrib: Date, fajr: Date): Date {
  */
 export function getHijriDate(date: Date, timeZone?: string, maghrib?: Date): string {
   const at = maghrib && date >= maghrib ? new Date(date.getTime() + 86_400_000) : date;
-  const opts = { day: 'numeric', month: 'long', year: 'numeric' } as const;
-  try {
-    return new Intl.DateTimeFormat('en-TN-u-ca-islamic-umalqura', { ...opts, timeZone }).format(at);
-  } catch {
-    return new Intl.DateTimeFormat('en-TN-u-ca-islamic-umalqura', opts).format(at);
-  }
+  // The Calendar's month names, so Home and the Calendar spell them the same.
+  return formatHijri(at, timeZone);
 }

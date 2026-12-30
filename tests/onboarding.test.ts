@@ -1,19 +1,55 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { cardinalWord, compassSide, countdown, facingQibla, homeArc, isCompact, nextIndex, periodNow, prevIndex, progressOf, STEPS, sunArc, wrap180 } from '../src/components/onboarding/logic.ts';
+import { cardinalWord, compassSide, countdown, DEFAULT_INTERESTS, facingQibla, homeArc, isCompact, layoutOf, nextIndex, parseInterests, periodNow, prevIndex, rowsOf, STEPS, sunArc, toggleInterest, wrap180, type Flow, type Interest } from '../src/components/onboarding/logic.ts';
 
 const at = (i: number) => STEPS[i];
 
+const flow = (interests: Interest[], notificationsOn = false, recitation = true): Flow => ({ interests, notificationsOn, recitation });
+const walk = (f: Flow) => {
+  const seen = [STEPS[0]];
+  for (let i = 0; STEPS[i] !== 'ready'; ) {
+    i = nextIndex(i, f);
+    seen.push(STEPS[i]);
+  }
+  return seen;
+};
+
 test('the sound step is shown only with notifications on, both ways', () => {
+  const all: Interest[] = ['prayer', 'athan'];
   const athan = STEPS.indexOf('athan');
-  assert.equal(at(nextIndex(athan, true)), 'sound');
-  assert.equal(at(nextIndex(athan, false)), 'ready');
+  assert.equal(at(nextIndex(athan, flow(all, true))), 'sound');
+  assert.equal(at(nextIndex(athan, flow(all, false))), 'ready');
   const home = STEPS.indexOf('ready');
-  assert.equal(at(prevIndex(home, true)), 'sound');
-  assert.equal(at(prevIndex(home, false)), 'athan');
-  assert.equal(nextIndex(home, true), home);
-  assert.equal(prevIndex(0, true), 0);
+  assert.equal(at(prevIndex(home, flow(all, true))), 'sound');
+  assert.equal(at(prevIndex(home, flow(all, false))), 'athan');
+  assert.equal(nextIndex(home, flow(all, true)), home);
+  assert.equal(prevIndex(0, flow(all, true)), 0);
+});
+
+test('the answers decide the steps, and the place is always asked', () => {
+  assert.deepEqual(walk(flow(['prayer', 'athan'], true)), ['welcome', 'interests', 'qibla', 'asr', 'athan', 'sound', 'ready']);
+  assert.deepEqual(walk(flow(['quran'])), ['welcome', 'interests', 'qibla', 'reciter', 'ready']);
+  assert.deepEqual(walk(flow(['quran'], false, false)), ['welcome', 'interests', 'qibla', 'ready']);
+  assert.deepEqual(walk(flow(['qibla', 'athan'])), ['welcome', 'interests', 'qibla', 'athan', 'ready']);
+  assert.deepEqual(walk(flow(['prayer', 'athan', 'quran', 'qibla'], true)), ['welcome', 'interests', 'qibla', 'asr', 'athan', 'sound', 'reciter', 'ready']);
+  assert.equal(at(prevIndex(STEPS.indexOf('reciter'), flow(['quran']))), 'qibla');
+});
+
+test('the compass only for finding the Qibla', () => {
+  assert.equal(layoutOf('qibla', ['qibla']), 'instrument');
+  assert.equal(layoutOf('qibla', ['prayer']), 'statement');
+  assert.equal(layoutOf('interests', ['prayer']), 'choice');
+  assert.equal(layoutOf('reciter', ['quran']), 'choice');
+});
+
+test('interests toggle in order, never down to none', () => {
+  assert.deepEqual(toggleInterest(['athan'], 'prayer'), ['prayer', 'athan']);
+  assert.deepEqual(toggleInterest(['prayer', 'athan'], 'prayer'), ['athan']);
+  assert.deepEqual(toggleInterest(['quran'], 'quran'), ['quran']);
+  assert.deepEqual(parseInterests(['qibla', 'nope', 'prayer']), ['prayer', 'qibla']);
+  assert.deepEqual(parseInterests('junk'), DEFAULT_INTERESTS);
+  assert.deepEqual(parseInterests([]), DEFAULT_INTERESTS);
 });
 
 test('the sun runs from sunrise to maghrib', () => {
@@ -67,16 +103,6 @@ test('facing the Qibla holds on until twice the tolerance', () => {
   assert.equal(facingQibla(358, 2, 5, false), true);
 });
 
-test('the bar counts only the steps shown, with none on the welcome or the last screen', () => {
-  const i = (s: string) => STEPS.indexOf(s as never);
-  assert.equal(progressOf(i('welcome'), true), null);
-  assert.equal(progressOf(i('ready'), true), null);
-  assert.deepEqual(progressOf(i('qibla'), false), { step: 1, total: 3 });
-  assert.deepEqual(progressOf(i('athan'), false), { step: 3, total: 3 });
-  assert.deepEqual(progressOf(i('athan'), true), { step: 3, total: 4 });
-  assert.deepEqual(progressOf(i('sound'), true), { step: 4, total: 4 });
-});
-
 test('compact on a short phone or with large text', () => {
   assert.equal(isCompact(852, 1), false);
   assert.equal(isCompact(667, 1), true);
@@ -87,4 +113,13 @@ test('the compass fits the width less its margins and its room', () => {
   assert.equal(compassSide(390, 48, 400), 294);
   assert.equal(compassSide(375, 48, 161.6), 161);
   assert.equal(compassSide(390, 48, -10), 0);
+  // Sized for the dial, which fills only part of its square.
+  assert.equal(compassSide(390, 20, 300, 0.75), 400);
+});
+
+test('a grid takes as many rows as it needs', () => {
+  assert.equal(rowsOf(10, 5), 2);
+  assert.equal(rowsOf(3, 2), 2);
+  assert.equal(rowsOf(4, 2), 2);
+  assert.equal(rowsOf(1, 0), 0);
 });

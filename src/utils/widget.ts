@@ -1,4 +1,21 @@
+import { Platform } from 'react-native';
+import { requireOptionalNativeModule } from 'expo-modules-core';
 import SharedGroupPreferences from 'react-native-shared-group-preferences';
+
+/** The widget extension's Expo module; `reloadWidgets` is missing from binaries built before it. */
+const widgetModule =
+  Platform.OS === 'ios'
+    ? requireOptionalNativeModule<{ reloadWidgets?: () => void }>('ReactNativeWidgetExtension')
+    : null;
+
+/** Asks iOS to redraw every widget now, so they pick up the times just written. */
+function reloadWidgets(): void {
+  try {
+    if (typeof widgetModule?.reloadWidgets === 'function') widgetModule.reloadWidgets();
+  } catch {
+    // An older binary, or WidgetKit unavailable: the widgets reload on their own schedule.
+  }
+}
 
 /**
  * Writes the day's prayer times to the App Group so the iOS home-screen widget
@@ -30,6 +47,7 @@ export async function updateWidgetData(
   const lon = where ? Math.round(where.longitude * 100) / 100 : undefined;
   try {
     await SharedGroupPreferences.setItem(KEY, JSON.stringify({ city, times, use24Hour, lat, lon }), APP_GROUP);
+    reloadWidgets();
   } catch {
     // Native module/widget not in this build yet, or App Group unavailable.
   }

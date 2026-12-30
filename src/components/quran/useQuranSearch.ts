@@ -221,11 +221,11 @@ export function useQuranSearch({ active, initialQuery, onClose, currentSurahId, 
       const found = jumps.filter((x) => x.key === key);
       if (found.length) sections.push({ title, rows: found.map(jumpRow) });
     };
-    jump('verse', '1 Ayah');
-    jump('page', '1 Page');
+    jump('verse', '1 ayah');
+    jump('page', '1 page');
     if (surahs.length) {
       sections.push({
-        title: surahs.length === 1 ? '1 Surah' : `${surahs.length} Surahs`,
+        title: surahs.length === 1 ? '1 surah' : `${surahs.length} surahs`,
         rows: surahs.map((s) => ({
           id: `s${s.id}`,
           kind: 'surah',
@@ -241,7 +241,7 @@ export function useQuranSearch({ active, initialQuery, onClose, currentSurahId, 
     jump('juz', '1 Juz');
     if (wantsAyahs && hits.length) {
       sections.push({
-        title: hits.length >= AYAH_LIMIT ? `The first ${AYAH_LIMIT} ayahs` : hits.length === 1 ? '1 Ayah' : `${hits.length} Ayahs`,
+        title: hits.length >= AYAH_LIMIT ? `The first ${AYAH_LIMIT} ayahs` : hits.length === 1 ? '1 ayah' : `${hits.length} ayahs`,
         rows: hits.map((h) => ({
           id: `a${h.key}`,
           kind: 'ayah',
@@ -257,7 +257,7 @@ export function useQuranSearch({ active, initialQuery, onClose, currentSurahId, 
         ? null
         : failed
           ? { title: 'Ayah search needs the internet once', symbol: 'wifi.slash', message: "It downloads the Quran's text one time, then works offline. Surah names, pages and 2:255 work now." }
-          : { title: 'Nothing found', symbol: 'magnifyingglass', message: 'Try a surah name, a reference like 2:255, a page, or another word.' };
+          : { title: `No surah or ayah matches “${q}”`, symbol: 'magnifyingglass', message: 'Try a surah name, a reference like 2:255, a page, or another word.' };
     // One heading, "Results", over the first group; no counts, and none over the rest.
     const titled = sections.map((x, i) => ({ ...x, title: i === 0 ? 'Results' : '' }));
     return { sections: titled, busy: searching, empty };

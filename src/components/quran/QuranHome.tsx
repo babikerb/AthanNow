@@ -140,7 +140,7 @@ function QuranHomeBody({
           />
           {hasSearchBar ? (
             <SearchBar
-              placeholder={tab === "bookmarks" ? "Bookmarks" : "Search the Quran"}
+              placeholder={tab === "bookmarks" ? "Search bookmarks" : "Search the Quran"}
               tint={t.c.accentText}
               clearNonce={clearNonce}
               onChangeText={setTyped}
@@ -300,13 +300,16 @@ function ContinueRow({ pageColors, lastPage, started, ready, onContinue, onOpenP
   const [picture, setPicture] = useState<string | null>(null);
   // The picture fades in once it has decoded, not before.
   const [shownPicture, setShownPicture] = useState<string | null>(null);
+  // If the picture can't be drawn, the page stays plain rather than pulsing forever.
+  const [pictureFailed, setPictureFailed] = useState(false);
   useEffect(() => {
     let alive = true;
     setPicture(null);
+    setPictureFailed(false);
     if (!ready) return;
     pageImageFile({ page, width: pageW * 2, height: pageH * 2, colors: { bg: pageColors.bg, text: pageColors.text, accent: t.c.accent }, dark: pageColors.dark })
       .then((uri) => alive && setPicture(uri))
-      .catch(() => {});
+      .catch(() => alive && setPictureFailed(true));
     return () => {
       alive = false;
     };
@@ -318,15 +321,17 @@ function ContinueRow({ pageColors, lastPage, started, ready, onContinue, onOpenP
   const detail = `${line}, juz ${juz}`;
 
   return (
-    <PressableScale scaleTo={0.99} haptic="select" onPress={go} accessibilityRole="button" accessibilityLabel={`${caption}. ${names}. ${detail}`}>
+    <PressableScale scaleTo={0.99} haptic="none" onPress={go} accessibilityRole="button" accessibilityLabel={`${caption}. ${names}. ${detail}`}>
       <Card feature padded={false} style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.md }}>
         <View style={{ width: pageW, height: pageH, borderRadius: radius.xs, borderCurve: "continuous", overflow: "hidden", backgroundColor: pageColors.bg, alignItems: "center", justifyContent: "center" }}>
           {/* The page's lines while its picture is drawn; the picture fades in over them. */}
-          <SkeletonGroup label="Loading the page" style={{ position: "absolute", width: pageW, height: pageH, padding: t.spacing.xs, gap: t.spacing.xs, justifyContent: "center" }}>
-            {Array.from({ length: 9 }, (_, i) => (
-              <Skeleton key={i} on="surface2" height={t.spacing.xxs} width={i === 8 ? "55%" : "100%"} style={{ alignSelf: "flex-end" }} />
-            ))}
-          </SkeletonGroup>
+          {pictureFailed ? null : (
+            <SkeletonGroup label="Loading the page" style={{ position: "absolute", width: pageW, height: pageH, padding: t.spacing.xs, gap: t.spacing.xs, justifyContent: "center" }}>
+              {Array.from({ length: 9 }, (_, i) => (
+                <Skeleton key={i} on="surface2" height={t.spacing.xxs} width={i === 8 ? "55%" : "100%"} style={{ alignSelf: "flex-end" }} />
+              ))}
+            </SkeletonGroup>
+          )}
           {picture ? (
             <FadeIn key={picture} when={shownPicture === picture} style={{ position: "absolute", width: pageW, height: pageH, backgroundColor: pageColors.bg }}>
               <Image source={{ uri: picture }} style={{ width: pageW, height: pageH }} onLoad={() => setShownPicture(picture)} />

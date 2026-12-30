@@ -21,7 +21,8 @@ export interface Theme {
   type: typeof textStyle;
 }
 
-const ThemeCtx = createContext<Theme | null>(null);
+/** Exported for overrides of the theme for one part of the app (the Quran reader's grey, in src/theme/ReaderTheme). */
+export const ThemeCtx = createContext<Theme | null>(null);
 
 /**
  * New token-driven theme (BRAND.md). Dark is the default until the Settings

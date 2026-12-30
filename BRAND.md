@@ -22,7 +22,7 @@ The surfaces share the hue the sky ramps settle into at their foot (OKLCH h 300)
 | `accent` / `accentText` | `#C9C0F7` | soft lavender, 11.0:1 on bg; `onAccent` `#080F1D` on it 11.3:1 |
 | `accentSoft` | accent at 14% | selected wash on surfaces (lists, segments), never decoration |
 | `skyText` / `skyTextSecondary` | `#F2EDF6` / at 82% | text on the always-night sky, validated against every stage with its scrim |
-| `skyFill` / `skyHairline` / `skyWash` | sky text at 10% / 16% / 8% | translucent fills on the sky (location control, progress track, current-row wash) |
+| `skyFill` / `skyHairline` / `skyWash` | sky text at 10% / 16% / 8% | translucent fills on the sky (location control, current-prayer box) |
 | `success` `#7FB89A`, `warning` `#D9A25E`, `danger` `#E08A8A`, `info` `#7FA7C7` | | desaturated; at least 5.3:1 on every dark surface |
 
 ### Light (secondary, warm paper)
@@ -32,7 +32,7 @@ bg `#F4EDDC`, surface1 `#FAF5E9`, surface2 `#EAE2CF`, surface3 `#DFD5BF`, hairli
 bg L .186, surface1 .222, surface2 .262, surface3 .302 (steps .036 / .040 / .040), hue 299 to 302, chroma .027 / .030 / .032 / .037. Rule: adjacent dark surface steps differ by at least 0.028 L, every dark surface is either near neutral (C at most .015) or tinted cool (h 240 to 305), and chroma stays at or under .045, so it reads as ink, not a "purple theme". Rows are separated by the tonal step and the hairline.
 
 ### Accent budget (enforceable)
-Accent may appear as (a) **one** filled or large element per screen: the primary button, or on Home the thin progress rule; (b) small state markers: active tab tint, selected check, toggle on, the next prayer's row marker with `accentSoft` wash, Qibla aligned. Never on body text, decorative icons, borders or card backgrounds.
+Accent may appear as (a) **one** filled or large element per screen: the primary button; (b) small state markers: active tab tint, selected check, toggle on, Qibla aligned. Prayer lists carry no accent: the current prayer sits in a soft box. No progress bars anywhere. Never on body text, decorative icons, borders or card backgrounds.
 
 ### Increase Contrast
 Hairline to 18% (dark) / 22% (light); secondary, tertiary and quiet glyphs step one tone toward the text colour; accent unchanged. Generated as the `darkHC` / `lightHC` variants.
@@ -55,10 +55,10 @@ Radii (all `borderCurve: 'continuous'`): chip/control/button 12 · row group/car
 **Surface model:** depth = tonal step bg → s1 → s2 → s3 + a hairline (`StyleSheet.hairlineWidth`), never a 1 point border round a container. **No drop shadows** except the unavoidable system shadow of native sheets. Inset-grouped lists on s1; sheets on s2; selected/pressed on s3 or accentSoft. Blur only for: tab bar and sheets over the sky.
 
 ## 4. Iconography (SF Symbols via expo-symbols)
-One weight (**regular**; **semibold** for active tab), `hierarchical` rendering for informational glyphs, `palette` (accent+secondary) only for the single key icon per screen. Fill variant = active/selected. Tint from tokens only. No emoji, no custom SVG icons except the existing celestial art and the Qibla instrument. Retained tabs: Athan `moon.stars` (fill active), Calendar `calendar`, Quran `book` (fill active), Qibla `location.north.circle`→ `safari` (fill active), Settings `gearshape`.
+One weight (**regular**; **semibold** for active tab), `hierarchical` rendering for informational glyphs, `palette` (accent+secondary) only for the single key icon per screen. Fill variant = active/selected. Tint from tokens only. No emoji, no custom SVG icons except the existing celestial art and the Qibla instrument. Tabs: Home `house` (fill active), Explore, Quran and Qibla (template images in `assets/`), Settings `gearshape` (fill active), Search `magnifyingglass`. The Calendar is a sheet opened from Home's month capsule, not a tab.
 
 ## 5. Tab bar (justification)
-5 tabs kept: each is a distinct daily-use destination (prayer, date, Quran, direction, setup); merging would hide Qibla/Calendar. Native UITabBar retained (see Standing decisions); styled: tint = accent, unselected = textSecondary, bar background tinted toward bg, hairline top edge; selection haptic.
+Each tab is a distinct daily-use destination (prayer, explore, Quran, direction, setup, search); the month's times open from Home. Native UITabBar retained (see Standing decisions); styled: tint = accent, unselected = textSecondary, bar background tinted toward bg, hairline top edge; selection haptic.
 
 ## 6. Motion
 - Springs for state: `snappy {damping 22, stiffness 260, mass 1}`, `gentle {damping 26, stiffness 140}`; press-scale 0.97 on controls, 0.985 on rows, 120 ms.
@@ -83,8 +83,8 @@ Plain, specific, respectful. Sentence case. Names real things ("Fajr in 1 h 12 m
 Every data surface defines: skeleton (surface2 → surface3 low-contrast shimmer, 1.6 s), empty (one line of real copy + one action), error (what happened + retry), permission-denied (why we ask + Settings deep link). Loading never shows a spinner on Home — show last-known times. **Home states:** (1) normal; (2) *default location* (never resolved/denied): notice line under the date, "Times for Mecca · Choose your city", opens LocationSheet; (3) *stale cache* (>24 h): same slot, "Saved times · updated {n} days ago"; (4) *permission denied*: copy above + "Open Settings" deep link; (5) geocode failure in LocationSheet: inline error + retry. The `Syncing prayer times` branch is dead code (location is always seeded) and is replaced by state 2.
 
 ### Home Dynamic Type budget
-Fixed-budget zones keep `NO_SCROLL_FONT_CAP` 1.3. Countdown: `numberOfLines={1}` + `adjustsFontSizeToFit` (min scale .6). Degradation order when height is short (SE, large type): (1) drop Arabic prayer names, (2) hide progress rule, (3) drop Hijri subline, (4) row height shrinks to a 36pt minimum. Past rows: muted time text + VoiceOver "passed" (not opacity alone).
-**Home hierarchy:** countdown (hero) › next-prayer name + "at 3:42 PM" (title3/subhead) › list. Accent on Home = progress rule + the **next** prayer's row marker (3pt tick + skyWash). **The accent row marker means "next prayer" on every surface** (Home, Calendar, in-app widgets, WidgetKit); the "Now · <prayer>" eyebrow names the current prayer; passed rows (including the current one) are dimmed. After Isha nothing is marked in the app (tomorrow's Fajr is not in today's list; WidgetKit's rolling list does mark it). Between midnight and Fajr the eyebrow reads "Overnight".
+Fixed-budget zones keep `NO_SCROLL_FONT_CAP` 1.3. Countdown: `numberOfLines={1}` + `adjustsFontSizeToFit` (min scale .6). Degradation order when height is short (SE, large type): rows shrink to a 36pt minimum, then the open sky shrinks to its floor; the Arabic names always stay. At the accessibility sizes the page scrolls and the date line stacks. Past rows: tertiary ink + VoiceOver "passed" (never opacity alone), on Home and in the Calendar.
+**Home hierarchy:** the hero names the **next** prayer and its countdown › the day's list. **The soft box marks the current prayer** (the one whose time it is) on every surface: Home, the Calendar's today row, and the widgets. It is a tonal box (the sky's veil on Home, `surface3` in the Calendar), never the accent. Between midnight and Fajr nothing is boxed (last night's Isha isn't on today's list). Passed rows recede to the tertiary ink.
 **Settings appearance note** (one line): "Home and Qibla always show the night sky; Appearance changes everything else."
 **Tabs: decided** native `react-native-bottom-tabs`, token-styled; labels over the Dhuhr sky verified ≥4.5:1 in Phase 5.
 

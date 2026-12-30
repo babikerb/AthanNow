@@ -1,7 +1,7 @@
 import { Host, Stepper } from '@expo/ui/swift-ui';
 import { SymbolView } from 'expo-symbols';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Linking, ScrollView, View } from 'react-native';
+import { Alert, Linking, ScrollView, View } from 'react-native';
 
 import { ListGroup, ListRow, SectionHeader, TimeRow } from '../../design/List';
 import { Text } from '../../design/Text';
@@ -29,6 +29,13 @@ function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean
   useEffect(() => {
     if (visible && goal?.reminder) getNotificationPermissionState().then((p) => setBlocked(p.status !== 'granted')).catch(() => {});
   }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Turning the goal off ends the streak, so it asks first.
+  const confirmTurnOff = () =>
+    Alert.alert('Turn off your goal?', streak > 0 ? `Your ${streak}-day streak ends.` : undefined, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Turn off', style: 'destructive', onPress: () => setGoal(null) },
+    ]);
 
   const choose = (pages: number) => setGoal(goal ? withPages(goal, pages) : { pages, startedOn: dayKey() });
 
@@ -124,7 +131,7 @@ function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean
         {goal ? (
           <>
             <SectionHeader title="Reminder" />
-            <ListGroup footer={blocked ? 'Turn on notifications in Settings to get this.' : undefined}>
+            <ListGroup>
               <ListRow title="Remind me" accessory={<Toggle label="Remind me" value={!!goal.reminder} onValueChange={turnReminder} />} />
               {goal.reminder ? (
                 <TimeRow title="Time" value={reminderAt} onChange={(d) => setGoal({ ...goal, reminder: { hour: d.getHours(), minute: d.getMinutes() } })} />
@@ -141,7 +148,7 @@ function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean
 
             <View style={{ marginTop: t.spacing.xxl }}>
               <ListGroup>
-                <ListRow title="Turn off the goal" destructive onPress={() => setGoal(null)} />
+                <ListRow title="Turn off the goal" destructive onPress={confirmTurnOff} />
               </ListGroup>
             </View>
           </>

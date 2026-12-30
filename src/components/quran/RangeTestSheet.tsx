@@ -87,7 +87,7 @@ function RangeTestSheetBody({ visible, onClose, onStart, onClosed }: { visible: 
 
   return (
     <Sheet visible={visible} onClose={onClose} onClosed={onClosed} title="Test a range" subtitle={rangeLabel(toTest)} size="large">
-      <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: space.giant + space.huge + insets.bottom, gap: t.spacing.xl }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: space.giant + space.huge + insets.bottom, gap: t.spacing.xl }}>
         <View style={{ gap: t.spacing.md }}>
           <SegmentedControl options={KINDS} value={kind} onChange={chooseKind} />
           {/* From, then To, each a wheel the width of the sheet, so a surah's whole name shows. */}
@@ -128,7 +128,7 @@ function RangeTestSheetBody({ visible, onClose, onStart, onClosed }: { visible: 
 
       </ScrollView>
 
-      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: t.spacing.sm, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: insets.bottom + t.spacing.sm, backgroundColor: t.c.bg }}>
+      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: t.spacing.sm, paddingHorizontal: t.spacing.xl, paddingTop: t.spacing.md, paddingBottom: insets.bottom + t.spacing.sm, backgroundColor: t.c.bg }}>
         {parts.length ? <Button label="Clear" variant="destructive" onPress={() => setRange(EMPTY_RANGE)} /> : null}
         <View style={{ flex: 1 }}>
           <Button label="Start" fullWidth onPress={() => onStart(toTest)} />

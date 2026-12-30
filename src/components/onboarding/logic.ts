@@ -4,70 +4,114 @@ import type { ScenePeriod } from '../sky/palettes';
  * The first-run setup as one day passing: each step has its own sky, from Fajr to the sky Home is
  * showing right now, so the last frame is Home's and the hand-off has no cut.
  */
-export type Step = 'welcome' | 'qibla' | 'asr' | 'athan' | 'sound' | 'ready';
-export const STEPS: Step[] = ['welcome', 'qibla', 'asr', 'athan', 'sound', 'ready'];
+export type Step = 'welcome' | 'interests' | 'qibla' | 'asr' | 'athan' | 'sound' | 'reciter' | 'ready';
+export const STEPS: Step[] = ['welcome', 'interests', 'qibla', 'asr', 'athan', 'sound', 'reciter', 'ready'];
+
+/** What brings someone here: each one asked about on the interests step, and each one shapes the steps after it. */
+export type Interest = 'prayer' | 'athan' | 'quran' | 'qibla';
+export const INTERESTS: Interest[] = ['prayer', 'athan', 'quran', 'qibla'];
+/** Chosen before anything is tapped, so the step never stands in the way. */
+export const DEFAULT_INTERESTS: Interest[] = ['prayer', 'athan'];
+
+/** Everything that decides which steps are shown. */
+export interface Flow {
+  interests: readonly Interest[];
+  /** Notifications are allowed: only then is there a sound to choose. */
+  notificationsOn: boolean;
+  /** The Quran tab is in this build: only then is there a reciter to choose. */
+  recitation: boolean;
+}
+
+/**
+ * Which steps a set of answers leads to. The place is always asked (the times need it); Asr only for
+ * praying on time; the athan and its sound only for hearing it (the sound once it's allowed); the
+ * reciter only for reading the Quran.
+ */
+export function shown(step: Step, flow: Flow): boolean {
+  const has = (i: Interest) => flow.interests.includes(i);
+  switch (step) {
+    case 'asr':
+      return has('prayer');
+    case 'athan':
+      return has('athan');
+    case 'sound':
+      return has('athan') && flow.notificationsOn;
+    case 'reciter':
+      return has('quran') && flow.recitation;
+    default:
+      return true;
+  }
+}
+
+export function nextIndex(index: number, flow: Flow): number {
+  let i = index + 1;
+  while (i < STEPS.length - 1 && !shown(STEPS[i], flow)) i++;
+  return Math.min(i, STEPS.length - 1);
+}
+
+export function prevIndex(index: number, flow: Flow): number {
+  let i = index - 1;
+  while (i > 0 && !shown(STEPS[i], flow)) i--;
+  return Math.max(i, 0);
+}
+
+/** One interest turned on or off, kept in the tiles' order; the last one chosen stays chosen. */
+export function toggleInterest(list: readonly Interest[], i: Interest): Interest[] {
+  const on = list.includes(i);
+  if (on && list.length === 1) return [...list];
+  return INTERESTS.filter((x) => (x === i ? !on : list.includes(x)));
+}
+
+/** Saved interests read back, anything unknown dropped; the defaults when nothing usable is left. */
+export function parseInterests(raw: unknown): Interest[] {
+  if (!Array.isArray(raw)) return [...DEFAULT_INTERESTS];
+  const kept = INTERESTS.filter((i) => raw.includes(i));
+  return kept.length ? kept : [...DEFAULT_INTERESTS];
+}
 
 /**
  * How each step is laid out. Statement: the words low, the sky above them as the stage. Instrument:
- * the title at the top, one object in the open sky. Choice: the title at the top, rows just above
- * the hills. Ready: the words where Home's hero is.
+ * the title at the top, one object in the open sky. Choice: the title at the top, rows, tiles or faces
+ * low, with open sky kept between them. Ready: the words where Home's hero is.
  */
 export type Layout = 'statement' | 'instrument' | 'choice' | 'ready';
-export const LAYOUT: Record<Step, Layout> = {
-  welcome: 'statement',
-  qibla: 'instrument',
-  asr: 'choice',
-  athan: 'choice',
-  sound: 'choice',
-  ready: 'ready',
-};
+export function layoutOf(step: Step, interests: readonly Interest[]): Layout {
+  switch (step) {
+    case 'welcome':
+      return 'statement';
+    // The compass only for finding the Qibla; otherwise the place alone, low under an open sky.
+    case 'qibla':
+      return interests.includes('qibla') ? 'instrument' : 'statement';
+    case 'ready':
+      return 'ready';
+    default:
+      return 'choice';
+  }
+}
 
 /** Each step's sky ('ready' takes Home's own). */
 export const STEP_SKY: Record<Exclude<Step, 'ready'>, ScenePeriod> = {
   welcome: 'fajr',
+  interests: 'sunrise',
   qibla: 'dhuhr',
   asr: 'asr',
   athan: 'maghrib',
   sound: 'isha',
+  reciter: 'night',
 };
 
 /** Where the sun or moon sits along its arc on each step when no real time is known. */
 export const STEP_ARC: Record<Exclude<Step, 'ready'>, number> = {
   welcome: 0.86,
+  interests: 0.12,
   qibla: 0.5,
   asr: 0.72,
   athan: 1,
   sound: 0.18,
+  reciter: 0.78,
 };
 
 export const KAABA = { latitude: 21.4225, longitude: 39.8262 };
-
-/** The Sound step only makes sense once notifications are allowed. */
-const shown = (step: Step, notificationsOn: boolean) => step !== 'sound' || notificationsOn;
-
-export function nextIndex(index: number, notificationsOn: boolean): number {
-  let i = index + 1;
-  while (i < STEPS.length - 1 && !shown(STEPS[i], notificationsOn)) i++;
-  return Math.min(i, STEPS.length - 1);
-}
-
-export function prevIndex(index: number, notificationsOn: boolean): number {
-  let i = index - 1;
-  while (i > 0 && !shown(STEPS[i], notificationsOn)) i--;
-  return Math.max(i, 0);
-}
-
-/**
- * How far along, counting only the steps actually shown between the welcome and the last screen
- * (neither of which has a bar). Null where there is no bar.
- */
-export function progressOf(index: number, notificationsOn: boolean): { step: number; total: number } | null {
-  const step = STEPS[index];
-  if (!step || step === 'welcome' || step === 'ready') return null;
-  const counted = STEPS.filter((s) => s !== 'welcome' && s !== 'ready' && shown(s, notificationsOn));
-  const at = counted.indexOf(step);
-  return at < 0 ? null : { step: at + 1, total: counted.length };
-}
 
 /** 0..1 along the sun's arc from sunrise to maghrib. */
 export function sunArc(at: Date, sunrise: Date, maghrib: Date): number {
@@ -136,7 +180,16 @@ export function facingQibla(heading: number, bearing: number, tolerance: number,
   return Math.abs(wrap180(bearing - heading)) < (wasFacing ? tolerance * 2 : tolerance);
 }
 
-/** The compass's side: as wide as the screen less two margins, and no taller than its room. */
-export function compassSide(width: number, margin: number, room: number): number {
-  return Math.max(0, Math.floor(Math.min(width - 2 * margin, room)));
+/**
+ * The compass's side. Its square holds empty room around the dial (`visible` is the share of it the
+ * dial fills), so the square is sized for the dial to fill the width less two margins, and the room.
+ */
+export function compassSide(width: number, margin: number, room: number, visible = 1): number {
+  const v = visible > 0 ? visible : 1;
+  return Math.max(0, Math.floor(Math.min(width - 2 * margin, room) / v));
+}
+
+/** A grid's shape: how many rows `count` items take at `cols` a row. */
+export function rowsOf(count: number, cols: number): number {
+  return cols > 0 ? Math.ceil(count / cols) : 0;
 }

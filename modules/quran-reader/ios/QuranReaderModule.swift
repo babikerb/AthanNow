@@ -142,6 +142,23 @@ public class QuranReaderModule: Module {
       ViewName("QuranSearchView")
     }
 
+    View(ReciterMenuView.self) {
+      ViewName("ReciterMenuView")
+      Events("onChoose")
+      Prop("items") { (view: ReciterMenuView, items: [ReciterMenuItem]) in
+        view.items = items
+      }
+      Prop("scheme") { (view: ReciterMenuView, value: String) in
+        view.scheme = value
+      }
+      Prop("menuLabel") { (view: ReciterMenuView, value: String) in
+        view.setLabel(value)
+      }
+      Prop("menuHint") { (view: ReciterMenuView, value: String) in
+        view.setHint(value)
+      }
+    }
+
     View(SearchBarView.self) {
       ViewName("SearchBarView")
       Events("onChangeText", "onSubmit", "onFocusChange")

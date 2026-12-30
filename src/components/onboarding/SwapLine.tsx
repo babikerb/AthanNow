@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, StyleSheet, View } from 'react-native';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
 
 import { Text } from '../../design/Text';
 import { useTheme, type TypeVariant } from '../../theme/theme';
@@ -31,8 +31,14 @@ export function SwapLine<K extends string>({ lines, current, color, variant, max
     return v;
   };
 
+  // The old sentence goes before the new one comes: two sentences never show over each other.
   useEffect(() => {
-    const runs = keys.map((k) => Animated.timing(valueOf(k), { toValue: k === current ? 1 : 0, duration: t.motion.duration.standard, useNativeDriver: true }));
+    const out = t.motion.duration.micro;
+    const runs = keys.map((k) =>
+      k === current
+        ? Animated.timing(valueOf(k), { toValue: 1, delay: out, duration: t.motion.duration.standard, easing: Easing.out(Easing.cubic), useNativeDriver: true })
+        : Animated.timing(valueOf(k), { toValue: 0, duration: out, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+    );
     const all = Animated.parallel(runs);
     all.start();
     return () => all.stop();

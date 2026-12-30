@@ -340,7 +340,14 @@ export const paletteTokens = {
     }
   },
   "reader": {
-    "chromeDark": "#1D1827F0",
+    "dark": {
+      "$comment": "The reader on a dark page, in neutral grey (not the app's violet dark): its page when it follows the app (pageColor system), its sheets and its bars. Use these in place of the app's dark bg and surfaces anywhere inside the reader.",
+      "bg": "#121316",
+      "surface1": "#1A1B1F",
+      "surface2": "#232429",
+      "surface3": "#2C2E34"
+    },
+    "chromeDark": "#1A1B1FF0",
     "chromeLight": "#FAF5E9F0",
     "focusBand": "#9473DB",
     "pressBand": "#8E8E93",
@@ -353,34 +360,40 @@ export const paletteTokens = {
     "endLight": "#A33F3F",
     "endDark": "#E08A8A",
     "markerLabel": "#F6EFDC",
+    "ayahMarkerDark": {
+      "$comment": "The ayah end marker on a dark page, drawn as light pages draw it (the page font's palette 0: a pale disc in an ink frame, a small crown and jewel, the number in ink) but recoloured to read on a dark page: a quiet disc a little lighter than the page, the number in the page's ink, crown and jewel in the light page's hues lifted for the dark. Page font palette entries 12 (fill), 11 (crown) and 10 (jewel). Light pages keep the font's own palette 0.",
+      "fill": "#2A2E2C",
+      "crown": "#F078B0",
+      "jewel": "#45B8BE"
+    },
     "pages": {
       "$comment": "The reader's own page colours, drawn when the app sends none (pageColor night, charcoal, sepia or paper): the page, its text in each tone (standard, soft, warm), quieter text, recited words (the app's accent family), and the surah band's lines, fill and ornament.",
       "night": {
         "bg": "#000000",
         "ink": {
-          "standard": "#F4F3F8",
-          "soft": "#C9C6D3",
+          "standard": "#F3F3F4",
+          "soft": "#C8C8CB",
           "warm": "#F1E3C8"
         },
-        "quiet": "#6E6A7C",
+        "quiet": "#6E6E73",
         "recited": "#C9C0F7",
-        "frame": "#6B6779",
-        "band": "#1C1B22",
-        "ornament": "#8C889B",
+        "frame": "#6B6B70",
+        "band": "#1C1C1E",
+        "ornament": "#8C8C91",
         "dark": true
       },
       "charcoal": {
-        "bg": "#1C1C1F",
+        "bg": "#1C1C1E",
         "ink": {
-          "standard": "#F4F3F8",
-          "soft": "#C9C6D3",
+          "standard": "#F3F3F4",
+          "soft": "#C8C8CB",
           "warm": "#F1E3C8"
         },
-        "quiet": "#6E6A7C",
+        "quiet": "#6E6E73",
         "recited": "#C9C0F7",
-        "frame": "#6B6779",
-        "band": "#2A2930",
-        "ornament": "#8C889B",
+        "frame": "#6B6B70",
+        "band": "#2A2A2D",
+        "ornament": "#8C8C91",
         "dark": true
       },
       "sepia": {

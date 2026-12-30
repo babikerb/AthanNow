@@ -65,8 +65,15 @@ func currentStage(_ data: WidgetData, now: Date) -> String {
 // list kept showing the original day's (now all-past) times.
 func dayPrayers(_ data: WidgetData, now: Date) -> ArraySlice<PrayerTime> {
   let t = now.timeIntervalSince1970
-  // Pick the latest day-block whose Fajr (the block's first entry) has begun; before
-  // the first Fajr we're still on the first block.
+  // As Home does, the list turns at midnight: the block whose Fajr (its first entry) falls on today's
+  // calendar day, so between midnight and Fajr it's today's list with nothing begun (nothing boxed).
+  let cal = Calendar.current
+  for i in stride(from: 0, to: data.times.count, by: 6)
+  where cal.isDate(Date(timeIntervalSince1970: data.times[i].time), inSameDayAs: now) {
+    return data.times[i..<min(i + 6, data.times.count)]
+  }
+  // No block for today (the data is old or starts tomorrow): the latest block whose Fajr has begun,
+  // else the first.
   var start = 0
   for i in stride(from: 0, to: data.times.count, by: 6) where data.times[i].time <= t {
     start = i
@@ -254,6 +261,30 @@ struct AthanEntry: TimelineEntry {
   let data: WidgetData?
 }
 
+/// How far ahead the countdown gets an entry each minute; the timeline reloads after it.
+let COUNTDOWN_HORIZON: TimeInterval = 3 * 3600
+
+/// The moments the countdown turns over between `now` and `horizon`: each whole minute before each
+/// coming prayer (its time less 1, 2, 3 minutes...), so "in 32m" changes exactly when Home's does
+/// rather than up to a minute late.
+func countdownDates(_ data: WidgetData, from now: Date, until horizon: Date) -> [Date] {
+  let end = horizon.timeIntervalSince1970
+  var start = now.timeIntervalSince1970
+  var out: [Date] = []
+  for p in data.times where p.time > start {
+    if start >= end { break }
+    var at = p.time - 60
+    var marks: [Date] = []
+    while at > start {
+      if at <= end { marks.append(Date(timeIntervalSince1970: at)) }
+      at -= 60
+    }
+    out.append(contentsOf: marks.reversed())
+    start = p.time
+  }
+  return out
+}
+
 struct Provider: TimelineProvider {
   func placeholder(in context: Context) -> AthanEntry {
     AthanEntry(date: Date(), data: loadWidgetData())
@@ -287,17 +318,21 @@ struct Provider: TimelineProvider {
     // Reload once we run past the last baked entry (a week out), or in 15 min if we
     // had no data yet, so we pick up freshly written times.
     // With the real sun and moon, again in 12 hours, when their entries run out.
+    // With times, again once the minute-by-minute countdown runs out (the app also reloads on each write).
     let policy: TimelineReloadPolicy =
-      entries.count <= 1 ? .after(now.addingTimeInterval(900)) : .after(now.addingTimeInterval(6 * 3600))
+      entries.count <= 1 ? .after(now.addingTimeInterval(900)) : .after(now.addingTimeInterval(COUNTDOWN_HORIZON))
     // The real sun and moon move: an entry every 20 minutes for the next 12 hours, so the sky keeps up.
     if data?.lat != nil {
       for m in stride(from: 20.0, through: 720, by: 20) {
         entries.append(AthanEntry(date: now.addingTimeInterval(m * 60), data: data))
       }
     }
-    // An entry each minute for the next six hours, so the countdown ("6h 13m") keeps time as Home's does.
-    if data != nil {
-      for m in 1...360 { entries.append(AthanEntry(date: now.addingTimeInterval(Double(m) * 60), data: data)) }
+    // An entry at each minute the countdown turns over for the next three hours ("6h 13m" keeps time as
+    // Home's does); further out the sky's entries keep it close until the reload.
+    if let data = data {
+      for d in countdownDates(data, from: now, until: now.addingTimeInterval(COUNTDOWN_HORIZON)) {
+        entries.append(AthanEntry(date: d, data: data))
+      }
     }
     // And each midnight for the coming week, so the Hijri date turns with the day.
     let cal = Calendar.current
@@ -312,8 +347,9 @@ struct Provider: TimelineProvider {
   }
 }
 
-/// For the Time Left ring: an entry every five minutes for the next six hours (the ring can't animate,
-/// so it steps), and one at each prayer within them, so the countdown never runs past a prayer.
+/// For the Time Left ring: an entry at each minute the countdown turns over for the next three hours
+/// (the ring can't animate, so it steps), and one at each prayer within them, so the countdown never
+/// runs past a prayer.
 struct RingProvider: TimelineProvider {
   func placeholder(in context: Context) -> AthanEntry {
     AthanEntry(date: Date(), data: loadWidgetData())
@@ -327,9 +363,11 @@ struct RingProvider: TimelineProvider {
       completion(Timeline(entries: [AthanEntry(date: now, data: nil)], policy: .after(now.addingTimeInterval(900))))
       return
     }
-    let horizon = now.addingTimeInterval(6 * 3600)
-    // Each minute, so the countdown inside reads as Home's does ("6h 12m") and keeps time.
-    var entries = stride(from: 0.0, through: 6 * 3600, by: 60).map { AthanEntry(date: now.addingTimeInterval($0), data: data) }
+    let horizon = now.addingTimeInterval(COUNTDOWN_HORIZON)
+    // At each minute the countdown inside turns over, so it reads as Home's does ("6h 12m") and keeps
+    // time; the ring steps with it.
+    var entries = [AthanEntry(date: now, data: data)]
+    entries += countdownDates(data, from: now, until: horizon).map { AthanEntry(date: $0, data: data) }
     for p in data.times where p.time > now.timeIntervalSince1970 && p.time <= horizon.timeIntervalSince1970 {
       entries.append(AthanEntry(date: Date(timeIntervalSince1970: p.time), data: data))
     }
@@ -364,7 +402,8 @@ func maghribToday(_ data: WidgetData, now: Date) -> Date? {
 
 /// How long until a time, as Home counts it: "7h 32m", "32m" (rounded up, so never 0 before the athan).
 func countdownText(_ now: Date, _ at: Date) -> String {
-  let mins = Int((at.timeIntervalSince(now) / 60).rounded(.up))
+  // Less half a second, so an entry set exactly on a minute's turn (countdownDates) never rounds up by one.
+  let mins = Int(((at.timeIntervalSince(now) - 0.5) / 60).rounded(.up))
   let h = mins / 60, m = mins % 60
   return h > 0 ? (m > 0 ? "\(h)h \(m)m" : "\(h)h") : "\(max(1, m))m"
 }
@@ -376,9 +415,19 @@ func countdown(_ now: Date, _ at: Date) -> Text {
 
 /// The night's middle and the start of its last third: the night runs from Maghrib to the next Fajr.
 func nightMarks(_ data: WidgetData, now: Date) -> (midnight: Date, lastThird: Date)? {
-  let day = dayPrayers(data, now: now)
+  let t = now.timeIntervalSince1970
+  let isFajr = { (p: PrayerTime) -> Bool in p.name.lowercased() == "fajr" }
+  let isMaghrib = { (p: PrayerTime) -> Bool in p.name.lowercased() == "maghrib" }
+  // The night in progress (after midnight it began at yesterday's Maghrib, before today's Fajr),
+  // else tonight's.
+  let lastMaghrib = data.times.last(where: { isMaghrib($0) && $0.time <= t })
+  var inProgress = false
+  if let m = lastMaghrib, let f = data.times.first(where: { isFajr($0) && $0.time > m.time }) {
+    inProgress = f.time > t
+  }
+  let tonight = dayPrayers(data, now: now).first(where: isMaghrib)
   guard
-    let maghrib = day.first(where: { $0.name.lowercased() == "maghrib" }),
+    let maghrib = inProgress ? lastMaghrib : tonight,
     let fajr = data.times.first(where: { $0.name.lowercased() == "fajr" && $0.time > maghrib.time })
   else { return nil }
   let night = fajr.time - maghrib.time
@@ -403,8 +452,21 @@ struct AthanWidgetView: View {
       default: SmallView(data: data, now: entry.date)
       }
     } else {
-      OpenAppView()
+      switch family {
+      case .accessoryInline, .accessoryCircular, .accessoryRectangular: AccessoryOpenAppView()
+      default: OpenAppView()
+      }
     }
+  }
+}
+
+/// No times yet on the Lock Screen: the short prompt, in words only.
+struct AccessoryOpenAppView: View {
+  var body: some View {
+    Text("Open MyDeen")
+      .font(DTFont.text(12, weight: .medium))
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .accessoryContainer()
   }
 }
 
@@ -459,26 +521,29 @@ private struct PrayerRow: View {
   var arabic = false
 
   var body: some View {
-    let lit = current || isNext
+    // As Home sets them: the current and coming prayers in full ink, only passed ones step down to the
+    // tertiary ink (a colour, not a fade); one weight throughout, the current one marked by its box.
+    let passed = isPast && !current
     HStack(alignment: .firstTextBaseline, spacing: DTSpacing.sm) {
       Text(displayName(p))
-        .font(DTFont.text(size, weight: lit ? .semibold : .medium))
+        .font(DTFont.text(size, weight: .medium))
         .lineLimit(1)
         .minimumScaleFactor(0.85)
       if arabic, let ar = ARABIC_NAMES[p.name.lowercased()] {
         Text(ar)
           .font(DTFont.text(size - 1))
+          .foregroundColor(ink.tertiary)
           .lineLimit(1)
       }
       Spacer(minLength: DTSpacing.xs)
       // The time is never cut short: it keeps its width and the name gives way first.
       Text(timeString(Date(timeIntervalSince1970: p.time), use24Hour))
-        .font(DTFont.text(size, weight: lit ? .semibold : .medium))
+        .font(DTFont.text(size, weight: .medium))
         .monospacedDigit()
         .lineLimit(1)
         .fixedSize()
     }
-    .foregroundColor(lit ? ink.text : ink.secondary)
+    .foregroundColor(passed ? ink.tertiary : ink.text)
     .widgetAccentable(current)
     .padding(.horizontal, DTSpacing.sm)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -486,7 +551,6 @@ private struct PrayerRow: View {
       RoundedRectangle(cornerRadius: DTRadius.control, style: .continuous)
         .fill(current ? ink.wash : Color.clear)
     )
-    .opacity(isPast && !current ? 0.55 : 1)
   }
 }
 
@@ -792,8 +856,10 @@ struct InlineView: View {
 /// Above the clock, beside the system's date: the Hijri date, in words only.
 struct HijriInlineView: View {
   let now: Date
+  /// The times, for the day's Maghrib: the Hijri date turns then, as Home's and the Large widget's do.
+  var data: WidgetData? = nil
   var body: some View {
-    Text(hijriString(now))
+    Text(hijriString(now, maghrib: data.flatMap { maghribToday($0, now: now) }))
       .accessoryContainer()
   }
 }
@@ -850,10 +916,7 @@ struct AthanGroupWidgetView: View {
     if let data = entry.data, nextPrayer(data, now: entry.date) != nil {
       PrayerGroupRectangularView(data: data, ids: ids, now: entry.date)
     } else {
-      Text("Open MyDeen")
-        .font(DTFont.text(12, weight: .medium))
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessoryContainer()
+      AccessoryOpenAppView()
     }
   }
 }
@@ -911,7 +974,7 @@ struct AthanTimeLeftWidget: Widget {
 struct AthanHijriWidget: Widget {
   var body: some WidgetConfiguration {
     StaticConfiguration(kind: "AthanHijriWidget", provider: Provider()) { entry in
-      HijriInlineView(now: entry.date)
+      HijriInlineView(now: entry.date, data: entry.data)
     }
     .configurationDisplayName("Hijri Date")
     .description("Today's Hijri date beside the date on your Lock Screen.")
@@ -924,8 +987,8 @@ struct AthanMorningWidget: Widget {
     StaticConfiguration(kind: "AthanMorningWidget", provider: Provider()) { entry in
       AthanGroupWidgetView(entry: entry, ids: MORNING_IDS)
     }
-    .configurationDisplayName("1/2 Prayers")
-    .description("Fajr, Sunrise and Dhuhr. Pair with 2/2 Prayers for the full day.")
+    .configurationDisplayName("Morning prayers")
+    .description("Fajr, Sunrise and Dhuhr. Add Evening prayers beside it for the whole day.")
     .supportedFamilies([.accessoryRectangular])
     .fullWidth()
   }
@@ -936,8 +999,8 @@ struct AthanEveningWidget: Widget {
     StaticConfiguration(kind: "AthanEveningWidget", provider: Provider()) { entry in
       AthanGroupWidgetView(entry: entry, ids: EVENING_IDS)
     }
-    .configurationDisplayName("2/2 Prayers")
-    .description("Asr, Maghrib and Isha. Pair with 1/2 Prayers for the full day.")
+    .configurationDisplayName("Evening prayers")
+    .description("Asr, Maghrib and Isha. Add Morning prayers beside it for the whole day.")
     .supportedFamilies([.accessoryRectangular])
     .fullWidth()
   }
@@ -971,7 +1034,9 @@ private let SAMPLE = WidgetData(
     PrayerTime(name: "Maghrib", time: Date().addingTimeInterval(18000).timeIntervalSince1970),
     PrayerTime(name: "Isha", time: Date().addingTimeInterval(25200).timeIntervalSince1970),
   ],
-  use24Hour: false
+  use24Hour: false,
+  lat: nil,
+  lon: nil
 )
 
 struct AthanWidget_Previews: PreviewProvider {
@@ -982,8 +1047,8 @@ struct AthanWidget_Previews: PreviewProvider {
       LargeView(data: SAMPLE, now: Date()).previewContext(WidgetPreviewContext(family: .systemLarge)).previewDisplayName("Large")
       CircularView(data: SAMPLE, now: Date()).previewContext(WidgetPreviewContext(family: .accessoryCircular)).previewDisplayName("Lock, Circular")
       RectangularView(data: SAMPLE, now: Date()).previewContext(WidgetPreviewContext(family: .accessoryRectangular)).previewDisplayName("Lock, Rectangular")
-      PrayerGroupRectangularView(data: SAMPLE, ids: MORNING_IDS, now: Date()).previewContext(WidgetPreviewContext(family: .accessoryRectangular)).previewDisplayName("Lock, 1/2 Prayers")
-      PrayerGroupRectangularView(data: SAMPLE, ids: EVENING_IDS, now: Date()).previewContext(WidgetPreviewContext(family: .accessoryRectangular)).previewDisplayName("Lock, 2/2 Prayers")
+      PrayerGroupRectangularView(data: SAMPLE, ids: MORNING_IDS, now: Date()).previewContext(WidgetPreviewContext(family: .accessoryRectangular)).previewDisplayName("Lock, Morning prayers")
+      PrayerGroupRectangularView(data: SAMPLE, ids: EVENING_IDS, now: Date()).previewContext(WidgetPreviewContext(family: .accessoryRectangular)).previewDisplayName("Lock, Evening prayers")
       TimeLeftView(data: SAMPLE, now: Date()).previewContext(WidgetPreviewContext(family: .systemSmall)).previewDisplayName("Time Left")
       HijriInlineView(now: Date()).previewContext(WidgetPreviewContext(family: .accessoryInline)).previewDisplayName("Lock, Hijri")
       InlineView(data: SAMPLE, now: Date()).previewContext(WidgetPreviewContext(family: .accessoryInline)).previewDisplayName("Lock, Inline")

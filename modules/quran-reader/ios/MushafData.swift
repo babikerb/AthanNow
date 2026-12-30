@@ -283,6 +283,13 @@ final class PageFonts: ObservableObject {
         let own = UIColor(dark ? rule.dark : rule.light).cgColor
         for i in rule.entries { colours[NSNumber(value: i)] = rulesInInk ? cg : own }
       }
+      if dark {
+        // The ayah end marker as light pages draw it (a quiet disc in an ink frame, the number in ink),
+        // not the dark palette's teal and gold: its jewel, crown and fill recoloured for a dark page.
+        colours[NSNumber(value: 10)] = UIColor(Theme.Reader.ayahMarkerJewelDark).cgColor
+        colours[NSNumber(value: 11)] = UIColor(Theme.Reader.ayahMarkerCrownDark).cgColor
+        colours[NSNumber(value: 12)] = UIColor(Theme.Reader.ayahMarkerFillDark).cgColor
+      }
       let attrs: [String: Any] = [paletteKey as String: NSNumber(value: dark ? 1 : 0), coloursKey as String: colours]
       desc = CTFontDescriptorCreateCopyWithAttributes(base, attrs as CFDictionary)
     }

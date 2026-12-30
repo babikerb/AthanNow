@@ -70,7 +70,7 @@ const QUIET_MS = 5 * 60 * 1000;
 const TONE_DELAY_MS = 800;
 
 export default function AthanScreen() {
-  const { location, cityName, status, hasRestored, travelMismatch, refreshLocation, dismissTravel } = useLocation();
+  const { location, cityName, status, hasRestored, isDefault, travelMismatch, refreshLocation, dismissTravel } = useLocation();
   const settings = useSettings();
   const { calcMethod, asrMadhab, use24Hour } = settings;
   const insets = useSafeAreaInsets();
@@ -291,17 +291,10 @@ export default function AthanScreen() {
     const m = minutesToNext % 60;
     const when = formatClock(prayerData.nextPrayerTime, use24Hour, tz);
     const tomorrow = !prayerData.listRows.some((r) => r.id === prayerData.nextPrayer.toLowerCase() && r.time > now);
-    return `${prayerLabel(prayerData.nextPrayer.toLowerCase(), prayerData.nextPrayerTime, tz)} in ${h > 0 ? `${h} hour${h === 1 ? '' : 's'} ` : ''}${m} minute${m === 1 ? '' : 's'}, at ${when}${tomorrow ? ' tomorrow' : ''}`;
+    const left = minutesToNext < 1 ? 'less than a minute' : `${h > 0 ? `${h} hour${h === 1 ? '' : 's'}${m > 0 ? ' ' : ''}` : ''}${m > 0 || h === 0 ? `${m} minute${m === 1 ? '' : 's'}` : ''}`;
+    return `${prayerLabel(prayerData.nextPrayer.toLowerCase(), prayerData.nextPrayerTime, tz)} in ${left}, at ${when}${tomorrow ? ' tomorrow' : ''}`;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [minutesToNext, prayerData?.nextPrayer, use24Hour, tz]);
-
-  // How far through the current prayer's window we are. Hidden when the window has no start in today's list.
-  const progress = useMemo(() => {
-    if (!prayerData || !currentStart || overnight) return null;
-    const total = prayerData.nextPrayerTime.getTime() - currentStart.getTime();
-    if (!(total > 0)) return null;
-    return clamp((now.getTime() - currentStart.getTime()) / total, 0, 1);
-  }, [prayerData, currentStart, overnight, now]);
 
   // GlassButton taps on its own: no second haptic here.
   const openLocation = () => setLocationSheetOpen(true);
@@ -311,12 +304,14 @@ export default function AthanScreen() {
   // Layout. One screen, never scrolling. The sky fills it, with the hills and skyline sitting on
   // solid ink above the tab bar. Text sits on the sky in a tone checked for contrast per period.
   // Between the city/date strip and the hero is open sky for the sun or moon, so text never covers
-  // them. When space is short the page compresses in a fixed order (row height, the progress rule,
-  // then the open sky down to its floor), worked out from type sizes at the current text size so the
+  // them. When space is short the page compresses in a fixed order (row height, then the open sky
+  // down to its floor), worked out from type sizes at the current text size so the
   // list never ends up under the tab bar. The Arabic names always stay.
   const large = fontScale > FIXED_MAX_SCALE;
   const maxScale = large ? LARGE_MAX_SCALE : FIXED_MAX_SCALE;
   const fs = Math.min(fontScale, maxScale);
+  // The glass capsules are a fixed 44 pt tall: their words grow only so far.
+  const pillScale = Math.min(maxScale, 1.6);
   const gutter = winW <= 375 ? t.spacing.lg : t.spacing.xl;
   // Everything above the open sky (the buttons, the dates, the ayah line) as it was last laid out;
   // until then, worked out from the type sizes.
@@ -336,18 +331,17 @@ export default function AthanScreen() {
   const heroText = 68 * Math.min(fs, 1.3) + 30 * fs;
   const rowFull = Math.max(44, 24 * fs + 16);
   const rowTight = Math.max(36, 24 * fs + 8);
-  const needs = (row: number, rule: boolean, zoneMin: number, night = true) =>
-    topBlock + zoneMin + heroText + (rule ? t.spacing.sm + 2 : 0) + t.spacing.md + 6 * row + (night ? thirdsH : 0) + ayahBlock + bottomReserve;
-  const fits = (row: number, rule: boolean, zoneMin: number, night = true) => needs(row, rule, zoneMin, night) <= winH;
+  const needs = (row: number, zoneMin: number, night = true) =>
+    topBlock + zoneMin + heroText + t.spacing.md + 6 * row + (night ? thirdsH : 0) + ayahBlock + bottomReserve;
+  const fits = (row: number, zoneMin: number, night = true) => needs(row, zoneMin, night) <= winH;
   const rowSnug = Math.max(32, 22 * fs + 6);
-  const level = fits(rowFull, true, 72) ? 0 : fits(rowTight, true, 72) ? 1 : fits(rowTight, false, 72) ? 2 : fits(rowTight, false, 36) ? 3 : fits(rowSnug, false, 24) ? 4 : 5;
+  const level = fits(rowFull, 72) ? 0 : fits(rowTight, 72) ? 1 : fits(rowTight, 36) ? 3 : fits(rowSnug, 24) ? 4 : 5;
   // With room to spare, the list takes most of it: rows grow to 56 pt and their type a step, and the
   // rest is left to the open sky and the gap above the ayah.
-  const spare = level === 0 && !large ? Math.max(0, winH - needs(rowFull, true, 72)) : 0;
+  const spare = level === 0 && !large ? Math.max(0, winH - needs(rowFull, 72)) : 0;
   const rowRoomy = Math.min(56, rowFull + (spare * 0.6) / 6);
   const roomy = rowRoomy >= 48;
   const rowMin = level >= 4 ? rowSnug : level >= 1 ? rowTight : rowRoomy;
-  const dropProgress = level >= 2;
   const minZone = level >= 4 ? 24 : level >= 3 ? 36 : 72;
   // Home is one fixed screen, the last third always on it: at its tightest the list may run into the
   // hills. It scrolls only at the accessibility text sizes.
@@ -455,7 +449,7 @@ export default function AthanScreen() {
           }
         : status === 'idle'
           ? {
-              text: `Times are for ${cityName} until you choose.`,
+              text: `Times are for ${cityName} for now.`,
               actions: [
                 { label: 'Use my location', onPress: () => refreshLocation() },
                 { label: 'Choose city', onPress: openLocation },
@@ -524,8 +518,8 @@ export default function AthanScreen() {
                 <GlassButton onPress={openLocation} label={`${cityName}, location`} hint="Changes the city" style={[styles.skyButton, { flexShrink: 1 }]}>
                   {/* A glyph before its word, as the month's beside it: the pair reads as one set. */}
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 }}>
-                    <SymbolView name={location?.isManual ? 'mappin.circle.fill' : 'location.fill'} size={SKY_PILL_GLYPH} weight="semibold" tintColor={tone.text} style={{ width: space.lg, height: space.lg }} />
-                    <Text variant="subhead" numberOfLines={1} style={[ink, SKY_PILL_TEXT]}>
+                    <SymbolView name={isDefault ? 'location.slash.fill' : location?.isManual ? 'mappin.circle.fill' : 'location.fill'} size={SKY_PILL_GLYPH} weight="semibold" tintColor={tone.text} style={{ width: space.lg, height: space.lg }} />
+                    <Text variant="subhead" numberOfLines={1} maxFontSizeMultiplier={pillScale} style={[ink, SKY_PILL_TEXT]}>
                       {cityName}
                     </Text>
                   </View>
@@ -536,18 +530,19 @@ export default function AthanScreen() {
               <GlassButton onPress={() => setCalendarOpen(true)} label={`${monthName} prayer times`} hint="Shows the prayer times for every day of the month" style={styles.skyButton}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
                   <SymbolView name="calendar" size={SKY_PILL_GLYPH} weight="semibold" tintColor={tone.text} style={{ width: space.lg, height: space.lg }} />
-                  <Text variant="subhead" numberOfLines={1} style={[ink, SKY_PILL_TEXT]}>
+                  <Text variant="subhead" numberOfLines={1} maxFontSizeMultiplier={pillScale} style={[ink, SKY_PILL_TEXT]}>
                     {monthName}
                   </Text>
                 </View>
               </GlassButton>
             </SchemeOverride>
           </View>
-          <View style={[styles.dateLine, quiet && styles.quiet]} accessible accessibilityLabel={`${dayLine}, ${hijri}`}>
-            <Text variant="footnote" numberOfLines={1} style={[ink, styles.flexShrink]}>
+          {/* Side by side; one under the other at the accessibility sizes. */}
+          <View style={[large ? styles.dateStack : styles.dateLine, quiet && !t.highContrast && styles.quiet]} accessible accessibilityLabel={`${dayLine}, ${hijri}`}>
+            <Text variant="footnote" numberOfLines={1} maxFontSizeMultiplier={maxScale} style={[ink, styles.flexShrink]}>
               {dayLine}
             </Text>
-            <Text variant="footnote" numberOfLines={1} style={[ink2, styles.flexShrink]}>
+            <Text variant="footnote" numberOfLines={1} maxFontSizeMultiplier={maxScale} style={[ink2, styles.flexShrink]}>
               {hijri}
             </Text>
           </View>
@@ -596,11 +591,6 @@ export default function AthanScreen() {
           </View>
           {ramadan && <RamadanRing status={ramadan} text={tone.text} secondary={tone.secondary} track={tone.track} accent={tone.text} />}
           </Animated.View>
-          {progress != null && !dropProgress && (
-            <View accessibilityElementsHidden importantForAccessibility="no" style={[styles.rule, { backgroundColor: tone.track, marginTop: t.spacing.sm }]}>
-              <View style={[styles.ruleFill, { width: `${progress * 100}%`, backgroundColor: tone.text }]} />
-            </View>
-          )}
         </View>
 
         <View>
@@ -678,7 +668,7 @@ export default function AthanScreen() {
             hint="Shows it in full, to read or share"
             style={styles.ayahCard}
           >
-          <View style={[styles.ayahTeaser, quiet && styles.quiet]}>
+          <View style={[styles.ayahTeaser, quiet && !t.highContrast && styles.quiet]}>
             <View style={[styles.flex, { gap: space.xxs }]}>
               <Text variant="caption" numberOfLines={1} style={[ink2, { fontWeight: '600', fontVariant: ['tabular-nums'] }]}>
                 {`Ayah of the day: ${ayahToday.title} ${ayahToday.ref}`}
@@ -796,7 +786,7 @@ function HomeToast({ notice, top, gutter, scheme, onGone }: { notice: HomeNotice
     <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { paddingTop: top, paddingHorizontal: gutter }]}>
       <SchemeOverride scheme={scheme}>
         <Glass shown={formed} style={{ borderRadius: radius.card, borderCurve: 'continuous', paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.md, gap: t.spacing.md }}>
-          <Pressable onPress={away} accessibilityRole="button" accessibilityLabel={shown.text} accessibilityHint="Puts this away">
+          <Pressable onPress={away} accessibilityRole="button" accessibilityLabel={shown.text} accessibilityHint="Dismisses">
             <Animated.View style={{ opacity: words, transform: [{ translateY: rise }] }}>
               <Text variant="subhead" style={{ fontWeight: '600' }}>
                 {shown.text}
@@ -818,7 +808,7 @@ function HomeToast({ notice, top, gutter, scheme, onGone }: { notice: HomeNotice
                     away();
                     a.onPress();
                   }}
-                  style={{ flex: 1, height: TOUCH_TARGET, minHeight: TOUCH_TARGET }}
+                  style={{ flex: 1, minHeight: TOUCH_TARGET }}
                 />
               ))}
             </View>
@@ -835,7 +825,7 @@ function HomePage({ scroll, minHeight, ready, children }: { scroll: boolean; min
   // estimates and then jumps to its real sizes; it shows already in place.
   if (!scroll) return <View style={[styles.flex, { opacity: ready ? 1 : 0 }]}>{children}</View>;
   return (
-    <ScrollView style={styles.flex} contentContainerStyle={{ flexGrow: 1, minHeight }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator={false}>
+    <ScrollView style={styles.flex} contentContainerStyle={{ flexGrow: 1, minHeight }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator>
       {children}
     </ScrollView>
   );
@@ -912,6 +902,7 @@ const styles = StyleSheet.create({
   figures: { fontVariant: ['tabular-nums'] },
   thirds: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.md },
   dateLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: space.md },
+  dateStack: { gap: space.xxs },
   chrome: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: space.md },
   skyButton: { height: TOUCH_TARGET, paddingHorizontal: space.lg, borderRadius: radius.pill },
   quiet: { opacity: 0.72 },
@@ -921,8 +912,6 @@ const styles = StyleSheet.create({
   devClock: { position: 'absolute', bottom: 4, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.sm, borderRadius: radius.sm, backgroundColor: colors.dark.scrim },
   devTrack: { width: 170, height: 28, justifyContent: 'center' },
   devThumb: { position: 'absolute', width: 4, height: 18, marginLeft: -2, borderRadius: radius.pill, backgroundColor: colors.dark.accent },
-  rule: { height: 2, borderRadius: radius.pill, overflow: 'hidden' },
-  ruleFill: { height: '100%' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   prayerBox: { position: 'absolute', top: 0, borderRadius: radius.control, borderCurve: 'continuous' },
   rowLabel: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm, flexShrink: 1 },

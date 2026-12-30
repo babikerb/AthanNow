@@ -101,7 +101,7 @@ export function GlassButton({
         onLongPress={
           onLongPress
             ? () => {
-                haptic.medium();
+                haptic.light();
                 onLongPress();
               }
             : undefined

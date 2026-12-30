@@ -126,9 +126,9 @@ function NotificationStatus() {
   if (perm === 'denied-permanent') {
     return (
       <ListRow
-        title="Notifications are off"
-        subtitle="Needed for the athan."
-        value="Settings"
+        title="iOS is blocking MyDeen"
+        subtitle="Athans won't sound until you allow them."
+        value="Open Settings"
         onPress={() => Linking.openSettings().catch(() => {})}
         accessibilityHint="Opens the iOS Settings app"
       />
@@ -136,9 +136,9 @@ function NotificationStatus() {
   }
   return (
     <ListRow
-      title="Notifications are off"
-      subtitle="Needed for the athan."
-      value="Turn on"
+      title="iOS is blocking MyDeen"
+      subtitle="Athans won't sound until you allow them."
+      value="Allow"
       accessibilityHint="Shows the iOS permission prompt"
       onPress={async () => {
         const p = await requestNotificationPermissionState().catch(() => null);
@@ -172,7 +172,7 @@ export default function SettingsScreen() {
     Alert.alert('Reset all data', 'This erases everything MyDeen has saved: settings, location, bookmarks, goals and reading progress, downloads, and scheduled athans. The app then starts over as if newly installed. This cannot be undone.', [
       { text: 'Cancel', style: 'cancel' },
       {
-        text: 'Erase Everything',
+        text: 'Erase everything',
         style: 'destructive',
         onPress: () => {
           haptic.warning();
@@ -183,11 +183,13 @@ export default function SettingsScreen() {
   };
 
   const methodLabel = CALC_METHODS.find((m) => m.key === settings.calcMethod)?.label ?? settings.calcMethod;
-  const enabledCount = Object.values(settings.notifications.athanEnabled).filter(Boolean).length;
-  // One switch for every prayer: notifications are all on or all off.
-  const allOn = enabledCount > 0;
+  // One switch for the five prayers; Sunrise (not a prayer) has its own under Reminders and is left alone here.
+  const athanEnabled = settings.notifications.athanEnabled;
+  const allOn = PRAYER_LABELS.some((p) => p.key !== 'sunrise' && athanEnabled[p.key]);
   const setAll = (on: boolean) =>
-    settings.updateNotifications({ athanEnabled: Object.fromEntries(PRAYER_LABELS.map((p) => [p.key, on])) as Record<PrayerKey, boolean> });
+    settings.updateNotifications({
+      athanEnabled: Object.fromEntries(PRAYER_LABELS.map((p) => [p.key, p.key === 'sunrise' ? athanEnabled.sunrise : on])) as Record<PrayerKey, boolean>,
+    });
 
   // "Recommended for your region" + "All methods": same country -> method lookup and "why" copy as onboarding.
   const recommendedCountry = location?.countryCode ?? localeCountryCode();
@@ -227,7 +229,7 @@ export default function SettingsScreen() {
         <SectionHeader title="Prayer times" />
         <ListGroup dividerInset={rowInset}>
           <ListRow icon="location.fill" title="Location" value={cityName.split(',')[0]} onPress={() => setLocationSheetOpen(true)} />
-          <ListRow icon="sun.horizon.fill" title="Calculation" value={methodLabel.replace(/ \(.*\)$/, '')} onPress={() => setMethodSheetOpen(true)} />
+          <ListRow icon="sun.horizon.fill" title="Calculation method" value={methodLabel.replace(/ \(.*\)$/, '')} onPress={() => setMethodSheetOpen(true)} />
           <ListRow icon="sun.max.fill" title="Asr" value={ASR_OPTIONS.find((o) => o.value === settings.asrMadhab)?.label} onPress={() => setAsrSheetOpen(true)} />
           <ListRow
             icon="clock.fill"
@@ -238,7 +240,7 @@ export default function SettingsScreen() {
 
         <SectionHeader title="App" />
         <ListGroup dividerInset={rowInset}>
-          <ListRow icon="bell.fill" title="Notifications" value={notificationPerm === 'denied-permanent' ? 'Off in iOS' : notificationPerm === 'undetermined' || !allOn ? 'Off' : 'On'} onPress={() => setNotificationsOpen(true)} />
+          <ListRow icon="bell.fill" title="Notifications" value={notificationPerm === 'denied-permanent' ? 'Blocked in iOS' : notificationPerm === 'undetermined' || !allOn ? 'Off' : 'On'} onPress={() => setNotificationsOpen(true)} />
           <ListRow icon="circle.lefthalf.filled" title="Appearance" value={APPEARANCE_OPTIONS.find((o) => o.value === settings.appearance)?.label} onPress={() => setAppearanceSheetOpen(true)} />
           <ListRow icon="accessibility" title="Accessibility" onPress={() => setAccessibilityOpen(true)} />
         </ListGroup>
@@ -292,6 +294,11 @@ export default function SettingsScreen() {
             <SectionHeader title="Reminders" />
             <ListGroup>
               <ListRow
+                title="Sunrise"
+                subtitle="When Fajr time ends"
+                accessory={<Toggle label="Sunrise" value={athanEnabled.sunrise} onValueChange={(v) => settings.updateNotifications({ athanEnabled: { ...athanEnabled, sunrise: v } })} />}
+              />
+              <ListRow
                 title="Tahajjud reminder"
                 subtitle="When the last third of the night begins"
                 accessory={<Toggle label="Tahajjud reminder" value={settings.notifications.tahajjudEnabled} onValueChange={(v) => settings.updateNotifications({ tahajjudEnabled: v })} />}
@@ -343,13 +350,12 @@ export default function SettingsScreen() {
                 title="Spoken Qibla directions"
                 accessory={<Toggle label="Spoken Qibla directions" value={settings.accessibility.qiblaSpoken} onValueChange={(v) => settings.updateAccessibility({ qiblaSpoken: v })} />}
               />
-              <ListRow title="iOS accessibility settings" onPress={() => Linking.openSettings().catch(() => {})} accessibilityHint="Opens MyDeen in the iOS Settings app" />
             </ListGroup>
         </ScrollView>
       </Sheet>
 
       <Sheet visible={methodSheetOpen} onClose={() => setMethodSheetOpen(false)} title="Calculation method" size="large">
-        <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.lg, paddingBottom: sheetBottom }}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.xl, paddingBottom: sheetBottom }}>
           <SectionHeader title="Recommended for your region" />
           <ListGroup>{methodRow(recommendedMethod)}</ListGroup>
           <SectionHeader title="All methods" />
@@ -358,7 +364,7 @@ export default function SettingsScreen() {
       </Sheet>
 
       <PickerSheet
-        size="small"
+        size="fit"
         visible={asrSheetOpen}
         onClose={() => setAsrSheetOpen(false)}
         title="Asr"
@@ -371,7 +377,7 @@ export default function SettingsScreen() {
 
 
       <Sheet visible={creditsOpen} onClose={() => setCreditsOpen(false)} title="Credits">
-        <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.lg, paddingBottom: sheetBottom }}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.xl, paddingBottom: sheetBottom }}>
           <SectionHeader title="Athan recordings" />
           <ListGroup>
             {ATHAN_VOICES.map((v) => (
@@ -491,13 +497,13 @@ function PickerSheet<T extends string | number>({
   options: { value: T; label: string; subtitle?: string }[];
   value: T;
   onChange: (v: T) => void;
-  size?: 'small' | 'medium' | 'large';
+  size?: 'small' | 'medium' | 'large' | 'fit';
 }) {
   const dt = useDesignTheme();
   const insets = useSafeAreaInsets();
   return (
     <Sheet visible={visible} onClose={onClose} title={title} size={size}>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.lg, paddingTop: dt.spacing.md, paddingBottom: insets.bottom + dt.spacing.xl }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.xl, paddingTop: dt.spacing.md, paddingBottom: insets.bottom + dt.spacing.xl }}>
         <ListGroup>
           {options.map((o) => (
             <ListRow
@@ -581,7 +587,7 @@ function AthanSoundSheet({ visible, onClose }: { visible: boolean; onClose: () =
   const check = <SymbolView name="checkmark" size={space.lg} weight="semibold" tintColor={dt.c.accentText} />;
   return (
     <Sheet visible={visible} onClose={close} title="Athan sound">
-      <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.lg, paddingTop: dt.spacing.md, paddingBottom: insets.bottom + dt.spacing.xl }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.xl, paddingTop: dt.spacing.md, paddingBottom: insets.bottom + dt.spacing.xl }}>
         <ListGroup>
           <ListRow
             title="Silent"
@@ -620,7 +626,7 @@ function AthanSoundSheet({ visible, onClose }: { visible: boolean; onClose: () =
                         </Text>
                       ) : null}
                       {isDefault ? (
-                        <Text variant="footnote" color="accentText">
+                        <Text variant="footnote" color="textTertiary">
                           Default
                         </Text>
                       ) : null}

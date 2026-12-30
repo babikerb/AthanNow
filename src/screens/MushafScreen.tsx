@@ -29,6 +29,7 @@ import React, {
   useState,
 } from "react";
 import {
+  AccessibilityInfo,
   Animated,
   Easing,
   LayoutAnimation,
@@ -57,7 +58,7 @@ import { PageScroller } from "../components/quran/PageScroller";
 import { TapTarget } from "../components/recitation/TapTarget";
 import { IconButton } from "../design/IconButton";
 import { Glass, GLASS_FORM_MS, GlassButton, GlassFade, GlassPresence } from '../design/Glass';
-import { SchemeOverride } from "../design/theme";
+import { ReaderTheme, readerPalette } from "../theme/ReaderTheme";
 import { EdgeFade } from "../components/quran/EdgeFade";
 import { getSurah, SURAHS } from "../data/surahs";
 import { pageForSurah, surahForPage, TOTAL_PAGES } from "../data/surahPages";
@@ -146,7 +147,8 @@ function Reader({ display }: { display: Display }) {
   const dark = appDark;
   const pagePalette: PagePalette =
     display.pageColor === "system"
-      ? { bg: t.c.bg, text: t.c.text, accent: t.c.accent, recited: t.c.success, dark: appDark }
+      ? // In dark, the reader's own grey page rather than the app's violet.
+        { bg: readerPalette(t.c, appDark).bg, text: t.c.text, accent: t.c.accent, recited: t.c.success, dark: appDark }
       : PAGE_PALETTES[display.pageColor];
   // The mic (and its stop) is a red button, as a recorder's is: glass tinted in the app's own muted
   // red for a light or dark page, with the glyph colour made to be read on it.
@@ -199,7 +201,20 @@ function Reader({ display }: { display: Display }) {
   const push = useRef(new Animated.Value(1)).current;
   // Tapping the page focuses it: the tab bar's already away, so the top bar widens and the player
   // becomes a small capsule (and back). The page stays put.
-  const [hidden, setHidden] = useState(false);
+  const [hiddenWanted, setHidden] = useState(false);
+  // With a screen reader on, the bars never hide: hidden, they'd leave no way through the reader's
+  // controls, only out of it.
+  const [screenReader, setScreenReader] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    AccessibilityInfo.isScreenReaderEnabled().then((on) => alive && setScreenReader(on)).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener("screenReaderChanged", setScreenReader);
+    return () => {
+      alive = false;
+      sub.remove();
+    };
+  }, []);
+  const hidden = hiddenWanted && !screenReader;
   // The bars fade away and back in place (0 shown, 1 away): what they hold fades, and the glass itself
   // forms and dissolves with the system's own animation (glass drawn below full opacity can come up
   // without its glass, so it is never faded).
@@ -775,7 +790,7 @@ function Reader({ display }: { display: Display }) {
         onSelect={onSelectBookmark}
         onRemove={removeMark}
         onRename={renameBookmark}
-        palette={dark ? darkPalette : lightPalette}
+        palette={dark ? (reading ? { ...darkPalette, background: palette.reader.dark.bg, surface: palette.reader.dark.surface1, surfaceElevated: palette.reader.dark.surface2 } : darkPalette) : lightPalette}
       />
       <SurahPickerSheet
         mode="search"
@@ -826,7 +841,7 @@ function Reader({ display }: { display: Display }) {
       />
       </View>
       {reading ? (
-        <>
+        <ReaderTheme>
           {(
               <Animated.View
                 accessibilityViewIsModal
@@ -937,7 +952,7 @@ function Reader({ display }: { display: Display }) {
                   importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
                   style={StyleSheet.absoluteFill}
                 >
-                <SchemeOverride scheme={pagePalette.dark ? "dark" : "light"}>
+                <ReaderTheme scheme={pagePalette.dark ? "dark" : "light"}>
                 {/* The head, as the foot: glass floating over the page. A round button back, the surahs
                     on the page with their juz and page on a glass capsule (tap for the contents), and a
                     round button for search. */}
@@ -993,12 +1008,12 @@ function Reader({ display }: { display: Display }) {
                     <SymbolView name="gearshape.fill" size={space.lg + space.xxs} weight="semibold" tintColor={pagePalette.text} style={{ width: space.xxl, height: space.xxl }} />
                   </GlassButton>
                 </View>
-                </SchemeOverride>
+                </ReaderTheme>
                 </View>
                 </GlassPresence>
                 ) : null}
 
-                <SchemeOverride scheme={pagePalette.dark ? "dark" : "light"}>
+                <ReaderTheme scheme={pagePalette.dark ? "dark" : "light"}>
                 {/* A touch anywhere else closes the mic's or the bookmark's choices. */}
                 {rowOpen ? <Pressable onPressIn={() => setRowOpen(null)} accessible={false} style={StyleSheet.absoluteFill} /> : null}
                 {/* The foot: the player as a card of glass floating over the page, and under it round
@@ -1060,14 +1075,14 @@ function Reader({ display }: { display: Display }) {
                         {followNote ? (
                           // Never wider than the room between the bookmark and the mic.
                           <GlassButton onPress={onFollowNote} label={followNote} hint={marksShown ? "Takes the marks off the page. Tapping the page does too." : undefined} style={{ maxWidth: "100%", height: TOUCH_TARGET, borderRadius: radius.pill, paddingHorizontal: t.spacing.md, alignItems: "center", justifyContent: "center" }}>
-                            <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontWeight: "600" }}>
+                            <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.6} style={{ fontWeight: "600" }}>
                               {followNote}
                             </Text>
                           </GlassButton>
                         ) : null}
                         {!followNote && offRecitation && !playerAway ? (
                           <GlassButton onPress={() => playingPage && jumpTo(playingPage)} label={`Back to the recitation, page ${playingPage}`} style={{ maxWidth: "100%", height: TOUCH_TARGET, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }}>
-                              <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontWeight: "600" }}>
+                              <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.6} style={{ fontWeight: "600" }}>
                                 Back to the recitation
                               </Text>
                           </GlassButton>
@@ -1165,12 +1180,14 @@ ${follow.debug.heard || "(nothing yet)"}`}
                   </Animated.View>
                 )}
 
-                </SchemeOverride>
+                </ReaderTheme>
 
               </Animated.View>
           )}
-        </>
+        </ReaderTheme>
       ) : null}
+      {/* Over the reader, its sheets are in its grey too; over the home, in the app's own colours. */}
+      <ReaderTheme enabled={reading}>
       {sheets}
       <MeaningSheet
         ayah={meaningAyah}
@@ -1196,6 +1213,7 @@ ${follow.debug.heard || "(nothing yet)"}`}
         onClosed={rangeClosed}
       />
       <RangeTestSession range={testing} onClose={closeTest} />
+      </ReaderTheme>
     </View>
   );
 }
@@ -1213,9 +1231,9 @@ function followLabel(phase: FollowPhase, view: FollowView | null): string | null
     case "listening":
       return n ? toCheck : "Listening";
     case "denied":
-      return "Allow the microphone";
+      return "Microphone is off. Tap for Settings";
     case "error":
-      return "Couldn't listen. Tap to retry";
+      return "Couldn't listen. Tap to try again";
     default:
       return n ? toCheck : null;
   }
@@ -1279,6 +1297,8 @@ function ReaderSurface(props: {
       : current
         ? { ...current, word: 1 }
         : null;
+  // The native sheets the reader shows, on its grey in dark (not the app's violet).
+  const sheetGround = readerPalette(t.c, t.scheme === "dark");
   return (
     <QuranReader
       style={{ flex: 1 }}
@@ -1311,7 +1331,7 @@ function ReaderSurface(props: {
       inkHex={props.colors.text}
       accentHex={props.colors.accent}
       recitedHex={props.colors.recited}
-      sheetColors={[t.c.bg, t.c.surface1, t.c.surface2, t.c.text, t.c.textSecondary, t.c.glyphQuiet, t.c.hairline].join(",")}
+      sheetColors={[sheetGround.bg, sheetGround.surface1, sheetGround.surface2, t.c.text, t.c.textSecondary, t.c.glyphQuiet, t.c.hairline].join(",")}
       textScale={props.display.textScale}
       showTranslit={props.display.translit}
       tajweed={props.display.tajweed}

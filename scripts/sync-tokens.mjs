@@ -344,6 +344,17 @@ for (const [pageName, v] of readerPages) {
   const ratio = contrast(v.recited, v.bg);
   if (ratio < 4.5) { console.error(`reader page ${pageName}: recited on bg = ${ratio.toFixed(2)} (<4.5)`); process.exit(1); }
 }
+// The dark page's ayah marker: its number (the page ink) reads on its disc, and the disc sits quietly on
+// every dark page.
+const marker = P.reader.ayahMarkerDark;
+for (const [pageName, v] of readerPages.filter(([, v]) => v.dark)) {
+  const ratio = contrast(v.ink.soft, marker.fill);
+  if (ratio < 4.5) { console.error(`ayah marker on ${pageName}: soft ink on the marker's fill = ${ratio.toFixed(2)} (<4.5)`); process.exit(1); }
+  for (const part of ['crown', 'jewel']) {
+    const r = contrast(marker[part], v.bg);
+    if (r < 3) { console.error(`ayah marker on ${pageName}: ${part} on bg = ${r.toFixed(2)} (<3)`); process.exit(1); }
+  }
+}
 const readerPageSwift = readerPages.map(([k, v]) => `    static let ${k} = ReaderPage(background: Theme.color(${swiftHex(v.bg)}), standard: Theme.color(${swiftHex(v.ink.standard)}), soft: Theme.color(${swiftHex(v.ink.soft)}), warm: Theme.color(${swiftHex(v.ink.warm)}), quiet: Theme.color(${swiftHex(v.quiet)}), recited: Theme.color(${swiftHex(v.recited)}), frame: Theme.color(${swiftHex(v.frame)}), band: Theme.color(${swiftHex(v.band)}), ornament: Theme.color(${swiftHex(v.ornament)}), dark: ${v.dark})`).join('\n');
 const swiftConst = (name, hex) => `  static let ${name} = Theme.color(${swiftHex(hex)})`;
 const pageSwift = Object.entries(P.page).map(([k, v]) => `    static let ${k} = PagePalette(background: Theme.color(${swiftHex(v.bg)}), ink: Theme.color(${swiftHex(v.text)}), accent: Theme.color(${swiftHex(v.accent)}), recited: Theme.color(${swiftHex(v.recited)}), dark: ${v.dark})`).join('\n');
@@ -392,6 +403,11 @@ ${swiftConst('startDark', P.reader.startDark).replace('  static', '    static')}
 ${swiftConst('endLight', P.reader.endLight).replace('  static', '    static')}
 ${swiftConst('endDark', P.reader.endDark).replace('  static', '    static')}
 ${swiftConst('markerLabel', P.reader.markerLabel).replace('  static', '    static')}
+    /// The ayah end marker on a dark page, drawn as light pages draw it: its disc, crown and jewel (the
+    /// page font's palette entries 12, 11 and 10). Light pages keep the font's own colours.
+${swiftConst('ayahMarkerFillDark', P.reader.ayahMarkerDark.fill).replace('  static', '    static')}
+${swiftConst('ayahMarkerCrownDark', P.reader.ayahMarkerDark.crown).replace('  static', '    static')}
+${swiftConst('ayahMarkerJewelDark', P.reader.ayahMarkerDark.jewel).replace('  static', '    static')}
 
     /// The reader's own page colours, drawn when the app sends none: a page, its text in each tone,
     /// quieter text, recited words, and the surah band's lines, fill and ornament.

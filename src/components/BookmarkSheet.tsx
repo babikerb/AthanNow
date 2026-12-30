@@ -107,7 +107,7 @@ function BookmarkSheetBody({ visible, onClose, bookmarks, onSelect, onRemove, on
       {bookmarks.length === 0 ? (
         <NoBookmarks style={{ paddingTop: t.spacing.xxxl, paddingHorizontal: t.spacing.xxxl }} />
       ) : (
-        <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: t.spacing.huge }}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: t.spacing.huge }}>
           <BookmarkList
             bookmarks={bookmarks}
             onOpen={(b) => {

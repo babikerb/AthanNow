@@ -279,6 +279,67 @@ export function AirPlayButton({ tint, style }: { tint: string; style?: StyleProp
   );
 }
 
+export interface ReciterMenuItem {
+  id: string;
+  title: string;
+  /** The face's address; left out of every item while the app has no pictures to show. */
+  picture?: string;
+  chosen: boolean;
+}
+
+// Optional: a build from before the reciter menu has none (the app opens its list of reciters instead).
+const NativeReciterMenu: React.ComponentType<{
+  items: ReciterMenuItem[];
+  scheme: string;
+  menuLabel: string;
+  menuHint: string;
+  onChoose: (e: { nativeEvent: { id: string } }) => void;
+  style?: StyleProp<ViewStyle>;
+}> | null = (() => {
+  if (Platform.OS !== 'ios') return null;
+  try {
+    const views = (globalThis as { expo?: { getViewConfig?: (m: string, v?: string) => unknown } }).expo?.getViewConfig?.('QuranReader', 'ReciterMenuView');
+    if (views === null) return null;
+    return requireNativeView('QuranReader', 'ReciterMenuView');
+  } catch {
+    return null;
+  }
+})();
+
+export const hasReciterMenu = NativeReciterMenu != null;
+
+/**
+ * The reciters as the system's own pull-down menu (the glass the contents open in), each with their
+ * face, the chosen one ticked: a clear button to lay over what it opens from.
+ */
+export function ReciterMenu({
+  items,
+  scheme,
+  label,
+  hint,
+  onChoose,
+  style,
+}: {
+  items: ReciterMenuItem[];
+  scheme?: 'light' | 'dark';
+  label: string;
+  hint?: string;
+  onChoose: (id: string) => void;
+  style?: StyleProp<ViewStyle>;
+}) {
+  if (!NativeReciterMenu) return null;
+  return (
+    <NativeReciterMenu
+      items={items}
+      scheme={scheme ?? ''}
+      menuLabel={label}
+      menuHint={hint ?? ''}
+      onChoose={(e) => onChoose(e.nativeEvent.id)}
+      style={style}
+    />
+  );
+}
+
 // Optional: a build from before the search bar goes without it (the app shows its own field).
 const NativeSearchBar: React.ComponentType<{
   placeholder: string;

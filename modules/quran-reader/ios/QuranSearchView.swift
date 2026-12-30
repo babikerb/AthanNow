@@ -159,7 +159,7 @@ private struct SearchSheet: View {
       VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .center) {
         Text("Search")
-          .font(.system(size: Theme.Size.title1, weight: .bold))
+          .font(.system(size: Theme.Size.title2, weight: .bold))
           .foregroundColor(colors.ink)
           .accessibilityAddTraits(.isHeader)
         Spacer(minLength: Theme.Space.md)
@@ -167,12 +167,12 @@ private struct SearchSheet: View {
           Button { props.onClose() } label: {
             Image(systemName: "xmark")
               .font(.system(size: Theme.Size.body, weight: .semibold))
-              .foregroundColor(colors.accent)
+              .foregroundColor(colors.ink)
               .frame(width: target, height: target)
-              .background(colors.secondary.opacity(0.14), in: Circle())
               .contentShape(Circle())
           }
           .buttonStyle(.plain)
+          .modifier(GlassCapsule(interactive: true))
           .accessibilityLabel("Close")
         }
       }
@@ -204,8 +204,8 @@ private struct SearchSheet: View {
       .padding(.leading, Theme.Space.md)
       .padding(.trailing, text.isEmpty ? Theme.Space.md : 0)
       .frame(height: target)
-      .background(colors.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
-      .contentShape(Rectangle())
+      .modifier(GlassCapsule(interactive: true))
+      .contentShape(Capsule())
       .onTapGesture { focused = true }
       .padding(.top, Theme.Space.md)
       .padding(.bottom, Theme.Space.sm)

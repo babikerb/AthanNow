@@ -1,49 +1,21 @@
 import { SymbolView } from 'expo-symbols';
-import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, PanResponder, StyleSheet, View } from 'react-native';
+import React, { useMemo, useRef } from 'react';
+import { PanResponder, StyleSheet, View } from 'react-native';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { IconTarget } from '../../design/IconButton';
 import { PressableScale } from '../../design/PressableScale';
 import { Text } from '../../design/Text';
-import { useTheme } from '../../design/theme';
 import { radius, space, TOUCH_TARGET, type as typeScale } from '../../theme/theme';
 
-// The bar's fill moving on: a little firmer than the words' own spring.
-const BAR_SPRING = { damping: 24, stiffness: 180, mass: 1 };
-// Symbol sizes, from the type scale: the back chevron and the radio, then the check beside a row's own control.
+// Symbol sizes, from the type scale: the back chevron and the radio, then the check beside a row's own
+// control, then a tile's own symbol.
 const GLYPH = typeScale.scale.title3.size;
 const CHECK = typeScale.scale.headline.size;
+const TILE_GLYPH = typeScale.scale.title2.size;
 
-/**
- * The thin bar of how far along: a 2 point track in the sky's tone, filled in its text tone. It
- * fills from nothing when it first appears, and springs on as each step leaves (at once under
- * Reduce Motion).
- */
-export function ProgressBar({ step, total, track, fill }: { step: number; total: number; track: string; fill: string }) {
-  const t = useTheme();
-  const v = useRef(new Animated.Value(t.reduceMotion ? step / total : 0)).current;
-  useEffect(() => {
-    if (t.reduceMotion) {
-      v.setValue(step / total);
-      return;
-    }
-    const run = Animated.spring(v, { toValue: step / total, ...BAR_SPRING, useNativeDriver: true });
-    run.start();
-    return () => run.stop();
-  }, [step, total, v, t.reduceMotion]);
-  return (
-    <View
-      accessible
-      accessibilityRole="progressbar"
-      accessibilityLabel={`Step ${step} of ${total}`}
-      accessibilityValue={{ min: 0, max: total, now: step }}
-      style={[styles.track, { backgroundColor: track }]}
-    >
-      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: fill, transformOrigin: 'left', transform: [{ scaleX: v }] }]} />
-    </View>
-  );
-}
+/** The sky's tone, as the choices on it use it. */
+type Tone = { text: string; secondary: string; tertiary: string; track: string };
 
 /** A back chevron in the sky's tone, the glyph alone in a 44 point target. */
 export function BackButton({ onPress, color }: { onPress: () => void; color: string }) {
@@ -163,6 +135,117 @@ export function ChoiceRow({
 }
 
 /**
+ * One interest as a large tile on the sky: its symbol and a check at the top, its words at the foot.
+ * Flat: a faint wash of the sky's tone, the sky's veil once chosen, the check in the step's accent.
+ */
+export function InterestTile({
+  symbol,
+  title,
+  selected,
+  onPress,
+  tone,
+  veil,
+  accent,
+  height,
+  hint,
+}: {
+  symbol: SFSymbol;
+  title: string;
+  selected: boolean;
+  onPress: () => void;
+  tone: Tone;
+  veil: string;
+  accent: string;
+  height: number;
+  hint?: string;
+}) {
+  return (
+    <PressableScale
+      haptic="select"
+      onPress={onPress}
+      accessibilityRole="checkbox"
+      accessibilityLabel={title}
+      accessibilityHint={hint}
+      accessibilityState={{ checked: selected }}
+      style={styles.flex}
+    >
+      <View style={[styles.tile, { height, backgroundColor: selected ? veil : tone.track }]}>
+        <View style={styles.tileTop}>
+          <SymbolView name={symbol} size={TILE_GLYPH} tintColor={tone.text} style={styles.tileGlyph} />
+          <SymbolView name={selected ? 'checkmark.circle.fill' : 'circle'} size={GLYPH} tintColor={selected ? accent : tone.tertiary} style={styles.radio} />
+        </View>
+        <Text variant="headline" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={1.2} style={{ color: tone.text }}>
+          {title}
+        </Text>
+      </View>
+    </PressableScale>
+  );
+}
+
+/**
+ * One reciter in the gallery: their face (or, without the pictures, their name alone), the name under
+ * it, the chosen one on the sky's veil with a check over the face's corner.
+ */
+export function ReciterTile({
+  name,
+  picture,
+  selected,
+  onPress,
+  tone,
+  veil,
+  accent,
+  face,
+  width,
+}: {
+  name: string;
+  /** The face, already sized; null shows the name alone. */
+  picture: React.ReactNode | null;
+  selected: boolean;
+  onPress: () => void;
+  tone: Tone;
+  veil: string;
+  accent: string;
+  /** The face's side. */
+  face: number;
+  width: number;
+}) {
+  return (
+    <PressableScale
+      haptic="select"
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityLabel={name}
+      accessibilityState={{ checked: selected, selected }}
+      scaleTo={0.96}
+      style={{ width }}
+    >
+      <View style={[styles.reciter, { backgroundColor: selected ? veil : 'transparent' }]}>
+        {picture ? (
+          <View style={{ width: face, height: face }}>
+            {picture}
+            {selected ? (
+              <View style={styles.badge}>
+                <SymbolView name="checkmark.circle.fill" size={GLYPH} tintColor={accent} style={styles.radio} />
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+        <Text
+          variant="footnote"
+          numberOfLines={2}
+          adjustsFontSizeToFit
+          minimumFontScale={0.85}
+          maxFontSizeMultiplier={1.2}
+          style={[styles.reciterName, { color: selected ? tone.text : tone.secondary, fontWeight: selected ? '600' : '400' }]}
+        >
+          {name}
+        </Text>
+      </View>
+    </PressableScale>
+  );
+}
+
+/**
  * A swipe in from the left edge goes back, as in a navigation stack: a thin strip down the left side
  * that answers only to a sideways drag, so taps near the edge still reach what's under it.
  */
@@ -184,7 +267,7 @@ export function EdgeSwipe({ onBack, enabled, top, bottom }: { onBack: () => void
 }
 
 const styles = StyleSheet.create({
-  track: { flex: 1, height: space.xxs, borderRadius: radius.pill, overflow: 'hidden' },
+  flex: { flex: 1 },
   glyph: { width: space.xxl, height: space.xxl },
   textAction: { alignSelf: 'center' },
   textActionInline: { alignSelf: 'flex-start' },
@@ -194,5 +277,11 @@ const styles = StyleSheet.create({
   choiceCompact: { paddingVertical: space.xxs },
   choiceText: { flex: 1, gap: space.xxs },
   radio: { width: space.xxl, height: space.xxl },
+  tile: { justifyContent: 'space-between', borderRadius: radius.card, borderCurve: 'continuous', padding: space.lg },
+  tileTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
+  tileGlyph: { width: space.xxxl, height: space.xxxl },
+  reciter: { minHeight: TOUCH_TARGET, alignItems: 'center', gap: space.xs, borderRadius: radius.lg, borderCurve: 'continuous', paddingVertical: space.xs, paddingHorizontal: space.xxs },
+  reciterName: { textAlign: 'center' },
+  badge: { position: 'absolute', right: -space.xxs, bottom: -space.xxs },
   edge: { position: 'absolute', left: 0, width: space.xl },
 });

@@ -71,7 +71,7 @@ export function SwipeList({ rows, onDelete, deleteLabel = 'Delete', corner = rad
                 listRowSeparator(i === rows.length - 1 ? 'hidden' : 'visible', 'bottom'),
               ]}
             >
-              <Button onPress={r.onPress} modifiers={[buttonStyle('plain'), accessibilityLabel(r.subtitle ? `${r.title}, ${r.subtitle}` : r.title)]}>
+              <Button onPress={r.onPress} modifiers={[buttonStyle('plain'), accessibilityLabel(`${r.subtitle ? `${r.title}, ${r.subtitle}` : r.title}${r.checked ? ', selected' : ''}`)]}>
                 <HStack spacing={space.md} modifiers={[padding({ horizontal: space.lg }), frame({ height: rowH(r), maxWidth: Infinity }), backgroundOverlay({ color: t.c.surface1 })]}>
                   {r.icon ? <Image systemName={r.icon} color={r.iconColor ?? t.c.textSecondary} size={type.scale.body.size * s} modifiers={[frame({ width: space.xxl * s })]} /> : null}
                   <VStack alignment="leading" spacing={space.xxs}>

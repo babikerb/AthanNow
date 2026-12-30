@@ -73,6 +73,11 @@ enum Theme {
     static let endLight = Theme.color(0xA33F3FFF)
     static let endDark = Theme.color(0xE08A8AFF)
     static let markerLabel = Theme.color(0xF6EFDCFF)
+    /// The ayah end marker on a dark page, drawn as light pages draw it: its disc, crown and jewel (the
+    /// page font's palette entries 12, 11 and 10). Light pages keep the font's own colours.
+    static let ayahMarkerFillDark = Theme.color(0x2A2E2CFF)
+    static let ayahMarkerCrownDark = Theme.color(0xF078B0FF)
+    static let ayahMarkerJewelDark = Theme.color(0x45B8BEFF)
 
     /// The reader's own page colours, drawn when the app sends none: a page, its text in each tone,
     /// quieter text, recited words, and the surah band's lines, fill and ornament.
@@ -96,8 +101,8 @@ enum Theme {
         }
       }
     }
-    static let night = ReaderPage(background: Theme.color(0x000000FF), standard: Theme.color(0xF4F3F8FF), soft: Theme.color(0xC9C6D3FF), warm: Theme.color(0xF1E3C8FF), quiet: Theme.color(0x6E6A7CFF), recited: Theme.color(0xC9C0F7FF), frame: Theme.color(0x6B6779FF), band: Theme.color(0x1C1B22FF), ornament: Theme.color(0x8C889BFF), dark: true)
-    static let charcoal = ReaderPage(background: Theme.color(0x1C1C1FFF), standard: Theme.color(0xF4F3F8FF), soft: Theme.color(0xC9C6D3FF), warm: Theme.color(0xF1E3C8FF), quiet: Theme.color(0x6E6A7CFF), recited: Theme.color(0xC9C0F7FF), frame: Theme.color(0x6B6779FF), band: Theme.color(0x2A2930FF), ornament: Theme.color(0x8C889BFF), dark: true)
+    static let night = ReaderPage(background: Theme.color(0x000000FF), standard: Theme.color(0xF3F3F4FF), soft: Theme.color(0xC8C8CBFF), warm: Theme.color(0xF1E3C8FF), quiet: Theme.color(0x6E6E73FF), recited: Theme.color(0xC9C0F7FF), frame: Theme.color(0x6B6B70FF), band: Theme.color(0x1C1C1EFF), ornament: Theme.color(0x8C8C91FF), dark: true)
+    static let charcoal = ReaderPage(background: Theme.color(0x1C1C1EFF), standard: Theme.color(0xF3F3F4FF), soft: Theme.color(0xC8C8CBFF), warm: Theme.color(0xF1E3C8FF), quiet: Theme.color(0x6E6E73FF), recited: Theme.color(0xC9C0F7FF), frame: Theme.color(0x6B6B70FF), band: Theme.color(0x2A2A2DFF), ornament: Theme.color(0x8C8C91FF), dark: true)
     static let sepia = ReaderPage(background: Theme.color(0xF4ECD8FF), standard: Theme.color(0x2B2118FF), soft: Theme.color(0x5E5244FF), warm: Theme.color(0x4A3220FF), quiet: Theme.color(0xA79A82FF), recited: Theme.color(0x4A3F9AFF), frame: Theme.color(0xC6B795FF), band: Theme.color(0xEADFC4FF), ornament: Theme.color(0x9C8A63FF), dark: false)
     static let paper = ReaderPage(background: Theme.color(0xF8F8FCFF), standard: Theme.color(0x1D1B26FF), soft: Theme.color(0x4A4756FF), warm: Theme.color(0x3B2A1EFF), quiet: Theme.color(0xA6A2B4FF), recited: Theme.color(0x4A3F9AFF), frame: Theme.color(0xB3AFC3FF), band: Theme.color(0xECEAF3FF), ornament: Theme.color(0x8F8AA3FF), dark: false)
   }

@@ -38,9 +38,28 @@ const NOTE_RESERVE = TOUCH_TARGET + space.md * 2;
 let lastTopH: number | null = null;
 let lastHeroH: number | null = null;
 
-const CARDINAL_8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-function toCardinal(deg: number): string {
-  return CARDINAL_8[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+/**
+ * The dial's drawing within its square (both dials share it): the Kaaba's edge sits 132/324 of the
+ * side out from the centre at the sides and bottom, the notch 144/324 at the top. The rest of the
+ * square is clear sky, so it may run past its box.
+ */
+const DIAL_REACH_X = (132 * 2) / 324;
+const DIAL_REACH_Y = (144 * 2) / 324;
+
+const CARDINAL_WORDS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+function cardinalWord(deg: number): string {
+  return CARDINAL_WORDS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+}
+
+/** A spoken turn without numbers: the vibrations say how near it is, the words say which way and roughly how far. */
+function spokenTurn(turn: number): string | null {
+  const by = Math.abs(turn);
+  const dir = turn > 0 ? 'right' : 'left';
+  if (by < 3) return null;
+  if (by <= 20) return `Turn a little ${dir}`;
+  if (by <= 70) return `Turn ${dir}`;
+  if (by <= 135) return `Turn ${dir}, a long way`;
+  return `Turn around, to the ${dir}`;
 }
 
 /**
@@ -174,8 +193,8 @@ export default function QiblaScreen() {
     let alive = true;
     let timer: ReturnType<typeof setInterval> | undefined;
     const say = () => {
-      const by = Math.round(Math.abs(turnRef.current) / 5) * 5;
-      if (by > 0) AccessibilityInfo.announceForAccessibility(`Turn ${turnRef.current > 0 ? 'right' : 'left'} ${by} degrees`);
+      const words = spokenTurn(turnRef.current);
+      if (words) AccessibilityInfo.announceForAccessibility(words);
     };
     AccessibilityInfo.isScreenReaderEnabled().then((on) => {
       if (!alive || !on) return;
@@ -209,7 +228,7 @@ export default function QiblaScreen() {
           ? null
           : aligned
             ? { title: 'Facing', sub: 'the Qibla', facing: true }
-            : { title: turn > 0 ? 'Turn right' : 'Turn left', sub: `${Math.max(5, Math.round(Math.abs(turn) / 5) * 5)}° to face the Qibla`, facing: false };
+            : { title: turn > 0 ? 'Turn right' : 'Turn left', sub: 'to face the Qibla', facing: false };
   const lastHero = useRef<{ title: string; sub: string; facing: boolean } | null>(null);
   if (fresh) lastHero.current = fresh;
   const hero = fresh ?? lastHero.current ?? { title: 'Qibla', sub: 'Finding your direction', facing: false };
@@ -233,7 +252,8 @@ export default function QiblaScreen() {
   const gutter = width <= 375 ? space.lg : space.xl;
 
   // Layout, as Home's: the city and the line under it at the top, open sky for the clouds and the
-  // moon, the words, then the compass in the room left, and a note's place at the foot. One screen,
+  // moon, the words, then the compass as the hero, filling the room left down to the note's place at
+  // the foot (as Home's list fills down to its tab bar), so the weight sits low. One screen,
   // never scrolling. The blocks are measured (set only when they change, so a layout pass never
   // loops); until then, worked out from the type sizes.
   const [topH, setTopH] = useState(() => lastTopH ?? insets.top + space.sm + TOUCH_TARGET + space.sm + typeScale.scale.footnote.line);
@@ -255,9 +275,13 @@ export default function QiblaScreen() {
   const clearTop = homeSky?.clearTop ?? insets.top + space.sm + TOUCH_TARGET;
   const groundLift = homeSky?.groundLift ?? tabBarHeight;
   const heroTop = Math.max(topH, zone.bottom);
+  // The middle's height. The dial's drawing, not its square, is fitted: across, the Kaaba's reach
+  // meets the gutters; down, the notch and the Kaaba stay inside the middle (the square's clear
+  // corners may run over the margins, where a note can still grow up over them).
   const room = height - heroTop - heroH - space.lg - NOTE_RESERVE - space.md - clearance;
-  const dialMax = Math.min(width - gutter * 2, QIBLA_COMPASS_SIZE * 1.25);
-  const dialSize = Math.round(Math.max(width * 0.5, Math.min(dialMax, room)));
+  const dialAcross = (width - gutter * 2) / DIAL_REACH_X;
+  const dialDown = room / DIAL_REACH_Y;
+  const dialSize = Math.round(Math.max(width * 0.5, Math.min(dialAcross, dialDown, QIBLA_COMPASS_SIZE * 1.5)));
 
   // The sky where the Kaaba rides the top of the ring (where it is when you face it): the small disc
   // it sits on, so the ring stops under it without a mark of its own.
@@ -270,7 +294,6 @@ export default function QiblaScreen() {
   const face = skyFace(period, Math.max(0, Math.min(1, kaabaY / height)), blend);
 
   const distance = !error && qibla.hasLocation ? `${formatDistance(qibla.distanceKm, location?.countryCode)} to the Kaaba` : null;
-  const bearing = !error && qibla.hasLocation && qibla.toleranceDeg < 30 ? `${Math.round(qibla.qiblaBearing)}° from north` : null;
   const cityLabel = error || !cityName ? 'Choose city' : cityName;
 
   const openLocation = () => setLocationSheetOpen(true);
@@ -296,7 +319,7 @@ export default function QiblaScreen() {
         />
       </View>
 
-      {/* As Home: the city on the sky's glass, and under it how far the Kaaba is and its bearing. */}
+      {/* As Home: the city on the sky's glass, and under it how far the Kaaba is. */}
       <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: gutter, gap: space.sm }} onLayout={onTopLayout}>
         <View style={styles.chrome}>
           <SchemeOverride scheme={glassScheme}>
@@ -320,15 +343,10 @@ export default function QiblaScreen() {
             )}
           </SchemeOverride>
         </View>
-        <View style={styles.metaLine} accessible accessibilityLabel={[distance, bearing].filter(Boolean).join(', ') || undefined}>
+        <View style={styles.metaLine} accessible accessibilityLabel={distance ?? undefined}>
           <Text variant="footnote" numberOfLines={1} style={[textOn, styles.shrink]}>
             {distance ?? ' '}
           </Text>
-          {bearing ? (
-            <Text variant="footnote" numberOfLines={1} style={[textSoft, styles.shrink]}>
-              {bearing}
-            </Text>
-          ) : null}
         </View>
       </View>
 
@@ -393,7 +411,7 @@ export default function QiblaScreen() {
             {note === 'none' ? (
               <Text variant="footnote" maxFontSizeMultiplier={FIXED_MAX_SCALE}>
                 This device has no compass. Hold it with the top pointing north; the Qibla is{' '}
-                {qibla.toleranceDeg >= 30 ? 'in every direction from here' : `${toCardinal(qibla.qiblaBearing)}, ${Math.round(qibla.qiblaBearing)}° from north`}.
+                {qibla.toleranceDeg >= 30 ? 'in every direction from here' : `to the ${cardinalWord(qibla.qiblaBearing)}`}.
               </Text>
             ) : note === 'stalled' ? (
               <View style={styles.noteRow}>

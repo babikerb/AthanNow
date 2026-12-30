@@ -4,7 +4,7 @@ import { ActivityIndicator, Animated, Easing, Pressable, StyleSheet, View, type 
 import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { Glass, GLASS_FORM_MS } from './Glass';
-import { haptic } from './haptics';
+import { fire } from './haptics';
 import { PressableScale } from './PressableScale';
 import { controlTokens, radiiTokens as radius, typeTokens } from './tokens.generated';
 import { Text, type TextColor } from './Text';
@@ -28,9 +28,11 @@ export interface ButtonProps {
   /** Off, the button's glass dissolves and its words fade (for a button that comes and goes). */
   shown?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** A tap felt on press. iOS buttons don't buzz, so none unless a flow asks for one. */
+  haptic?: 'none' | 'light' | 'select';
 }
 
-export function Button({ label, onPress, variant = 'primary', icon, leading, loading, disabled, fullWidth, accessibilityHint, compact, shown = true, style }: ButtonProps) {
+export function Button({ label, onPress, variant = 'primary', icon, leading, loading, disabled, fullWidth, accessibilityHint, compact, shown = true, style, haptic = 'none' }: ButtonProps) {
   const t = useTheme();
   const inactive = disabled || loading;
   const fg: TextColor = variant === 'primary' ? 'onAccent' : variant === 'destructive' ? 'danger' : variant === 'ghost' ? 'accentText' : 'text';
@@ -43,7 +45,7 @@ export function Button({ label, onPress, variant = 'primary', icon, leading, loa
   const content = (
     <Animated.View style={{ opacity: words, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: t.spacing.sm, flexShrink: 1 }}>
       {leading && !loading ? leading : icon && !loading ? <SymbolView name={icon} size={typeTokens.scale.headline.size} tintColor={t.c[fg]} /> : null}
-      <Text variant={compact ? 'subhead' : 'headline'} color={inactive && !loading ? 'textTertiary' : fg} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.2} style={{ opacity: loading ? 0 : 1, textAlign: 'center', flexShrink: 1, fontWeight: compact ? '600' : undefined }}>
+      <Text variant={compact ? 'subhead' : 'headline'} color={inactive && !loading ? 'textTertiary' : fg} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.6} style={{ opacity: loading ? 0 : 1, textAlign: 'center', flexShrink: 1, fontWeight: compact ? '600' : undefined }}>
         {label}
       </Text>
       {loading ? <ActivityIndicator color={t.c[fg]} style={StyleSheet.absoluteFill} /> : null}
@@ -57,7 +59,7 @@ export function Button({ label, onPress, variant = 'primary', icon, leading, loa
       <PressableScale
         onPress={onPress}
         disabled={inactive}
-        haptic="select"
+        haptic={haptic}
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityHint={accessibilityHint}
@@ -83,8 +85,7 @@ export function Button({ label, onPress, variant = 'primary', icon, leading, loa
     >
       <Pressable
         onPress={() => {
-          if (variant === 'primary') haptic.light();
-          else haptic.select();
+          fire(haptic);
           onPress?.();
         }}
         disabled={inactive}

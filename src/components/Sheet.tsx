@@ -73,19 +73,9 @@ export function SheetHeader({
 /** A sheet's title: the app's display face, so every sheet reads as MyDeen's. */
 export function SheetTitle({ children }: { children: React.ReactNode }) {
   return (
-    <Text variant="title2" header numberOfLines={1} maxFontSizeMultiplier={1.4}>
+    <Text variant="title2" header numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.4}>
       {children}
     </Text>
-  );
-}
-
-/** The grabber at a sheet's top edge. */
-export function SheetGrabber() {
-  const t = useTheme();
-  return (
-    <View style={{ alignItems: 'center', paddingTop: t.spacing.sm }}>
-      <View style={{ width: 36, height: 5, borderRadius: radius.xs, backgroundColor: t.c.glyphQuiet, opacity: 0.5 }} />
-    </View>
   );
 }
 
@@ -104,7 +94,7 @@ export function SheetSearchField(props: TextInputProps) {
           flexDirection: 'row',
           alignItems: 'center',
           gap: t.spacing.sm,
-          height: control.field,
+          minHeight: control.field,
           borderRadius: radius.pill,
           paddingHorizontal: t.spacing.lg,
         }}
@@ -116,6 +106,7 @@ export function SheetSearchField(props: TextInputProps) {
           autoCorrect={false}
           clearButtonMode="while-editing"
           selectionColor={t.c.accent}
+          maxFontSizeMultiplier={1.6}
           {...props}
           onFocus={(e) => {
             setFocused(true);
@@ -126,7 +117,7 @@ export function SheetSearchField(props: TextInputProps) {
             props.onBlur?.(e);
           }}
           // No lineHeight on a single-line TextInput: it shifts the baseline on iOS.
-          style={[{ flex: 1, ...textStyle('body'), lineHeight: undefined, height: control.field, color: t.c.text }, props.style]}
+          style={[{ flex: 1, ...textStyle('body'), lineHeight: undefined, minHeight: control.field, color: t.c.text }, props.style]}
         />
       </Glass>
     </View>

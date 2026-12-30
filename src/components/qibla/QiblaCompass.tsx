@@ -26,13 +26,13 @@
  *   active        The compass runs (sensor on). Default true. Turn it off when the screen is away.
  *   aligned       Facing the Qibla, for the JavaScript dial's lock. Default: qibla.isAligned at the
  *                 compass's best accuracy while active. (The native dial works this out itself.)
- *   unavailable   No magnetometer (known from `onStatus`): the JavaScript dial stays north-up and
- *                 shows the Qibla's bearing. Default false.
+ *   unavailable   No magnetometer (known from `onStatus`): the JavaScript dial stays north-up, so
+ *                 the Kaaba sits at the Qibla's true direction. Default false.
  *   restartNonce  Bump it to start the native compass afresh ("Try again"). Default 0.
  *   onStatus      What the native dial reports when it changes: { available, stalled, settled,
  *                 accuracy, heading, aligned }. Never called by the JavaScript dial.
- *   compact       A lighter dial for small sizes: the JavaScript dial drops its fine ticks, degree
- *                 numbers and centre readout. The native dial is the same either way.
+ *   compact       A lighter dial for small sizes: the JavaScript dial drops its fine ticks. The
+ *                 native dial is the same either way. Neither dial shows a degree anywhere.
  *   style         For the square's own box (margins, position).
  *
  * Also exported: `hasNativeCompass`, `CompassStatus`, `QiblaInk`, `qiblaInk()`, `skyFace()`,
@@ -40,7 +40,7 @@
  */
 import { hasNativeCompass, QiblaCompass as NativeQiblaCompass, type CompassStatus } from 'qibla-compass';
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useTheme } from '../../design/theme';
 import type { QiblaData } from '../../hooks/useQibla';
@@ -102,21 +102,17 @@ const NEEDLE = { w: 14, h: 72 };
 // Fine ticks every 5 degrees (full dial), or the eight marks alone (compact).
 const TICKS = Array.from({ length: 72 }, (_, i) => i * 5);
 const TICKS_COMPACT = Array.from({ length: 8 }, (_, i) => i * 45);
-// Labelled marks: letters at the cardinals, degree numbers between (full dial only).
-const MARKS = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((deg) => ({
-  deg,
-  label: deg === 0 ? 'N' : deg === 90 ? 'E' : deg === 180 ? 'S' : deg === 270 ? 'W' : String(deg),
-  cardinal: deg % 90 === 0,
-}));
-const MARKS_COMPACT = MARKS.filter((m) => m.cardinal);
+// Labelled marks: the letters at the cardinals, as the native dial (no degree numbers).
+const MARKS = [
+  { deg: 0, label: 'N' },
+  { deg: 90, label: 'E' },
+  { deg: 180, label: 'S' },
+  { deg: 270, label: 'W' },
+];
 
 const CARDINAL_8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const CARDINAL_WORDS: Record<string, string> = { N: 'north', NE: 'north-east', E: 'east', SE: 'south-east', S: 'south', SW: 'south-west', W: 'west', NW: 'north-west' };
 const toCardinal = (deg: number) => CARDINAL_8[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
-const cardinalWord = (code: string) => {
-  const w = CARDINAL_WORDS[code] ?? code;
-  return w.charAt(0).toUpperCase() + w.slice(1);
-};
 
 function toDeg(value: Animated.Value | Animated.AnimatedNode): Animated.AnimatedInterpolation<string> {
   return (value as Animated.Value).interpolate({ inputRange: [-3600, 3600], outputRange: ['-3600deg', '3600deg'], extrapolate: 'extend' });
@@ -124,7 +120,7 @@ function toDeg(value: Animated.Value | Animated.AnimatedNode): Animated.Animated
 
 /**
  * The rotating rose (ticks, marks, Kaaba). Memoised: it depends only on the heading *animated value*
- * (stable), the bearing and the lock values, so a new reading re-renders only the readout.
+ * (stable), the bearing and the lock values, so a new reading never re-renders it.
  * The aligned state is a native-driver opacity crossfade between two stacked copies.
  */
 const Rose = React.memo(function Rose({
@@ -146,7 +142,7 @@ const Rose = React.memo(function Rose({
   face: string;
   compact: boolean;
 }) {
-  const marks = compact ? MARKS_COMPACT : MARKS;
+  const marks = MARKS;
   const dialSpin = useMemo(() => toDeg(headingAnim), [headingAnim]);
   // Every labelled mark, and the Kaaba, stay upright as the dial turns.
   const counters = useMemo(() => marks.map(({ deg }) => toDeg(Animated.subtract(new Animated.Value(-deg), headingAnim))), [headingAnim, marks]);
@@ -155,7 +151,7 @@ const Rose = React.memo(function Rose({
     () =>
       (compact ? TICKS_COMPACT : TICKS).map((deg) => {
         const isCard = deg % 90 === 0;
-        const isMajor = deg % 45 === 0 || (!compact && deg % 30 === 0);
+        const isMajor = deg % 45 === 0;
         const h = isCard ? 11 : isMajor ? 7 : 4;
         const w = isCard ? LINE : 1.5;
         const bg = isCard || isMajor ? ink.secondary : ink.hairline;
@@ -201,8 +197,8 @@ const Rose = React.memo(function Rose({
             <Animated.Text
               allowFontScaling={false}
               style={[
-                m.cardinal ? styles.markLetter : styles.markNumber,
-                { color: m.label === 'N' ? ink.text : m.cardinal ? ink.secondary : ink.tertiary },
+                styles.markLetter,
+                { color: m.label === 'N' ? ink.text : ink.secondary },
                 { transform: [{ rotate: counters[i] }] },
               ]}
             >
@@ -236,41 +232,6 @@ const Rose = React.memo(function Rose({
   );
 });
 
-/** The centre readout: the only part that re-renders on every heading reading. */
-function Readout({ heading, qiblaBearing, unavailable, calibrating, aligned, lock, under, ink }: { heading: number; qiblaBearing: number; unavailable: boolean; calibrating: boolean; aligned: boolean; lock: Animated.Value; under: Animated.AnimatedInterpolation<number>; ink: QiblaInk }) {
-  if (unavailable) {
-    // No compass: the dial stays north-up, so the Kaaba already sits at the true bearing.
-    return (
-      <>
-        <Text style={[styles.readoutDeg, { color: ink.text }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} maxFontSizeMultiplier={1.2}>
-          {Math.round(qiblaBearing)}°
-        </Text>
-        <Text style={[styles.readoutCard, { color: ink.secondary }]} maxFontSizeMultiplier={1.2}>
-          {cardinalWord(toCardinal(qiblaBearing))}
-        </Text>
-      </>
-    );
-  }
-  if (calibrating) return null;
-  const deg = `${Math.round(heading)}°`;
-  return (
-    <>
-      <View>
-        <Animated.Text style={[styles.readoutDeg, { color: ink.text, opacity: under }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} maxFontSizeMultiplier={1.2}>
-          {deg}
-        </Animated.Text>
-        <Animated.Text style={[styles.readoutDeg, styles.stack, { color: ink.accent, opacity: lock }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} maxFontSizeMultiplier={1.2}>
-          {deg}
-        </Animated.Text>
-      </View>
-      {/* The heading's direction; facing it is said by the screen's own words above. */}
-      <Text style={[styles.readoutCard, { color: ink.secondary }]} maxFontSizeMultiplier={1.2}>
-        {cardinalWord(toCardinal(heading))}
-      </Text>
-    </>
-  );
-}
-
 /** The JavaScript dial (builds from before the native one), laid out in a 324 point square. */
 function JsCompass({
   qibla,
@@ -290,7 +251,7 @@ function JsCompass({
   compact: boolean;
 }) {
   // One warm moment: the accent appears only when facing the Qibla, earned with a short native-driver
-  // crossfade (ring, notch, needle, Kaaba, readout) instead of an instant swap.
+  // crossfade (ring, notch, needle, Kaaba) instead of an instant swap.
   const { reduceMotion, motion } = useTheme();
   const lock = useRef(new Animated.Value(aligned ? 1 : 0)).current;
   useEffect(() => {
@@ -299,14 +260,15 @@ function JsCompass({
   // Underlays vanish at the very end of the crossfade so anti-aliased edges never fringe through the accent copy.
   const under = useMemo(() => lock.interpolate({ inputRange: [0, 0.85, 1], outputRange: [1, 1, 0] }), [lock]);
 
+  // Spoken in directions, not numbers, as the screen's words.
   const { heading, qiblaBearing, hasLocation } = qibla;
   const a11yLabel = unavailable
-    ? `Qibla is ${Math.round(qiblaBearing)} degrees from north, ${CARDINAL_WORDS[toCardinal(qiblaBearing)]}.`
+    ? `The Qibla is to the ${CARDINAL_WORDS[toCardinal(qiblaBearing)]}.`
     : calibrating
       ? 'Compass is calibrating.'
       : aligned
-        ? `Facing the Qibla. Heading ${Math.round(heading)} degrees, ${CARDINAL_WORDS[toCardinal(heading)]}.`
-        : `Heading ${Math.round(heading)} degrees, ${CARDINAL_WORDS[toCardinal(heading)]}.${hasLocation ? ` Qibla is at ${Math.round(qiblaBearing)} degrees.` : ''}`;
+        ? 'Facing the Qibla.'
+        : `Facing ${CARDINAL_WORDS[toCardinal(heading)]}.${hasLocation ? ` The Qibla is to the ${CARDINAL_WORDS[toCardinal(qiblaBearing)]}.` : ''}`;
 
   return (
     <View style={styles.square} accessible accessibilityRole="image" accessibilityLabel="Qibla compass" accessibilityValue={{ text: a11yLabel }}>
@@ -321,23 +283,11 @@ function JsCompass({
         <Animated.View style={[styles.notch, { borderTopColor: ink.text, opacity: under }]} />
         <Animated.View style={[styles.notch, { borderTopColor: ink.accent, opacity: lock }]} />
 
-        {compact || unavailable ? null : (
-          <View style={styles.readout} pointerEvents="none">
-            <Readout heading={heading} qiblaBearing={qiblaBearing} unavailable={unavailable} calibrating={calibrating} aligned={aligned} lock={lock} under={under} ink={ink} />
-          </View>
-        )}
-        {compact ? (
-          // The needle alone in the middle, as the native dial.
-          <View style={styles.needleBox} pointerEvents="none">
-            <Animated.View style={[styles.needle, { backgroundColor: ink.text, opacity: under }]} />
-            <Animated.View style={[styles.needle, styles.stack, { backgroundColor: ink.accent, opacity: lock }]} />
-          </View>
-        ) : null}
-        {unavailable ? (
-          <View style={styles.readout} pointerEvents="none">
-            <Readout heading={heading} qiblaBearing={qiblaBearing} unavailable calibrating={false} aligned={false} lock={lock} under={under} ink={ink} />
-          </View>
-        ) : null}
+        {/* The needle alone in the middle, as the native dial: no readout, no degrees. */}
+        <View style={styles.needleBox} pointerEvents="none">
+          <Animated.View style={[styles.needle, { backgroundColor: ink.text, opacity: under }]} />
+          <Animated.View style={[styles.needle, styles.stack, { backgroundColor: ink.accent, opacity: lock }]} />
+        </View>
       </View>
     </View>
   );
@@ -428,15 +378,10 @@ const styles = StyleSheet.create({
   needleBox: { position: 'absolute', width: NEEDLE.w, height: NEEDLE.h, top: R - NEEDLE.h + NEEDLE.w / 2 },
   needle: { width: NEEDLE.w, height: NEEDLE.h, borderRadius: NEEDLE.w / 2 },
   markLetter: { ...textStyle('subhead'), fontWeight: '600' },
-  markNumber: { ...textStyle('caption2') },
   kaabaBox: { width: KAABA_BOX, height: KAABA_BOX, borderRadius: KAABA_BOX / 2, alignItems: 'center', justifyContent: 'center' },
   kaaba: { width: KAABA_SIZE, height: KAABA_SIZE, resizeMode: 'contain' },
   // Centred over the first by the box's alignment.
   kaabaLocked: { position: 'absolute' },
   // A second copy stacked exactly on the first (crossfaded with opacity).
   stack: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignSelf: 'center' },
-  readout: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
-  // Room for "360°" at the hero size (three of its em), shrinking to fit past that.
-  readoutDeg: { ...textStyle('hero'), width: typeScale.scale.hero.size * 3, textAlign: 'center' },
-  readoutCard: { ...textStyle('subhead') },
 });

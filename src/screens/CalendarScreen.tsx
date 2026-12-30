@@ -13,10 +13,11 @@ import { useTheme } from '../design/theme';
 import { useStatusBarOverride } from '../hooks/useStatusBar';
 import { useTabBarHeight } from '../hooks/useTabBarHeight';
 import { importantDateFor } from '../utils/islamicDates';
+import { hijriParts } from '../utils/hijri';
 import { getPrayerTimes } from '../utils/prayerEngine';
 import { smooth } from '../design/motion';
 import { formatClock, formatClockShort, formatDayHeading, localDayAnchor, ordinal } from '../utils/time';
-import { radius, space, textStyle, TOUCH_TARGET } from '../theme/theme';
+import { radius, space, TOUCH_TARGET } from '../theme/theme';
 
 const COLUMNS: { id: string; label: string }[] = [
   { id: 'fajr', label: 'Fajr' },
@@ -29,19 +30,6 @@ const COLUMNS: { id: string; label: string }[] = [
 const ROW_H = 54;
 const DATE_COL = 62;
 
-// Hijri date as numbers (the form Hermes reliably splits into parts on iOS; spelled-out months come
-// back unsplit), with month names from this table.
-const HIJRI_MONTHS = ['Muharram', 'Safar', 'Rabi I', 'Rabi II', 'Jumada I', 'Jumada II', 'Rajab', 'Shaban', 'Ramadan', 'Shawwal', 'Dhul Qadah', 'Dhul Hijjah'];
-// Short forms for the date column, so every row's Hijri date carries its month.
-const HIJRI_SHORT = ['Muh', 'Saf', 'Rab I', 'Rab II', 'Jum I', 'Jum II', 'Raj', 'Sha', 'Ram', 'Shaw', 'Dhul Q', 'Dhul H'];
-const hijriFmt = new Intl.DateTimeFormat('en-TN-u-ca-islamic-umalqura', { day: 'numeric', month: 'numeric', year: 'numeric' });
-function hijriParts(d: Date) {
-  const parts = hijriFmt.formatToParts(d);
-  const num = (type: string) => Number(parts.find((p) => p.type === type)?.value.replace(/\D/g, ''));
-  const month = num('month');
-  return { day: num('day') || 0, month: HIJRI_MONTHS[month - 1] ?? '', short: HIJRI_SHORT[month - 1] ?? '', year: String(num('year') || '') };
-}
-
 interface DayRow {
   date: Date;
   isToday: boolean;
@@ -51,13 +39,15 @@ interface DayRow {
   hijriShort: string;
   occasion: string | null;
   times: Record<string, Date | undefined>;
-  nextId?: string;
+  /** Today only: the prayer whose time it is (none overnight before Fajr, as on Home). */
+  currentId?: string;
 }
 
 /**
  * A monthly prayer timetable, like the printed ones in a masjid: one row per day with the date and
  * Hijri day, then the six times in columns under a header that stays put. Today is highlighted and
- * its next prayer is in the accent; Islamic occasions are marked and listed under the table.
+ * the prayer whose time it is sits in a soft box, as on Home; Islamic occasions are marked and listed
+ * under the table.
  */
 /** The month's prayer times: a page pushed over the Athan screen (opened from today's date there). */
 export interface CalendarHandle {
@@ -89,6 +79,17 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
   const today = localDayAnchor(new Date(), tz);
   const todayKey = `${today.getFullYear()}-${today.getMonth()}-${today.getDate()}`;
   const [monthOffset, setMonthOffset] = useState(0);
+  // The minute, so today's box moves on to the next prayer while the sheet is open.
+  const [minute, setMinute] = useState(() => Math.floor(Date.now() / 60000));
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      setMinute(Math.floor(Date.now() / 60000));
+      timer = setTimeout(tick, 60000 - (Date.now() % 60000) + 50);
+    };
+    timer = setTimeout(tick, 60000 - (Date.now() % 60000) + 50);
+    return () => clearTimeout(timer);
+  }, []);
   const first = useMemo(() => new Date(today.getFullYear(), today.getMonth() + monthOffset, 1, 12), [todayKey, monthOffset]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = useMemo<DayRow[]>(() => {
@@ -101,7 +102,8 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
       const times = Object.fromEntries(pt.listRows.map((r) => [r.id, r.time as Date]));
       const isToday = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}` === todayKey;
       const h = hijriParts(date);
-      const next = isToday ? COLUMNS.find((col) => (times[col.id]?.getTime() ?? 0) > now)?.id : undefined;
+      // Home's rule: the prayer whose time it is is the last one already in; before Fajr there is none.
+      const current = isToday ? [...COLUMNS].reverse().find((col) => (times[col.id]?.getTime() ?? Infinity) <= now)?.id : undefined;
       return {
         date,
         isToday,
@@ -111,10 +113,10 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
         hijriShort: h.short,
         occasion: importantDateFor(date),
         times,
-        nextId: next,
+        currentId: current,
       };
     });
-  }, [first, location, calcMethod, asrMadhab, todayKey]);
+  }, [first, location, calcMethod, asrMadhab, todayKey, minute]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const monthTitle = first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   const hijriRange = useMemo(() => {
@@ -202,7 +204,7 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
           Date
         </Text>
         {COLUMNS.map((col) => (
-          <Text key={col.id} variant="caption2" color="textSecondary" numberOfLines={1} allowFontScaling={false} style={[styles.timeCol, headerStyle]}>
+          <Text key={col.id} variant="caption2" color="textSecondary" numberOfLines={1} allowFontScaling={false} style={[styles.timeCol, styles.timeText, headerStyle]}>
             {col.label}
           </Text>
         ))}
@@ -215,8 +217,10 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
       >
         {rows.map((r) => {
           const label = `${formatDayHeading(r.date)}, ${r.hijriDay} ${r.hijriMonth}${r.occasion ? `, ${r.occasion}` : ''}. ${COLUMNS.map(
-            (col) => `${col.label} ${r.times[col.id] ? formatClock(r.times[col.id]!, use24Hour, tz) : 'unavailable'}`,
+            (col) => `${col.label} ${r.times[col.id] ? formatClock(r.times[col.id]!, use24Hour, tz) : 'unavailable'}${col.id === r.currentId ? ', current prayer' : ''}`,
           ).join(', ')}`;
+          // Days already gone recede in the tertiary ink, so today and what's ahead stand out.
+          const past = !r.isToday && r.date < today;
           return (
             <View
               key={r.date.toDateString()}
@@ -227,17 +231,15 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
                 styles.row,
                 { minHeight: ROW_H, paddingHorizontal: gutter, borderBottomColor: c.hairline },
                 r.isToday && { backgroundColor: c.surface2 },
-                // Days already gone recede, so today and what's ahead stand out.
-                !r.isToday && r.date < today && { opacity: 0.45 },
               ]}
             >
               {/* Two lines: the day (its date bold), then the Hijri date. */}
               <View style={styles.dateCol}>
                 <View style={styles.dateLine}>
-                  <Text variant="headline" color="text" maxFontSizeMultiplier={1.2} style={styles.tabular}>
+                  <Text variant="headline" color={past ? 'textTertiary' : 'text'} maxFontSizeMultiplier={1.2} style={styles.tabular}>
                     {r.date.getDate()}
                   </Text>
-                  <Text variant="caption2" color="textSecondary" maxFontSizeMultiplier={1.2}>
+                  <Text variant="caption2" color={past ? 'textTertiary' : 'textSecondary'} maxFontSizeMultiplier={1.2}>
                     {r.weekday}
                   </Text>
                   {r.occasion && <View style={[styles.occasionDot, { backgroundColor: c.info }]} />}
@@ -248,18 +250,21 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
               </View>
               {COLUMNS.map((col) => {
                 const time = r.times[col.id];
-                const next = col.id === r.nextId;
+                const current = col.id === r.currentId;
                 return (
-                  <Text
-                    key={col.id}
-                    variant={next ? 'bodyEmph' : 'footnote'}
-                    color={next ? 'accentText' : col.id === 'sunrise' ? 'textSecondary' : 'text'}
-                    numberOfLines={1}
-                    maxFontSizeMultiplier={1.2}
-                    style={[styles.timeCol, styles.tabular, next && styles.nextTime]}
-                  >
-                    {time ? formatClockShort(time, use24Hour, tz) : ''}
-                  </Text>
+                  <View key={col.id} style={styles.timeCol}>
+                    <View style={current ? [styles.currentTime, { backgroundColor: c.surface3 }] : undefined}>
+                      <Text
+                        variant="footnote"
+                        color={past ? 'textTertiary' : col.id === 'sunrise' ? 'textSecondary' : 'text'}
+                        numberOfLines={1}
+                        maxFontSizeMultiplier={1.2}
+                        style={[styles.timeText, styles.tabular]}
+                      >
+                        {time ? formatClockShort(time, use24Hour, tz) : ''}
+                      </Text>
+                    </View>
+                  </View>
                 );
               })}
             </View>
@@ -302,9 +307,11 @@ const styles = StyleSheet.create({
   headerRow: { paddingVertical: space.sm },
   dateCol: { width: DATE_COL },
   dateLine: { flexDirection: 'row', alignItems: 'baseline', gap: space.xs },
-  timeCol: { flex: 1, textAlign: 'center' },
+  timeCol: { flex: 1, alignItems: 'center' },
   tabular: { fontVariant: ['tabular-nums'] },
-  nextTime: { fontSize: textStyle('footnote').fontSize },
+  timeText: { textAlign: 'center' },
+  // The soft box around the prayer whose time it is, as on Home: no accent.
+  currentTime: { paddingVertical: space.xs, paddingHorizontal: space.xs, borderRadius: radius.control, borderCurve: 'continuous' },
   occasionDot: { width: 6, height: 6, borderRadius: radius.pill, alignSelf: 'center' },
   occasionRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
 });

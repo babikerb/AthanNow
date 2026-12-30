@@ -97,7 +97,7 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
       : status === 'loading' && !location.isManual
         ? 'Finding your city'
         : status === 'error' && !location.isManual
-          ? "Couldn't get a fix. Tap to try again."
+          ? "Couldn't find you. Tap to try again."
           : permission === 'undetermined'
             ? 'Allow access to find your city'
             : usingGps
@@ -110,7 +110,7 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
   const divider = { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.c.hairline };
 
   return (
-    <Sheet visible={visible} onClose={close} title="Location" size="medium">
+    <Sheet visible={visible} onClose={close} title="Location" size="large">
       <SheetSearchField
         placeholder="Search city or town"
         value={query}
@@ -161,7 +161,7 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
                 trailing={
                   permission === 'denied' ? (
                     <Text variant="subhead" color="accentText">
-                      Settings
+                      Turn on
                     </Text>
                   ) : undefined
                 }

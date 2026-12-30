@@ -433,14 +433,18 @@ struct QiblaCompassView: ExpoSwiftUI.View {
 
   private var spoken: String {
     if !compass.available {
-      return "Qibla is \(Self.cardinalWord(props.qiblaBearing).lowercased()), \(Int(props.qiblaBearing.rounded())) degrees from north."
+      return "The Qibla is to the \(Self.cardinalWord(props.qiblaBearing).lowercased())."
     }
     if calibrating { return "Compass is calibrating." }
     if aligned { return "Facing the Qibla." }
     guard props.hasLocation else { return "Heading \(Self.cardinalWord(heading).lowercased())." }
     let turn = CompassHeading.turn(from: heading, to: props.qiblaBearing)
-    let by = max(5, Int((abs(turn) / 5).rounded()) * 5)
-    return "Turn \(turn > 0 ? "right" : "left") about \(by) degrees to face the Qibla."
+    let side = turn > 0 ? "right" : "left"
+    let size = abs(turn)
+    if size <= 20 { return "Turn a little \(side) to face the Qibla." }
+    if size <= 70 { return "Turn \(side) to face the Qibla." }
+    if size <= 135 { return "Turn \(side), a long way, to face the Qibla." }
+    return "Turn around, to the \(side), to face the Qibla."
   }
 
   private static let words = ["North", "North-east", "East", "South-east", "South", "South-west", "West", "North-west"]
