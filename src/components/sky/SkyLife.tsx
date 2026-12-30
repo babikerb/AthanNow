@@ -5,16 +5,13 @@ import LinearGradient from 'react-native-linear-gradient';
 import Svg, { Defs, Ellipse, G, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { useTheme } from '../../design/theme';
+import { radius } from '../../theme/theme';
 import { lerp, smooth, type SkyBlend } from './blend';
-import { INK, SCENES, ScenePeriod } from './palettes';
+import { INK, SCENES, ScenePeriod, WEATHER } from './palettes';
 import { Cloud, cloudLook, cloudSet, GROUND_DROP, starPoints } from './SkyIllustration';
 import type { SkyWeather } from './weather';
 
 const DAY_BIRDS: ScenePeriod[] = ['sunrise', 'dhuhr', 'asr'];
-// A haze over everything in fog: pale by day, dim at night.
-const FOG = { day: '#E4E7EC', night: '#4A4D63' };
-// Rain and snow, a little brighter than the sky they fall through.
-const FALL = { rain: 'rgba(235,240,248,0.45)', snow: '#FFFFFF' };
 
 interface Props {
   period: ScenePeriod;
@@ -69,11 +66,14 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, window
   const lead = k < 0.5 ? period : blend!.to;
   // With the weather known, the clouds are the real ones, by day or night; without it, the scenes' own.
   const clouds = weather ? 1 : weight(scene.clouds, next.clouds, colorK);
-  const cloudCount = weather ? (weather.cloud < 0.12 ? 0 : weather.cloud < 0.45 ? 2 : weather.cloud < 0.75 ? 3 : 5) : 3;
+  // More clouds, and nearer ones, as the sky fills; overcast is a full sky of them.
+  const cloudCount = weather ? (weather.cloud < 0.12 ? 0 : weather.cloud < 0.35 ? 2 : weather.cloud < 0.6 ? 4 : weather.cloud < 0.85 ? 5 : 7) : 3;
   const overcast = weather ? smooth(0.5, 1, weather.cloud) : 0;
   // Downwind, and quicker in a stronger wind (sways further each way).
   const windDrift = weather ? (0.6 + Math.min(weather.wind, 12) / 8) * (weather.windEast < -0.2 ? -1 : 1) : 1;
-  const mist = Math.max(weight(period === 'sunrise', blend?.to === 'sunrise' || (!blend && period === 'sunrise')), weather?.fog ?? 0);
+  // Sunrise mist in the valley; real fog lies over the hills in bands of its own.
+  const mist = (1 - (weather?.fog ?? 0)) * weight(period === 'sunrise', blend?.to === 'sunrise' || (!blend && period === 'sunrise'));
+  const night = lead === 'isha' || lead === 'night' || lead === 'fajr';
   const wet = !!weather && weather.fall !== 'none';
   const birds = wet ? 0 : weight(period === 'maghrib', blend ? blend.to === 'maghrib' : period === 'maghrib');
   // A few birds now and then by day, more often as the day starts.
@@ -95,10 +95,17 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, window
           </View>
         ))}
       {showSky && zone && clearSky > 0.4 && (lead === 'isha' || lead === 'night') && <ShootingStar width={width} top={clearTop} bottom={zone.bottom} still={still} />}
+      {/* Rain and snow come down out of the clouds (behind them) through the open sky, and are gone
+          before the text under it. */}
+      {showSky && zone && weather && weather.fall !== 'none' && (
+        <Falling kind={weather.fall} level={weather.fallLevel} windEast={weather.windEast * Math.min(1, weather.wind / 8)} width={width} top={zone.top} bottom={zone.bottom} still={still} />
+      )}
       {showSky && zone && clouds > 0 && cloudCount > 0 && (
         <View style={[StyleSheet.absoluteFill, { opacity: clouds }]}>
           {cloudSet(zTop, zH)
             .slice(0, cloudCount)
+            // Far to near, so nearer clouds pass in front.
+            .sort((a, b) => a.z - b.z)
             .map((c, i) => (
               <DriftingCloud
                 key={i}
@@ -126,10 +133,7 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, window
         </View>
       )}
       {showGround && arrival > 0 && zone && <TakeOff key={arrival} width={width} from={(shift + 262) * s} to={zone.top} still={still} />}
-      {showGround && weather && weather.fog > 0 && <View style={[StyleSheet.absoluteFill, { backgroundColor: FOG[lead === 'isha' || lead === 'night' || lead === 'fajr' ? 'night' : 'day'], opacity: 0.28 * weather.fog }]} />}
-      {showGround && weather && weather.fall !== 'none' && (
-        <Falling kind={weather.fall} level={weather.fallLevel} windEast={weather.windEast * Math.min(1, weather.wind / 8)} width={width} height={height - groundLift} still={still} />
-      )}
+      {showGround && weather && weather.fog > 0 && <Fog color={WEATHER.fog[night ? 'night' : 'day']} level={weather.fog} width={width} s={s} shift={shift} still={still} />}
     </View>
   );
 }
@@ -174,7 +178,7 @@ function Star({ index, x, y, r, opacity, still }: { index: number; x: number; y:
     };
   }, [still, opacity, index, v]);
   const d = Math.max(1.6, r * 2.2);
-  return <Animated.View style={{ position: 'absolute', left: x - d / 2, top: y - d / 2, width: d, height: d, borderRadius: d / 2, backgroundColor: '#FFFFFF', opacity: v }} />;
+  return <Animated.View style={{ position: 'absolute', left: x - d / 2, top: y - d / 2, width: d, height: d, borderRadius: d / 2, backgroundColor: WEATHER.star, opacity: v }} />;
 }
 
 /** One full-layout cloud, swaying slowly sideways so the sun passes behind it. */
@@ -196,15 +200,15 @@ function DriftingCloud({ cloud, s, look, still }: { cloud: ReturnType<typeof clo
     return () => sway.stop();
   }, [still, cloud.drift, cloud.period, s, x]);
   const { tint, alpha } = look;
-  // A box around the cloud in scene units, drawn at screen scale.
-  const bx = cloud.x - 16;
-  const by = cloud.y - cloud.h * 1.45;
-  const bw = cloud.w * 1.3 + 32;
-  const bh = cloud.h * 1.7;
+  // A box around the cloud (its soft rim included) in scene units, drawn at screen scale.
+  const bx = cloud.x - cloud.h * 0.2;
+  const by = cloud.y - cloud.h * 1.2;
+  const bw = cloud.w + cloud.h * 0.4;
+  const bh = cloud.h * 1.4;
   return (
     <Animated.View style={{ position: 'absolute', left: bx * s, top: by * s, width: bw * s, height: bh * s, transform: [{ translateX: x }] }}>
       <Svg width={bw * s} height={bh * s} viewBox={`${bx} ${by} ${bw} ${bh}`}>
-        <Cloud x={cloud.x} y={cloud.y} w={cloud.w} h={cloud.h} tint={tint} alpha={alpha * cloud.a} />
+        <Cloud x={cloud.x} y={cloud.y} w={cloud.w} h={cloud.h} tint={tint} alpha={alpha * cloud.a} variant={cloud.v} />
       </Svg>
     </Animated.View>
   );
@@ -387,55 +391,121 @@ function Mist({ s, shift, still }: { s: number; shift: number; still: boolean })
   );
 }
 
-// Each drop or flake: where across it falls, how long it takes, when it starts.
-const DROPS = Array.from({ length: 90 }, (_, i) => ({ x: ((i * 67) % 101) / 100, t: 0.75 + ((i * 37) % 11) / 22, d: ((i * 53) % 97) / 97, z: ((i * 29) % 13) / 13 }));
+// Each drop or flake: where across it falls, how quick it is, where in its fall it starts, how near.
+const DROPS = Array.from({ length: 52 }, (_, i) => ({ x: ((i * 67) % 101) / 100, t: 0.8 + ((i * 37) % 11) / 25, d: ((i * 53) % 97) / 97, z: ((i * 29) % 13) / 12 }));
 
-/** Rain (thin streaks, slanted by the wind) or snow (flakes drifting down), as hard as it's coming down. */
-function Falling({ kind, level, windEast, width, height, still }: { kind: 'rain' | 'snow'; level: number; windEast: number; width: number; height: number; still: boolean }) {
-  const count = Math.round((kind === 'rain' ? 30 + 60 * level : 20 + 40 * level) * (still ? 0 : 1));
+/**
+ * Rain (short thin drops, all slanting the way the wind blows) or snow (small flakes drifting down),
+ * as hard as it's coming down, falling from `top` and gone by `bottom`. Held still, they stay where
+ * they are in their fall.
+ */
+function Falling({ kind, level, windEast, width, top, bottom, still }: { kind: 'rain' | 'snow'; level: number; windEast: number; width: number; top: number; bottom: number; still: boolean }) {
+  const span = bottom - top;
+  if (span < 60) return null;
+  const count = Math.round(kind === 'rain' ? 16 + 34 * level : 12 + 28 * level);
+  // A slant even in still air, so rain never reads as straight lines; with the wind, its way.
+  const slant = Math.abs(windEast) < 0.15 ? 0.12 : Math.max(-0.4, Math.min(0.4, windEast * 0.4));
   return (
     <>
       {DROPS.slice(0, count).map((p, i) => (
-        <Drop key={i} kind={kind} p={p} windEast={windEast} width={width} height={height} />
+        <Drop key={i} kind={kind} p={p} slant={slant} windEast={windEast} width={width} top={top} span={span} still={still} />
       ))}
     </>
   );
 }
 
-function Drop({ kind, p, windEast, width, height }: { kind: 'rain' | 'snow'; p: (typeof DROPS)[number]; windEast: number; width: number; height: number }) {
-  const v = useRef(new Animated.Value(0)).current;
+function Drop({ kind, p, slant, windEast, width, top, span, still }: { kind: 'rain' | 'snow'; p: (typeof DROPS)[number]; slant: number; windEast: number; width: number; top: number; span: number; still: boolean }) {
+  const v = useRef(new Animated.Value(p.d)).current;
   const rain = kind === 'rain';
   useEffect(() => {
-    const ms = (rain ? 900 : 9000) * p.t;
+    if (still) {
+      v.setValue(p.d);
+      return;
+    }
+    // Points a second: rain quick, snow slow; nearer ones a little quicker.
+    const speed = (rain ? 520 : 30) * (0.75 + 0.5 * p.z) * p.t;
+    const ms = (span / speed) * 1000;
+    v.setValue(0);
     const fall = Animated.loop(Animated.timing(v, { toValue: 1, duration: ms, easing: Easing.linear, useNativeDriver: true }));
     const t = setTimeout(() => fall.start(), p.d * ms);
     return () => {
       clearTimeout(t);
       fall.stop();
     };
-  }, [rain, p, v]);
-  // Further drops are smaller and fainter.
-  const near = 0.55 + 0.45 * p.z;
-  const len = rain ? 16 * near : 3 + 2.5 * p.z;
-  const drift = windEast * (rain ? 60 : 50) + (rain ? 0 : 14);
+  }, [rain, p, v, span, still]);
+  // Further ones are smaller and fainter.
+  const size = rain ? 6 + 5 * p.z : 2 + 2.5 * p.z;
+  const peak = rain ? 0.18 + 0.22 * p.z : 0.45 + 0.4 * p.z;
+  const dx = rain ? span * Math.tan(slant) : windEast * 30;
+  const sway = rain ? 0 : 5 + 4 * p.z;
   return (
     <Animated.View
       style={{
         position: 'absolute',
-        left: p.x * (width + 40) - 20,
-        top: -len,
-        width: rain ? 1.2 : len,
-        height: len,
-        borderRadius: rain ? 1 : len / 2,
-        backgroundColor: rain ? FALL.rain : FALL.snow,
-        opacity: rain ? near : 0.55 + 0.4 * p.z,
+        left: p.x * (width + 40) - 20 - dx * 0.5,
+        top: top - size,
+        width: rain ? 1 : size,
+        height: size,
+        borderRadius: radius.pill,
+        backgroundColor: rain ? WEATHER.rain : WEATHER.snow,
+        // In out of the clouds, and gone over the lower part of the open sky.
+        opacity: v.interpolate({ inputRange: [0, 0.12, 0.6, 1], outputRange: [0, peak, peak, 0] }),
         transform: [
-          { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, height + len] }) },
-          { translateX: v.interpolate({ inputRange: rain ? [0, 1] : [0, 0.25, 0.5, 0.75, 1], outputRange: rain ? [0, drift] : [0, drift * 0.25 + 6, drift * 0.5, drift * 0.75 - 6, drift] }) },
-          { rotate: rain ? `${-windEast * 14}deg` : '0deg' },
+          { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, span] }) },
+          { translateX: v.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: [0, dx * 0.25 + sway, dx * 0.5, dx * 0.75 - sway, dx] }) },
+          { rotate: `${-slant}rad` },
         ],
       }}
     />
+  );
+}
+
+// Fog over the hills: flat bands (scene units) along the ridges, each drifting its own way.
+const FOG_BANDS = [
+  { y: 212, h: 18, o: 0.5, dx: 18, ms: 30000 },
+  { y: 244, h: 24, o: 0.42, dx: -24, ms: 38000 },
+  { y: 280, h: 30, o: 0.34, dx: 14, ms: 34000 },
+];
+
+/** Fog: a light haze over the whole sky, thickest in flat bands lying over the hills. */
+function Fog({ color, level, width, s, shift, still }: { color: string; level: number; width: number; s: number; shift: number; still: boolean }) {
+  const vs = useRef(FOG_BANDS.map(() => new Animated.Value(0))).current;
+  useEffect(() => {
+    if (still) {
+      vs.forEach((v) => v.setValue(0));
+      return;
+    }
+    const loops = FOG_BANDS.map((b, i) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(vs[i], { toValue: b.dx * s, duration: b.ms, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+          Animated.timing(vs[i], { toValue: 0, duration: b.ms, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        ]),
+      ),
+    );
+    loops.forEach((l) => l.start());
+    return () => loops.forEach((l) => l.stop());
+  }, [still, s, vs]);
+  return (
+    <>
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: color, opacity: 0.12 * level }]} />
+      {FOG_BANDS.map((b, i) => (
+        <Animated.View
+          key={i}
+          style={{
+            position: 'absolute',
+            left: -width * 0.25,
+            top: (b.y + shift - b.h / 2) * s,
+            width: width * 1.5,
+            height: b.h * s,
+            borderRadius: radius.pill,
+            backgroundColor: color,
+            opacity: b.o * level,
+            transform: [{ translateX: vs[i] }],
+          }}
+        />
+      ))}
+    </>
   );
 }
 

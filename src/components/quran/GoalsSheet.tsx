@@ -87,7 +87,7 @@ function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean
               {!done ? (
                 <ListRow
                   title={`I read ${pagesLabel(goal.pages).toLowerCase()}`}
-                  icon="checkmark.circle.fill"
+                  icon="book.fill"
                   accessibilityHint="Ticks off today"
                   onPress={() => {
                     for (let i = readToday; i < goal.pages; i++) countRead(1);
@@ -123,7 +123,7 @@ function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean
               subtitle={khatmLabel(p)}
               selected={goal?.pages === p}
               onPress={() => choose(p)}
-              accessory={goal?.pages === p ? <SymbolView name="checkmark" size={space.lg} weight="semibold" tintColor={t.c.accentText} style={{ width: space.xl, height: space.xl }} /> : <View />}
+              accessory={<View />}
             />
           ))}
         </ListGroup>

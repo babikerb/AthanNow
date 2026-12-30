@@ -283,7 +283,7 @@ export function AyahOfTheDaySheet({ visible, onClose, dark }: { visible: boolean
           />
           <ListRow
             title={copied ? 'Copied' : 'Copy'}
-            icon={copied ? 'checkmark' : 'doc.on.doc.fill'}
+            icon={copied ? 'doc.on.clipboard.fill' : 'doc.on.doc.fill'}
             accessory={<></>}
             accessibilityHint="Copies the Arabic and its meaning"
             onPress={() => {

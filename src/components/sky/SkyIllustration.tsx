@@ -1,9 +1,9 @@
 import React, { memo, useId } from 'react';
-import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 import { lerp, mix, mixStops, smooth, type SkyBlend } from './blend';
 import { litAngle, moonPath, type MoonPhase } from './moon';
-import { INK, SCENES, ScenePeriod, STAR_FIELD } from './palettes';
+import { INK, SCENES, ScenePeriod, STAR_FIELD, WEATHER } from './palettes';
 import type { SkyLight, SkyLights } from './skyStage';
 import type { SkyWeather } from './weather';
 
@@ -84,7 +84,8 @@ const CLOUD_TINT: Record<ScenePeriod, string> = { fajr: '#C7D0E0', sunrise: '#F1
 
 export function cloudLook(period: ScenePeriod, blend?: SkyBlend | null, overcast = 0) {
   const look = (p: ScenePeriod) => ({
-    tint: CLOUD_TINT[p],
+    // Heavier skies carry heavier, greyer clouds.
+    tint: mix(CLOUD_TINT[p], WEATHER.cloudShade, 0.22 * overcast),
     alpha: (p === 'sunrise' ? 0.3 : p === 'isha' || p === 'night' ? 0.62 : 0.42) + 0.22 * overcast,
   });
   const a = look(period);
@@ -93,15 +94,37 @@ export function cloudLook(period: ScenePeriod, blend?: SkyBlend | null, overcast
   return { tint: mix(a.tint, b.tint, blend.colorK), alpha: lerp(a.alpha, b.alpha, blend.colorK) };
 }
 
-/** Full-layout clouds in the open sky (scene units), shared by the drifting layer. */
+// Three depths. Far clouds are small, faint, high and slow; near ones big, solid, lower and quicker,
+// so as they sway the sky reads as deep rather than flat.
+const DEPTHS = [
+  { h: 15, a: 0.55, drift: 16, period: 120000 },
+  { h: 24, a: 0.8, drift: 26, period: 90000 },
+  { h: 34, a: 1, drift: 38, period: 70000 },
+];
+// In the order they gather as the sky clouds over: x (scene units), how far down the cloud band
+// (0 top, 1 bottom), length against height, depth (0 far, 2 near), shape, and which way it sways.
+const CLOUD_SPOTS = [
+  { x: 24, f: 0.45, w: 4.6, z: 1, v: 0, d: 1 },
+  { x: 214, f: 0.92, w: 4.8, z: 2, v: 1, d: -1 },
+  { x: 168, f: 0.04, w: 4.2, z: 0, v: 2, d: 1 },
+  { x: 300, f: 0.36, w: 4.4, z: 0, v: 0, d: -1 },
+  { x: 236, f: 0.2, w: 4.4, z: 1, v: 2, d: 1 },
+  { x: -36, f: 1, w: 5, z: 2, v: 0, d: 1 },
+  { x: 70, f: 0, w: 4, z: 0, v: 1, d: -1 },
+];
+
+/**
+ * Full-layout clouds (scene units), shared by the drifting layer. They keep to the upper part of the
+ * open sky, never down where the next prayer is written.
+ */
 export function cloudSet(zTop: number, zH: number) {
-  return [
-    { x: 18, y: zTop + zH * 0.42, w: 118, h: Math.min(30, zH * 0.3), a: 1, drift: 26, period: 70000 },
-    { x: 232, y: zTop + zH * 0.86, w: 138, h: Math.min(34, zH * 0.34), a: 0.85, drift: -34, period: 90000 },
-    { x: 150, y: zTop + zH * 0.2, w: 64, h: Math.min(16, zH * 0.16), a: 0.6, drift: 40, period: 60000 },
-    { x: 96, y: zTop + zH * 0.68, w: 104, h: Math.min(26, zH * 0.26), a: 0.8, drift: 30, period: 82000 },
-    { x: 288, y: zTop + zH * 0.36, w: 92, h: Math.min(24, zH * 0.24), a: 0.75, drift: -28, period: 76000 },
-  ];
+  const band = zH * 0.62;
+  return CLOUD_SPOTS.map((c) => {
+    const t = DEPTHS[c.z];
+    const h = Math.max(8, Math.min(t.h, zH * 0.22));
+    const top = zTop + h * 1.05;
+    return { x: c.x, y: top + c.f * Math.max(0, band - h * 1.05), w: h * c.w, h, a: t.a, drift: t.drift * c.d, period: t.period, z: c.z, v: c.v };
+  });
 }
 
 export function cloudPath(x: number, y: number, w: number, h: number): string {
@@ -123,14 +146,41 @@ export function cloudPath(x: number, y: number, w: number, h: number): string {
   return `${d} Q${x + w} ${y + h * 0.04} ${x + w - h * 0.25} ${y} Z`;
 }
 
-/** One layered cloud: a shaded back layer, the main body, a bright cap, and a wispy trailing base. */
-export function Cloud({ x, y, w, h, tint, alpha }: { x: number; y: number; w: number; h: number; tint: string; alpha: number }) {
+// Cloud shapes: puffs along a rounded base, as (across, as a share of the length; centre above the
+// base and radius, as shares of the height). No two alike: a heap, a long low bank, a tower.
+const PUFFS: [number, number, number][][] = [
+  [[0.22, 0.42, 0.26], [0.45, 0.55, 0.42], [0.7, 0.45, 0.3], [0.86, 0.3, 0.2]],
+  [[0.16, 0.36, 0.22], [0.36, 0.5, 0.34], [0.57, 0.4, 0.27], [0.76, 0.52, 0.36], [0.92, 0.3, 0.18]],
+  [[0.24, 0.38, 0.24], [0.5, 0.58, 0.4], [0.76, 0.4, 0.26]],
+];
+
+const circle = (cx: number, cy: number, r: number) => `M${cx - r} ${cy} A${r} ${r} 0 1 1 ${cx + r} ${cy} A${r} ${r} 0 1 1 ${cx - r} ${cy} Z`;
+/** A capsule from x0 to x1, its bottom on y, `t` tall. */
+const capsule = (x0: number, x1: number, y: number, t: number) => {
+  const r = t / 2;
+  return `M${x0 + r} ${y - t} H${x1 - r} A${r} ${r} 0 0 1 ${x1 - r} ${y} H${x0 + r} A${r} ${r} 0 0 1 ${x0 + r} ${y - t} Z`;
+};
+
+/** The whole outline as one shape (every part wound the same way), so overlaps never darken. */
+function cloudShape(x: number, y: number, w: number, h: number, v: number, grow = 0) {
+  const base = capsule(x - grow, x + w + grow, y + grow, h * 0.42 + grow * 2);
+  return base + PUFFS[v % PUFFS.length].map(([cx, cy, r]) => circle(x + cx * w, y - cy * h, r * h + grow)).join('');
+}
+
+/**
+ * One cloud in flat layered tones: a faint wider rim that softens its edge, the body, a shaded base
+ * and sunlit tops. (x, y) is the left end of its base; it rises about `h` above it.
+ */
+export function Cloud({ x, y, w, h, tint, alpha, variant = 0 }: { x: number; y: number; w: number; h: number; tint: string; alpha: number; variant?: number }) {
+  const puffs = PUFFS[variant % PUFFS.length];
+  // The two highest puffs catch the light.
+  const tops = [...puffs].sort((a, b) => b[1] + b[2] - (a[1] + a[2])).slice(0, 2);
   return (
     <G>
-      <Path d={cloudPath(x + w * 0.12, y + h * 0.1, w * 0.92, h * 0.72)} fill={tint} opacity={alpha * 0.45} />
-      <Path d={cloudPath(x, y, w, h)} fill={tint} opacity={alpha} />
-      <Path d={cloudPath(x + w * 0.3, y - h * 0.3, w * 0.42, h * 0.62)} fill="#FFFFFF" opacity={alpha * 0.55} />
-      <Ellipse cx={x + w * 0.62} cy={y + h * 0.06} rx={w * 0.62} ry={h * 0.08} fill={tint} opacity={alpha * 0.5} />
+      <Path d={cloudShape(x, y, w, h, variant, h * 0.1)} fill={tint} opacity={alpha * 0.28} />
+      <Path d={cloudShape(x, y, w, h, variant)} fill={tint} opacity={alpha} />
+      <Path d={capsule(x + w * 0.08, x + w * 0.92, y, h * 0.26)} fill={mix(tint, WEATHER.cloudShade, 0.35)} opacity={alpha * 0.4} />
+      <Path d={tops.map(([cx, cy, r]) => circle(x + cx * w - r * h * 0.12, y - cy * h - r * h * 0.2, r * h * 0.62)).join('')} fill={WEATHER.cloudLight} opacity={alpha * 0.42} />
     </G>
   );
 }

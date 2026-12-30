@@ -81,7 +81,7 @@ export interface ListRowProps {
   accessory?: React.ReactNode;
   onPress?: () => void;
   destructive?: boolean;
-  /** Selection state for picker rows (announced by VoiceOver; the visible mark is the accessory). */
+  /** Selection state for picker rows: the chosen row's title in the accent, semibold (no check). */
   selected?: boolean;
   /** Disclosure state for rows that expand in place. */
   expanded?: boolean;
@@ -123,7 +123,7 @@ export function ListRow({ title, subtitle, icon, tile, leading, value, accessory
         accessibilityElementsHidden={!!toggle}
         importantForAccessibility={toggle ? 'no-hide-descendants' : 'auto'}
       >
-        <Text variant="body" color={destructive ? 'danger' : 'text'}>
+        <Text variant="body" color={destructive ? 'danger' : selected ? 'accentText' : 'text'} style={selected ? { fontWeight: '600' } : undefined}>
           {title}
         </Text>
         {subtitle ? (

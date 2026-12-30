@@ -159,16 +159,16 @@ function SkyScene({ period, width, height, clearTop, layout, zone, arc, lights, 
               <>
                 {/* The sky, its sun and moon, stars, clouds and birds, shifting with the phone's tilt. */}
                 <TiltView amount={reduceMotion ? 0 : TILT} style={StyleSheet.absoluteFill}>
-                  <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} arc={own.arc} lights={own.lights} weather={weather} groundLift={groundLift} blend={at} moon={today} part="sky" bodies={!sunShift} bleed={BLEED} />
-                  {sunShift ? (
-                    // The sun and moon alone, so a glide moves this layer on the native side and redraws nothing.
-                    <Animated.View style={[StyleSheet.absoluteFill, shift && { transform: [{ translateX: shift.x }, { translateY: shift.y }] }]}>
-                      <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} arc={own.arc} lights={own.lights} weather={weather} groundLift={groundLift} blend={at} moon={today} part="bodies" bleed={BLEED} />
-                    </Animated.View>
-                  ) : null}
+                  <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} arc={own.arc} lights={own.lights} weather={weather} groundLift={groundLift} blend={at} moon={today} part="sky" bodies={false} bleed={BLEED} />
                   <SkyLife layer="sky" period={l.period} width={width} height={height} clearTop={clearTop ?? 0} groundLift={groundLift ?? 0} zone={zone} blend={at} weather={weather} still={still} />
+                  {/* The sun and moon on a layer of their own over the clouds, so neither is ever lost
+                      behind one (the weather veils them instead); a glide moves this layer on the
+                      native side and redraws nothing. */}
+                  <Animated.View style={[StyleSheet.absoluteFill, shift && { transform: [{ translateX: shift.x }, { translateY: shift.y }] }]}>
+                    <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} arc={own.arc} lights={own.lights} weather={weather} groundLift={groundLift} blend={at} moon={today} part="bodies" bleed={BLEED} />
+                  </Animated.View>
                 </TiltView>
-                {/* The hills and the skyline in front, still, with the weather falling over them. */}
+                {/* The hills and the skyline in front, still, with any fog lying over them. */}
                 <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} groundLift={groundLift} blend={at} moon={today} part="ground" />
                 <SkyLife
                   layer="ground"

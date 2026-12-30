@@ -30,8 +30,16 @@ export function givenWords(words: Word[], start: AyahRef, count: number): boolea
   return words.map((w) => !w.end && w.surah === start.surah && w.ayah === start.ayah && given++ < count);
 }
 
-/** Where the sheikh has reached in a passage being heard (after skip), and from which ayah it began. */
-export type Hearing = { from: number; ayah: number; word: number };
+/** Where the sheikh has reached in a passage being heard (after skip), and from which ayah it began.
+ *  `failed`: the recording couldn't be had or stopped, so the words show and wait for a tap. */
+export type Hearing = { from: number; ayah: number; word: number; failed?: boolean };
+
+/** The passage heard to its end, or shown whole at once (no word timing, or no recording). */
+export const heardAll = (from: number, failed = false): Hearing => ({ from, ayah: Number.MAX_SAFE_INTEGER, word: Number.MAX_SAFE_INTEGER, ...(failed ? { failed } : {}) });
+
+/** After a skipped round's passage: heard to its end, it goes on after a moment; not heard, it
+ *  stays, every word showing, until skip is tapped again. Never on before the voice has finished. */
+export const afterHearing = (said: boolean): 'pause' | 'wait' => (said ? 'pause' : 'wait');
 
 /** Whether a word shows while a passage is heard: every ayah before the one it began on, and from that
  *  one, each word once it has been said. */

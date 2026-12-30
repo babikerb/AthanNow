@@ -1,4 +1,3 @@
-import { SymbolView } from 'expo-symbols';
 import { QuranReader, type ReaderView } from 'quran-reader';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -75,7 +74,6 @@ function ReaderSettingsBody({
   const header = useHeaderScroll();
   const [layoutOpen, setLayoutOpen] = useState(false);
   const layout = LAYOUTS.find((l) => l.id === display.view) ?? LAYOUTS[0];
-  const check = <SymbolView name="checkmark" size={space.lg} weight="semibold" tintColor={t.c.accentText} />;
   // In and out through the app's own ground: it fades over the reader, the settings are there under it,
   // and it fades away (the glass buttons themselves never fade).
   const [shown, setShown] = useState(false);
@@ -203,7 +201,7 @@ function ReaderSettingsBody({
           </>
         ) : null}
       </Animated.ScrollView>
-      {/* The layouts, as Settings makes a choice: in a sheet, the chosen one ticked; it closes on a choice. */}
+      {/* The layouts, as Settings makes a choice: in a sheet, the chosen one in the accent; it closes on a choice. */}
       <Sheet visible={layoutOpen} onClose={() => setLayoutOpen(false)} title="Layout" size="fit">
         <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: insets.bottom + t.spacing.xl }}>
           <ListGroup dividerInset={inset}>
@@ -215,7 +213,7 @@ function ReaderSettingsBody({
                   icon={l.icon}
                   title={l.name}
                   selected={chosen}
-                  accessory={chosen ? check : undefined}
+                  accessory={<></>}
                   onPress={() => {
                     if (!chosen) set({ view: l.id });
                     setLayoutOpen(false);

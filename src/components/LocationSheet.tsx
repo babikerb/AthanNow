@@ -229,7 +229,7 @@ function Row({
     >
       {icon && <SymbolView name={icon} size={space.lg} tintColor={t.c.textSecondary} />}
       <View style={styles.rowText}>
-        <Text variant="body" numberOfLines={1}>
+        <Text variant="body" numberOfLines={1} color={selected ? 'accentText' : 'text'} style={selected ? { fontWeight: '600' } : undefined}>
           {title}
         </Text>
         {!!subtitle && (
@@ -238,7 +238,7 @@ function Row({
           </Text>
         )}
       </View>
-      {busy ? <ActivityIndicator color={t.c.textTertiary} /> : trailing ?? (selected ? <SymbolView name="checkmark" size={space.lg} weight="semibold" tintColor={t.c.accentText} /> : null)}
+      {busy ? <ActivityIndicator color={t.c.textTertiary} /> : trailing ?? null}
     </Pressable>
   );
 }

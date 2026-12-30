@@ -11,7 +11,7 @@ struct ReciterMenuItem: Record {
 }
 
 /// The reciters as the system's own pull-down menu, the same glass as the contents at the top of the
-/// reader: every reciter with their face in a circle beside the name, the chosen one ticked. A clear
+/// reader: every reciter with their face in a circle beside the name, the chosen one marked "Selected". A clear
 /// button laid over the player's reciter; tap and the menu opens from it.
 ///
 /// The faces show together or not at all, as they do everywhere else: until every one is loaded the
@@ -74,9 +74,12 @@ final class ReciterMenuView: ExpoView {
       let face: UIImage? = all ? item.picture.flatMap { ReciterMenuView.faces[$0] } : nil
       let id = item.id
       let chosen = item.chosen
-      return UIAction(title: item.title, image: face, state: chosen ? .on : .off) { [weak self] _ in
+      // No check on the chosen one: it says so in its subtitle instead.
+      let action = UIAction(title: item.title, image: face) { [weak self] _ in
         if !chosen { self?.onChoose(["id": id]) }
       }
+      if chosen { action.subtitle = "Selected" }
+      return action
     }
     button.menu = UIMenu(title: "", children: actions)
   }

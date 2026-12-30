@@ -15,6 +15,9 @@ const WAIT_MS = 6000;
  *  doesn't wait on it every round. */
 const REST_MS = 60000;
 const TICK_MS = 40;
+/** Nothing moving this long after play (the audio session taken from under it as the microphone
+ *  lets go): play is asked for again. */
+const KICK_MS = 700;
 /** The voice is let down over this long where it's cut, so it never clicks off mid-breath. */
 const FADE_MS = 140;
 /** The recordings kept ready: this round's and the next's. */
@@ -59,7 +62,7 @@ export function createTestVoice() {
   };
 
   /** Says a span; whether it was said to its end (false: stopped, or it couldn't be had). */
-  const say = async (reciter: Reciter, surah: number, spanOf: (a: SurahAudio) => Span | null, on: { word?: (n: number) => void; at?: (r: { ayah: number; word: number }) => void; start?: () => void } = {}): Promise<boolean> => {
+  const say = async (reciter: Reciter, surah: number, spanOf: (a: SurahAudio) => Span | null, on: { word?: (n: number) => void; at?: (r: { ayah: number; word: number }) => void; start?: () => void; span?: (s: Span) => void } = {}): Promise<boolean> => {
     stop();
     if (Date.now() < restUntil) return false;
     const gone = () => {
@@ -75,6 +78,7 @@ export function createTestVoice() {
       if (!live()) return false;
       if (!audio) return gone();
       if (!span) return false;
+      on.span?.(span);
       const p = playerFor(audio.url);
       speaking = p;
       while (!p.isLoaded) {
@@ -84,10 +88,12 @@ export function createTestVoice() {
       }
       await p.seekTo(span.from / 1000, 0, 0);
       if (!live()) return false;
-      await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' });
+      const mode = () => setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' });
+      await mode();
       if (!live()) return false;
       p.volume = 1;
       p.play();
+      let kicked = Date.now();
       let said = 0;
       let last = -1;
       let heard = false;
@@ -106,6 +112,12 @@ export function createTestVoice() {
         } else if (Date.now() - moved > WAIT_MS) {
           p.pause();
           return gone();
+        } else if (Date.now() - moved > KICK_MS && Date.now() - kicked > KICK_MS) {
+          // Stalled: the session may have been let go of by the microphone just after play. Again.
+          kicked = Date.now();
+          await mode().catch(() => {});
+          if (!live()) return false;
+          p.play();
         }
         while (said < span.words.length && at >= span.words[said]) {
           on.word?.(++said);
@@ -140,9 +152,10 @@ export function createTestVoice() {
     /** The round's first `count` words, `onWord` as each is said. */
     open: (reciter: Reciter, start: AyahRef, count: number, onWord: (n: number) => void) => say(reciter, start.surah, (a) => openingOf(a, start, count), { word: onWord }),
     /** Ayahs `from` to `to` of a surah whole (a round skipped, heard before it goes); `onAt` as each word
-     *  is said. Whether it was heard to its end. */
-    passage: (reciter: Reciter, surah: number, from: number, to: number, onAt: (r: { ayah: number; word: number }) => void) =>
-      say(reciter, surah, (a) => passageOf(a, from, to), { at: onAt }),
+     *  is said, `onTimed` before it plays: whether there are words to follow (without, the caller shows
+     *  them all at once). Whether it was heard to its end. */
+    passage: (reciter: Reciter, surah: number, from: number, to: number, onAt: (r: { ayah: number; word: number }) => void, onTimed?: (timed: boolean) => void) =>
+      say(reciter, surah, (a) => passageOf(a, from, to), { at: onAt, span: (s) => onTimed?.(s.words.length > 0) }),
     /** The ayah slipped on, as it should be; `onStart` once it's heard. */
     correct: (reciter: Reciter, at: AyahRef, word: number, onStart: () => void) => say(reciter, at.surah, (a) => ayahOf(a, at.ayah, word), { start: onStart }),
     /** The test is over: everything let go. */

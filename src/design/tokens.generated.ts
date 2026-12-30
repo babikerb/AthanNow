@@ -462,6 +462,11 @@ export const paletteTokens = {
     "cardOnDark": "#FFFFFF6B",
     "cardOnLight": "#0E0B165C"
   },
+  "qibla": {
+    "$comment": "The Qibla dial's face: a flat translucent disc inside the ring so the dial stands out on the sky. faceOnNight under light ink (night and dark skies, as the city's glass there), faceOnDay under dark ink (bright skies, as Home's veil there).",
+    "faceOnNight": "#F2EDF624",
+    "faceOnDay": "#FFFFFF5C"
+  },
   "tiles": {
     "$comment": "The settings rows' icon tiles: solid, white glyph on top (the system Settings app's look), in the app's own muted hues.",
     "green": "#4F8562",

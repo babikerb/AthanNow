@@ -32,7 +32,7 @@ export interface SwipeRow {
   /** A leading SF Symbol, in its own colour if given. */
   icon?: SFSymbol;
   iconColor?: string;
-  /** A checkmark at the end (the one chosen). */
+  /** The one chosen: its title in the accent, semibold (no check). */
   checked?: boolean;
   onPress?: () => void;
   /** More actions revealed by the swipe, after delete (a rename). */
@@ -75,14 +75,13 @@ export function SwipeList({ rows, onDelete, deleteLabel = 'Delete', corner = rad
                 <HStack spacing={space.md} modifiers={[padding({ horizontal: space.lg }), frame({ height: rowH(r), maxWidth: Infinity }), backgroundOverlay({ color: t.c.surface1 })]}>
                   {r.icon ? <Image systemName={r.icon} color={r.iconColor ?? t.c.textSecondary} size={type.scale.body.size * s} modifiers={[frame({ width: space.xxl * s })]} /> : null}
                   <VStack alignment="leading" spacing={space.xxs}>
-                    <SwiftText modifiers={[font({ size: type.scale.body.size * s }), foregroundStyle(t.c.text), lineLimit(1)]}>{r.title}</SwiftText>
+                    <SwiftText modifiers={[font({ size: type.scale.body.size * s, weight: r.checked ? 'semibold' : 'regular' }), foregroundStyle(r.checked ? t.c.accentText : t.c.text), lineLimit(1)]}>{r.title}</SwiftText>
                     {r.subtitle ? (
                       <SwiftText modifiers={[font({ size: type.scale.footnote.size * s, weight: 'medium' }), foregroundStyle(t.c.textSecondary), lineLimit(1)]}>{r.subtitle}</SwiftText>
                     ) : null}
                   </VStack>
                   <Spacer />
                   {r.value ? <SwiftText modifiers={[font({ size: type.scale.body.size * s }), foregroundStyle(t.c.textSecondary), lineLimit(1)]}>{r.value}</SwiftText> : null}
-                  {r.checked ? <Image systemName="checkmark" color={t.c.accentText} modifiers={[font({ size: space.lg * s, weight: 'semibold' })]} /> : null}
                 </HStack>
               </Button>
               <SwipeActions.Actions edge="trailing">

@@ -14,7 +14,7 @@ import { Text } from '../../design/Text';
 import { FadeIn, SkeletonGroup, SkeletonLines } from '../../design/Skeleton';
 import { useTheme } from '../../design/theme';
 import { inRange, nextInRange, pageOfAyah, pickRounds, rangeLabel, roundsFor, TOTAL_PAGES, type AyahRef, type TestRange } from '../../quran/ranges';
-import { givenCount, givenWords, heardYet, HINT, isShortAyah, skipAction, type Hearing } from '../../quran/rangeTest';
+import { afterHearing, givenCount, givenWords, heardAll, heardYet, HINT, isShortAyah, skipAction, type Hearing } from '../../quran/rangeTest';
 import { loadHistory } from '../../recitation/follow/history';
 import { noteGoodMoment } from '../../utils/review';
 import { useFollowAlong } from '../../recitation/follow/useFollowAlong';
@@ -51,6 +51,8 @@ function endsThought(surah: number, ayah: number): boolean {
 const RESULT_MS = 2600;
 /** How long a skipped round stays before it goes. */
 const SKIP_MS = 1500;
+/** After skip, the microphone stopped: until it has let go of the audio session (its chime included). */
+const MIC_LET_GO_MS = 400;
 /** After a slip: until the end chime has gone, and the ayah is heard as it should be; then a breath. */
 const CORRECT_AFTER_MS = 1100;
 const CORRECT_REST_MS = 900;
@@ -516,8 +518,9 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   }, [follow.phase.kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Skip, once: the passage heard in the sheikh's voice, from the ayah reached to the round's end, its
-  // words written in as they're said. Again (while it plays, or after): on to the next round. Muted, or
-  // with no recording to be had: the round ends with its words showing, as before.
+  // words written in as they're said (all at once where the timing has no words). Again (while it plays,
+  // or after): on to the next round. Muted: the round ends with its words showing, as before. With no
+  // recording to be had, or one that stops: its words all show, and it waits for skip again.
   const hearingNow = React.useRef(false);
   hearingNow.current = hearing != null;
   const skip = useCallback(async () => {
@@ -542,11 +545,26 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     await follow.stop();
     if (!live()) return;
     if (action === 'end') return void settle(true);
-    const said = await voice.passage(reciterNow.current, round.start.surah, from, round.end.ayah, (r) => live() && setHearing({ from, ayah: r.ayah, word: r.word }));
+    // The microphone lets go of the audio session (after its chime, if one is sounding) before the
+    // sheikh's voice takes it, or the voice is cut off as it starts.
+    await wait(MIC_LET_GO_MS);
+    if (!live()) return;
+    // No word timing for the passage: it all shows at once, as the voice reads it.
+    const said = await voice.passage(
+      reciterNow.current,
+      round.start.surah,
+      from,
+      round.end.ayah,
+      (r) => live() && setHearing({ from, ayah: r.ayah, word: r.word }),
+      (timed) => !timed && live() && setHearing(heardAll(from)),
+    );
     if (!live()) return;
     const result: Result = { kind: 'skipped', slips: 0, peeks: 0 };
+    // Not heard (no recording, or it stopped): every word shows, and it waits for skip again.
+    setHearing(heardAll(from, !said));
+    if (afterHearing(said) === 'wait') return;
     setShowing(result);
-    await wait(said ? RESULT_MS : SKIP_MS);
+    await wait(RESULT_MS);
     if (live()) goOnNow.current(result);
   }, [follow, settle, showing, counting, round, card, goOn, voice]);
 
@@ -554,6 +572,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   const status = (() => {
     if (!rounds.length) return '';
     if (correcting) return 'The ayah you slipped on';
+    if (hearing?.failed && !showing) return "Couldn't play the recitation";
     if (hearing && !showing) return 'Listen';
     if (showing) return resultLabel(showing);
     if (counting != null) return 'Get ready';
@@ -653,7 +672,8 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     const listening = follow.phase.kind === 'listening' && !showing && !hearing && count == null;
     const next = listening ? isShown.findIndex((x) => !x) : -1;
     let here = -1;
-    if (hearing) for (let k = list.length - 1; k >= 0 && here < 0; k--) if (heard[k]) here = k;
+    // Following the sheikh down the page; shown all at once, the page stays where it is.
+    if (hearing && hearing.ayah !== heardAll(0).ayah) for (let k = list.length - 1; k >= 0 && here < 0; k--) if (heard[k]) here = k;
     const laid = (
       <View onLayout={(e) => (layout.current.box = e.nativeEvent.layout.y)} style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', rowGap: t.spacing.sm }}>
         {list.map((first, at) => {
@@ -769,7 +789,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
               return (
                 <ListRow
                   key={i}
-                  icon={!res ? 'circle' : res.kind === 'clean' ? 'checkmark.circle.fill' : res.kind === 'skipped' ? 'forward.end' : 'exclamationmark.circle'}
+                  icon={!res ? 'circle' : res.kind === 'clean' ? 'circle.fill' : res.kind === 'skipped' ? 'forward.end' : 'exclamationmark.circle'}
                   title={placeOf(r)}
                   subtitle={res?.at ? `First slip in ayah ${res.at.ayah}` : undefined}
                   value={res ? resultLabel(res) : ''}

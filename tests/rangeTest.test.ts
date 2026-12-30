@@ -5,8 +5,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { givenCount, givenWords, heardYet, HINT, isShortAyah, skipAction } from '../src/quran/rangeTest';
-import { openingOf, passageOf } from '../src/recitation/testSpans';
+import { afterHearing, givenCount, givenWords, heardAll, heardYet, HINT, isShortAyah, skipAction } from '../src/quran/rangeTest';
+import { openingOf, passageOf, WHOLE_AYAH } from '../src/recitation/testSpans';
 import type { SurahAudio } from '../src/recitation/surahAudio';
 
 // Al-Buruj 3 to 5 as the mushaf prints them: 3 has two words, 4 three, 5 three; each with its end marker.
@@ -93,4 +93,42 @@ test('skip: nothing in the count, listen first, then on', () => {
   assert.equal(skipAction({ ...base, showing: true }), 'next');
   assert.equal(skipAction({ ...base, muted: true }), 'end');
   assert.equal(skipAction({ ...base, inRound: false }), 'none');
+});
+
+test('a passage with no word timing has no words to follow, so it shows at once', () => {
+  const untimed = { ...AUDIO, words: [[], [], [], [], []] } as SurahAudio;
+  const span = passageOf(untimed, 3, 5);
+  assert.ok(span);
+  assert.equal(span.words.length, 0);
+  assert.equal(span.from, 2000);
+  assert.equal(span.to, 6000);
+  // Shown all at once: every word of every ayah of it.
+  const h = heardAll(3);
+  for (const w of BURUJ) assert.ok(heardYet(w, h), `${w.ayah}:${w.pos} hidden`);
+});
+
+test('an ayah without word timing in a timed passage comes whole as it begins', () => {
+  const gap = { ...AUDIO, words: [[0, 300, 600], [1000, 1500], [2000, 2500], [], [4500, 5000, 5500]] } as SurahAudio;
+  const span = passageOf(gap, 3, 5);
+  assert.ok(span);
+  assert.deepEqual(span.refs?.[2], { ayah: 4, word: WHOLE_AYAH });
+  assert.equal(span.words[2], 3000);
+  assert.equal(span.words.length, 6);
+  // Its words in order still: the sheikh's place never steps back.
+  assert.ok(span.words.every((ms, i) => i === 0 || ms >= span.words[i - 1]));
+  const at = span.refs![2];
+  assert.ok(heardYet({ ayah: 4, pos: 3 }, { from: 3, ...at }));
+  assert.ok(!heardYet({ ayah: 5, pos: 1 }, { from: 3, ...at }));
+});
+
+test('a skipped passage never moves on before the voice has finished', () => {
+  assert.equal(afterHearing(true), 'pause');
+  // Not heard (no recording, or it stopped): it waits for skip again, every word showing.
+  assert.equal(afterHearing(false), 'wait');
+  const failed = heardAll(4, true);
+  assert.ok(failed.failed);
+  assert.ok(heardYet({ ayah: 5, pos: 3 }, failed));
+  assert.equal(heardAll(4).failed, undefined);
+  // And while it waits (or plays), skip moves on.
+  assert.equal(skipAction({ counting: false, showing: false, hearing: true, muted: false, inRound: true }), 'next');
 });

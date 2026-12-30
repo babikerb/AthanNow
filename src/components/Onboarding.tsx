@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, findNodeHandle, Linking, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
+import type { SFSymbol } from 'sf-symbols-typescript';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ATHAN_VOICES, athanVoice } from '../config/athanVoices';
@@ -98,12 +99,10 @@ const REDUCED_IN_MS = 200;
 // Today's times lighting up one after another, each rising this far.
 const LIT_STAGGER = 60;
 const LIT_FROM = space.xs;
-// The last screen's checked lines, one after another once the words are in.
+// The last screen's summary lines, one after another once the words are in.
 const CHECKS_AFTER = 160;
 const CHECK_STAGGER = 80;
 const CHECKS_MAX = 5;
-// The compass coming in once the words are there.
-const COMPASS_FROM = 0.94;
 // Before there's a place, the compass waits dimmed.
 const COMPASS_DIM = 0.4;
 // The share of the compass's square its dial fills (the ring is about 72%; the Kaaba rides it).
@@ -113,7 +112,7 @@ const HAPTIC_GAP_MS = 300;
 // The reciters' faces: five to a row, two rows.
 const RECITER_COLS = 5;
 const FACE_MAX = space.giant + space.lg;
-// The welcome's greeting, in the mushaf's face.
+// The welcome's greeting under its headline, in the mushaf's face.
 const GREETING = 'السلام عليكم';
 
 type Notif = 'unknown' | 'undetermined' | 'asking' | 'granted' | 'denied';
@@ -162,8 +161,6 @@ export function Onboarding() {
   glideRef.current = glideMs;
   const [drifted, setDrifted] = useState(false);
   const [now, setNow] = useState(() => new Date());
-  // The compass mounts a frame after the Qibla step's words have arrived.
-  const [compassOn, setCompassOn] = useState(false);
   const [dial, setDial] = useState<CompassStatus | null>(null);
   const [facing, setFacing] = useState(false);
   // Start or Close pressed: the button's glass dissolves as the layer fades.
@@ -179,8 +176,8 @@ export function Onboarding() {
   const checkTy = useRef(Array.from({ length: CHECKS_MAX }, () => new Animated.Value(0))).current;
   const lit = useRef(Array.from({ length: 5 }, () => new Animated.Value(0))).current;
   const litY = useRef(Array.from({ length: 5 }, () => new Animated.Value(LIT_FROM))).current;
-  const cOp = useRef(new Animated.Value(0)).current;
-  const cScale = useRef(new Animated.Value(1)).current;
+  // The compass is simply there with its step; it only fades as the step's words leave.
+  const cOp = useRef(new Animated.Value(1)).current;
   // Leaving: the whole of onboarding fades away over Home, never cut.
   const leave = useRef(new Animated.Value(1)).current;
   const headRef = useRef<View>(null);
@@ -195,7 +192,6 @@ export function Onboarding() {
   const itemStyle = useMemo(() => itemOp.map((v, i) => (reduce ? { opacity: v } : { opacity: v, transform: [{ translateY: itemTy[i] }] })), [reduce, itemOp, itemTy]);
   const checkStyle = useMemo(() => checkOp.map((v, i) => (reduce ? { opacity: v } : { opacity: v, transform: [{ translateY: checkTy[i] }] })), [reduce, checkOp, checkTy]);
   const unlit = useMemo(() => lit.map((v) => v.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })), [lit]);
-  const compassOpacity = useMemo(() => Animated.multiply(op[2], cOp), [op, cOp]);
   const skyScale = useMemo(() => leave.interpolate({ inputRange: [0, 1], outputRange: [1.03, 1] }), [leave]);
 
   /** A haptic, never within HAPTIC_GAP_MS of the last one (it waits out the gap instead). */
@@ -234,10 +230,10 @@ export function Onboarding() {
     setNotif('unknown');
     setDrifted(false);
     setGlideMs(0);
-    setCompassOn(false);
     setEnding(false);
     busy.current = false;
     leave.setValue(1);
+    cOp.setValue(1);
     // What notifications are already allowed, read without asking: the prompt waits for a tap.
     getNotificationPermissionState()
       .then((p) => {
@@ -285,7 +281,7 @@ export function Onboarding() {
 
   // The compass: drawn natively where the build has it, so the heading never passes through
   // JavaScript; the sensor runs only on its step, once there's a place.
-  const compassShown = active && step === 'qibla' && layout === 'instrument' && compassOn && !byKaaba;
+  const compassShown = active && step === 'qibla' && layout === 'instrument' && !byKaaba;
   const compassLive = compassShown && located;
   const qibla = useQibla(location.latitude, location.longitude, compassLive, !location.isManual, hasNativeCompass);
   const qiblaForDial = useMemo(() => ({ ...qibla, hasLocation: qibla.hasLocation && located }), [qibla, located]);
@@ -307,19 +303,6 @@ export function Onboarding() {
       AccessibilityInfo.announceForAccessibility("You're facing the Qibla");
     }
   }, [compassLive, dial?.aligned, qibla.settled, qibla.headingAccuracy, qibla.heading, qibla.qiblaBearing, qibla.toleranceDeg, facing, tap]);
-
-  // The compass coming in: a fade and a small spring up to full size.
-  useEffect(() => {
-    if (!compassShown) return;
-    cOp.setValue(0);
-    cScale.setValue(reduce ? 1 : COMPASS_FROM);
-    const runs = [Animated.timing(cOp, { toValue: 1, duration: t.motion.duration.emphasis, easing: Easing.out(Easing.cubic), useNativeDriver: true })];
-    if (!reduce) runs.push(Animated.spring(cScale, { toValue: 1, ...t.motion.spring.gentle, useNativeDriver: true }));
-    const run = Animated.parallel(runs);
-    run.start();
-    return () => run.stop();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compassShown]);
 
   // Today's times where the user is, with their method and Asr.
   const tz = location.timezone;
@@ -514,11 +497,9 @@ export function Onboarding() {
     }
   };
 
-  const arrived = (to: Step) => {
+  const arrived = (_to: Step) => {
     busy.current = false;
     focusHeadline();
-    // The compass only once the words are in, a frame later, so it never lands in their entrance.
-    if (to === 'qibla') requestAnimationFrame(() => setCompassOn(true));
   };
 
   // The first words come in once the screen is laid out, with the moon drifting up once.
@@ -547,8 +528,11 @@ export function Onboarding() {
     const ease = Easing.in(Easing.cubic);
     const outs = op.map((v) => Animated.timing(v, { toValue: 0, duration: reduce ? REDUCED_OUT_MS : LEAVE_MS, easing: ease, useNativeDriver: true }));
     const lifts = reduce ? [] : ty.map((v) => Animated.timing(v, { toValue: -LEAVE_BY * d, duration: LEAVE_MS, easing: ease, useNativeDriver: true }));
-    Animated.parallel([...outs, ...lifts]).start(() => {
-      setCompassOn(false);
+    // Leaving the Qibla, the compass goes with the words; it never fades in.
+    const compassOut = step === 'qibla' ? [Animated.timing(cOp, { toValue: 0, duration: reduce ? REDUCED_OUT_MS : LEAVE_MS, easing: ease, useNativeDriver: true })] : [];
+    Animated.parallel([...outs, ...lifts, ...compassOut]).start(() => {
+      // Full at once for the next time it shows.
+      cOp.setValue(1);
       setIndex(to);
       arrive(d, STEPS[to], () => arrived(STEPS[to]));
     });
@@ -658,9 +642,9 @@ export function Onboarding() {
 
   switch (step) {
     case 'welcome':
-      heads = { only: 'Every prayer,\non time.' };
-      headlineLabel = 'Every prayer, on time.';
-      lines = { only: 'Times, Qibla and Quran. No ads, no account, nothing leaves your phone.' };
+      heads = { only: 'Salam.' };
+      headlineLabel = 'Salam.';
+      lines = { only: 'Prayer times with the athan, the Qibla, and the Quran to read, hear and memorize.' };
       primary = { label: 'Get started', onPress: next };
       if (mode === 'replay') secondary = { label: 'Close', onPress: () => end(false) };
       break;
@@ -713,7 +697,6 @@ export function Onboarding() {
           onPress={() => chooseAsr(m)}
           tone={tone}
           veil={veil}
-          accent={accent}
           compact={compact}
         />
       );
@@ -727,10 +710,10 @@ export function Onboarding() {
     }
 
     case 'athan': {
-      heads = { ask: 'Never miss\na prayer.', on: "You'll hear\nevery athan." };
+      heads = { ask: 'Hear the athan.', on: 'The athan is on.' };
       head = notif === 'granted' ? 'on' : 'ask';
-      headlineLabel = notif === 'granted' ? "You'll hear every athan." : 'Never miss a prayer.';
-      lines = { ask: 'The athan at each prayer, even with the app closed.', off: 'Notifications are off. You can turn them on in Settings.' };
+      headlineLabel = heads[head];
+      lines = { ask: 'At every prayer time, even when the app is closed.', off: 'Notifications are off. You can turn them on in Settings.' };
       line = notif === 'denied' ? 'off' : 'ask';
       const five = (times?.listRows ?? []).filter((r) => r.id !== 'sunrise').slice(0, 5);
       // Today's five times on the sunset, lighting up one by one once the athan is on.
@@ -801,7 +784,20 @@ export function Onboarding() {
       };
       object = (
         <View accessibilityRole="radiogroup" style={{ gap: space.xs }}>
-          <ChoiceRow title="Notification only" detail="No sound" selected={selectedSound === 'silent'} onPress={() => chooseSound('silent')} tone={tone} veil={veil} accent={accent} compact={compact} />
+          <ChoiceRow
+            title="Notification only"
+            detail="No sound"
+            leading={
+              <View style={styles.play}>
+                <SymbolView name="bell.fill" size={glyph} tintColor={tone.text} style={styles.playGlyph} />
+              </View>
+            }
+            selected={selectedSound === 'silent'}
+            onPress={() => chooseSound('silent')}
+            tone={tone}
+            veil={veil}
+            compact={compact}
+          />
           {voices.map((v) => (
             <ChoiceRow
               key={v.id}
@@ -813,7 +809,6 @@ export function Onboarding() {
               onPress={() => chooseSound(v.id)}
               tone={tone}
               veil={veil}
-              accent={accent}
               hint="Selects it and plays a preview"
               compact={compact}
             />
@@ -885,19 +880,19 @@ export function Onboarding() {
   const words = (
     <>
       <Animated.View style={group[0]}>
+        <View ref={headRef} accessible accessibilityRole="header" accessibilityLabel={headlineLabel}>
+          <SwapLine key={`${step}-head`} lines={heads} current={head} color={tone.text} variant={headVariant} maxFontSizeMultiplier={headMax} />
+        </View>
         {step === 'welcome' ? (
           <Text
             variant="body"
             accessibilityLabel="As-salamu alaykum"
             maxFontSizeMultiplier={SCALE.body}
-            style={[arabicStyle('ayah'), styles.greeting, { color: tone.secondary, marginBottom: space.sm }]}
+            style={[arabicStyle('ayah'), styles.greeting, { color: tone.secondary, marginTop: space.xs }]}
           >
             {GREETING}
           </Text>
         ) : null}
-        <View ref={headRef} accessible accessibilityRole="header" accessibilityLabel={headlineLabel}>
-          <SwapLine key={`${step}-head`} lines={heads} current={head} color={tone.text} variant={headVariant} maxFontSizeMultiplier={headMax} />
-        </View>
       </Animated.View>
       {lines ? (
         <Animated.View style={[group[1], { marginTop: headGap }]}>
@@ -914,19 +909,17 @@ export function Onboarding() {
     const name = times ? prayerLabel(times.nextPrayer.toLowerCase(), at, tz) : null;
     const isNow = !!at && at.getTime() <= now.getTime();
     const left = at ? (isNow ? 'Now' : `in ${countdown(now, at)}`) : null;
-    const checked = [
-      located ? `Times for ${location.city}` : 'Times for Makkah until you choose your city',
-      `Asr at the ${settings.asrMadhab === 'Hanafi' ? 'later' : 'earlier'} time`,
+    // What was set, each line led by its topic's glyph (never a check).
+    const summary: ({ icon: SFSymbol; text: string } | null)[] = [
+      { icon: 'clock', text: located ? `Times for ${location.city}` : 'Times for Makkah until you choose your city' },
+      { icon: 'sun.max', text: `Asr at the ${settings.asrMadhab === 'Hanafi' ? 'later' : 'earlier'} time` },
       notif === 'granted'
-        ? settings.notifications.athanSound
-          ? `Athan from ${voice.region ?? voice.name} at every prayer`
-          : 'A notification at every prayer'
-        : 'Athan off. Turn it on anytime.',
-      reciter ? `The Quran recited by ${getReciter(reciter.id).name}` : null,
-      located && !byKaaba ? `The Qibla from ${location.city}` : null,
-    ]
-      .filter((c): c is string => !!c)
-      .slice(0, CHECKS_MAX);
+        ? { icon: 'bell', text: settings.notifications.athanSound ? `Athan from ${voice.region ?? voice.name} at every prayer` : 'A notification at every prayer' }
+        : { icon: 'bell.slash', text: 'Athan off for now. Turn it on in Settings.' },
+      reciter ? { icon: 'book', text: `The Quran recited by ${getReciter(reciter.id).name}` } : null,
+      located && !byKaaba ? { icon: 'location.north', text: `The Qibla from ${location.city}` } : null,
+    ];
+    const checked = summary.filter((c): c is { icon: SFSymbol; text: string } => !!c).slice(0, CHECKS_MAX);
     const checksH = checked.length * lineOf('subhead') * Math.min(fontScale, SCALE.footnote) + (checked.length - 1) * t.spacing.sm;
     const heroLatest = height - footerH - t.spacing.lg - checksH - t.spacing.xl - heroH;
     const heroTop = Math.min(homeSky?.zone?.bottom ?? chromeH + (hillsTop - chromeH) * 0.45, heroLatest);
@@ -947,10 +940,10 @@ export function Onboarding() {
         </Animated.View>
         <View style={{ marginTop: t.spacing.xl, gap: t.spacing.sm }}>
           {checked.map((c, i) => (
-            <Animated.View key={i} style={[styles.check, { gap: t.spacing.sm }, checkStyle[i]]} accessible accessibilityLabel={c}>
-              <SymbolView name="checkmark" size={tick} weight="semibold" tintColor={tone.text} style={styles.checkGlyph} />
+            <Animated.View key={i} style={[styles.check, { gap: t.spacing.sm }, checkStyle[i]]} accessible accessibilityLabel={c.text}>
+              <SymbolView name={c.icon} size={tick} tintColor={tone.secondary} style={styles.checkGlyph} />
               <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={SCALE.footnote} style={[styles.flex, { color: tone.secondary }]}>
-                {c}
+                {c.text}
               </Text>
             </Animated.View>
           ))}
@@ -1000,7 +993,7 @@ export function Onboarding() {
       {compassShown && side > 0 ? (
         <Animated.View
           pointerEvents="none"
-          style={[styles.compass, { top: compassTop, left: (width - side) / 2, width: side, height: side, opacity: compassOpacity, transform: [{ scale: cScale }] }]}
+          style={[styles.compass, { top: compassTop, left: (width - side) / 2, width: side, height: side, opacity: cOp }]}
         >
           <View style={{ opacity: located ? 1 : COMPASS_DIM }}>
             <QiblaCompass qibla={qiblaForDial} size={side} ink={ink} face={face0} active={compassLive} onStatus={setDial} compact={side < QIBLA_COMPACT_BELOW} />

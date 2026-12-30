@@ -16,13 +16,14 @@ final class QiblaCompassProps: ExpoSwiftUI.ViewProps {
   /// Bumped by "Try again": starts the compass afresh.
   @Field var restartNonce: Int = 0
   /// The sky's tone, as #RRGGBB or #RRGGBBAA (from the sky palettes): text for the needle, notch, N
-  /// and the Kaaba; secondary for the marks and E S W; hairline for the glass; rim for the ring.
+  /// and the Kaaba's badge; secondary for the marks and E S W; hairline for the dial's face (a flat
+  /// translucent disc inside the ring); rim for the ring.
   @Field var textHex: String = "#FFFFFF"
   @Field var secondaryHex: String = "#FFFFFF"
   @Field var hairlineHex: String = "#FFFFFF"
   @Field var rimHex: String = "#FFFFFF"
   @Field var accentHex: String = "#FFFFFF"
-  /// The sky behind the middle of the dial: the small disc the Kaaba rides on.
+  /// The sky where the Kaaba rides the ring: the Kaaba is cut in it on its solid badge.
   @Field var faceHex: String = "#100F22"
   /// The letters' size (from the type scale), for a 324 point dial; scaled with it.
   @Field var subheadSize: Double = 15
@@ -155,8 +156,8 @@ final class CompassHeading: NSObject, ObservableObject, CLLocationManagerDelegat
   }
 }
 
-/// The Qibla compass: a faint glass dial on the sky that turns with the phone, eight short marks and
-/// N E S W kept upright, the Kaaba riding the ring at the Qibla's bearing, and the phone's needle fixed
+/// The Qibla compass: a flat translucent face on the sky that turns with the phone, N E S W kept
+/// upright and four short marks on one circle, the Kaaba riding the ring at the Qibla's bearing, and the phone's needle fixed
 /// pointing up under a small notch. Facing the Qibla, the ring fills with the accent from the notch
 /// both ways at once, the needle and the Kaaba take it too, and there is one firm tap.
 struct QiblaCompassView: ExpoSwiftUI.View {
@@ -253,7 +254,7 @@ struct QiblaCompassView: ExpoSwiftUI.View {
     let filled: CGFloat = (aligned || reduceMotion) ? 0.5 : 0
 
     ZStack {
-      // The glass: a faint wash of the sky's text tone, and one ring.
+      // The dial's face: a flat translucent disc in the sky's veil, so the dial reads on any sky, and one ring.
       Circle()
         .fill(wash)
         .frame(width: ringR * 2, height: ringR * 2)
@@ -297,14 +298,24 @@ struct QiblaCompassView: ExpoSwiftUI.View {
     .animation(fade, value: calibrating)
   }
 
-  /// The turning part, drawn north-up: eight short marks inside the ring (longer at the cardinals),
-  /// N E S W kept upright, and the Kaaba on a small disc of the sky riding the ring at the Qibla.
+  /// The radius every mark is centred on, inside the ring: the four short marks and N E S W share it,
+  /// so the letters stand where the cardinal marks would, one even circle with nothing beside anything.
+  private static let markInset: CGFloat = 16
+
+  /// The turning part, drawn north-up: N E S W kept upright and four short marks between them, all
+  /// centred on one circle inside the ring, and the Kaaba on a solid badge riding the ring at the Qibla.
   @ViewBuilder
   private func rose(k: CGFloat, ringR: CGFloat) -> some View {
     let size = 300 * k
     let text = Color(hexString: props.textHex)
     let secondary = Color(hexString: props.secondaryHex)
     let accent = Color(hexString: props.accentHex)
+    let markR = ringR - Self.markInset * k
+    // The badge is solid in the ink (the accent when facing) with the Kaaba cut in the sky's colour,
+    // so it reads on the dial's face and on the sky alike. With no sky colour, the Kaaba alone.
+    let solid = Self.alpha(props.faceHex) > 0
+    let badge = solid ? (aligned ? accent : text) : Color.clear
+    let glyph = solid ? Color(hexString: props.faceHex) : (aligned ? accent : text)
 
     ZStack {
       Canvas { ctx, canvas in
@@ -313,33 +324,36 @@ struct QiblaCompassView: ExpoSwiftUI.View {
           let a = CGFloat(deg - 90) * .pi / 180
           return CGPoint(x: c.x + cos(a) * rad, y: c.y + sin(a) * rad)
         }
-        for i in 0..<8 {
-          let deg = Double(i * 45)
-          let cardinal = i % 2 == 0
+        for i in 0..<4 {
+          let deg = Double(i * 90 + 45)
           var p = Path()
-          p.move(to: at(deg, ringR - (cardinal ? 17 : 12) * k))
-          p.addLine(to: at(deg, ringR - 6 * k))
-          ctx.stroke(p, with: .color(secondary), style: StrokeStyle(lineWidth: (cardinal ? 2 : 1.5) * k, lineCap: .round))
+          p.move(to: at(deg, markR - 3 * k))
+          p.addLine(to: at(deg, markR + 3 * k))
+          ctx.stroke(p, with: .color(secondary), style: StrokeStyle(lineWidth: 1.5 * k, lineCap: .round))
         }
       }
       .frame(width: size, height: size)
 
+      // Each letter is centred in a fixed square at the rose's centre, pushed out along its own
+      // bearing, then turned back upright: its centre always sits on the mark circle at its bearing.
       ForEach(Self.cardinals) { (m: Mark) in
         Text(m.label)
           .font(.system(size: props.subheadSize * k, weight: m.label == "N" ? .bold : .semibold))
           .foregroundStyle(m.label == "N" ? text : secondary)
           .fixedSize()
+          .frame(width: 24 * k, height: 24 * k, alignment: .center)
           .rotationEffect(.degrees(shown - m.deg)) // stays upright as the dial turns
-          .offset(y: -(ringR - 30 * k))
+          .offset(y: -markR)
           .rotationEffect(.degrees(m.deg))
+          .opacity(hidesUnderKaaba(m.deg) ? 0 : 1)
       }
 
       if props.hasLocation {
         ZStack {
-          Circle().fill(Color(hexString: props.faceHex))
+          Circle().fill(badge)
           kaaba
             .frame(width: 15 * k, height: 15 * k)
-            .foregroundStyle(aligned ? accent : text)
+            .foregroundStyle(glyph)
         }
         .frame(width: 30 * k, height: 30 * k)
         .rotationEffect(.degrees(shown - props.qiblaBearing))
@@ -348,6 +362,19 @@ struct QiblaCompassView: ExpoSwiftUI.View {
       }
     }
     .frame(width: size, height: size)
+  }
+
+  /// A letter the Kaaba's badge sits on is left out, so the two never draw over each other.
+  private func hidesUnderKaaba(_ deg: Double) -> Bool {
+    props.hasLocation && abs(CompassHeading.turn(from: deg, to: props.qiblaBearing)) < 14
+  }
+
+  /// The opacity of "#RRGGBB" (1) or "#RRGGBBAA"; 0 if it doesn't parse.
+  private static func alpha(_ hex: String) -> Double {
+    let s = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+    if s.count == 6, UInt64(s, radix: 16) != nil { return 1 }
+    guard s.count == 8, let v = UInt64(s, radix: 16) else { return 0 }
+    return Double(v & 0xFF) / 255
   }
 
   @ViewBuilder

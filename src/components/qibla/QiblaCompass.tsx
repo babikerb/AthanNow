@@ -7,10 +7,11 @@
  * display's own rate, with its own tap and VoiceOver announcement on facing the Qibla). Builds from
  * before it get the JavaScript dial, turned on the native driver by `qibla.headingAnim`.
  *
- * The look: one quiet ring on the sky in the sky's track tone, eight marks, N E S W kept upright, the
- * Kaaba riding the ring at the Qibla's bearing, the phone's needle fixed pointing up. Facing the
- * Qibla, the ring fills with the accent and the needle and the Kaaba take it too. No filled disc,
- * no outline round a surface, no glow.
+ * The look: a flat translucent face (`dialFace(ink)`, from the palette) inside one ring in the sky's
+ * track tone, so the dial stands out on night and day skies alike; N E S W kept upright and four
+ * short marks between them, all centred on one circle inside the ring; the Kaaba on a solid badge in
+ * the ink riding the ring at the Qibla's bearing; the phone's needle fixed pointing up. Facing the
+ * Qibla, the ring fills with the accent and the needle and the badge take it too. No shadow, no glow.
  *
  * Props
  *   qibla         Required. What `useQibla()` returns (or these fields of it): headingAnim, heading,
@@ -21,8 +22,9 @@
  *                 The ring itself is about 72% of it.
  *   ink           The colours, as CSS strings: { text, secondary, tertiary, track, hairline, accent }.
  *                 Default the light sky tone. `qiblaInk(tone, highContrast)` gives the sky's own.
- *   face          The colour behind the Kaaba where it sits on the ring (the sky there), so the ring
- *                 is cut under it. Default clear. `skyFace(period, y, blend)` samples the full sky.
+ *   face          The sky's colour where the Kaaba rides the ring: the Kaaba is cut in it on its solid
+ *                 badge. Default clear (then the Kaaba is drawn alone, in the ink, with no badge).
+ *                 `skyFace(period, y, blend)` samples the full sky.
  *   active        The compass runs (sensor on). Default true. Turn it off when the screen is away.
  *   aligned       Facing the Qibla, for the JavaScript dial's lock. Default: qibla.isAligned at the
  *                 compass's best accuracy while active. (The native dial works this out itself.)
@@ -31,22 +33,22 @@
  *   restartNonce  Bump it to start the native compass afresh ("Try again"). Default 0.
  *   onStatus      What the native dial reports when it changes: { available, stalled, settled,
  *                 accuracy, heading, aligned }. Never called by the JavaScript dial.
- *   compact       A lighter dial for small sizes: the JavaScript dial drops its fine ticks. The
- *                 native dial is the same either way. Neither dial shows a degree anywhere.
+ *   compact       Kept for callers; both dials now draw the same four marks at any size. Neither
+ *                 dial shows a degree anywhere.
  *   style         For the square's own box (margins, position).
  *
- * Also exported: `hasNativeCompass`, `CompassStatus`, `QiblaInk`, `qiblaInk()`, `skyFace()`,
+ * Also exported: `hasNativeCompass`, `CompassStatus`, `QiblaInk`, `qiblaInk()`, `dialFace()`, `skyFace()`,
  * `QIBLA_COMPASS_SIZE`, `qiblaRingRadius(size)`.
  */
 import { hasNativeCompass, QiblaCompass as NativeQiblaCompass, type CompassStatus } from 'qibla-compass';
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, Image, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useTheme } from '../../design/theme';
 import type { QiblaData } from '../../hooks/useQibla';
 import { mix, mixStops, type SkyBlend } from '../sky/blend';
 import { SCENES, SKY_TONES, SKY_TONES_STRONG, type ScenePeriod, type SkyTone } from '../sky/palettes';
-import { textStyle, type as typeScale } from '../../theme/theme';
+import { palette, textStyle, type as typeScale } from '../../theme/theme';
 
 export { hasNativeCompass, type CompassStatus };
 
@@ -56,6 +58,19 @@ export type QiblaInk = { text: string; secondary: string; tertiary: string; trac
 /** The sky's tone for text on it, as the dial's ink; the strong one under Increase Contrast. */
 export function qiblaInk(tone: SkyTone, highContrast = false): QiblaInk {
   return (highContrast ? SKY_TONES_STRONG : SKY_TONES)[tone];
+}
+
+/** Light ink (a night or dark sky) or dark ink (a bright one), from the ink's own text colour. */
+function isLightInk(ink: QiblaInk): boolean {
+  const m = toHex(ink.text).match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i);
+  if (!m) return true;
+  const [r, g, b] = [m[1], m[2], m[3]].map((h) => parseInt(h, 16));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 128;
+}
+
+/** The dial's face for this ink: a flat translucent disc that reads on the sky behind it. */
+export function dialFace(ink: QiblaInk): string {
+  return isLightInk(ink) ? palette.qibla.faceOnNight : palette.qibla.faceOnDay;
 }
 
 /** The full-screen sky's colour at `y` (0 top, 1 bottom) for a period, part-way to the next if it's turning. */
@@ -96,13 +111,15 @@ const RING_R = R * 0.78;
 const LINE = 2;
 const KAABA_SIZE = 16;
 const KAABA_BOX = 30;
-const MARK_BOX = { w: 34, h: 22 };
+const MARK_BOX = 24;
+/** The circle every mark is centred on, this far inside the ring: N E S W and the four short marks share it. */
+const MARK_R = RING_R - 16;
 const NEEDLE = { w: 14, h: 72 };
 
-// Fine ticks every 5 degrees (full dial), or the eight marks alone (compact).
-const TICKS = Array.from({ length: 72 }, (_, i) => i * 5);
-const TICKS_COMPACT = Array.from({ length: 8 }, (_, i) => i * 45);
-// Labelled marks: the letters at the cardinals, as the native dial (no degree numbers).
+// Four short marks between the letters, as the native dial.
+const TICKS = [45, 135, 225, 315];
+const TICK_H = 6;
+// Labelled marks: the letters stand at the cardinals, where their marks would be (no degree numbers).
 const MARKS = [
   { deg: 0, label: 'N' },
   { deg: 90, label: 'E' },
@@ -131,7 +148,6 @@ const Rose = React.memo(function Rose({
   under,
   ink,
   face,
-  compact,
 }: {
   headingAnim: Animated.Value;
   qiblaBearing: number;
@@ -140,7 +156,6 @@ const Rose = React.memo(function Rose({
   under: Animated.AnimatedInterpolation<number>;
   ink: QiblaInk;
   face: string;
-  compact: boolean;
 }) {
   const marks = MARKS;
   const dialSpin = useMemo(() => toDeg(headingAnim), [headingAnim]);
@@ -149,49 +164,43 @@ const Rose = React.memo(function Rose({
   const kaabaUpright = useMemo(() => toDeg(Animated.subtract(new Animated.Value(-qiblaBearing), headingAnim)), [qiblaBearing, headingAnim]);
   const ticks = useMemo(
     () =>
-      (compact ? TICKS_COMPACT : TICKS).map((deg) => {
-        const isCard = deg % 90 === 0;
-        const isMajor = deg % 45 === 0;
-        const h = isCard ? 11 : isMajor ? 7 : 4;
-        const w = isCard ? LINE : 1.5;
-        const bg = isCard || isMajor ? ink.secondary : ink.hairline;
-        return (
-          <View
-            key={deg}
-            style={{
-              position: 'absolute',
-              width: w,
-              height: h,
-              borderRadius: w / 2,
-              backgroundColor: bg,
-              top: R - h / 2,
-              left: R - w / 2,
-              transform: [{ rotate: `${deg}deg` }, { translateY: -(RING_R - 6 - h / 2) }],
-            }}
-          />
-        );
-      }),
-    [compact, ink],
+      TICKS.map((deg) => (
+        <View
+          key={deg}
+          style={{
+            position: 'absolute',
+            width: 1.5,
+            height: TICK_H,
+            borderRadius: 0.75,
+            backgroundColor: ink.secondary,
+            top: R - TICK_H / 2,
+            left: R - 0.75,
+            transform: [{ rotate: `${deg}deg` }, { translateY: -MARK_R }],
+          }}
+        />
+      )),
+    [ink],
   );
 
   return (
     <Animated.View style={[styles.fill, { transform: [{ rotate: dialSpin }] }]}>
       {ticks}
 
-      {/* A mark the Kaaba sits on is left out, so the two never draw over each other. */}
+      {/* Each letter is centred in a square at the dial's centre, pushed out along its bearing to the
+          mark circle and turned back upright. A letter the Kaaba sits on is left out. */}
       {marks.map((m, i) =>
         hasLocation && Math.abs(((((m.deg - qiblaBearing) % 360) + 540) % 360) - 180) < 14 ? null : (
           <View
             key={m.deg}
             style={{
               position: 'absolute',
-              width: MARK_BOX.w,
-              height: MARK_BOX.h,
-              top: R - MARK_BOX.h / 2,
-              left: R - MARK_BOX.w / 2,
+              width: MARK_BOX,
+              height: MARK_BOX,
+              top: R - MARK_BOX / 2,
+              left: R - MARK_BOX / 2,
               alignItems: 'center',
               justifyContent: 'center',
-              transform: [{ rotate: `${m.deg}deg` }, { translateY: -(RING_R - 30) }],
+              transform: [{ rotate: `${m.deg}deg` }, { translateY: -MARK_R }],
             }}
           >
             <Animated.Text
@@ -208,7 +217,8 @@ const Rose = React.memo(function Rose({
         ),
       )}
 
-      {/* The Kaaba riding the ring at the Qibla's bearing, on a small disc of the sky so the ring stops under it. */}
+      {/* The Kaaba riding the ring at the Qibla's bearing, cut in the sky's colour on a solid badge in
+          the ink (the accent when facing), so it reads on the face and the sky alike. */}
       {hasLocation && (
         <View
           style={{
@@ -222,10 +232,18 @@ const Rose = React.memo(function Rose({
             transform: [{ rotate: `${qiblaBearing}deg` }, { translateY: -RING_R }],
           }}
         >
-          <Animated.View style={[styles.kaabaBox, { backgroundColor: face, transform: [{ rotate: kaabaUpright }] }]}>
-            <Animated.Image source={KAABA} style={[styles.kaaba, { tintColor: ink.text, opacity: under }]} />
-            <Animated.Image source={KAABA} style={[styles.kaaba, styles.kaabaLocked, { tintColor: ink.accent, opacity: lock }]} />
-          </Animated.View>
+          {face === CLEAR ? (
+            <Animated.View style={[styles.kaabaBox, { transform: [{ rotate: kaabaUpright }] }]}>
+              <Animated.Image source={KAABA} style={[styles.kaaba, { tintColor: ink.text, opacity: under }]} />
+              <Animated.Image source={KAABA} style={[styles.kaaba, styles.kaabaLocked, { tintColor: ink.accent, opacity: lock }]} />
+            </Animated.View>
+          ) : (
+            <Animated.View style={[styles.kaabaBox, { transform: [{ rotate: kaabaUpright }] }]}>
+              <Animated.View style={[styles.kaabaBadge, { backgroundColor: ink.text, opacity: under }]} />
+              <Animated.View style={[styles.kaabaBadge, { backgroundColor: ink.accent, opacity: lock }]} />
+              <Image source={KAABA} style={[styles.kaaba, { tintColor: face }]} />
+            </Animated.View>
+          )}
         </View>
       )}
     </Animated.View>
@@ -240,7 +258,6 @@ function JsCompass({
   unavailable,
   ink,
   face,
-  compact,
 }: {
   qibla: QiblaCompassProps['qibla'];
   aligned: boolean;
@@ -248,7 +265,6 @@ function JsCompass({
   unavailable: boolean;
   ink: QiblaInk;
   face: string;
-  compact: boolean;
 }) {
   // One warm moment: the accent appears only when facing the Qibla, earned with a short native-driver
   // crossfade (ring, notch, needle, Kaaba) instead of an instant swap.
@@ -273,11 +289,11 @@ function JsCompass({
   return (
     <View style={styles.square} accessible accessibilityRole="image" accessibilityLabel="Qibla compass" accessibilityValue={{ text: a11yLabel }}>
       <View style={styles.dial}>
-        {/* One ring in the track tone; facing the Qibla, an accent ring of the same width fades in over it. */}
-        <View style={[styles.ring, { borderColor: ink.track }]} />
+        {/* The face, then one ring in the track tone; facing the Qibla, an accent ring of the same width fades in over it. */}
+        <View style={[styles.ring, { borderColor: ink.track, backgroundColor: dialFace(ink) }]} />
         <Animated.View style={[styles.ring, { borderColor: ink.accent, opacity: lock }]} />
 
-        <Rose headingAnim={qibla.headingAnim} qiblaBearing={qiblaBearing} hasLocation={hasLocation} lock={lock} under={under} ink={ink} face={face} compact={compact} />
+        <Rose headingAnim={qibla.headingAnim} qiblaBearing={qiblaBearing} hasLocation={hasLocation} lock={lock} under={under} ink={ink} face={face} />
 
         {/* Where the phone points: a notch outside the ring, fixed at the top. */}
         <Animated.View style={[styles.notch, { borderTopColor: ink.text, opacity: under }]} />
@@ -319,10 +335,12 @@ export function QiblaCompass({
   unavailable = false,
   restartNonce = 0,
   onStatus,
-  compact = false,
   style,
 }: QiblaCompassProps) {
-  const hex = useMemo(() => ({ text: toHex(ink.text), secondary: toHex(ink.secondary), track: toHex(ink.track), accent: toHex(ink.accent) }), [ink]);
+  const hex = useMemo(
+    () => ({ text: toHex(ink.text), secondary: toHex(ink.secondary), track: toHex(ink.track), accent: toHex(ink.accent), face: toHex(dialFace(ink)) }),
+    [ink],
+  );
 
   if (hasNativeCompass) {
     return (
@@ -337,8 +355,8 @@ export function QiblaCompass({
         restartNonce={restartNonce}
         textHex={hex.text}
         secondaryHex={hex.secondary}
-        // No glass inside the ring: the dial is the ring alone on the sky.
-        hairlineHex={CLEAR}
+        // The dial's face: a flat translucent disc inside the ring.
+        hairlineHex={hex.face}
         rimHex={hex.track}
         accentHex={hex.accent}
         faceHex={face === CLEAR ? CLEAR : toHex(face)}
@@ -353,7 +371,7 @@ export function QiblaCompass({
   return (
     <View style={[{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }, style]}>
       <View style={{ transform: [{ scale: size / QIBLA_COMPASS_SIZE }] }}>
-        <JsCompass qibla={qibla} aligned={facing} calibrating={calibrating} unavailable={unavailable} ink={ink} face={face} compact={compact} />
+        <JsCompass qibla={qibla} aligned={facing} calibrating={calibrating} unavailable={unavailable} ink={ink} face={face} />
       </View>
     </View>
   );
@@ -379,6 +397,7 @@ const styles = StyleSheet.create({
   needle: { width: NEEDLE.w, height: NEEDLE.h, borderRadius: NEEDLE.w / 2 },
   markLetter: { ...textStyle('subhead'), fontWeight: '600' },
   kaabaBox: { width: KAABA_BOX, height: KAABA_BOX, borderRadius: KAABA_BOX / 2, alignItems: 'center', justifyContent: 'center' },
+  kaabaBadge: { position: 'absolute', top: 0, left: 0, width: KAABA_BOX, height: KAABA_BOX, borderRadius: KAABA_BOX / 2 },
   kaaba: { width: KAABA_SIZE, height: KAABA_SIZE, resizeMode: 'contain' },
   // Centred over the first by the box's alignment.
   kaabaLocked: { position: 'absolute' },

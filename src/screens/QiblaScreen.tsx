@@ -1,7 +1,7 @@
 import { useIsFocused } from '@react-navigation/native';
 import { SymbolView } from 'expo-symbols';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Linking, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { AccessibilityInfo, Linking, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '../design/Button';
@@ -233,16 +233,6 @@ export default function QiblaScreen() {
   if (fresh) lastHero.current = fresh;
   const hero = fresh ?? lastHero.current ?? { title: 'Qibla', sub: 'Finding your direction', facing: false };
 
-  // Facing it is said with a check after the words; the words keep the sky's own ink, as Home's do.
-  const check = useRef(new Animated.Value(hero.facing ? 1 : 0)).current;
-  useEffect(() => {
-    Animated.timing(check, {
-      toValue: hero.facing ? 1 : 0,
-      duration: t.reduceMotion ? t.motion.duration.reducedFade : t.motion.duration.standard,
-      useNativeDriver: true,
-    }).start();
-  }, [hero.facing, t.reduceMotion, t.motion, check]);
-
   // Which note is at the foot, if any.
   const note = error ? null : compassUnavailable ? 'none' : stalled ? 'stalled' : slow && settling ? 'settling' : slow && calibrating ? 'calibrating' : slow && lowAccuracy ? 'unsure' : null;
 
@@ -283,8 +273,8 @@ export default function QiblaScreen() {
   const dialDown = room / DIAL_REACH_Y;
   const dialSize = Math.round(Math.max(width * 0.5, Math.min(dialAcross, dialDown, QIBLA_COMPASS_SIZE * 1.5)));
 
-  // The sky where the Kaaba rides the top of the ring (where it is when you face it): the small disc
-  // it sits on, so the ring stops under it without a mark of its own.
+  // The sky where the Kaaba rides the top of the ring (where it is when you face it): the Kaaba is cut
+  // in it on its solid badge.
   const [middle, setMiddle] = useState<{ y: number; h: number } | null>(null);
   const onMiddleLayout = (e: LayoutChangeEvent) => {
     const { y, height: h } = e.nativeEvent.layout;
@@ -358,20 +348,10 @@ export default function QiblaScreen() {
         <Text variant="hero" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={textOn}>
           {hero.title}
         </Text>
-        {/* The check trails the words and is always laid out, so nothing moves when it fades in. */}
-        <View style={styles.subRow}>
-          <Text variant="title2" numberOfLines={1} maxFontSizeMultiplier={FIXED_MAX_SCALE} style={[textOn, styles.shrink]}>
-            {hero.sub}
-          </Text>
-          <Animated.View style={{ opacity: check }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <SymbolView
-              name="checkmark.circle.fill"
-              size={typeScale.scale.title2.size}
-              tintColor={ink.text}
-              style={{ width: typeScale.scale.title2.size, height: typeScale.scale.title2.size }}
-            />
-          </Animated.View>
-        </View>
+        {/* Facing it is said in words alone ("Facing the Qibla"); the dial's ring, the tap and the sound say the rest. */}
+        <Text variant="title2" numberOfLines={1} maxFontSizeMultiplier={FIXED_MAX_SCALE} style={textOn}>
+          {hero.sub}
+        </Text>
       </View>
 
       <View style={[styles.middle, { marginTop: space.lg }]} onLayout={onMiddleLayout}>
@@ -444,7 +424,6 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   flex: { flex: 1 },
   center: { textAlign: 'center' },
-  subRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   middle: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   foot: { height: NOTE_RESERVE },
   // The note grows up from the foot (over the compass's own margin) rather than pushing anything.

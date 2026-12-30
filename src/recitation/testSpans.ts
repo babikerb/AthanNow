@@ -67,19 +67,36 @@ export function ayahOf(audio: SurahAudio, ayah: number, word: number): Span | nu
   return { from: starts[Math.max(0, word - 1 - AROUND)] ?? from, to: next == null ? to : clearOf(last ?? next, next), words: [] };
 }
 
-/** Ayahs `from` to `to` whole, each word as it's said (where the timing has words). */
+/** In a passage's refs: the whole ayah at once (an ayah the timing has no words for). */
+export const WHOLE_AYAH = 999;
+
+/**
+ * Ayahs `from` to `to` whole, each word as it's said. An ayah the timing has no words for comes whole
+ * as it begins; with no word timing in the passage at all, there are no words to follow (`words`
+ * empty), and the caller shows the passage at once.
+ */
 export function passageOf(audio: SurahAudio, from: number, to: number): Span | null {
   if (!audio.ayahs[from - 1]) return null;
   const last = Math.max(from, Math.min(to, audio.ayahs.length));
   const words: number[] = [];
   const refs: { ayah: number; word: number }[] = [];
+  const timed = (a: number) => (audio.words[a - 1] ?? []).some((ms) => ms != null);
+  let any = false;
+  for (let a = from; a <= last && !any; a++) any = timed(a);
+  if (!any) return { from: beginsAt(audio, from), to: endsAt(audio, last), words, refs };
+  // In order only: a timing out of step would hold every word after it back.
+  const add = (ms: number, ayah: number, word: number) => {
+    if (words.length && ms < words[words.length - 1]) return;
+    words.push(ms);
+    refs.push({ ayah, word });
+  };
   for (let a = from; a <= last; a++) {
-    const starts = audio.words[a - 1] ?? [];
-    starts.forEach((ms, w) => {
-      // In order only: a timing out of step would hold every word after it back.
-      if (ms == null || (words.length && ms < words[words.length - 1])) return;
-      words.push(ms);
-      refs.push({ ayah: a, word: w + 1 });
+    if (!timed(a)) {
+      add(beginsAt(audio, a), a, WHOLE_AYAH);
+      continue;
+    }
+    (audio.words[a - 1] ?? []).forEach((ms, w) => {
+      if (ms != null) add(ms, a, w + 1);
     });
   }
   return { from: beginsAt(audio, from), to: endsAt(audio, last), words, refs };

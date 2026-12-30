@@ -126,6 +126,22 @@ export const SCENES: Record<ScenePeriod, ScenePalette> = {
   },
 };
 
+/**
+ * The weather's own colours, drawn over every sky. Clouds take their tint from the period; these are
+ * the light on their tops, the shade under them, the haze of fog and what falls.
+ */
+export const WEATHER = {
+  /** Sunlit cloud tops. */
+  cloudLight: '#FFFFFF',
+  /** Pulled toward under a cloud, for its shaded base. */
+  cloudShade: '#5B6478',
+  /** Fog lying over the hills: pale by day, dim at night. */
+  fog: { day: '#E4E7EC', night: '#4A4D63' },
+  rain: '#E6ECF5',
+  snow: '#FFFFFF',
+  star: '#FFFFFF',
+};
+
 // Deterministic star field (same sky every launch), kept above the ridges and off the chrome strip.
 function seededStars(n: number) {
   let s = 7;

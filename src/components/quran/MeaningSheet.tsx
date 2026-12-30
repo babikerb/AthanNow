@@ -1,4 +1,4 @@
-import { BottomSheet, Button as MenuButton, Group, Host, RNHostView, Section as MenuSection } from '@expo/ui/swift-ui';
+import { BottomSheet, Button as MenuButton, Group, Host, RNHostView, Section as MenuSection, Text as MenuText } from '@expo/ui/swift-ui';
 import { ignoreSafeArea, presentationBackground, presentationDetents, presentationDragIndicator } from '@expo/ui/swift-ui/modifiers';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ayahText } from 'quran-reader';
@@ -199,7 +199,15 @@ function SheetBody({
             items={
               <MenuSection title="Commentary">
                 {MEANING_SOURCES.map((s) => (
-                  <MenuButton key={s.id} label={s.name} systemImage={s.id === source ? 'checkmark' : undefined} onPress={() => onSource(s.id)} />
+                  // The chosen one says so under its name, as a menu item's subtitle (no check).
+                  s.id === source ? (
+                    <MenuButton key={s.id} onPress={() => onSource(s.id)}>
+                      <MenuText>{s.name}</MenuText>
+                      <MenuText>Selected</MenuText>
+                    </MenuButton>
+                  ) : (
+                    <MenuButton key={s.id} label={s.name} onPress={() => onSource(s.id)} />
+                  )
                 ))}
               </MenuSection>
             }

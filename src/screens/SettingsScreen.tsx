@@ -200,12 +200,11 @@ export default function SettingsScreen() {
     [recommendedMethod.key],
   );
 
-  const check = <SymbolView name="checkmark" size={space.lg} weight="semibold" tintColor={dt.c.accentText} />;
   const methodRow = (m: (typeof CALC_METHODS)[number]) => (
     <ListRow
       key={m.key}
       title={m.label}
-      accessory={m.key === settings.calcMethod ? check : undefined}
+      accessory={<></>}
       selected={m.key === settings.calcMethod}
       onPress={() => {
         settings.update({ calcMethod: m.key });
@@ -481,7 +480,7 @@ export default function SettingsScreen() {
   );
 }
 
-/** A short single-choice list in a sheet, with a checkmark on the current value. */
+/** A short single-choice list in a sheet, the current value's label in the accent. */
 function PickerSheet<T extends string | number>({
   visible,
   onClose,
@@ -510,7 +509,7 @@ function PickerSheet<T extends string | number>({
               key={String(o.value)}
               title={o.label}
               subtitle={o.subtitle}
-              accessory={o.value === value ? <SymbolView name="checkmark" size={space.lg} weight="semibold" tintColor={dt.c.accentText} /> : undefined}
+              accessory={<></>}
               selected={o.value === value}
               onPress={() => {
                 onChange(o.value);
@@ -584,14 +583,13 @@ function AthanSoundSheet({ visible, onClose }: { visible: boolean; onClose: () =
     onClose();
   };
 
-  const check = <SymbolView name="checkmark" size={space.lg} weight="semibold" tintColor={dt.c.accentText} />;
   return (
     <Sheet visible={visible} onClose={close} title="Athan sound">
       <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.xl, paddingTop: dt.spacing.md, paddingBottom: insets.bottom + dt.spacing.xl }}>
         <ListGroup>
           <ListRow
             title="Silent"
-            accessory={selected === 'silent' ? check : undefined}
+            accessory={<></>}
             selected={selected === 'silent'}
             onPress={() => {
               stopAthanPreview();
@@ -617,7 +615,9 @@ function AthanSoundSheet({ visible, onClose }: { visible: boolean; onClose: () =
                   <SymbolView name={isPlaying ? 'stop.circle.fill' : 'play.circle.fill'} size={space.xxl - space.xxs} tintColor={isPlaying ? dt.c.accent : dt.c.textSecondary} style={{ width: space.xxl, height: space.xxl }} />
                 </Pressable>
                 <View style={{ flex: 1 }}>
-                  <Text variant="body">{v.name}</Text>
+                  <Text variant="body" color={selected === v.id ? 'accentText' : 'text'} style={selected === v.id ? { fontWeight: '600' } : undefined}>
+                    {v.name}
+                  </Text>
                   {v.region || isDefault ? (
                     <View style={styles.voiceMeta}>
                       {v.region ? (
@@ -633,7 +633,6 @@ function AthanSoundSheet({ visible, onClose }: { visible: boolean; onClose: () =
                     </View>
                   ) : null}
                 </View>
-                {selected === v.id ? check : null}
               </Pressable>
             );
           })}

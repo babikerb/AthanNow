@@ -1,4 +1,3 @@
-import { SymbolView } from 'expo-symbols';
 import { hasReciterMenu, ReciterMenu } from 'quran-reader';
 import React, { useEffect, useMemo } from 'react';
 import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -9,14 +8,14 @@ import { useTheme } from '../../design/theme';
 import { useRecitation } from '../../recitation/RecitationProvider';
 import { loadReciterPictures, useReciterPictures } from '../../recitation/reciterPictures';
 import { RECITERS } from '../../recitation/reciters';
-import { space, TOUCH_TARGET } from '../../theme/theme';
+import { TOUCH_TARGET } from '../../theme/theme';
 import { Sheet } from '../Sheet';
 import { ReciterPicture } from './ReciterPicture';
 
 /**
  * The reciter, tap to choose another: the system's own pull-down menu opens from it, the same glass
  * as the contents at the top of the reader, every reciter with their face beside the name (names
- * alone without a connection) and the chosen one ticked. A build without the menu opens the list of
+ * alone without a connection) and the chosen one marked. A build without the menu opens the list of
  * reciters instead (`onFallback`).
  */
 export function ReciterChooser({
@@ -65,7 +64,7 @@ export function ReciterChooser({
   );
 }
 
-/** The reciters as a list, each with their face (names alone without a connection), the chosen one ticked. */
+/** The reciters as a list, each with their face (names alone without a connection), the chosen one marked. */
 export const ReciterSheet = React.memo(function ReciterSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const t = useTheme();
   const r = useRecitation();
@@ -85,7 +84,7 @@ export const ReciterSheet = React.memo(function ReciterSheet({ visible, onClose 
                 leading={<ReciterPicture reciter={x} size={TOUCH_TARGET} />}
                 title={x.name}
                 selected={chosen}
-                accessory={chosen ? <SymbolView name="checkmark" size={space.lg} weight="semibold" tintColor={t.c.accentText} /> : <></>}
+                accessory={<></>}
                 onPress={() => {
                   if (!chosen) r.setReciter(x.id);
                   onClose();

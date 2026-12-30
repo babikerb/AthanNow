@@ -96,7 +96,7 @@ struct AyahSheet: View {
               act(bookmarked ? "unbookmark" : "bookmark")
             }
             RowDivider(look: look)
-            SheetRow(title: copied ? "Copied" : "Copy", symbol: copied ? "checkmark" : "doc.on.doc.fill", look: look, chevron: false) {
+            SheetRow(title: copied ? "Copied" : "Copy", symbol: copied ? "doc.on.clipboard.fill" : "doc.on.doc.fill", look: look, chevron: false) {
               UIPasteboard.general.string = AyahShare.text(word, title: title)
               UINotificationFeedbackGenerator().notificationOccurred(.success)
               withAnimation(.easeOut(duration: 0.2)) { copied = true }
