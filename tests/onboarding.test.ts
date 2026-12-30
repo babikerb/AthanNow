@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { cardinalWord, compassSide, countdown, DEFAULT_INTERESTS, facingQibla, homeArc, isCompact, layoutOf, nextIndex, parseInterests, periodNow, prevIndex, rowsOf, STEPS, sunArc, toggleInterest, wrap180, type Flow, type Interest } from '../src/components/onboarding/logic.ts';
+import { cardinalWord, compassSide, countdown, facingQibla, homeArc, isCompact, layoutOf, nextIndex, periodNow, prevIndex, rowsOf, STEPS, sunArc, wrap180, type Flow } from '../src/components/onboarding/logic.ts';
 
 const at = (i: number) => STEPS[i];
 
-const flow = (interests: Interest[], notificationsOn = false, recitation = true): Flow => ({ interests, notificationsOn, recitation });
+const flow = (notificationsOn = false, recitation = true): Flow => ({ notificationsOn, recitation });
 const walk = (f: Flow) => {
   const seen = [STEPS[0]];
   for (let i = 0; STEPS[i] !== 'ready'; ) {
@@ -16,40 +16,28 @@ const walk = (f: Flow) => {
 };
 
 test('the sound step is shown only with notifications on, both ways', () => {
-  const all: Interest[] = ['prayer', 'athan'];
   const athan = STEPS.indexOf('athan');
-  assert.equal(at(nextIndex(athan, flow(all, true))), 'sound');
-  assert.equal(at(nextIndex(athan, flow(all, false))), 'ready');
+  assert.equal(at(nextIndex(athan, flow(true, false))), 'sound');
+  assert.equal(at(nextIndex(athan, flow(false, false))), 'ready');
   const home = STEPS.indexOf('ready');
-  assert.equal(at(prevIndex(home, flow(all, true))), 'sound');
-  assert.equal(at(prevIndex(home, flow(all, false))), 'athan');
-  assert.equal(nextIndex(home, flow(all, true)), home);
-  assert.equal(prevIndex(0, flow(all, true)), 0);
+  assert.equal(at(prevIndex(home, flow(true, false))), 'sound');
+  assert.equal(at(prevIndex(home, flow(false, false))), 'athan');
+  assert.equal(nextIndex(home, flow(true, false)), home);
+  assert.equal(prevIndex(0, flow(true, false)), 0);
 });
 
-test('the answers decide the steps, and the place is always asked', () => {
-  assert.deepEqual(walk(flow(['prayer', 'athan'], true)), ['welcome', 'interests', 'qibla', 'asr', 'athan', 'sound', 'ready']);
-  assert.deepEqual(walk(flow(['quran'])), ['welcome', 'interests', 'qibla', 'reciter', 'ready']);
-  assert.deepEqual(walk(flow(['quran'], false, false)), ['welcome', 'interests', 'qibla', 'ready']);
-  assert.deepEqual(walk(flow(['qibla', 'athan'])), ['welcome', 'interests', 'qibla', 'athan', 'ready']);
-  assert.deepEqual(walk(flow(['prayer', 'athan', 'quran', 'qibla'], true)), ['welcome', 'interests', 'qibla', 'asr', 'athan', 'sound', 'reciter', 'ready']);
-  assert.equal(at(prevIndex(STEPS.indexOf('reciter'), flow(['quran']))), 'qibla');
+test('every step is shown, but the sound and the reciter', () => {
+  assert.deepEqual(walk(flow(true)), ['welcome', 'qibla', 'asr', 'athan', 'sound', 'reciter', 'ready']);
+  assert.deepEqual(walk(flow(false)), ['welcome', 'qibla', 'asr', 'athan', 'reciter', 'ready']);
+  assert.deepEqual(walk(flow(false, false)), ['welcome', 'qibla', 'asr', 'athan', 'ready']);
+  assert.equal(at(prevIndex(STEPS.indexOf('reciter'), flow(false))), 'athan');
 });
 
-test('the compass only for finding the Qibla', () => {
-  assert.equal(layoutOf('qibla', ['qibla']), 'instrument');
-  assert.equal(layoutOf('qibla', ['prayer']), 'statement');
-  assert.equal(layoutOf('interests', ['prayer']), 'choice');
-  assert.equal(layoutOf('reciter', ['quran']), 'choice');
-});
-
-test('interests toggle in order, never down to none', () => {
-  assert.deepEqual(toggleInterest(['athan'], 'prayer'), ['prayer', 'athan']);
-  assert.deepEqual(toggleInterest(['prayer', 'athan'], 'prayer'), ['athan']);
-  assert.deepEqual(toggleInterest(['quran'], 'quran'), ['quran']);
-  assert.deepEqual(parseInterests(['qibla', 'nope', 'prayer']), ['prayer', 'qibla']);
-  assert.deepEqual(parseInterests('junk'), DEFAULT_INTERESTS);
-  assert.deepEqual(parseInterests([]), DEFAULT_INTERESTS);
+test('the place always has the compass', () => {
+  assert.equal(layoutOf('qibla'), 'instrument');
+  assert.equal(layoutOf('welcome'), 'statement');
+  assert.equal(layoutOf('reciter'), 'choice');
+  assert.equal(layoutOf('ready'), 'ready');
 });
 
 test('the sun runs from sunrise to maghrib', () => {

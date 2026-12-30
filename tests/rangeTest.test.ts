@@ -1,0 +1,96 @@
+/**
+ * The range test's opening words and skip: what a round gives never runs into the next ayah, a short
+ * ayah is given whole, and skip plays the passage before it moves on.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { givenCount, givenWords, heardYet, HINT, isShortAyah, skipAction } from '../src/quran/rangeTest';
+import { openingOf, passageOf } from '../src/recitation/testSpans';
+import type { SurahAudio } from '../src/recitation/surahAudio';
+
+// Al-Buruj 3 to 5 as the mushaf prints them: 3 has two words, 4 three, 5 three; each with its end marker.
+const word = (ayah: number, pos: number) => ({ surah: 85, ayah, pos, end: false });
+const end = (ayah: number) => ({ surah: 85, ayah, pos: 0, end: true });
+const BURUJ = [word(3, 1), word(3, 2), end(3), word(4, 1), word(4, 2), word(4, 3), end(4), word(5, 1), word(5, 2), word(5, 3), end(5)];
+
+test('a short ayah is given whole, a longer one its opening', () => {
+  assert.equal(givenCount(2), 2);
+  assert.equal(givenCount(5), 5);
+  assert.equal(givenCount(6), HINT);
+  assert.equal(givenCount(40), HINT);
+  assert.equal(givenCount(0), HINT);
+  assert.ok(isShortAyah(5) && !isShortAyah(6) && !isShortAyah(0));
+});
+
+test('no word of the next ayah is given with a short one (Al-Buruj 3)', () => {
+  // The old count ran three words on from the round's start, the third being 85:4's first.
+  const given = givenWords(BURUJ, { surah: 85, ayah: 3 }, HINT);
+  assert.deepEqual(
+    BURUJ.filter((_, k) => given[k]).map((w) => `${w.ayah}:${w.pos}`),
+    ['3:1', '3:2'],
+  );
+  // End markers are never counted as words.
+  assert.ok(!given[2]);
+});
+
+test('the opening is given word by word in the lead-in', () => {
+  const given = givenWords(BURUJ, { surah: 85, ayah: 3 }, 1);
+  assert.deepEqual(given.filter(Boolean).length, 1);
+});
+
+// A recording's timings for three ayahs: 3 (two words), 4 (three), 5 (three).
+const AUDIO: SurahAudio = {
+  url: 'x',
+  ayahs: [
+    [0, 1000],
+    [1000, 2000],
+    [2000, 3000],
+    [3000, 4500],
+    [4500, 6000],
+  ],
+  words: [[0, 300, 600], [1000, 1500], [2000, 2500], [3000, 3500, 4000], [4500, 5000, 5500]],
+} as SurahAudio;
+
+test('the voice of the opening stops at its ayah\'s end, never into the next', () => {
+  const span = openingOf(AUDIO, { surah: 85, ayah: 3 }, HINT);
+  assert.ok(span);
+  assert.deepEqual(span.words, [2000, 2500]);
+  assert.ok(span.to <= 3000, `ends at ${span.to}, past 85:4's start`);
+});
+
+test('a longer ayah\'s opening stops before its next word', () => {
+  const span = openingOf(AUDIO, { surah: 85, ayah: 4 }, 2);
+  assert.ok(span);
+  assert.deepEqual(span.words, [3000, 3500]);
+  assert.ok(span.to < 4000);
+});
+
+test('a skipped passage is heard whole, each word named', () => {
+  const span = passageOf(AUDIO, 3, 5);
+  assert.ok(span);
+  assert.equal(span.from, 2000);
+  assert.equal(span.to, 6000);
+  assert.equal(span.words.length, 8);
+  assert.deepEqual(span.refs?.[2], { ayah: 4, word: 1 });
+});
+
+test('heard words show up to where the sheikh is, and every ayah before it', () => {
+  const h = { from: 4, ayah: 4, word: 2 };
+  assert.ok(heardYet({ ayah: 3, pos: 2 }, h));
+  assert.ok(heardYet({ ayah: 4, pos: 2 }, h));
+  assert.ok(!heardYet({ ayah: 4, pos: 3 }, h));
+  assert.ok(!heardYet({ ayah: 5, pos: 1 }, h));
+  assert.ok(!heardYet({ ayah: 4, pos: 1 }, { from: 4, ayah: 4, word: 0 }));
+});
+
+test('skip: nothing in the count, listen first, then on', () => {
+  const base = { counting: false, showing: false, hearing: false, muted: false, inRound: true };
+  assert.equal(skipAction({ ...base, counting: true }), 'none');
+  assert.equal(skipAction({ ...base, counting: true, showing: true }), 'none');
+  assert.equal(skipAction(base), 'hear');
+  assert.equal(skipAction({ ...base, hearing: true }), 'next');
+  assert.equal(skipAction({ ...base, showing: true }), 'next');
+  assert.equal(skipAction({ ...base, muted: true }), 'end');
+  assert.equal(skipAction({ ...base, inRound: false }), 'none');
+});

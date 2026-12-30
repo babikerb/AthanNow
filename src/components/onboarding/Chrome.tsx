@@ -9,10 +9,11 @@ import { Text } from '../../design/Text';
 import { radius, space, TOUCH_TARGET, type as typeScale } from '../../theme/theme';
 
 // Symbol sizes, from the type scale: the back chevron and the radio, then the check beside a row's own
-// control, then a tile's own symbol.
+// control.
 const GLYPH = typeScale.scale.title3.size;
 const CHECK = typeScale.scale.headline.size;
-const TILE_GLYPH = typeScale.scale.title2.size;
+// "As-Sudais" never breaks at its hyphen.
+const NB_HYPHEN = '\u2011';
 
 /** The sky's tone, as the choices on it use it. */
 type Tone = { text: string; secondary: string; tertiary: string; track: string };
@@ -61,6 +62,7 @@ export function TextAction({ label, onPress, color, hint, inline }: { label: str
 export function ChoiceRow({
   title,
   detail,
+  detailLines = 1,
   trailing,
   leading,
   leadingAction,
@@ -74,6 +76,8 @@ export function ChoiceRow({
 }: {
   title: string;
   detail?: string;
+  /** How many lines the detail may take before it's cut off. */
+  detailLines?: number;
   trailing?: string;
   leading?: React.ReactNode;
   /** What the leading control does, for VoiceOver (it can't reach a control inside the row). */
@@ -116,7 +120,7 @@ export function ChoiceRow({
             {title}
           </Text>
           {detail ? (
-            <Text variant="footnote" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ color: tone.secondary }}>
+            <Text variant="footnote" numberOfLines={detailLines} maxFontSizeMultiplier={1.2} style={{ color: tone.secondary }}>
               {detail}
             </Text>
           ) : null}
@@ -129,54 +133,6 @@ export function ChoiceRow({
         {leading ? (
           <View style={styles.radio}>{selected ? <SymbolView name="checkmark" size={CHECK} weight="semibold" tintColor={mark} style={styles.radio} /> : null}</View>
         ) : null}
-      </View>
-    </PressableScale>
-  );
-}
-
-/**
- * One interest as a large tile on the sky: its symbol and a check at the top, its words at the foot.
- * Flat: a faint wash of the sky's tone, the sky's veil once chosen, the check in the step's accent.
- */
-export function InterestTile({
-  symbol,
-  title,
-  selected,
-  onPress,
-  tone,
-  veil,
-  accent,
-  height,
-  hint,
-}: {
-  symbol: SFSymbol;
-  title: string;
-  selected: boolean;
-  onPress: () => void;
-  tone: Tone;
-  veil: string;
-  accent: string;
-  height: number;
-  hint?: string;
-}) {
-  return (
-    <PressableScale
-      haptic="select"
-      onPress={onPress}
-      accessibilityRole="checkbox"
-      accessibilityLabel={title}
-      accessibilityHint={hint}
-      accessibilityState={{ checked: selected }}
-      style={styles.flex}
-    >
-      <View style={[styles.tile, { height, backgroundColor: selected ? veil : tone.track }]}>
-        <View style={styles.tileTop}>
-          <SymbolView name={symbol} size={TILE_GLYPH} tintColor={tone.text} style={styles.tileGlyph} />
-          <SymbolView name={selected ? 'checkmark.circle.fill' : 'circle'} size={GLYPH} tintColor={selected ? accent : tone.tertiary} style={styles.radio} />
-        </View>
-        <Text variant="headline" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={1.2} style={{ color: tone.text }}>
-          {title}
-        </Text>
       </View>
     </PressableScale>
   );
@@ -219,26 +175,23 @@ export function ReciterTile({
       scaleTo={0.96}
       style={{ width }}
     >
-      <View style={[styles.reciter, { backgroundColor: selected ? veil : 'transparent' }]}>
+      <View style={[styles.reciter, { backgroundColor: selected && !picture ? veil : 'transparent' }]}>
         {picture ? (
           <View style={{ width: face, height: face }}>
             {picture}
-            {selected ? (
-              <View style={styles.badge}>
-                <SymbolView name="checkmark.circle.fill" size={GLYPH} tintColor={accent} style={styles.radio} />
-              </View>
-            ) : null}
+            {selected ? <View pointerEvents="none" style={[styles.ring, { borderColor: accent }]} /> : null}
           </View>
         ) : null}
         <Text
           variant="footnote"
-          numberOfLines={2}
+          numberOfLines={1}
           adjustsFontSizeToFit
-          minimumFontScale={0.85}
+          minimumFontScale={0.7}
+          accessible={false}
           maxFontSizeMultiplier={1.2}
           style={[styles.reciterName, { color: selected ? tone.text : tone.secondary, fontWeight: selected ? '600' : '400' }]}
         >
-          {name}
+          {name.replace(/-/g, NB_HYPHEN)}
         </Text>
       </View>
     </PressableScale>
@@ -277,11 +230,9 @@ const styles = StyleSheet.create({
   choiceCompact: { paddingVertical: space.xxs },
   choiceText: { flex: 1, gap: space.xxs },
   radio: { width: space.xxl, height: space.xxl },
-  tile: { justifyContent: 'space-between', borderRadius: radius.card, borderCurve: 'continuous', padding: space.lg },
-  tileTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
-  tileGlyph: { width: space.xxxl, height: space.xxxl },
   reciter: { minHeight: TOUCH_TARGET, alignItems: 'center', gap: space.xs, borderRadius: radius.lg, borderCurve: 'continuous', paddingVertical: space.xs, paddingHorizontal: space.xxs },
   reciterName: { textAlign: 'center' },
-  badge: { position: 'absolute', right: -space.xxs, bottom: -space.xxs },
+  // The chosen face: a ring just outside it, in the step's accent.
+  ring: { position: 'absolute', top: -space.xs, left: -space.xs, right: -space.xs, bottom: -space.xs, borderRadius: radius.pill, borderWidth: space.xxs },
   edge: { position: 'absolute', left: 0, width: space.xl },
 });

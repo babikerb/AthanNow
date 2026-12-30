@@ -120,7 +120,7 @@ function QuranHomeBody({
         stickyHeaderIndices={[1]}
         contentContainerStyle={{ paddingBottom: tabBarClear }}
         contentInsetAdjustmentBehavior="never"
-        scrollIndicatorInsets={{ bottom: tabBarHeight }}
+        showsVerticalScrollIndicator={false}
       >
         <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.xs, gap: t.spacing.md }}>
           <ContinueRow pageColors={pageColors} lastPage={lastPage} started={started} ready={ready} onContinue={onContinue} onOpenPage={onOpenPage} />

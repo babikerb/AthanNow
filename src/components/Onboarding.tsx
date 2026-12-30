@@ -2,10 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AccessibilityInfo, Animated, Easing, findNodeHandle, Linking, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { ATHAN_VOICES, athanVoice } from '../config/athanVoices';
-import { RECITATION_ENABLED } from '../config/features';
 import { useLocation } from '../context/LocationContext';
 import { useOnboarding } from '../context/OnboardingContext';
 import { AsrMadhab, useSettings } from '../context/SettingsContext';
@@ -28,15 +26,12 @@ import { getPrayerTimes, prayerLabel } from '../utils/prayerEngine';
 import { formatClock, formatClockShort, localDayAnchor } from '../utils/time';
 import { formatDistance } from '../utils/units';
 import { LocationSheet } from './LocationSheet';
-import { BackButton, ChoiceRow, EdgeSwipe, InterestTile, ReciterTile, TextAction } from './onboarding/Chrome';
-import { loadInterests, saveInterests } from './onboarding/interests';
+import { BackButton, ChoiceRow, EdgeSwipe, ReciterTile, TextAction } from './onboarding/Chrome';
 import {
   compassSide,
   countdown,
-  DEFAULT_INTERESTS,
   facingQibla,
   homeArc,
-  INTERESTS,
   isCompact,
   KAABA,
   layoutOf,
@@ -48,9 +43,7 @@ import {
   STEP_SKY,
   STEPS,
   sunArc,
-  toggleInterest,
   type Flow,
-  type Interest,
   type Step,
 } from './onboarding/logic';
 import { OnboardingSky } from './onboarding/OnboardingSky';
@@ -126,15 +119,8 @@ const GREETING = 'السلام عليكم';
 type Notif = 'unknown' | 'undetermined' | 'asking' | 'granted' | 'denied';
 
 const SECOND_VOICE = 'qassas';
-
-const INTEREST_TILES: Record<Interest, { symbol: SFSymbol; title: string; hint: string }> = {
-  prayer: { symbol: 'clock', title: 'Praying on time', hint: 'Sets your Asr time next' },
-  athan: { symbol: 'bell', title: 'Hearing the athan', hint: 'Sets up the athan next' },
-  quran: { symbol: 'book', title: 'Reading the Quran', hint: 'Lets you choose a reciter next' },
-  qibla: { symbol: 'safari', title: 'Finding the Qibla', hint: 'Shows the compass next' },
-};
-// The Quran is offered only where the build has its tab.
-const OFFERED: Interest[] = INTERESTS.filter((i) => i !== 'quran' || RECITATION_ENABLED);
+// The schools under each Asr choice wrap rather than cut off.
+const ASR_DETAIL_LINES = 2;
 
 // By the Kaaba every way faces it: no compass, no turning.
 const nearKaaba = (km: number) => km < 5;
@@ -163,7 +149,6 @@ export function Onboarding() {
   // the words start to leave.
   const [index, setIndex] = useState(0);
   const [skyIndex, setSkyIndex] = useState(0);
-  const [interests, setInterests] = useState<Interest[]>(DEFAULT_INTERESTS);
   const [citySheet, setCitySheet] = useState(false);
   const [notif, setNotif] = useState<Notif>('unknown');
   const [playing, setPlaying] = useState<string | null>(null);
@@ -251,14 +236,8 @@ export function Onboarding() {
     setGlideMs(0);
     setCompassOn(false);
     setEnding(false);
-    setInterests(DEFAULT_INTERESTS);
     busy.current = false;
     leave.setValue(1);
-    // A replay starts from the user's own answers.
-    let live = true;
-    loadInterests().then((kept) => {
-      if (live && kept) setInterests(kept.filter((i) => OFFERED.includes(i)).length ? kept.filter((i) => OFFERED.includes(i)) : DEFAULT_INTERESTS);
-    });
     // What notifications are already allowed, read without asking: the prompt waits for a tap.
     getNotificationPermissionState()
       .then((p) => {
@@ -268,17 +247,14 @@ export function Onboarding() {
         setNotif(granted ? 'granted' : p.canAskAgain ? 'undetermined' : 'denied');
       })
       .catch(() => setNotif('undetermined'));
-    return () => {
-      live = false;
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
   const step = STEPS[index];
-  const layout = layoutOf(step, interests);
-  const wantsQuran = interests.includes('quran') && !!reciter;
+  const layout = layoutOf(step);
+  const wantsQuran = !!reciter;
 
-  // The faces are looked up as soon as reading the Quran is chosen, so they're there by its step.
+  // The faces are looked up as the setup opens, so they're there by their step.
   useEffect(() => {
     if (active && wantsQuran) void loadReciterPictures();
   }, [active, wantsQuran]);
@@ -416,11 +392,8 @@ export function Onboarding() {
 
   const rowFs = Math.min(fontScale, SCALE.body);
   const rowH = Math.max(TOUCH_TARGET, (lineOf('headline') + space.xxs + lineOf('footnote')) * rowFs + 2 * space.xs);
-  // The interests: two to a row.
-  const tiles = OFFERED;
-  const tileRows = rowsOf(tiles.length, 2);
-  const tileH = Math.round(2 * (compact ? space.md : space.lg) + space.xxxl + space.xs + 2 * lineOf('headline') * rowFs);
-  const tilesH = tileRows * tileH + (tileRows - 1) * space.md;
+  // The Asr rows: the first one's schools may wrap to a second line.
+  const asrH = 2 * rowH + (ASR_DETAIL_LINES - 1) * lineOf('footnote') * rowFs + space.xs;
   // The reciters: faces five to a row in two rows, as big as the room allows; names alone in two
   // columns without the pictures.
   const gridW = width - 2 * gutter;
@@ -433,7 +406,7 @@ export function Onboarding() {
   const galleryH = faces ? 2 * faceRowH + space.sm : nameRows * TOUCH_TARGET + (nameRows - 1) * space.xs;
   const stripH = lineOf('footnote') * Math.min(fontScale, SCALE.footnote) + space.xxs + lineOf('title3') * rowFs;
   const objectH = (s: Step) =>
-    s === 'interests' ? tilesH : s === 'asr' ? 2 * rowH + space.xs : s === 'sound' ? 3 * rowH + 2 * space.xs : s === 'athan' ? stripH : s === 'reciter' ? galleryH : 0;
+    s === 'asr' ? asrH : s === 'sound' ? 3 * rowH + 2 * space.xs : s === 'athan' ? stripH : s === 'reciter' ? galleryH : 0;
   // The setting sun sits on the skyline: today's times stand clear above it.
   const maghribBody = SCENES.maghrib.body;
   const maghribClear = (340 - HILLS_UNITS - (maghribBody.y - maghribBody.r)) * sceneScale;
@@ -460,7 +433,7 @@ export function Onboarding() {
 
   const zoneFor = (s: Step) => {
     const z = (top: number, bottom: number) => ({ top, bottom: Math.max(top, bottom) });
-    switch (layoutOf(s, interests)) {
+    switch (layoutOf(s)) {
       case 'statement':
         return z(chromeH + t.spacing.lg, hillsTop - t.spacing.xxl - statementH(s) - t.spacing.lg);
       case 'instrument':
@@ -502,7 +475,7 @@ export function Onboarding() {
 
   const clock = (d: Date) => formatClock(d, settings.use24Hour, tz);
   const notificationsOn = notif === 'granted';
-  const flow: Flow = { interests, notificationsOn, recitation: !!reciter };
+  const flow: Flow = { notificationsOn, recitation: !!reciter };
 
   if (!active) return null;
 
@@ -519,7 +492,7 @@ export function Onboarding() {
             Animated.spring(ty[i], { toValue: 0, ...t.motion.spring.gentle, useNativeDriver: true }),
           ]);
     Animated.stagger(reduce ? 0 : ARRIVE_STAGGER, [one(0), one(1), one(2)]).start(done);
-    if (to === 'interests' || to === 'reciter') {
+    if (to === 'reciter') {
       itemOp.forEach((v) => v.setValue(0));
       itemTy.forEach((v) => v.setValue(reduce ? 0 : ITEM_FROM * d));
       const item = (i: number) => {
@@ -566,7 +539,6 @@ export function Onboarding() {
     stopAthanPreview();
     if (playing) setPlaying(null);
     if (glideRef.current) setGlideMs(0);
-    if (step === 'interests') saveInterests(interests);
     if (STEPS[to] === 'reciter') setFaces(!!pictures);
     const d = to > index ? 1 : -1;
     // The sky moves in the same frame the words start to leave: never a blank sky. The new sky comes
@@ -593,7 +565,6 @@ export function Onboarding() {
     setPlaying(null);
     if (complete) {
       tap('success');
-      saveInterests(interests);
       settings.update({ onboardingComplete: true });
     }
     setEnding(true);
@@ -641,11 +612,6 @@ export function Onboarding() {
     tapped();
     setGlideMs(ASR_GLIDE_MS);
     if (m !== settings.asrMadhab) settings.update({ asrMadhab: m });
-  };
-
-  const chooseInterest = (i: Interest) => {
-    tapped();
-    setInterests((cur) => toggleInterest(cur, i));
   };
 
   // Sounds: silent, the default athan, and a second voice (theirs, on a replay, if they chose another).
@@ -699,66 +665,22 @@ export function Onboarding() {
       if (mode === 'replay') secondary = { label: 'Close', onPress: () => end(false) };
       break;
 
-    case 'interests': {
-      heads = { only: 'What brings\nyou here?' };
-      headlineLabel = 'What brings you here?';
-      lines = { only: "Choose all that fit. We'll set up the rest around them." };
-      const tile = (i: Interest, n: number) => {
-        const on = interests.includes(i);
-        const only = on && interests.length === 1;
-        return (
-          <Animated.View key={i} style={[styles.flex, itemStyle[n]]}>
-            <InterestTile
-              symbol={INTEREST_TILES[i].symbol}
-              title={INTEREST_TILES[i].title}
-              selected={on}
-              onPress={() => chooseInterest(i)}
-              tone={tone}
-              veil={veil}
-              accent={accent}
-              height={tileH}
-              hint={only ? 'At least one stays chosen' : on ? undefined : INTEREST_TILES[i].hint}
-            />
-          </Animated.View>
-        );
-      };
-      const rows = Array.from({ length: tileRows }, (_, r) => tiles.slice(r * 2, r * 2 + 2));
-      object = (
-        <View style={{ gap: space.md }}>
-          {rows.map((row, r) => (
-            <View key={r} style={[styles.row, { gap: space.md }]}>
-              {row.map((i, c) => tile(i, r * 2 + c))}
-              {row.length < 2 ? <View style={styles.flex} /> : null}
-            </View>
-          ))}
-        </View>
-      );
-      break;
-    }
-
     case 'qibla': {
-      if (layout === 'instrument') {
-        heads = { find: 'Find your Qibla.', found: 'Makkah is that way.', near: "You're by the Kaaba." };
-        head = byKaaba ? 'near' : located ? 'found' : 'find';
-      } else {
-        heads = { find: 'Where do you pray?', found: 'Your times are set.' };
-        head = located ? 'found' : 'find';
-      }
+      heads = { find: 'Find the Qibla.', found: 'Makkah is that way.', near: "You're by the Kaaba." };
+      head = byKaaba ? 'near' : located ? 'found' : 'find';
       headlineLabel = heads[head];
-      if (byKaaba && layout === 'instrument') {
+      if (byKaaba) {
         lines = { only: `${location.city}. Every way faces it.` };
-      } else if (located && layout === 'instrument') {
+      } else if (located) {
         lines = { from: `From ${location.city}, ${formatDistance(km, location.countryCode)}.`, facing: "You're facing the Qibla." };
         line = facing ? 'facing' : 'from';
         tabular = true;
-      } else if (located) {
-        lines = { only: `Prayer times for ${location.city}.` };
       } else if (locationOff) {
         lines = { only: 'Location is off. Pick your city instead.' };
       } else if (status === 'error') {
         lines = { only: "We couldn't find you just now. Try again, or choose a city." };
       } else {
-        lines = { only: layout === 'instrument' ? 'We use your location for your prayer times and the way to Makkah.' : 'Your location gives you the exact times where you are.' };
+        lines = { only: 'We use your location for your prayer times and the way to Makkah.' };
       }
       if (located) {
         secondary = { label: 'Choose a different city', onPress: openCity };
@@ -779,12 +701,13 @@ export function Onboarding() {
     case 'asr': {
       heads = { only: 'When do you\npray Asr?' };
       headlineLabel = 'When do you pray Asr?';
-      lines = { only: 'Both are valid. It depends on your school.' };
+      lines = null;
       const option = (m: AsrMadhab, title: string, detail: string) => (
         <ChoiceRow
           key={m}
           title={title}
           detail={detail}
+          detailLines={ASR_DETAIL_LINES}
           trailing={asrTimes[m] ? clock(asrTimes[m]!) : undefined}
           selected={settings.asrMadhab === m}
           onPress={() => chooseAsr(m)}
@@ -991,19 +914,16 @@ export function Onboarding() {
     const name = times ? prayerLabel(times.nextPrayer.toLowerCase(), at, tz) : null;
     const isNow = !!at && at.getTime() <= now.getTime();
     const left = at ? (isNow ? 'Now' : `in ${countdown(now, at)}`) : null;
-    const has = (i: Interest) => interests.includes(i);
     const checked = [
       located ? `Times for ${location.city}` : 'Times for Makkah until you choose your city',
-      has('prayer') ? `Asr at the ${settings.asrMadhab === 'Hanafi' ? 'later' : 'earlier'} time` : null,
-      has('athan')
-        ? notif === 'granted'
-          ? settings.notifications.athanSound
-            ? `Athan from ${voice.region ?? voice.name} at every prayer`
-            : 'A notification at every prayer'
-          : 'Athan off. Turn it on anytime.'
-        : null,
-      has('quran') && reciter ? `The Quran recited by ${getReciter(reciter.id).name}` : null,
-      has('qibla') && located && !byKaaba ? `The Qibla from ${location.city}` : null,
+      `Asr at the ${settings.asrMadhab === 'Hanafi' ? 'later' : 'earlier'} time`,
+      notif === 'granted'
+        ? settings.notifications.athanSound
+          ? `Athan from ${voice.region ?? voice.name} at every prayer`
+          : 'A notification at every prayer'
+        : 'Athan off. Turn it on anytime.',
+      reciter ? `The Quran recited by ${getReciter(reciter.id).name}` : null,
+      located && !byKaaba ? `The Qibla from ${location.city}` : null,
     ]
       .filter((c): c is string => !!c)
       .slice(0, CHECKS_MAX);
@@ -1068,7 +988,7 @@ export function Onboarding() {
           groundLift={footerH}
           blend={onHomeSky ? homeSky?.blend : null}
           lights={onHomeSky ? homeSky?.lights : undefined}
-          weather={onHomeSky ? homeSky?.weather : null}
+          weather={null}
           moon={moon}
           fadeMs={SKY_FADE_MS}
           reducedFadeMs={t.motion.duration.reducedFade}
