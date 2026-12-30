@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { cardinalWord, compassSide, countdown, facingQibla, homeArc, isCompact, layoutOf, nextIndex, periodNow, prevIndex, rowsOf, STEPS, sunArc, wrap180, type Flow } from '../src/components/onboarding/logic.ts';
+import { cardinalWord, compassSide, compassUnder, countdown, facingQibla, homeArc, isCompact, layoutOf, nextIndex, periodNow, prevIndex, rowsOf, STEPS, sunArc, wrap180, type Flow } from '../src/components/onboarding/logic.ts';
 
 const at = (i: number) => STEPS[i];
 
@@ -37,7 +37,8 @@ test('the place always has the compass', () => {
   assert.equal(layoutOf('qibla'), 'instrument');
   assert.equal(layoutOf('welcome'), 'statement');
   assert.equal(layoutOf('reciter'), 'choice');
-  assert.equal(layoutOf('ready'), 'ready');
+  // The last word is a statement too: Ready to go, then Bismillah.
+  assert.equal(layoutOf('ready'), 'statement');
 });
 
 test('the sun runs from sunrise to maghrib', () => {
@@ -110,4 +111,25 @@ test('a grid takes as many rows as it needs', () => {
   assert.equal(rowsOf(3, 2), 2);
   assert.equal(rowsOf(4, 2), 2);
   assert.equal(rowsOf(1, 0), 0);
+});
+
+test('the compass notch keeps well clear of the sun on every phone', () => {
+  // Where the sky draws the Qibla step's sun (its lowest point) and the hills' top less a margin, as
+  // the onboarding works them out: iPhone SE, a 6.1 inch phone and a Pro Max.
+  const phones = [
+    { width: 375, sunBottom: 248.2, floor: 464, gap: 32 },
+    { width: 390, sunBottom: 317, floor: 604, gap: 64 },
+    { width: 430, sunBottom: 332.9, floor: 683, gap: 64 },
+  ];
+  for (const p of phones) {
+    const d = compassUnder({ bodyBottom: p.sunBottom, gap: p.gap, floor: p.floor, width: p.width, margin: 20, notchAt: 0.05, bottomAt: 0.92 });
+    // The notch is drawn about 0.057 of the side down; the badge's lowest point about 0.907.
+    assert.ok(d.top + d.side * 0.057 - p.sunBottom >= Math.max(24, p.gap), `notch clear on ${p.width}`);
+    assert.ok(d.top + d.side * 0.907 <= p.floor, `dial above the hills on ${p.width}`);
+    assert.ok(d.side >= 200 && d.side <= p.width);
+  }
+  // With room to spare it sits further down, never nearer the sun.
+  const roomy = compassUnder({ bodyBottom: 100, gap: 64, floor: 1000, width: 390, margin: 20, notchAt: 0.05, bottomAt: 0.92 });
+  assert.equal(roomy.side, 390);
+  assert.ok(roomy.top + 390 * 0.05 > 164);
 });

@@ -25,6 +25,10 @@ final class QiblaCompassProps: ExpoSwiftUI.ViewProps {
   @Field var accentHex: String = "#FFFFFF"
   /// The sky where the Kaaba rides the ring: the Kaaba is cut in it on its solid badge.
   @Field var faceHex: String = "#100F22"
+  /// A set badge (the Qibla tab): the circle in `badgeHex` with the Kaaba in `badgeGlyphHex`, the same
+  /// facing or not. Empty (the default) keeps the ink's badge with the Kaaba cut in `faceHex`.
+  @Field var badgeHex: String = ""
+  @Field var badgeGlyphHex: String = ""
   /// The letters' size (from the type scale), for a 324 point dial; scaled with it.
   @Field var subheadSize: Double = 15
   /// Status for the words under the dial: see QiblaCompassView.report().
@@ -314,8 +318,9 @@ struct QiblaCompassView: ExpoSwiftUI.View {
     // The badge is solid in the ink (the accent when facing) with the Kaaba cut in the sky's colour,
     // so it reads on the dial's face and on the sky alike. With no sky colour, the Kaaba alone.
     let solid = Self.alpha(props.faceHex) > 0
-    let badge = solid ? (aligned ? accent : text) : Color.clear
-    let glyph = solid ? Color(hexString: props.faceHex) : (aligned ? accent : text)
+    let fixedBadge = Self.alpha(props.badgeHex) > 0
+    let badge = fixedBadge ? Color(hexString: props.badgeHex) : solid ? (aligned ? accent : text) : Color.clear
+    let glyph = fixedBadge ? Color(hexString: props.badgeGlyphHex) : solid ? Color(hexString: props.faceHex) : (aligned ? accent : text)
 
     ZStack {
       Canvas { ctx, canvas in

@@ -71,18 +71,20 @@ export function ayahOf(audio: SurahAudio, ayah: number, word: number): Span | nu
 export const WHOLE_AYAH = 999;
 
 /**
- * Ayahs `from` to `to` whole, each word as it's said. An ayah the timing has no words for comes whole
- * as it begins; with no word timing in the passage at all, there are no words to follow (`words`
- * empty), and the caller shows the passage at once.
+ * Ayahs `from` to `to` whole, each word as it's said. An ayah the timing has no words for: with its
+ * word count (`wordsIn`), its words spread evenly over the time the ayah takes, so they're still written
+ * in one by one with the voice; without it, the ayah comes whole as it begins. With no word timing and
+ * no counts at all, there are no words to follow (`words` empty), and the caller shows the passage at once.
  */
-export function passageOf(audio: SurahAudio, from: number, to: number): Span | null {
+export function passageOf(audio: SurahAudio, from: number, to: number, wordsIn?: (ayah: number) => number): Span | null {
   if (!audio.ayahs[from - 1]) return null;
   const last = Math.max(from, Math.min(to, audio.ayahs.length));
   const words: number[] = [];
   const refs: { ayah: number; word: number }[] = [];
   const timed = (a: number) => (audio.words[a - 1] ?? []).some((ms) => ms != null);
+  const counted = (a: number) => Math.max(0, Math.floor(wordsIn?.(a) ?? 0));
   let any = false;
-  for (let a = from; a <= last && !any; a++) any = timed(a);
+  for (let a = from; a <= last && !any; a++) any = timed(a) || counted(a) > 0;
   if (!any) return { from: beginsAt(audio, from), to: endsAt(audio, last), words, refs };
   // In order only: a timing out of step would hold every word after it back.
   const add = (ms: number, ayah: number, word: number) => {
@@ -92,7 +94,14 @@ export function passageOf(audio: SurahAudio, from: number, to: number): Span | n
   };
   for (let a = from; a <= last; a++) {
     if (!timed(a)) {
-      add(beginsAt(audio, a), a, WHOLE_AYAH);
+      const n = counted(a);
+      const b = beginsAt(audio, a);
+      if (!n) {
+        add(b, a, WHOLE_AYAH);
+        continue;
+      }
+      const e = Math.max(b, endsAt(audio, a));
+      for (let w = 0; w < n; w++) add(b + ((e - b) * w) / n, a, w + 1);
       continue;
     }
     (audio.words[a - 1] ?? []).forEach((ms, w) => {

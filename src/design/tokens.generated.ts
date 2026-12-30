@@ -2,10 +2,10 @@
 
 export const colorTokens = {
   "dark": {
-    "bg": "#15101D",
-    "surface1": "#1D1827",
-    "surface2": "#272132",
-    "surface3": "#312A3E",
+    "bg": "#121316",
+    "surface1": "#1A1B1F",
+    "surface2": "#232429",
+    "surface3": "#2C2E34",
     "hairline": "#FFFFFF14",
     "text": "#F3EEE2",
     "textSecondary": "#A7AEBA",
@@ -58,10 +58,10 @@ export const colorTokens = {
     "scrimBase": "#000000"
   },
   "darkHC": {
-    "bg": "#15101D",
-    "surface1": "#1D1827",
-    "surface2": "#272132",
-    "surface3": "#312A3E",
+    "bg": "#121316",
+    "surface1": "#1A1B1F",
+    "surface2": "#232429",
+    "surface3": "#2C2E34",
     "hairline": "#FFFFFF2E",
     "text": "#F3EEE2",
     "textSecondary": "#C6CBD3",
@@ -341,7 +341,7 @@ export const paletteTokens = {
   },
   "reader": {
     "dark": {
-      "$comment": "The reader on a dark page, in neutral grey (not the app's violet dark): its page when it follows the app (pageColor system), its sheets and its bars. Use these in place of the app's dark bg and surfaces anywhere inside the reader.",
+      "$comment": "The reader on a dark page, in neutral grey (the same grey as the app's dark mode): its page when it follows the app (pageColor system), its sheets and its bars. Use these in place of the app's dark bg and surfaces anywhere inside the reader.",
       "bg": "#121316",
       "surface1": "#1A1B1F",
       "surface2": "#232429",
@@ -361,10 +361,10 @@ export const paletteTokens = {
     "endDark": "#E08A8A",
     "markerLabel": "#F6EFDC",
     "ayahMarkerDark": {
-      "$comment": "The ayah end marker on a dark page, drawn as light pages draw it (the page font's palette 0: a pale disc in an ink frame, a small crown and jewel, the number in ink) but recoloured to read on a dark page: a quiet disc a little lighter than the page, the number in the page's ink, crown and jewel in the light page's hues lifted for the dark. Page font palette entries 12 (fill), 11 (crown) and 10 (jewel). Light pages keep the font's own palette 0.",
-      "fill": "#2A2E2C",
-      "crown": "#F078B0",
-      "jewel": "#45B8BE"
+      "$comment": "The ayah end marker on a dark page, drawn as light pages draw it (the page font's palette 0: a pale disc in an ink frame, a small crown and jewel, the number in ink) but recoloured for a dark grey page: a medallion clearly lighter than every dark page (night, charcoal, system) so the ink frame and number stand out, and the crown and jewel in the light page's rose and teal, softened toward grey so they sit quietly beside the text. Page font palette entries 12 (fill), 11 (crown) and 10 (jewel). Light pages keep the font's own palette 0, the printed mushaf's colours.",
+      "fill": "#34363C",
+      "crown": "#D9A7C2",
+      "jewel": "#8CC4C1"
     },
     "pages": {
       "$comment": "The reader's own page colours, drawn when the app sends none (pageColor night, charcoal, sepia or paper): the page, its text in each tone (standard, soft, warm), quieter text, recited words (the app's accent family), and the surah band's lines, fill and ornament.",
@@ -451,7 +451,7 @@ export const paletteTokens = {
   },
   "voiceOrb": {
     "$comment": "Retired: the listening capsule now draws one ring in the page's ink and reads none of these. Kept, in the accent family, only because src/screens/MushafScreen.tsx still passes them as the native view's orb prop; delete once it stops.",
-    "deep": "#15101D",
+    "deep": "#121316",
     "violet": "#C9C0F7",
     "blue": "#C9C0F7",
     "cyan": "#C9C0F7",
@@ -505,14 +505,14 @@ export const skyStages = {
       "#70405B",
       "#75435A",
       "#744358",
-      "#6C3F54",
-      "#60394E",
+      "#6D3F53",
+      "#61384D",
       "#523146",
-      "#432A3E",
-      "#362336",
-      "#2A1D2E",
-      "#201727",
-      "#15101D"
+      "#422A3F",
+      "#332537",
+      "#251F2E",
+      "#1B1A24",
+      "#121316"
     ],
     "scrimBottom": 0.15,
     "statusBarLight": true
@@ -539,15 +539,15 @@ export const skyStages = {
       "#AA5D54",
       "#AD6249",
       "#AC6541",
-      "#A5623D",
-      "#98583E",
-      "#854B40",
+      "#A5623C",
+      "#98583C",
+      "#854B3E",
       "#6E3D40",
-      "#58323D",
-      "#442838",
-      "#332031",
-      "#251929",
-      "#15101D"
+      "#57323F",
+      "#412A3A",
+      "#2D2332",
+      "#1F1C26",
+      "#121316"
     ],
     "scrimBottom": 0.36,
     "statusBarLight": true
@@ -574,15 +574,15 @@ export const skyStages = {
       "#4A647C",
       "#496179",
       "#475E75",
-      "#455970",
+      "#455870",
       "#405269",
-      "#3B4A60",
+      "#3B4961",
       "#354057",
-      "#2F374C",
-      "#292D40",
-      "#232334",
-      "#1D1A2A",
-      "#15101D"
+      "#2F374B",
+      "#282E3E",
+      "#202430",
+      "#1A1D24",
+      "#121316"
     ],
     "scrimBottom": 0.38,
     "statusBarLight": true
@@ -608,16 +608,16 @@ export const skyStages = {
       "#826272",
       "#89636B",
       "#8F6465",
-      "#91645D",
+      "#92645D",
       "#8D6054",
-      "#83574A",
-      "#734A40",
+      "#835749",
+      "#734A3F",
       "#623C37",
-      "#512F31",
-      "#41252E",
-      "#311D2B",
-      "#241826",
-      "#15101D"
+      "#502F33",
+      "#3E2731",
+      "#2C202C",
+      "#1E1B24",
+      "#121316"
     ],
     "scrimBottom": 0.26,
     "statusBarLight": true
@@ -645,14 +645,14 @@ export const skyStages = {
       "#833434",
       "#8A3931",
       "#893A2E",
-      "#80362B",
-      "#702E28",
+      "#80362A",
+      "#712E27",
       "#5E2627",
-      "#4D1E27",
-      "#3D1A29",
-      "#2E1628",
-      "#221425",
-      "#15101D"
+      "#4C1F29",
+      "#3A1C2C",
+      "#291A2B",
+      "#1C1824",
+      "#121316"
     ],
     "scrimBottom": 0.2,
     "statusBarLight": true
@@ -678,16 +678,16 @@ export const skyStages = {
       "#1D1729",
       "#1E182A",
       "#1F192C",
-      "#20192C",
+      "#20192D",
       "#20192D",
       "#20192C",
-      "#1F192B",
+      "#20182B",
       "#1E182A",
-      "#1D1728",
-      "#1B1525",
-      "#191422",
-      "#171220",
-      "#15101D"
+      "#1C1727",
+      "#191624",
+      "#161620",
+      "#14151B",
+      "#121316"
     ],
     "scrimBottom": 0.1,
     "statusBarLight": true

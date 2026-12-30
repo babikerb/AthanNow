@@ -15,12 +15,12 @@ import { FadeIn, Skeleton, SkeletonGroup } from "../../design/Skeleton";
 import { useTheme } from "../../design/theme";
 import { type Bookmark } from "../../hooks/useBookmarks";
 import { BookmarkList, bookmarkTitle, NoBookmarks } from "../BookmarkSheet";
-import { useTabBarClearance, useTabBarHeight } from "../../hooks/useTabBarHeight";
+import { useTabBarClearance } from "../../hooks/useTabBarHeight";
 import { firstAyahOnPage, pageForAyah, surahsOnPage } from "../../quran/pageLayout";
 import type { QuranProgress } from "../../quran/useQuranProgress";
 import { useRecitation } from "../../recitation/RecitationProvider";
 import { arabicStyle, radius, space, TOUCH_TARGET, type as typeScale } from "../../theme/theme";
-import { EdgeFade } from "./EdgeFade";
+import { ScrollFade } from "../../design/ScrollFade";
 import { JUZ_START } from "../../utils/mushaf";
 import { GoalRings } from "./GoalRings";
 
@@ -77,7 +77,6 @@ function QuranHomeBody({
 }) {
   const t = useTheme();
   const tabBarClear = useTabBarClearance();
-  const tabBarHeight = useTabBarHeight();
   const { onScroll, scrolled } = useHeaderScroll();
   const { width } = useWindowDimensions();
   const gutter = width <= 375 ? t.spacing.lg : t.spacing.xl;
@@ -199,7 +198,7 @@ function QuranHomeBody({
         </View>
       </Animated.ScrollView>
       {/* The list fades out under the floating tab bar rather than running behind it. */}
-      <EdgeFade edge="bottom" color={t.c.bg} height={tabBarHeight + space.xxl} solid={tabBarHeight} />
+      <ScrollFade over="tabBar" />
     </View>
   );
 }

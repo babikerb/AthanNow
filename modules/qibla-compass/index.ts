@@ -37,6 +37,9 @@ type NativeProps = {
   accentHex: string;
   /** The sky behind the middle of the dial (the small disc the Kaaba rides on). */
   faceHex?: string;
+  /** A set badge for the Kaaba: its circle and the Kaaba on it, the same facing or not. Empty for the ink's own. */
+  badgeHex?: string;
+  badgeGlyphHex?: string;
   /** The N E S W letters' size. */
   subheadSize: number;
   onStatus: (e: { nativeEvent: CompassStatus }) => void;

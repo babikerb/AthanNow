@@ -145,6 +145,16 @@ const CONFIRM_SKIP_S = 1.5;
 const CONFIRM_MAX_S = 5;
 /** At the end, how long the last ayahs' harakat are waited for before following stops anyway. */
 const HARAKAT_WAIT_MS = 8000;
+/** The microphone's stop is waited on no longer than this (its queue wedged by the audio session):
+ *  nothing that follows it, the phase included, is left waiting for good. */
+const STOP_MS = 3000;
+/** And its start: one that never answers is an error to skip past, not "Getting ready" for good. */
+const START_MS = 10000;
+
+const timeout = <T,>(p: Promise<T>, ms: number, fallback: T): Promise<T> =>
+  Promise.race([p.catch(() => fallback), new Promise<T>((r) => setTimeout(() => r(fallback), ms))]);
+const orFail = <T,>(p: Promise<T>, ms: number): Promise<T> =>
+  Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error("The microphone didn't start")), ms))]);
 
 /** The words missed or said differently, as slips: words next to each other in one ayah together. */
 function slipsOf(words: ExpectedWord[], status: Status[], surah: number, letters?: Map<number, LetterSlip>, peeked?: Set<number>, vowels?: Map<number, string>): Slip[] {
@@ -187,12 +197,21 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
   const [fromMemory, setFromMemory] = useState(false);
   const run = useRef(0); // bumped to end the running loop
   const abort = useRef<AbortController | null>(null);
+  // The microphone's last stop, settled once it has let go (or given up on): for audio of the
+  // caller's own (a test's sheikh) to wait on before it takes the audio session.
+  const stopping = useRef<Promise<void>>(Promise.resolve());
+  const stopNow = useCallback(() => {
+    const p = timeout(stopMic(), STOP_MS, undefined);
+    stopping.current = p;
+    return p;
+  }, []);
+  const settled = useCallback(() => stopping.current, []);
 
   const stop = useCallback(async () => {
     const id = ++run.current;
     abort.current?.abort();
     abort.current = null;
-    await stopMic().catch(() => {});
+    await stopNow();
     // Begun again while the microphone was stopping (the next question of a quiz): its phase is its own.
     if (run.current !== id) return;
     setPhase((p) => (p.kind === 'listening' || p.kind === 'preparing' || p.kind === 'downloading' ? { kind: 'off' } : p));
@@ -237,8 +256,8 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
         const surahs = Array.from({ length: Math.max(1, throughSurah - atSurah + 1) }, (_, i) => atSurah + i);
         // The microphone starts at once, alongside the model and the words: it keeps the last thirty
         // seconds, so a reciter who begins straight away loses nothing while they load.
-        const [, lists] = await Promise.all([loadModel(), Promise.all(surahs.map((n) => surahWords(n))), startMic()]);
-        if (!live()) return void stopMic();
+        const [, lists] = await Promise.all([loadModel(), Promise.all(surahs.map((n) => surahWords(n))), orFail(startMic(), START_MS)]);
+        if (!live()) return void stopNow();
         const list: ExpectedWord[] = lists.flatMap((l, i) => l.map((w) => ({ ...w, surah: surahs[i] })));
         const first = Math.max(0, list.findIndex((w) => w.surah === atSurah && w.ayah >= atAyah));
         // The passage's last word, for a passage with an end.
@@ -474,12 +493,12 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
       } catch (e) {
         if (!live()) return;
         run.current++;
-        await stopMic().catch(() => {});
+        await stopNow();
         const aborted = e instanceof Error && e.name === 'AbortError';
         setPhase(aborted ? { kind: 'off' } : { kind: 'error', message: e instanceof Error ? e.message : String(e) });
       }
     },
-    [stop],
+    [stop, stopNow],
   );
 
   // A call or Siri taking the microphone, or a change of input, ends following.
@@ -594,5 +613,5 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
    *  status, and those peeked at. */
   const card = useMemo(() => (words && progress && status ? { words, shown, status, peeked } : null), [words, progress, status, shown, peeked]);
 
-  return { phase, view, begin, stop, clear, peek, debug, card };
+  return { phase, view, begin, stop, settled, clear, peek, debug, card };
 }

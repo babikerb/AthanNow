@@ -18,6 +18,7 @@ import { getPrayerTimes } from '../utils/prayerEngine';
 import { smooth } from '../design/motion';
 import { formatClock, formatClockShort, formatDayHeading, localDayAnchor, ordinal } from '../utils/time';
 import { radius, space, TOUCH_TARGET } from '../theme/theme';
+import { ScrollFade } from '../design/ScrollFade';
 
 const COLUMNS: { id: string; label: string }[] = [
   { id: 'fajr', label: 'Fajr' },
@@ -290,6 +291,7 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
           </View>
         )}
       </ScrollView>
+      <ScrollFade over={inSheet ? 'home' : 'tabBar'} />
     </View>
   );
 });

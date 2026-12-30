@@ -17,6 +17,7 @@ import { NativeMenu } from '../NativeMenu';
 import { SheetHeader, SheetIconButton, SheetTitle } from '../Sheet';
 import { arabicStyle, radius, space } from '../../theme/theme';
 import { Caption } from '../../design/Card';
+import { ScrollFade } from '../../design/ScrollFade';
 
 // v2: the short commentary became the default; an earlier default choice isn't carried over.
 const SOURCE_KEY = 'athannow.meaning.source.v2';
@@ -307,6 +308,7 @@ function SheetBody({
           <NavButton label="Next" icon="chevron.right" trailing disabled={!after} onPress={() => after && onGo(after)} />
         </View>
       </ScrollView>
+      <ScrollFade />
     </>
   );
 }

@@ -11,6 +11,7 @@ import { RECITERS } from '../../recitation/reciters';
 import { TOUCH_TARGET } from '../../theme/theme';
 import { Sheet } from '../Sheet';
 import { ReciterPicture } from './ReciterPicture';
+import { ScrollFade, useScrollFadeRoom } from '../../design/ScrollFade';
 
 /**
  * The reciter, tap to choose another: the system's own pull-down menu opens from it, the same glass
@@ -29,6 +30,7 @@ export function ReciterChooser({
   style?: StyleProp<ViewStyle>;
 }) {
   const t = useTheme();
+  const fadeRoom = useScrollFadeRoom();
   const r = useRecitation();
   const pictures = useReciterPictures();
   useEffect(() => {
@@ -67,6 +69,7 @@ export function ReciterChooser({
 /** The reciters as a list, each with their face (names alone without a connection), the chosen one marked. */
 export const ReciterSheet = React.memo(function ReciterSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const t = useTheme();
+  const fadeRoom = useScrollFadeRoom();
   const r = useRecitation();
   const pictured = !!useReciterPictures();
   useEffect(() => {
@@ -74,7 +77,7 @@ export const ReciterSheet = React.memo(function ReciterSheet({ visible, onClose 
   }, [visible]);
   return (
     <Sheet visible={visible} onClose={onClose} title="Reciter" size="large">
-      <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: t.spacing.huge }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: fadeRoom }}>
         <ListGroup dividerInset={pictured ? t.spacing.lg + TOUCH_TARGET + t.spacing.md : t.spacing.lg}>
           {RECITERS.map((x) => {
             const chosen = x.id === r.reciter.id;
@@ -94,6 +97,7 @@ export const ReciterSheet = React.memo(function ReciterSheet({ visible, onClose 
           })}
         </ListGroup>
       </ScrollView>
+      <ScrollFade />
     </Sheet>
   );
 });

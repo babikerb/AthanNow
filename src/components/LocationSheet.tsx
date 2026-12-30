@@ -13,6 +13,7 @@ import { useTheme } from '../design/theme';
 import { AppLocation, PlaceSuggestion, searchPlaces } from '../hooks/useLocation';
 import { Sheet, SheetSearchField } from './Sheet';
 import { space, radius, TOUCH_TARGET } from '../theme/theme';
+import { ScrollFade, useScrollFadeRoom } from '../design/ScrollFade';
 
 type Search = { state: 'idle' } | { state: 'searching' } | { state: 'done'; places: PlaceSuggestion[] } | { state: 'offline' };
 
@@ -27,6 +28,7 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
   const [search, setSearch] = useState<Search>({ state: 'idle' });
   const [attempt, setAttempt] = useState(0);
   const insets = useSafeAreaInsets();
+  const fadeRoom = useScrollFadeRoom();
   // Set when Current location is tapped: once the fix comes in, the sheet closes, as picking a city does.
   const askedForGps = useRef(false);
 
@@ -121,7 +123,7 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
         accessibilityLabel="Search city or town"
       />
 
-      <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + space.xl }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
+      <ScrollView contentContainerStyle={[styles.body, { paddingBottom: fadeRoom }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
         {q.length >= 2 ? (
           search.state === 'searching' || search.state === 'idle' ? (
             <View style={styles.state}>
@@ -195,6 +197,7 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
           </>
         )}
       </ScrollView>
+      <ScrollFade />
     </Sheet>
   );
 }

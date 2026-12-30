@@ -42,18 +42,17 @@ export function prevIndex(index: number, flow: Flow): number {
 /**
  * How each step is laid out. Statement: the words low, the sky above them as the stage. Instrument:
  * the title at the top, one object in the open sky. Choice: the title at the top, rows, tiles or faces
- * low, with open sky kept between them. Ready: the words where Home's hero is.
+ * low, with open sky kept between them. The welcome and the last word ("Ready to go.") are statements.
  */
-export type Layout = 'statement' | 'instrument' | 'choice' | 'ready';
+export type Layout = 'statement' | 'instrument' | 'choice';
 export function layoutOf(step: Step): Layout {
   switch (step) {
     case 'welcome':
+    case 'ready':
       return 'statement';
     // The place, with the live compass.
     case 'qibla':
       return 'instrument';
-    case 'ready':
-      return 'ready';
     default:
       return 'choice';
   }
@@ -155,6 +154,22 @@ export function facingQibla(heading: number, bearing: number, tolerance: number,
 export function compassSide(width: number, margin: number, room: number, visible = 1): number {
   const v = visible > 0 ? visible : 1;
   return Math.max(0, Math.floor(Math.min(width - 2 * margin, room) / v));
+}
+
+/**
+ * The compass under the sun or moon: its square's top and side. The square's topmost mark (the notch,
+ * `notchAt` of the side down from its top) sits at least `gap` under the body's lowest point, and its
+ * lowest (the Kaaba's badge on the ring, `bottomAt` down) no lower than `floor`. The dial shrinks to
+ * fit (filling the width less two margins at most, never past the screen), and any room left over is
+ * shared above and below it, so it only ever moves further from the sun.
+ */
+export function compassUnder(o: { bodyBottom: number; gap: number; floor: number; width: number; margin: number; notchAt: number; bottomAt: number }): { top: number; side: number } {
+  const start = o.bodyBottom + o.gap;
+  const span = o.bottomAt - o.notchAt;
+  const room = o.floor - start;
+  const side = Math.min(o.width, compassSide(o.width, o.margin, room, span));
+  const spare = Math.max(0, room - side * span);
+  return { top: start + spare / 2 - side * o.notchAt, side };
 }
 
 /** A grid's shape: how many rows `count` items take at `cols` a row. */

@@ -35,6 +35,7 @@ import { playAthanPreview, stopAthanPreview } from '../utils/athanPreview';
 import { classifyPermission, type PermissionUIState } from '../utils/permissionState';
 
 import { space } from '../theme/theme';
+import { ScrollFade, useScrollFadeRoom } from '../design/ScrollFade';
 
 /** MyDeen on the App Store (App Store Connect's Apple ID for the app, as in eas.json). */
 const APP_STORE_ID = '6778671171';
@@ -152,7 +153,7 @@ function NotificationStatus() {
 export default function SettingsScreen() {
   const dt = useDesignTheme();
   const insets = useSafeAreaInsets();
-  const sheetBottom = insets.bottom + dt.spacing.xl;
+  const sheetBottom = useScrollFadeRoom();
   const { perm: notificationPerm } = useNotificationPermission();
   const settings = useSettings();
   const onboarding = useOnboarding();
@@ -309,6 +310,7 @@ export default function SettingsScreen() {
               />
             </ListGroup>
         </ScrollView>
+        <ScrollFade />
         {/* Its own choices open over it (a sheet presents from the sheet it's in). */}
         <PickerSheet
           visible={reminderSheetOpen}
@@ -351,6 +353,7 @@ export default function SettingsScreen() {
               />
             </ListGroup>
         </ScrollView>
+        <ScrollFade />
       </Sheet>
 
       <Sheet visible={methodSheetOpen} onClose={() => setMethodSheetOpen(false)} title="Calculation method" size="large">
@@ -360,6 +363,7 @@ export default function SettingsScreen() {
           <SectionHeader title="All methods" />
           <ListGroup>{otherMethods.map(methodRow)}</ListGroup>
         </ScrollView>
+        <ScrollFade />
       </Sheet>
 
       <PickerSheet
@@ -474,6 +478,7 @@ export default function SettingsScreen() {
             />
           </ListGroup>
         </ScrollView>
+        <ScrollFade />
       </Sheet>
 
     </>
@@ -502,7 +507,7 @@ function PickerSheet<T extends string | number>({
   const insets = useSafeAreaInsets();
   return (
     <Sheet visible={visible} onClose={onClose} title={title} size={size}>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.xl, paddingTop: dt.spacing.md, paddingBottom: insets.bottom + dt.spacing.xl }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.xl, paddingTop: dt.spacing.md, paddingBottom: insets.bottom + dt.spacing.xxl + dt.spacing.lg }}>
         <ListGroup>
           {options.map((o) => (
             <ListRow
@@ -519,6 +524,7 @@ function PickerSheet<T extends string | number>({
           ))}
         </ListGroup>
       </ScrollView>
+      {size !== 'fit' ? <ScrollFade /> : null}
     </Sheet>
   );
 }
@@ -585,7 +591,7 @@ function AthanSoundSheet({ visible, onClose }: { visible: boolean; onClose: () =
 
   return (
     <Sheet visible={visible} onClose={close} title="Athan sound">
-      <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.xl, paddingTop: dt.spacing.md, paddingBottom: insets.bottom + dt.spacing.xl }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.xl, paddingTop: dt.spacing.md, paddingBottom: insets.bottom + dt.spacing.xxl + dt.spacing.lg }}>
         <ListGroup>
           <ListRow
             title="Silent"
@@ -643,6 +649,7 @@ function AthanSoundSheet({ visible, onClose }: { visible: boolean; onClose: () =
           </Text>
         )}
       </ScrollView>
+      <ScrollFade />
     </Sheet>
   );
 }

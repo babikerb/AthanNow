@@ -36,6 +36,7 @@ import { useFocusedStatusBar } from '../hooks/useStatusBar';
 import { useRecitation } from '../recitation/RecitationProvider';
 import { getReciter } from '../recitation/reciters';
 import { arabicStyle, control, radius, space } from '../theme/theme';
+import { ScrollFade } from '../design/ScrollFade';
 
 /** What a card is, in a few words: for VoiceOver on the saved grid. */
 export function cardTitle(card: Card): { title: string; subtitle: string } {
@@ -365,6 +366,7 @@ const LIKED = 0.4;
 function SavedGrid({ onOpen }: { onOpen: (cards: Card[], start: number) => void }) {
   const t = useTheme();
   const saved = useSaved();
+  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const gap = space.xxs;
   const tile = Math.floor((width - 2 * t.spacing.lg - (COLUMNS - 1) * gap) / COLUMNS);
@@ -379,11 +381,14 @@ function SavedGrid({ onOpen }: { onOpen: (cards: Card[], start: number) => void 
       </View>
     );
   return (
-    <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: t.spacing.huge, flexDirection: 'row', flexWrap: 'wrap', gap }}>
+    <>
+    <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: insets.bottom + t.spacing.huge, flexDirection: 'row', flexWrap: 'wrap', gap }}>
       {saved.map((c, i) => (
         <Cover key={c.id} card={c} width={tile} onPress={() => onOpen(saved, i)} />
       ))}
     </ScrollView>
+    <ScrollFade />
+    </>
   );
 }
 

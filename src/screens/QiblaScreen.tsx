@@ -11,8 +11,10 @@ import { FadeIn } from '../design/Skeleton';
 import { Text } from '../design/Text';
 import { SchemeOverride, useTheme } from '../design/theme';
 import { LocationSheet } from '../components/LocationSheet';
-import { hasNativeCompass, QIBLA_COMPASS_SIZE, QiblaCompass, qiblaInk, qiblaRingRadius, skyFace, type CompassStatus, type QiblaInk } from '../components/qibla/QiblaCompass';
+import { hasNativeCompass, QIBLA_COMPASS_SIZE, QiblaCompass, qiblaInk, qiblaRingRadius, skyFace, type CompassStatus, type QiblaBadge, type QiblaInk } from '../components/qibla/QiblaCompass';
+import { QiblaWords } from '../components/qibla/QiblaWords';
 import SkyScene from '../components/SkyScene';
+import { HILLS_UNITS } from '../components/sky/SkyIllustration';
 import { accentFor } from '../components/sky/blend';
 import { useHomeSky } from '../components/sky/homeSky';
 import { SCENES } from '../components/sky/palettes';
@@ -22,7 +24,7 @@ import { useQibla } from '../hooks/useQibla';
 import { useFocusedStatusBar } from '../hooks/useStatusBar';
 import { useTabBarClearance, useTabBarHeight } from '../hooks/useTabBarHeight';
 import { formatDistance } from '../utils/units';
-import { radius, space, TOUCH_TARGET, type as typeScale } from '../theme/theme';
+import { palette, radius, space, TOUCH_TARGET, type as typeScale, type TypeVariant } from '../theme/theme';
 import { FIXED_MAX_SCALE, SKY_PILL_GLYPH, SKY_PILL_TEXT } from './AthanScreen';
 
 /** How long the compass may take before the screen says how to help it. */
@@ -33,8 +35,15 @@ const MIN_ZONE = space.xxxl;
 
 /** Room kept at the foot for a note (two lines, or a line and a button, on glass), so the compass never moves when one appears. */
 const NOTE_RESERVE = TOUCH_TARGET + space.md * 2;
-// Open sky between the words (and the sun or moon over them) and the compass's notch.
+// Open sky between the words and the compass's notch (the sun or moon is above the words, so well clear of it).
 const DIAL_GAP = space.xxxl;
+// Clear sky kept between the compass's drawing and the hills.
+const HILLS_GAP = space.sm;
+// The onboarding's Qibla step's type: the headline, then the line under it, never past these sizes.
+const HEAD_MAX_SCALE = 1.15;
+const LINE_MAX_SCALE = 1.2;
+// On the tab, the Kaaba is white on a solid badge of its own hue, so it reads on night and day skies alike.
+const BADGE: QiblaBadge = { fill: palette.tiles.green, glyph: palette.tiles.glyph };
 
 /** The top block and the words, as last laid out, kept across visits so nothing jumps on a revisit. */
 let lastTopH: number | null = null;
@@ -47,6 +56,17 @@ let lastHeroH: number | null = null;
  */
 const DIAL_REACH_X = (132 * 2) / 324;
 const DIAL_REACH_Y = (144 * 2) / 324;
+
+/** The headline's sentences, as the onboarding's Qibla step. */
+const HEADS = {
+  right: 'Turn right.',
+  left: 'Turn left.',
+  facing: 'Facing the Qibla.',
+  way: 'Makkah is that way.',
+  find: 'Find the Qibla.',
+  near: "You're by the Kaaba.",
+};
+type HeadKey = keyof typeof HEADS;
 
 const CARDINAL_WORDS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 function cardinalWord(deg: number): string {
@@ -217,23 +237,29 @@ export default function QiblaScreen() {
     warned.current = error;
   }, [error, focused]);
 
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
 
-  // The words, as Home's next prayer: which way to turn, or that you're facing it. While the compass
-  // picks up again (each time the tab opens) the last words stay, so nothing blinks or moves.
-  const fresh: { title: string; sub: string; facing: boolean } | null =
-    error || compassUnavailable || stalled || !qibla.hasLocation
-      ? { title: 'Qibla', sub: error || !qibla.hasLocation ? 'No location yet' : 'the way to the Kaaba', facing: false }
-      : qibla.toleranceDeg >= 30
-        ? { title: 'Qibla', sub: 'Every direction faces it here', facing: false }
+  // The words, as the onboarding's Qibla step: a headline (which way to turn, or that you're facing
+  // it) and a line under it (from where, how far). While the compass picks up again (each time the tab
+  // opens) the last headline stays, so nothing blinks.
+  const located = !error && qibla.hasLocation;
+  const byKaaba = located && qibla.toleranceDeg >= 30;
+  const freshHead: HeadKey | null = !located
+    ? 'find'
+    : byKaaba
+      ? 'near'
+      : compassUnavailable || stalled
+        ? 'way'
         : calibrating
           ? null
           : aligned
-            ? { title: 'Facing', sub: 'the Qibla', facing: true }
-            : { title: turn > 0 ? 'Turn right' : 'Turn left', sub: 'to face the Qibla', facing: false };
-  const lastHero = useRef<{ title: string; sub: string; facing: boolean } | null>(null);
-  if (fresh) lastHero.current = fresh;
-  const hero = fresh ?? lastHero.current ?? { title: 'Qibla', sub: 'Finding your direction', facing: false };
+            ? 'facing'
+            : turn > 0
+              ? 'right'
+              : 'left';
+  const lastHead = useRef<HeadKey>('way');
+  if (freshHead) lastHead.current = freshHead;
+  const head = freshHead ?? lastHead.current;
 
   // Which note is at the foot, if any.
   const note = error ? null : compassUnavailable ? 'none' : stalled ? 'stalled' : slow && settling ? 'settling' : slow && calibrating ? 'calibrating' : slow && lowAccuracy ? 'unsure' : null;
@@ -243,13 +269,18 @@ export default function QiblaScreen() {
   const clearance = useTabBarClearance();
   const gutter = width <= 375 ? space.lg : space.xl;
 
-  // Layout, as Home's: the city and the line under it at the top, open sky for the clouds and the
-  // moon, the words, then the compass as the hero, filling the room left down to the note's place at
-  // the foot (as Home's list fills down to its tab bar), so the weight sits low. One screen,
-  // never scrolling. The blocks are measured (set only when they change, so a layout pass never
-  // loops); until then, worked out from the type sizes.
-  const [topH, setTopH] = useState(() => lastTopH ?? insets.top + space.sm + TOUCH_TARGET + space.sm + typeScale.scale.footnote.line);
-  const [heroH, setHeroH] = useState(() => lastHeroH ?? typeScale.scale.hero.line + typeScale.scale.title2.line);
+  // The onboarding's type, smaller on a short phone or with large text, as there.
+  const compact = height < 700 || fontScale > LINE_MAX_SCALE;
+  const headVariant: TypeVariant = compact ? 'title1' : 'display';
+  const lineVariant: TypeVariant = compact ? 'subhead' : 'body';
+  const headGap = compact ? space.md : space.lg;
+
+  // Layout: the city at the top, Home's open sky for the clouds and the sun or moon, the words, then
+  // the compass as the hero, as big as the room left above the hills and the note's place allows.
+  // One screen, never scrolling. The blocks are measured (set only when they change, so a layout
+  // pass never loops); until then, worked out from the type sizes.
+  const [topH, setTopH] = useState(() => lastTopH ?? insets.top + space.sm + TOUCH_TARGET);
+  const [heroH, setHeroH] = useState(() => lastHeroH ?? typeScale.scale[headVariant].line + headGap + typeScale.scale[lineVariant].line);
   const onTopLayout = (e: LayoutChangeEvent) => {
     const h = Math.round(e.nativeEvent.layout.height);
     lastTopH = h;
@@ -267,10 +298,13 @@ export default function QiblaScreen() {
   const clearTop = homeSky?.clearTop ?? insets.top + space.sm + TOUCH_TARGET;
   const groundLift = homeSky?.groundLift ?? tabBarHeight;
   const heroTop = Math.max(topH, zone.bottom);
-  // The middle's height. The dial's drawing, not its square, is fitted: across, the Kaaba's reach
-  // meets the gutters; down, the notch and the Kaaba stay inside the middle (the square's clear
-  // corners may run over the margins, where a note can still grow up over them).
-  const room = height - heroTop - heroH - DIAL_GAP - NOTE_RESERVE - space.md - clearance;
+  // The compass's room: from under the words to the hills (or the note's place, if that's higher).
+  // The dial's drawing, not its square, is fitted: across, the Kaaba's reach meets the gutters; down,
+  // the notch and the Kaaba stay inside the room (the square's clear corners may run past it).
+  const hillsTop = height - groundLift - Math.round(HILLS_UNITS * (width / 390));
+  const dialTop = heroTop + heroH + DIAL_GAP;
+  const dialBottom = Math.min(hillsTop - HILLS_GAP, height - clearance - NOTE_RESERVE - space.md);
+  const room = Math.max(0, dialBottom - dialTop);
   const dialAcross = (width - gutter * 2) / DIAL_REACH_X;
   const dialDown = room / DIAL_REACH_Y;
   const dialSize = Math.round(Math.max(width * 0.5, Math.min(dialAcross, dialDown, QIBLA_COMPASS_SIZE * 1.5)));
@@ -282,15 +316,19 @@ export default function QiblaScreen() {
     const { y, height: h } = e.nativeEvent.layout;
     setMiddle((m) => (m && Math.abs(m.y - y) < 1 && Math.abs(m.h - h) < 1 ? m : { y, h }));
   };
-  const kaabaY = middle ? middle.y + middle.h / 2 - qiblaRingRadius(dialSize) : heroTop + heroH + DIAL_GAP;
+  const kaabaY = middle ? middle.y + middle.h / 2 - qiblaRingRadius(dialSize) : dialTop + room / 2 - qiblaRingRadius(dialSize);
   const face = skyFace(period, Math.max(0, Math.min(1, kaabaY / height)), blend);
 
-  const distance = !error && qibla.hasLocation ? `${formatDistance(qibla.distanceKm, location?.countryCode)} to the Kaaba` : null;
   const cityLabel = error || !cityName ? 'Choose city' : cityName;
+  const miles = located ? formatDistance(qibla.distanceKm, location?.countryCode) : '';
+  const lines = {
+    from: byKaaba ? `${cityName ?? 'Here'}. Every way faces it.` : cityName ? `From ${cityName}, ${miles}.` : `${miles} to Makkah.`,
+    none: error ? 'It depends on where you are.' : 'Finding where you are.',
+  };
+  const line: keyof typeof lines = located ? 'from' : 'none';
 
   const openLocation = () => setLocationSheetOpen(true);
   const textOn = { color: ink.text };
-  const textSoft = { color: ink.secondary };
 
   return (
     <View style={[styles.container, { backgroundColor: SCENES[period].full.sky[0][0] }]}>
@@ -311,8 +349,8 @@ export default function QiblaScreen() {
         />
       </View>
 
-      {/* As Home: the city on the sky's glass, and under it how far the Kaaba is. */}
-      <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: gutter, gap: space.sm }} onLayout={onTopLayout}>
+      {/* As Home: the city on the sky's glass, where it's changed. */}
+      <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: gutter }} onLayout={onTopLayout}>
         <View style={styles.chrome}>
           <SchemeOverride scheme={glassScheme}>
             {hasRestored ? (
@@ -335,34 +373,31 @@ export default function QiblaScreen() {
             )}
           </SchemeOverride>
         </View>
-        <View style={styles.metaLine} accessible accessibilityLabel={distance ?? undefined}>
-          <Text variant="footnote" numberOfLines={1} style={[textOn, styles.shrink]}>
-            {distance ?? ' '}
-          </Text>
-        </View>
       </View>
 
       {/* Home's open sky, for the clouds and the moon: nothing is laid over it. */}
       <View style={{ height: heroTop - topH }} />
 
-      {/* The words, in Home's hero: which way to turn, then what for. */}
-      <View style={{ paddingHorizontal: gutter }} accessibilityLiveRegion="polite" onLayout={onHeroLayout}>
-        <Text variant="hero" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={textOn}>
-          {hero.title}
-        </Text>
-        {/* Facing it is said in words alone ("Facing the Qibla"); the dial's ring, the tap and the sound say the rest. */}
-        <Text variant="title2" numberOfLines={1} maxFontSizeMultiplier={FIXED_MAX_SCALE} style={textOn}>
-          {hero.sub}
-        </Text>
+      {/* The words, as the onboarding's Qibla step: which way to turn (or that you're facing it), then
+          from where and how far. Calm type, crossfading in place. */}
+      <View
+        style={{ paddingHorizontal: gutter }}
+        accessible
+        accessibilityRole="header"
+        accessibilityLabel={`${HEADS[head]} ${lines[line]}`}
+        accessibilityLiveRegion="polite"
+        onLayout={onHeroLayout}
+      >
+        <QiblaWords lines={HEADS} current={head} color={ink.text} variant={headVariant} maxFontSizeMultiplier={HEAD_MAX_SCALE} />
+        <View style={{ marginTop: headGap }}>
+          <QiblaWords lines={lines} current={line} color={ink.secondary} variant={lineVariant} maxFontSizeMultiplier={LINE_MAX_SCALE} tabular />
+        </View>
       </View>
 
-      <View style={[styles.middle, { marginTop: DIAL_GAP }]} onLayout={onMiddleLayout}>
+      <View style={[styles.middle, { marginTop: DIAL_GAP, height: room }]} onLayout={onMiddleLayout}>
         {error ? (
           // No place, no Qibla: say so in clear sky, with the ways to give it one.
           <FadeIn style={[styles.errorState, { paddingHorizontal: gutter }]}>
-            <Text variant="subhead" style={[textSoft, styles.center]}>
-              The Qibla depends on where you are.
-            </Text>
             <SchemeOverride scheme={glassScheme}>
               <View style={styles.actions}>
                 <Button label="Choose city" variant="secondary" onPress={openLocation} />
@@ -381,13 +416,14 @@ export default function QiblaScreen() {
             unavailable={compassUnavailable}
             restartNonce={restartNonce}
             onStatus={setNative}
+            badge={BADGE}
           />
         )}
       </View>
 
       {/* A note when the compass needs help, on glass where Home keeps its ayah of the day. It sits in
           its own place, so the compass doesn't move when one appears. */}
-      <View style={[styles.foot, { marginTop: space.md, marginBottom: clearance, paddingHorizontal: gutter }]}>
+      <View style={[styles.foot, { bottom: clearance, paddingHorizontal: gutter }]}>
         <View style={[styles.noteAnchor, { left: gutter, right: gutter }]}>
           <NoteCard note={note} scheme={glassScheme}>
             {note === 'none' ? (
@@ -422,12 +458,10 @@ const styles = StyleSheet.create({
   chrome: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: space.md },
   skyButton: { height: TOUCH_TARGET, paddingHorizontal: space.lg, borderRadius: radius.pill },
   pill: { flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 },
-  metaLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: space.md },
   shrink: { flexShrink: 1 },
   flex: { flex: 1 },
-  center: { textAlign: 'center' },
-  middle: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  foot: { height: NOTE_RESERVE },
+  middle: { alignItems: 'center', justifyContent: 'center' },
+  foot: { position: 'absolute', left: 0, right: 0, height: NOTE_RESERVE },
   // The note grows up from the foot (over the compass's own margin) rather than pushing anything.
   noteAnchor: { position: 'absolute', bottom: 0 },
   note: { borderCurve: 'continuous' },

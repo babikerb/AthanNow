@@ -9,7 +9,7 @@ extension Color {
   }
 }
 
-let SKY_INK = Color(dtHex: 0x15101D)
+let SKY_INK = Color(dtHex: 0x121316)
 /// The real sun high and low (the midday and sunset suns), and the moon (Isha's).
 let SKY_SUN_HIGH = Color(dtHex: 0xFFF4DC)
 let SKY_SUN_LOW = Color(dtHex: 0xF7D9B0)

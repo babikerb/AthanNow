@@ -28,13 +28,21 @@ const KEEP = 2;
 const CALL_MS = 1500;
 /** Play is asked for again at most this many times when nothing moves. */
 const KICKS = 2;
+/** The microphone letting go of the audio session is waited on no longer than this before play (play
+ *  takes the session on the JavaScript thread: asked for while the microphone still holds it, it waits,
+ *  and so does everything on screen). Then a moment more, for its chime and the session to settle. */
+const QUIET_MS = 2500;
+const SETTLE_MS = 300;
+/** A span is never played for longer than it lasts and this much more: a clock that runs slow, or a
+ *  player that never reports its end, can't keep the test waiting. */
+const OVER_MS = 4000;
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** A promise, or `fallback` once `ms` has gone by without it settling (or when it fails). */
 export const within = <T,>(p: Promise<T>, ms: number, fallback: T): Promise<T> =>
   Promise.race([p.catch(() => fallback), wait(ms).then(() => fallback)]);
 
-export function createTestVoice() {
+export function createTestVoice({ quiet }: { quiet?: () => Promise<unknown> } = {}) {
   const players = new Map<string, AudioPlayer>();
   // Bumped to end whatever is being said.
   let turn = 0;
@@ -88,6 +96,14 @@ export function createTestVoice() {
       if (!audio) return gone();
       if (!span) return false;
       on.span?.(span);
+      // The microphone gone quiet first, whatever happens (it may have stopped long ago).
+      if (quiet) {
+        const was = Date.now();
+        await within(quiet(), QUIET_MS, undefined);
+        if (!live()) return false;
+        if (Date.now() - was > TICK_MS) await wait(SETTLE_MS);
+        if (!live()) return false;
+      }
       const p = playerFor(audio.url);
       speaking = p;
       while (!p.isLoaded) {
@@ -108,6 +124,7 @@ export function createTestVoice() {
       let last = -1;
       let heard = false;
       let moved = Date.now();
+      const until = Date.now() + Math.max(0, span.to - span.from) + OVER_MS;
       for (;;) {
         await wait(TICK_MS);
         if (!live()) return false;
@@ -136,8 +153,8 @@ export function createTestVoice() {
           const r = span.refs?.[said - 1];
           if (r) on.at?.(r);
         }
-        if (at >= span.to - TICK_MS || (p.duration > 0 && at >= p.duration * 1000 - TICK_MS)) break;
-        p.volume = Math.min(1, Math.max(0, (span.to - at) / FADE_MS));
+        if (at >= span.to - TICK_MS || (p.duration > 0 && at >= p.duration * 1000 - TICK_MS) || Date.now() > until) break;
+        if (span.to - at < FADE_MS) p.volume = Math.max(0, (span.to - at) / FADE_MS);
       }
       p.volume = 0;
       p.pause();
@@ -164,10 +181,11 @@ export function createTestVoice() {
     /** The round's first `count` words, `onWord` as each is said. */
     open: (reciter: Reciter, start: AyahRef, count: number, onWord: (n: number) => void) => say(reciter, start.surah, (a) => openingOf(a, start, count), { word: onWord }),
     /** Ayahs `from` to `to` of a surah whole (a round skipped, heard before it goes); `onAt` as each word
-     *  is said, `onTimed` before it plays: whether there are words to follow (without, the caller shows
-     *  them all at once). Whether it was heard to its end. */
-    passage: (reciter: Reciter, surah: number, from: number, to: number, onAt: (r: { ayah: number; word: number }) => void, onTimed?: (timed: boolean) => void) =>
-      say(reciter, surah, (a) => passageOf(a, from, to), { at: onAt, span: (s) => onTimed?.(s.words.length > 0) }),
+     *  is said (an ayah without word timing: its `wordsIn` words spread over it), `onTimed` before it
+     *  plays: whether there are words to follow (without, the caller shows them all at once). Whether it
+     *  was heard to its end. */
+    passage: (reciter: Reciter, surah: number, from: number, to: number, onAt: (r: { ayah: number; word: number }) => void, onTimed?: (timed: boolean) => void, wordsIn?: (ayah: number) => number) =>
+      say(reciter, surah, (a) => passageOf(a, from, to, wordsIn), { at: onAt, span: (s) => onTimed?.(s.words.length > 0) }),
     /** The ayah slipped on, as it should be; `onStart` once it's heard. */
     correct: (reciter: Reciter, at: AyahRef, word: number, onStart: () => void) => say(reciter, at.surah, (a) => ayahOf(a, at.ayah, word), { start: onStart }),
     /** The test is over: everything let go. */

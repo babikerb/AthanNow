@@ -24,6 +24,8 @@ public class RecitationMicModule: Module {
   // while to let go, and on Expo's shared queue every other module's async call (the test voice's audio
   // mode, haptics, the reader's words) waited behind them.
   private let micQueue = DispatchQueue(label: "recitation.mic", qos: .userInitiated)
+  // Bumped by each start: a session let go of later (after a cue) never lets go of the next start's.
+  private var generation = 0
   // The test's cues: two soft notes rising as it starts, falling as it ends.
   private var tone: AVAudioPlayer?
 
@@ -55,8 +57,8 @@ public class RecitationMicModule: Module {
     /// A cue for the test: "start", two soft rising notes; "end", the same two falling (in the session the
     /// microphone has open, so they play over the speaker while it listens).
     AsyncFunction("cue") { [weak self] (kind: String) in
-      DispatchQueue.main.async { self?.cue(kind) }
-    }
+      self?.cue(kind)
+    }.runOnQueue(micQueue)
 
     /// The last `seconds` of audio as base64 float32 samples, the loudness (RMS) of its last second,
     /// and how many samples have been heard since start (so a caller can tell nothing new came in).
@@ -149,6 +151,7 @@ public class RecitationMicModule: Module {
     // iOS mutes haptics while recording unless asked not to: the tap on a mistake needs them.
     try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
     try session.setActive(true)
+    generation += 1
 
     let input = engine.inputNode
     let from = input.outputFormat(forBus: 0)
@@ -170,13 +173,16 @@ public class RecitationMicModule: Module {
 
     let center = NotificationCenter.default
     observers = [
-      center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) { [weak self] note in
+      // Stopped on the microphone's own queue, never the main thread: stopping the engine and letting
+      // go of the audio session can take a while, and on the main thread the whole screen waited.
+      center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: nil) { [weak self] note in
         let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
-        if type == .began { self?.stop(reason: "interrupted") }
+        if type == .began { self?.micQueue.async { self?.stop(reason: "interrupted") } }
       },
-      center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
-        // The input changed (headphones in or out): the converter no longer fits, so stop cleanly.
-        self?.stop(reason: "route")
+      center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
+        // The input changed (headphones in or out, or another player took the session): the converter
+        // no longer fits, so stop cleanly.
+        self?.micQueue.async { self?.stop(reason: "route") }
       },
     ]
   }
@@ -230,14 +236,21 @@ public class RecitationMicModule: Module {
     RecitationMicLevel.current = 0
     engine.inputNode.removeTap(onBus: 0)
     engine.stop()
-    // A cue still sounding (the end chime as the test stops) plays to its end before the audio session goes.
+    // The session let go of only while it is still the microphone's (its category): once a player has
+    // taken it (the test's sheikh), letting go would cut that player off mid-word.
+    let mine = generation
+    let letGo: () -> Void = { [weak self] in
+      guard let self, !self.running, self.generation == mine else { return }
+      let session = AVAudioSession.sharedInstance()
+      guard session.category == .playAndRecord else { return }
+      try? session.setActive(false, options: .notifyOthersOnDeactivation)
+    }
+    // A cue still sounding (the end chime as the test stops) plays to its end before the audio session
+    // goes: later, on this queue, never the main thread.
     if let cue = tone, cue.isPlaying {
-      DispatchQueue.main.asyncAfter(deadline: .now() + max(0, cue.duration - cue.currentTime) + 0.1) { [weak self] in
-        guard self?.running == false else { return }
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-      }
+      micQueue.asyncAfter(deadline: .now() + max(0, cue.duration - cue.currentTime) + 0.1, execute: letGo)
     } else {
-      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      letGo()
     }
     if let reason { sendEvent("onStop", ["reason": reason]) }
   }

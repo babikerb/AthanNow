@@ -11,6 +11,7 @@ import { Palette } from '../theme/colors';
 import { space } from '../theme/theme';
 import { juzForPage } from '../utils/mushaf';
 import { Sheet } from './Sheet';
+import { ScrollFade, useScrollFadeRoom } from '../design/ScrollFade';
 
 interface BookmarkSheetProps {
   visible: boolean;
@@ -102,12 +103,14 @@ export function NoBookmarks({ style }: { style?: StyleProp<ViewStyle> }) {
 /** Your bookmarks, most recent first, each opening its page. */
 function BookmarkSheetBody({ visible, onClose, bookmarks, onSelect, onRemove, onRename }: BookmarkSheetProps) {
   const t = useTheme();
+  const fadeRoom = useScrollFadeRoom();
   return (
     <Sheet visible={visible} onClose={onClose} title="Bookmarks" subtitle={bookmarks.length ? `${bookmarks.length} saved` : undefined}>
       {bookmarks.length === 0 ? (
         <NoBookmarks style={{ paddingTop: t.spacing.xxxl, paddingHorizontal: t.spacing.xxxl }} />
       ) : (
-        <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: t.spacing.huge }}>
+        <>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: fadeRoom }}>
           <BookmarkList
             bookmarks={bookmarks}
             onOpen={(b) => {
@@ -118,6 +121,8 @@ function BookmarkSheetBody({ visible, onClose, bookmarks, onSelect, onRemove, on
             onRename={onRename}
           />
         </ScrollView>
+        <ScrollFade />
+        </>
       )}
     </Sheet>
   );

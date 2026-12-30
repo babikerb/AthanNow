@@ -2,9 +2,9 @@ import React from 'react';
 import { Animated, RefreshControl, ScrollView, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { EdgeFade } from '../components/quran/EdgeFade';
 import { useTabBarClearance, useTabBarHeight } from '../hooks/useTabBarHeight';
 import { ScreenHeader, useHeaderScroll, type HeaderAction } from './ScreenHeader';
+import { ScrollFade } from './ScrollFade';
 import { Text } from './Text';
 import { useTheme } from './theme';
 
@@ -38,9 +38,9 @@ export function ScreenContainer({ title, subtitle, right, actions, scroll = true
   const gutter = width <= 375 ? t.spacing.lg : t.spacing.xl; // 16 on SE-width, 20 otherwise
   const bottom = tabBarInset ? tabBarClear : insets.bottom + t.spacing.xxl;
   const header_ = useHeaderScroll();
-  // Over a tab bar, the content fades into the page's ground as it runs under the floating bar
-  // (functional, as the reader's edge fade), and the scroll bar stops above it.
-  const fade = tabBarInset ? <EdgeFade edge="bottom" height={tabBarHeight + t.spacing.xxl} solid={0} color={t.c.bg} /> : null;
+  // The content fades into the page's ground as it runs under the floating tab bar (or the home
+  // indicator), the same fade as the Quran tab's, and the scroll bar stops above the bar.
+  const fade = <ScrollFade over={tabBarInset ? 'tabBar' : 'home'} />;
   const indicator = tabBarInset ? { bottom: tabBarHeight } : undefined;
 
   const header =

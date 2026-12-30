@@ -14,6 +14,7 @@ import { TAJWEED_RULES } from '../../quran/tajweed';
 import { radius, space } from '../../theme/theme';
 import { Sheet } from '../Sheet';
 import { PageColourPicker } from './PageColourPicker';
+import { ScrollFade, useScrollFadeRoom } from '../../design/ScrollFade';
 
 const LAYOUTS: { id: ReaderView; name: string; icon: SFSymbol }[] = [
   { id: 'mushaf', name: 'Page', icon: 'book.fill' },
@@ -68,6 +69,7 @@ function ReaderSettingsBody({
     display.set(patch);
   };
   const insets = useSafeAreaInsets();
+  const fadeRoom = useScrollFadeRoom();
   const { width } = useWindowDimensions();
   // The Settings screen's gutters: 16 on the narrowest phones, 20 otherwise.
   const gutter = width <= 375 ? t.spacing.lg : t.spacing.xl;
@@ -120,7 +122,7 @@ function ReaderSettingsBody({
         onScroll={header.onScroll}
         scrollEventThrottle={16}
         contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: insets.bottom + t.spacing.xl }}
+        contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: fadeRoom }}
       >
         {/* The page itself, as it will look, then its colour. Only the mushaf's page changes. */}
         <SectionHeader title="Page" />
@@ -201,6 +203,7 @@ function ReaderSettingsBody({
           </>
         ) : null}
       </Animated.ScrollView>
+      <ScrollFade />
       {/* The layouts, as Settings makes a choice: in a sheet, the chosen one in the accent; it closes on a choice. */}
       <Sheet visible={layoutOpen} onClose={() => setLayoutOpen(false)} title="Layout" size="fit">
         <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: insets.bottom + t.spacing.xl }}>

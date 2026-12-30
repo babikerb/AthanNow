@@ -15,6 +15,7 @@ import { getNotificationPermissionState, requestNotificationPermissionState } fr
 import { EMPTY_GLYPH_SIZE } from '../BookmarkSheet';
 import { Sheet } from '../Sheet';
 import { GoalRings } from './GoalRings';
+import { ScrollFade, useScrollFadeRoom } from '../../design/ScrollFade';
 
 /**
  * The goal, simply: how many pages a day, with today's ring and streak, and a reminder if wanted.
@@ -23,6 +24,7 @@ import { GoalRings } from './GoalRings';
  */
 function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean; onClose: () => void; progress: QuranProgress; dark: boolean }) {
   const t = useTheme();
+  const fadeRoom = useScrollFadeRoom();
   const { goal, setGoal, readToday, fraction, done, streak, countRead } = progress;
   const [blocked, setBlocked] = useState(false);
 
@@ -65,7 +67,7 @@ function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean
 
   return (
     <Sheet visible={visible} onClose={onClose} title="Goal" size="large">
-      <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: space.huge }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: fadeRoom }}>
         <View style={{ alignItems: 'center', gap: t.spacing.sm, paddingTop: t.spacing.md, paddingBottom: t.spacing.lg }}>
           {goal ? (
             <GoalRings progress={[fraction]} size={space.giant * 2} dark={dark} />
@@ -154,6 +156,7 @@ function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean
           </>
         ) : null}
       </ScrollView>
+      <ScrollFade />
     </Sheet>
   );
 }

@@ -75,9 +75,9 @@ enum Theme {
     static let markerLabel = Theme.color(0xF6EFDCFF)
     /// The ayah end marker on a dark page, drawn as light pages draw it: its disc, crown and jewel (the
     /// page font's palette entries 12, 11 and 10). Light pages keep the font's own colours.
-    static let ayahMarkerFillDark = Theme.color(0x2A2E2CFF)
-    static let ayahMarkerCrownDark = Theme.color(0xF078B0FF)
-    static let ayahMarkerJewelDark = Theme.color(0x45B8BEFF)
+    static let ayahMarkerFillDark = Theme.color(0x34363CFF)
+    static let ayahMarkerCrownDark = Theme.color(0xD9A7C2FF)
+    static let ayahMarkerJewelDark = Theme.color(0x8CC4C1FF)
 
     /// The reader's own page colours, drawn when the app sends none: a page, its text in each tone,
     /// quieter text, recited words, and the surah band's lines, fill and ornament.

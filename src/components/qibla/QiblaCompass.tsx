@@ -33,11 +33,14 @@
  *   restartNonce  Bump it to start the native compass afresh ("Try again"). Default 0.
  *   onStatus      What the native dial reports when it changes: { available, stalled, settled,
  *                 accuracy, heading, aligned }. Never called by the JavaScript dial.
+ *   badge         The Kaaba's badge in set colours: { fill, glyph } as hex (the Qibla tab: a solid hue
+ *                 with the Kaaba in white, the same facing or not). Default: the ink's badge with the
+ *                 Kaaba cut in the sky's colour (`face`), taking the accent when facing.
  *   compact       Kept for callers; both dials now draw the same four marks at any size. Neither
  *                 dial shows a degree anywhere.
  *   style         For the square's own box (margins, position).
  *
- * Also exported: `hasNativeCompass`, `CompassStatus`, `QiblaInk`, `qiblaInk()`, `dialFace()`, `skyFace()`,
+ * Also exported: `hasNativeCompass`, `CompassStatus`, `QiblaInk`, `QiblaBadge`, `qiblaInk()`, `dialFace()`, `skyFace()`,
  * `QIBLA_COMPASS_SIZE`, `qiblaRingRadius(size)`.
  */
 import { hasNativeCompass, QiblaCompass as NativeQiblaCompass, type CompassStatus } from 'qibla-compass';
@@ -148,6 +151,7 @@ const Rose = React.memo(function Rose({
   under,
   ink,
   face,
+  badge,
 }: {
   headingAnim: Animated.Value;
   qiblaBearing: number;
@@ -156,6 +160,7 @@ const Rose = React.memo(function Rose({
   under: Animated.AnimatedInterpolation<number>;
   ink: QiblaInk;
   face: string;
+  badge?: QiblaBadge;
 }) {
   const marks = MARKS;
   const dialSpin = useMemo(() => toDeg(headingAnim), [headingAnim]);
@@ -232,7 +237,14 @@ const Rose = React.memo(function Rose({
             transform: [{ rotate: `${qiblaBearing}deg` }, { translateY: -RING_R }],
           }}
         >
-          {face === CLEAR ? (
+          {badge ? (
+            // A set badge: one solid hue with the Kaaba in its glyph colour, facing or not (the ring and
+            // the needle say it).
+            <Animated.View style={[styles.kaabaBox, { transform: [{ rotate: kaabaUpright }] }]}>
+              <View style={[styles.kaabaBadge, { backgroundColor: badge.fill }]} />
+              <Image source={KAABA} style={[styles.kaaba, { tintColor: badge.glyph }]} />
+            </Animated.View>
+          ) : face === CLEAR ? (
             <Animated.View style={[styles.kaabaBox, { transform: [{ rotate: kaabaUpright }] }]}>
               <Animated.Image source={KAABA} style={[styles.kaaba, { tintColor: ink.text, opacity: under }]} />
               <Animated.Image source={KAABA} style={[styles.kaaba, styles.kaabaLocked, { tintColor: ink.accent, opacity: lock }]} />
@@ -258,6 +270,7 @@ function JsCompass({
   unavailable,
   ink,
   face,
+  badge,
 }: {
   qibla: QiblaCompassProps['qibla'];
   aligned: boolean;
@@ -265,6 +278,7 @@ function JsCompass({
   unavailable: boolean;
   ink: QiblaInk;
   face: string;
+  badge?: QiblaBadge;
 }) {
   // One warm moment: the accent appears only when facing the Qibla, earned with a short native-driver
   // crossfade (ring, notch, needle, Kaaba) instead of an instant swap.
@@ -293,7 +307,7 @@ function JsCompass({
         <View style={[styles.ring, { borderColor: ink.track, backgroundColor: dialFace(ink) }]} />
         <Animated.View style={[styles.ring, { borderColor: ink.accent, opacity: lock }]} />
 
-        <Rose headingAnim={qibla.headingAnim} qiblaBearing={qiblaBearing} hasLocation={hasLocation} lock={lock} under={under} ink={ink} face={face} />
+        <Rose headingAnim={qibla.headingAnim} qiblaBearing={qiblaBearing} hasLocation={hasLocation} lock={lock} under={under} ink={ink} face={face} badge={badge} />
 
         {/* Where the phone points: a notch outside the ring, fixed at the top. */}
         <Animated.View style={[styles.notch, { borderTopColor: ink.text, opacity: under }]} />
@@ -319,9 +333,13 @@ export interface QiblaCompassProps {
   unavailable?: boolean;
   restartNonce?: number;
   onStatus?: (status: CompassStatus) => void;
+  badge?: QiblaBadge;
   compact?: boolean;
   style?: StyleProp<ViewStyle>;
 }
+
+/** The Kaaba's badge in set colours (hex): the circle's fill and the Kaaba drawn on it. */
+export type QiblaBadge = { fill: string; glyph: string };
 
 const noop = () => {};
 
@@ -335,6 +353,7 @@ export function QiblaCompass({
   unavailable = false,
   restartNonce = 0,
   onStatus,
+  badge,
   style,
 }: QiblaCompassProps) {
   const hex = useMemo(
@@ -360,6 +379,9 @@ export function QiblaCompass({
         rimHex={hex.track}
         accentHex={hex.accent}
         faceHex={face === CLEAR ? CLEAR : toHex(face)}
+        // A set badge (empty for the ink's own, so builds read it as before).
+        badgeHex={badge ? toHex(badge.fill) : ''}
+        badgeGlyphHex={badge ? toHex(badge.glyph) : ''}
         subheadSize={typeScale.scale.subhead.size}
         onStatus={onStatus ?? noop}
       />
@@ -371,7 +393,7 @@ export function QiblaCompass({
   return (
     <View style={[{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }, style]}>
       <View style={{ transform: [{ scale: size / QIBLA_COMPASS_SIZE }] }}>
-        <JsCompass qibla={qibla} aligned={facing} calibrating={calibrating} unavailable={unavailable} ink={ink} face={face} />
+        <JsCompass qibla={qibla} aligned={facing} calibrating={calibrating} unavailable={unavailable} ink={ink} face={face} badge={badge} />
       </View>
     </View>
   );
