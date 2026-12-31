@@ -7,7 +7,7 @@ import { useTheme } from '../../design/theme';
 import { radius } from '../../theme/theme';
 import { lerp, smooth, type SkyBlend } from './blend';
 import { FOG_ALPHA, INK, SCENES, ScenePeriod, SPARKLE_PATH, WEATHER } from './palettes';
-import { bodyReach, bodyVeil, Cloud, cloudBlend, skyGaps, cloudLook, cloudSet, cloudWidth, FRONT, GROUND_DROP, placeBodies, RIDGE_MID, RIDGE_NEAR, starLook, starPoints, type CloudLook, type DrawnBody } from './SkyIllustration';
+import { bodyReach, bodyVeil, Cloud, cloudBlend, skyGaps, starShare, cloudLook, cloudSet, cloudWidth, FRONT, GROUND_DROP, placeBodies, RIDGE_MID, RIDGE_NEAR, starLook, starPoints, type CloudLook, type DrawnBody } from './SkyIllustration';
 import type { SkyLights } from './skyStage';
 import type { SkyWeather } from './weather';
 
@@ -27,7 +27,7 @@ interface Props {
   blend?: SkyBlend | null;
   /** The weather outside: clouds as many as there are, rain, snow, fog, the wind they drift on. */
   weather?: SkyWeather | null;
-  /** The sky's parts (stars, clouds, birds: they shift with the tilt), the ground's (mist, and the
+  /** The sky's parts (stars, clouds, birds), the ground's (mist, and the
    *  weather in front of it all), or both. */
   layer?: 'all' | 'sky' | 'ground';
   /** Changes when a prayer comes in by day: a flock lifts off the hills and crosses the sky. */
@@ -60,7 +60,8 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, window
   const { reduceMotion } = useTheme();
   const focused = useFocusedSafe();
   const still = reduceMotion || !focused || hold;
-  const starCount = Math.max(scene.stars, next.stars);
+  // Fewer stars as the sky fills, but some in the gaps under all but total cover.
+  const starCount = Math.round(Math.max(scene.stars, next.stars) * starShare(weather));
   const stars = useMemo(() => starPoints(starCount, width, height, clearTop, groundLift), [starCount, width, height, clearTop, groundLift]);
   // Cloud and fog hide the stars as they would.
   const clearSky = skyGaps(weather);
@@ -109,7 +110,7 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, window
       {/* Rain and snow come down out of the clouds (behind them) through the open sky, and are gone
           before the text under it. */}
       {showSky && zone && weather && weather.fall !== 'none' && (
-        <Falling kind={weather.fall} level={weather.fallLevel} windEast={weather.windEast * Math.min(1, weather.wind / 8)} width={width} top={zone.top + (zone.bottom - zone.top) * 0.3} bottom={zone.bottom} night={night} still={still} />
+        <Falling kind={weather.fall} level={weather.fallLevel} windEast={weather.windEast * Math.min(1, weather.wind / 8)} width={width} top={zone.top + (zone.bottom - zone.top) * 0.3} bottom={Math.max(zone.bottom, zone.top + (zone.bottom - zone.top) * 0.3 + FALL_MIN * s)} night={night} still={still} />
       )}
       {showSky && zone && clouds > 0 && cloudCount > 0 && (
         <View style={[StyleSheet.absoluteFill, { opacity: clouds }]}>
@@ -177,12 +178,13 @@ function useFocusedSafe() {
  */
 function clearOf(c: { x: number; y: number; w: number; h: number; drift: number }, bodies: DrawnBody[]): number {
   return bodies.reduce((a, b) => {
-    const reach = bodyReach(b) + 4;
+    // Gone well clear of either, so none ever shows through the moon's faint dark side.
+    const reach = bodyReach(b) + 8;
     const lo = Math.min(c.x, c.x + c.drift);
     const hi = Math.max(c.x + c.w, c.x + c.w + c.drift);
     const dx = Math.max(lo - b.x, 0, b.x - hi);
     const dy = Math.max(c.y - c.h - b.y, 0, b.y - c.y);
-    return a * lerp(1, smooth(reach, reach + 18, Math.hypot(dx, dy)), Math.min(1, b.opacity * 1.5));
+    return a * lerp(1, smooth(reach, reach + 26, Math.hypot(dx, dy)), Math.min(1, b.opacity * 3));
   }, 1);
 }
 
@@ -473,6 +475,9 @@ function dropLook(rain: boolean, p: (typeof DROPS)[number], level: number) {
   const flake = near && isFlake(p);
   return { len: flake ? size * 2.6 : size, wide: flake ? size * 2.6 : size, peak: near ? 0.85 : 0.5, speed: (near ? 34 : 18) * p.t, flake };
 }
+
+/** However short the open sky, rain and snow fall at least this far (scene units) before they're gone. */
+const FALL_MIN = 120;
 
 /**
  * Rain (fine streaks, all slanting the way the wind blows, a far faint layer behind a near clearer

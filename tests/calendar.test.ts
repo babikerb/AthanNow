@@ -24,7 +24,7 @@ test('the month table has a row per day, marks the Hijri month start and finds t
   assert.equal(starts[0].hijriDay, 1);
   assert.deepEqual(table.hijriMonths.map((m) => m.name), ['Rajab', 'Shaban']);
   assert.equal(table.hijriEnglish, 'Rajab and Shaban 1448');
-  assert.equal(table.hijriArabic, 'رجب وشعبان');
+  assert.ok(!('hijriArabic' in table));
   // Fridays read as Fri, never as a special label.
   assert.equal(table.rows[0].weekday, 'Fri');
   for (const r of table.rows) assert.equal(Object.values(r.times).filter(Boolean).length, 6);

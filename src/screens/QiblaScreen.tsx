@@ -62,7 +62,7 @@ const HEADS = {
   right: 'Turn right.',
   left: 'Turn left.',
   facing: 'Facing the Qibla.',
-  way: 'Makkah is that way.',
+  way: 'Mecca is that way.',
   find: 'Find the Qibla.',
   near: "You're by the Kaaba.",
 };
@@ -150,7 +150,7 @@ export default function QiblaScreen() {
   const accuracy = native ? native.accuracy : qibla.headingAccuracy;
   const stalled = native ? native.stalled : qibla.stalled;
   const tryAgain = () => (hasNativeCompass ? setRestartNonce((n) => n + 1) : qibla.restart());
-  // Only while the times are still Makkah's stand-in (no real place yet): its bearing must never pass
+  // Only while the times are still Mecca's stand-in (no real place yet): its bearing must never pass
   // as the user's. A saved city, or a last fix, still gets the compass if a fresh fix fails.
   const error = isDefault;
   // Only native code can tell that a device has no magnetometer at all (a Wi-Fi iPad).
@@ -333,7 +333,7 @@ export default function QiblaScreen() {
   const cityLabel = error || !cityName ? 'Choose city' : cityName;
   const miles = located ? formatDistance(qibla.distanceKm, location?.countryCode) : '';
   const lines = {
-    from: byKaaba ? `${cityName ?? 'Here'}. Every way faces it.` : cityName ? `From ${cityName}, ${miles}.` : `${miles} to Makkah.`,
+    from: byKaaba ? `${cityName ?? 'Here'}. Every way faces it.` : cityName ? `From ${cityName}, ${miles}.` : `${miles} to Mecca.`,
     none: error ? 'It depends on where you are.' : 'Finding where you are.',
   };
   const line: keyof typeof lines = located ? 'from' : 'none';

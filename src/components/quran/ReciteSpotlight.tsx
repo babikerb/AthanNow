@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, findNodeHandle, Modal, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { Button } from '../../design/Button';
@@ -25,19 +26,40 @@ const POINT = space.md;
 const POINT_H = space.sm;
 /** A popover's width, as the system's tips are, never wider than the screen allows. */
 const MAX_WIDTH = space.giant * 5 - space.xl;
+/** Air between the pointer's tip and the clear circle round the mic. */
+const GAP = space.xs;
+/** The card keeps this far from the screen's sides (near enough the edge for the pointer to reach a mic at the end of the row). */
+const EDGE = space.sm;
+
+/** Where the card goes for a mic at `spot`, in a screen `screen` big: it hugs its content (`cardH`
+ *  tall), sits above the circle with its pointer on the mic's centre, and keeps inside the screen. */
+export function placeTip(spot: MicSpot, screen: { width: number; height: number }, cardH: number, topLimit: number) {
+  const hole = spot.size / 2 + space.sm;
+  const width = Math.min(MAX_WIDTH, screen.width - 2 * EDGE);
+  const left = Math.min(Math.max(spot.x - width / 2, EDGE), screen.width - EDGE - width);
+  const top = Math.max(topLimit, spot.y - hole - GAP - POINT_H - cardH);
+  const tip = Math.min(Math.max(spot.x - left, radius.card + POINT), width - radius.card - POINT);
+  return { hole, left, top, width, tip };
+}
 
 /**
  * Shown once, the first time the reader opens (after the page colour), as the system's tips are: the
  * reader dims, a clear circle is cut round the mic (the cutout alone marks it), and a small card above
  * it points at it, saying what the mic does and that it hears with AI. A tap anywhere, or Got it,
- * closes it the way it came.
+ * closes it the way it came. A new spot while it shows (the bars settling) moves it, without fading.
  */
 export function ReciteSpotlight({ spot, ink, dark, onDone }: { spot: MicSpot | null; ink: string; dark: boolean; onDone: () => void }) {
   const app = useTheme();
   const win = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [shown, setShown] = useState<MicSpot | null>(null);
+  // The modal's own frame in the window (the mic is measured in window points), and the card's height.
+  const [frame, setFrame] = useState<{ x: number; y: number; width: number; height: number } | null>(null);
+  const [cardH, setCardH] = useState(0);
   const fade = useRef(new Animated.Value(0)).current;
   const closing = useRef(false);
+  const showing = useRef(false);
+  const root = useRef<View>(null);
   const card = useRef<View>(null);
   // The app's scrim laid twice: dark enough for the clear circle to stand out. In the page's own ink
   // on a light page; on a dark page, whose ink is light, in the scrim's black.
@@ -47,52 +69,71 @@ export function ReciteSpotlight({ spot, ink, dark, onDone }: { spot: MicSpot | n
 
   useEffect(() => {
     if (!spot) return;
-    closing.current = false;
     setShown(spot);
+    if (showing.current && !closing.current) return;
+    showing.current = true;
+    closing.current = false;
     fade.setValue(0);
+  }, [spot]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Fades in once the card is measured and placed, so it never shows where it shouldn't be.
+  const ready = !!shown && cardH > 0 && !!frame;
+  useEffect(() => {
+    if (!ready || closing.current) return;
     Animated.timing(fade, { toValue: 1, duration: app.reduceMotion ? motion.duration.reducedFade : motion.duration.emphasis, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
     const id = setTimeout(() => {
       const node = card.current && findNodeHandle(card.current);
       if (node) AccessibilityInfo.setAccessibilityFocus(node);
     }, motion.duration.emphasis);
     return () => clearTimeout(id);
-  }, [spot]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const close = () => {
     if (closing.current) return;
     closing.current = true;
     Animated.timing(fade, { toValue: 0, duration: app.reduceMotion ? motion.duration.reducedFade : motion.duration.standard, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(() => {
+      showing.current = false;
       setShown(null);
+      setCardH(0);
       onDone();
     });
   };
 
   if (!shown) return null;
-  const hole = shown.size / 2 + space.sm;
+  const screen = frame ?? { x: 0, y: 0, width: win.width, height: win.height };
+  // The mic in the modal's own points.
+  const local = { x: shown.x - screen.x, y: shown.y - screen.y, size: shown.size };
+  const place = placeTip(local, screen, cardH, insets.top + space.sm);
   // The scrim: the screen with a circle cut from it, round the mic.
-  const scrim = `M0 0H${win.width}V${win.height}H0Z M${shown.x - hole} ${shown.y} a${hole} ${hole} 0 1 0 ${hole * 2} 0 a${hole} ${hole} 0 1 0 ${-hole * 2} 0Z`;
-  // The card above the circle, as near the mic as the screen's edges let it be, pointing at its centre.
-  const edge = space.sm;
-  const width = Math.min(MAX_WIDTH, win.width - 2 * edge);
-  const left = Math.min(Math.max(shown.x - width / 2, edge), win.width - edge - width);
-  const bottom = win.height - (shown.y - hole - space.xs);
-  const tip = Math.min(Math.max(shown.x - left, radius.card + POINT), width - radius.card - POINT);
+  const scrim = `M0 0H${screen.width}V${screen.height}H0Z M${local.x - place.hole} ${local.y} a${place.hole} ${place.hole} 0 1 0 ${place.hole * 2} 0 a${place.hole} ${place.hole} 0 1 0 ${-place.hole * 2} 0Z`;
   const rise = fade.interpolate({ inputRange: [0, 1], outputRange: [app.reduceMotion ? 0 : space.sm, 0] });
 
   return (
     <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={close}>
-      <SchemeOverride scheme={dark ? 'dark' : 'light'}>
-        <Popover
-          scrim={scrim}
-          shade={shade}
-          strength={strength}
-          fade={fade}
-          rise={rise}
-          frame={{ left, bottom, width, tip }}
-          cardRef={card}
-          onClose={close}
-        />
-      </SchemeOverride>
+      <View
+        ref={root}
+        collapsable={false}
+        style={StyleSheet.absoluteFill}
+        onLayout={() =>
+          root.current?.measureInWindow((x, y, width, height) => {
+            if (width > 0 && height > 0) setFrame((f) => (f && f.x === x && f.y === y && f.width === width && f.height === height ? f : { x, y, width, height }));
+          })
+        }
+      >
+        <SchemeOverride scheme={dark ? 'dark' : 'light'}>
+          <Popover
+            scrim={scrim}
+            shade={shade}
+            strength={strength}
+            fade={fade}
+            rise={rise}
+            frame={place}
+            cardRef={card}
+            onCardHeight={(h) => setCardH((prev) => (Math.abs(prev - h) < 0.5 ? prev : h))}
+            onClose={close}
+          />
+        </SchemeOverride>
+      </View>
     </Modal>
   );
 }
@@ -105,6 +146,7 @@ function Popover({
   rise,
   frame,
   cardRef,
+  onCardHeight,
   onClose,
 }: {
   scrim: string;
@@ -112,8 +154,9 @@ function Popover({
   strength: number;
   fade: Animated.Value;
   rise: Animated.AnimatedInterpolation<number>;
-  frame: { left: number; bottom: number; width: number; tip: number };
+  frame: { left: number; top: number; width: number; tip: number };
   cardRef: React.RefObject<View | null>;
+  onCardHeight: (h: number) => void;
   onClose: () => void;
 }) {
   // In the page's light or dark, so the card is light on a light page.
@@ -127,8 +170,12 @@ function Popover({
           </Svg>
         </Animated.View>
       </Pressable>
-      <Animated.View pointerEvents="box-none" style={{ position: 'absolute', left: frame.left, width: frame.width, bottom: frame.bottom, opacity: fade, transform: [{ translateY: rise }] }}>
-        <Card style={{ paddingBottom: t.spacing.xs }}>
+      {/* Placed by its top, its height its content's alone: the card, then the pointer under it. */}
+      <Animated.View pointerEvents="box-none" style={{ position: 'absolute', left: frame.left, top: frame.top, width: frame.width, opacity: fade, transform: [{ translateY: rise }] }}>
+        <Card
+          onLayout={(e) => onCardHeight(e.nativeEvent.layout.height)}
+          style={{ width: frame.width, flexGrow: 0, flexShrink: 0, alignSelf: 'flex-start', paddingBottom: t.spacing.xs }}
+        >
           <View ref={cardRef} accessible accessibilityLabel={`${RECITE_AI_TITLE}. ${RECITE_AI_LINE}`}>
             <Text variant="headline" maxFontSizeMultiplier={1.4}>
               {RECITE_AI_TITLE}

@@ -30,7 +30,7 @@ export interface AthanVoice {
 
 export const ATHAN_VOICES: AthanVoice[] = [
   // The original AthanNow recording; the id stays 'classic' so existing choices are kept.
-  { id: 'classic', name: 'Ali Ahmed Mulla', region: 'Makkah', file: 'adhan.caf' },
+  { id: 'classic', name: 'Ali Ahmed Mulla', region: 'Mecca', file: 'adhan.caf' },
   { id: 'qassas', name: 'Muhammad Marwan Qassas', region: 'Medina', file: 'athan-medina.caf' },
   { id: 'abdussamad', name: 'Abdulbasit Abdussamad', region: 'Egypt', file: 'athan-egypt.caf' },
   { id: 'siddiq', name: 'Noreen Mohamad Siddiq', region: 'Sudan', file: 'athan-sudan.caf' },

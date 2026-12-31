@@ -136,12 +136,12 @@ const toKind = (p: LocationPermissionState): PermissionKind =>
 
 /**
  * Used until the user has a real location, so the app always works without GPS (App Store 5.1.5).
- * Home says plainly that these are Makkah's times.
+ * Home says plainly that these are Mecca's times.
  */
 const DEFAULT_LOCATION: AppLocation = {
   latitude: 21.4225,
   longitude: 39.8262,
-  city: 'Makkah',
+  city: 'Mecca',
   region: 'Saudi Arabia',
   timezone: 'Asia/Riyadh',
   isManual: false,
@@ -265,7 +265,7 @@ const sameLocation = (a: AppLocation, b: AppLocation) => Math.abs(a.latitude - b
 /** The single location state machine. Consumed ONLY by `LocationProvider`; screens use `useLocation()`. */
 export function useLocationState() {
   // Seeded so the UI always renders. Anything that persists (widget, notifications) must wait for
-  // `hasRestored`, or a Makkah write can clobber the real saved city.
+  // `hasRestored`, or a Mecca write can clobber the real saved city.
   const [location, setLocation] = useState<AppLocation>(DEFAULT_LOCATION);
   const [status, setStatus] = useState<LocationStatus>('idle');
   const [hasRestored, setHasRestored] = useState(false);
@@ -336,7 +336,7 @@ export function useLocationState() {
         if (recentsRaw) setRecents(JSON.parse(recentsRaw));
         setTravelDismissedFor(dismissed);
         const parsed: AppLocation | null = raw ? JSON.parse(raw) : null;
-        // The stand-in saved before it was spelt Makkah reads as it's spelt now.
+        // A stand-in saved under an older spelling (Makkah) reads as it's spelt now.
         const stored =
           parsed && !parsed.isManual && parsed.latitude === DEFAULT_LOCATION.latitude && parsed.longitude === DEFAULT_LOCATION.longitude ? { ...parsed, city: DEFAULT_LOCATION.city } : parsed;
         if (stored) {
@@ -417,7 +417,7 @@ export function useLocationState() {
   }, [travelKey]);
 
   const cityName = location.city;
-  // No real place yet: the times are the stand-in Makkah's, and the app says so wherever times show.
+  // No real place yet: the times are the stand-in Mecca's, and the app says so wherever times show.
   const isDefault =
     hasRestored && !location.isManual && location.latitude === DEFAULT_LOCATION.latitude && location.longitude === DEFAULT_LOCATION.longitude;
 

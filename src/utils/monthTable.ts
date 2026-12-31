@@ -8,16 +8,14 @@ import { getPrayerTimes } from './prayerEngine';
  */
 
 export const TABLE_PRAYERS = [
-  { id: 'fajr', label: 'Fajr' },
-  { id: 'sunrise', label: 'Sunrise' },
-  { id: 'dhuhr', label: 'Dhuhr' },
-  { id: 'asr', label: 'Asr' },
-  { id: 'maghrib', label: 'Maghrib' },
-  { id: 'isha', label: 'Isha' },
+  { id: 'fajr', label: 'Fajr', short: 'Fajr' },
+  { id: 'sunrise', label: 'Sunrise', short: 'Rise' },
+  { id: 'dhuhr', label: 'Dhuhr', short: 'Dhuhr' },
+  { id: 'asr', label: 'Asr', short: 'Asr' },
+  { id: 'maghrib', label: 'Maghrib', short: 'Magh' },
+  { id: 'isha', label: 'Isha', short: 'Isha' },
 ] as const;
 
-/** The Hijri months in Arabic, for the Calendar's header. */
-export const HIJRI_MONTHS_AR = ['محرم', 'صفر', 'ربيع الأول', 'ربيع الآخر', 'جمادى الأولى', 'جمادى الآخرة', 'رجب', 'شعبان', 'رمضان', 'شوال', 'ذو القعدة', 'ذو الحجة'];
 /** The short form that marks the first day of a Hijri month in the table ("Sha 1"). */
 export const HIJRI_MARK = ['Muh', 'Saf', 'Rab I', 'Rab II', 'Jmd I', 'Jmd II', 'Raj', 'Sha', 'Ram', 'Shw', 'Dhq', 'Dhh'];
 
@@ -46,11 +44,9 @@ export interface MonthTable {
   rows: MonthRow[];
   todayIndex: number;
   /** The Hijri months the Gregorian month spans, in order. */
-  hijriMonths: { index: number; name: string; arabic: string; year: string }[];
+  hijriMonths: { index: number; name: string; year: string }[];
   /** "Rajab and Shaban 1448". */
   hijriEnglish: string;
-  /** "رجب وشعبان". */
-  hijriArabic: string;
 }
 
 export interface MonthTableInput {
@@ -101,15 +97,14 @@ export function buildMonthTable({ coords, year, month, calcMethod, asrMadhab, to
   const hijriMonths: MonthTable['hijriMonths'] = [];
   for (const r of rows) {
     const last = hijriMonths[hijriMonths.length - 1];
-    if (!last || last.index !== r.hijriMonthIndex) hijriMonths.push({ index: r.hijriMonthIndex, name: r.hijriMonth, arabic: HIJRI_MONTHS_AR[r.hijriMonthIndex - 1] ?? '', year: r.hijriYear });
+    if (!last || last.index !== r.hijriMonthIndex) hijriMonths.push({ index: r.hijriMonthIndex, name: r.hijriMonth, year: r.hijriYear });
   }
   const sameYear = hijriMonths.every((m) => m.year === hijriMonths[0]?.year);
   const hijriEnglish = sameYear
     ? `${joinAnd(hijriMonths.map((m) => m.name))} ${hijriMonths[0]?.year ?? ''}`.trim()
     : joinAnd(hijriMonths.map((m) => `${m.name} ${m.year}`));
-  const hijriArabic = hijriMonths.map((m) => m.arabic).join(' و');
 
-  return { rows, todayIndex: rows.findIndex((r) => r.isToday), hijriMonths, hijriEnglish, hijriArabic };
+  return { rows, todayIndex: rows.findIndex((r) => r.isToday), hijriMonths, hijriEnglish };
 }
 
 function joinAnd(parts: string[]): string {

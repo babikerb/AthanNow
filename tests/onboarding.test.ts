@@ -37,7 +37,7 @@ test('the place always has the compass', () => {
   assert.equal(layoutOf('qibla'), 'instrument');
   assert.equal(layoutOf('welcome'), 'statement');
   assert.equal(layoutOf('reciter'), 'choice');
-  // The last word is a statement too: Ready to go, then Bismillah.
+  // The last word is a statement too: Bismillah, then Begin.
   assert.equal(layoutOf('ready'), 'statement');
 });
 

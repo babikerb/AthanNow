@@ -23,7 +23,7 @@ import { playAthanPreview, stopAthanPreview } from '../utils/athanPreview';
 import { calcMethodForCountry } from '../utils/calcMethodDefaults';
 import { getNotificationPermissionState, requestNotificationPermissionState } from '../utils/notifications';
 import { getPrayerTimes } from '../utils/prayerEngine';
-import { formatClock, formatClockShort, localDayAnchor } from '../utils/time';
+import { formatClock, localDayAnchor } from '../utils/time';
 import { formatDistance } from '../utils/units';
 import { LocationSheet } from './LocationSheet';
 import { BackButton, ChoiceRow, EdgeSwipe, NAME_SCALE, ReciterTile, TextAction } from './onboarding/Chrome';
@@ -52,6 +52,7 @@ import {
 } from './onboarding/logic';
 import { OnboardingSky } from './onboarding/OnboardingSky';
 import { SwapLine } from './onboarding/SwapLine';
+import { NotificationPreview, notificationPreviewHeight } from './onboarding/NotificationPreview';
 import { useReciterChoice } from './onboarding/useReciterChoice';
 import { ReciterPicture } from './quran/ReciterPicture';
 import { hasNativeCompass, QiblaCompass, qiblaInk, skyFace, type CompassStatus } from './qibla/QiblaCompass';
@@ -70,7 +71,7 @@ import { arcPoint, HILLS_UNITS } from './sky/SkyIllustration';
  *  1 Welcome  2 What brings you here (the steps after follow from it)  3 Where you are (location, on
  *  tap; with the compass for finding the Qibla)  4 Asr time (praying on time)  5 Athan (the iOS
  *  prompt, on tap; hearing the athan)  6 Sound (with notifications on)  7 Reciter (reading the Quran;
- *  a tap plays them reciting Al-Fatihah)  8 Ready to go, on Home's own sky: Bismillah, and into the app.
+ *  a tap plays them reciting Al-Fatihah)  8 Bismillah, on Home's own sky, and into the app.
  *
  * Three layouts. Statement (the welcome and the last word): the words alone, a little above the
  * middle, the sky over them as the stage. Instrument: the title at the top, the compass in the open
@@ -102,9 +103,6 @@ const ITEM_FROM = space.lg;
 // Under Reduce Motion the words only crossfade.
 const REDUCED_OUT_MS = 100;
 const REDUCED_IN_MS = 200;
-// Today's times lighting up one after another, each rising this far.
-const LIT_STAGGER = 60;
-const LIT_FROM = space.xs;
 // Bismillah: the words go, then the whole layer fades away over Home's own sky.
 const BISMILLAH_FADE_MS = 600;
 // Before there's a place, the compass waits dimmed.
@@ -159,6 +157,8 @@ export function Onboarding() {
   const [skyIndex, setSkyIndex] = useState(0);
   const [citySheet, setCitySheet] = useState(false);
   const [notif, setNotif] = useState<Notif>('unknown');
+  // Counts notifications being turned on here: the preview's first banner drops in each time.
+  const [granted, setGranted] = useState(0);
   const [playing, setPlaying] = useState<string | null>(null);
   const [previewsOff, setPreviewsOff] = useState(false);
   // A reciter's Al-Fatihah: whose, and whether it's started; and a quiet note when it can't be had.
@@ -184,8 +184,6 @@ export function Onboarding() {
   // The tiles and faces, each coming in after the one before.
   const itemOp = useRef(RECITERS.map(() => new Animated.Value(1))).current;
   const itemTy = useRef(RECITERS.map(() => new Animated.Value(0))).current;
-  const lit = useRef(Array.from({ length: 5 }, () => new Animated.Value(0))).current;
-  const litY = useRef(Array.from({ length: 5 }, () => new Animated.Value(LIT_FROM))).current;
   // The compass is simply there with its step; it only fades as the step's words leave.
   const cOp = useRef(new Animated.Value(1)).current;
   // Leaving: the whole of onboarding fades away over Home, never cut.
@@ -197,12 +195,14 @@ export function Onboarding() {
   const lastTap = useRef(0);
   // A reciter has been tapped on this run: the line under the title names the chosen one from then on.
   const tappedReciter = useRef(false);
+  // An Al-Fatihah has been heard on this run: the reciters' step plays the chosen one (Alafasy unless
+  // changed) by itself only until one has, so coming back to it is quiet.
+  const heardFatihah = useRef(false);
 
   // The styles, made once: the same animated nodes for the whole flow, so a re-render never swaps
   // one mid-entrance.
   const group = useMemo(() => [0, 1, 2].map((i) => (reduce ? { opacity: op[i] } : { opacity: op[i], transform: [{ translateY: ty[i] }] })), [reduce, op, ty]);
   const itemStyle = useMemo(() => itemOp.map((v, i) => (reduce ? { opacity: v } : { opacity: v, transform: [{ translateY: itemTy[i] }] })), [reduce, itemOp, itemTy]);
-  const unlit = useMemo(() => lit.map((v) => v.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })), [lit]);
   const skyScale = useMemo(() => leave.interpolate({ inputRange: [0, 1], outputRange: [1.03, 1] }), [leave]);
 
   /** A haptic, never within HAPTIC_GAP_MS of the last one (it waits out the gap instead). */
@@ -252,8 +252,6 @@ export function Onboarding() {
     getNotificationPermissionState()
       .then((p) => {
         const granted = p.status === 'granted';
-        lit.forEach((v) => v.setValue(granted ? 1 : 0));
-        litY.forEach((v) => v.setValue(granted ? 0 : LIT_FROM));
         setNotif(granted ? 'granted' : p.canAskAgain ? 'undetermined' : 'denied');
       })
       .catch(() => setNotif('undetermined'));
@@ -283,6 +281,27 @@ export function Onboarding() {
   const onReciters = active && step === 'reciter';
   useEffect(() => {
     if (!onReciters) stopFatihah();
+  }, [onReciters]);
+
+  // A reciter's Al-Fatihah, from the device where it's been fetched ahead, otherwise streamed; the face
+  // shows it loading, then playing.
+  const hearFatihah = (id: string) => {
+    setFatihahOff(false);
+    playFatihah(getReciter(id), (e: FatihahEvent) => {
+      if (e === 'loading' || e === 'playing') {
+        if (e === 'playing') heardFatihah.current = true;
+        setFatihah({ id, state: e });
+      } else {
+        setFatihah(null);
+        if (e === 'failed') setFatihahOff(true);
+      }
+    });
+  };
+  // As the reciters' step comes in, the chosen voice (Alafasy by default) recites once by itself.
+  const chosenReciter = reciter ? getReciter(reciter.id).id : DEFAULT_RECITER.id;
+  useEffect(() => {
+    if (onReciters && !heardFatihah.current) hearFatihah(chosenReciter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onReciters]);
 
   // First run picks the method for the user's country as soon as it's known; a replay keeps theirs.
@@ -418,15 +437,15 @@ export function Onboarding() {
   const faceRowH = face + tileExtra;
   const nameRows = rowsOf(RECITERS.length, 2);
   const galleryH = faces ? faceRows.length * faceRowH + (faceRows.length - 1) * space.sm : nameRows * TOUCH_TARGET + (nameRows - 1) * space.xs;
-  const stripH = lineOf('footnote') * Math.min(fontScale, SCALE.footnote) + space.xxs + lineOf('title3') * rowFs;
+  const previewH = notificationPreviewHeight(rowFs);
   const objectH = (s: Step) =>
-    s === 'asr' ? asrH : s === 'sound' ? 3 * rowH + 2 * space.xs : s === 'athan' ? stripH : s === 'reciter' ? galleryH : 0;
-  // The setting sun sits on the skyline: today's times stand clear above it.
+    s === 'asr' ? asrH : s === 'sound' ? 3 * rowH + 2 * space.xs : s === 'athan' ? previewH : s === 'reciter' ? galleryH : 0;
+  // The setting sun sits on the skyline: the notification preview stands clear above it.
   const maghribBody = SCENES.maghrib.body;
   const maghribClear = (340 - HILLS_UNITS - (maghribBody.y - maghribBody.r)) * sceneScale;
   // Every step but the Qibla is one group (see composeGroup). A choice: the words and its rows, tiles
   // or faces, a little above the middle, ending above the hills where they fit (over them only with
-  // large text or a short phone). The athan's times stand clear above the setting sun on the skyline,
+  // large text or a short phone). The notification preview stands clear above the setting sun on the skyline,
   // whose place is fixed. A statement: the words alone, their middle 40% of the way down. The sun or
   // moon takes the open sky above the group, or under it when that's too low, or (the reciters on a
   // short phone) up into the top bar's band between Back and Skip.
@@ -625,16 +644,7 @@ export function Onboarding() {
       }
       setNotif('granted');
       tap('success');
-      // Today's times light up one by one.
-      const light = (i: number) =>
-        reduce
-          ? Animated.timing(lit[i], { toValue: 1, duration: REDUCED_IN_MS, useNativeDriver: true })
-          : Animated.parallel([
-              Animated.timing(lit[i], { toValue: 1, duration: t.motion.duration.standard, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-              Animated.timing(litY[i], { toValue: 0, duration: t.motion.duration.standard, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-            ]);
-      if (reduce) litY.forEach((v) => v.setValue(0));
-      Animated.stagger(reduce ? 0 : LIT_STAGGER, lit.map((_, i) => light(i))).start();
+      setGranted((n) => n + 1);
     } catch {
       setNotif('denied');
     }
@@ -690,15 +700,15 @@ export function Onboarding() {
 
   switch (step) {
     case 'welcome':
-      heads = { only: 'Salam alaykum.' };
-      headlineLabel = 'Salam alaykum.';
+      heads = { only: 'As Salamu Alaykum.' };
+      headlineLabel = 'As Salamu Alaykum.';
       lines = { only: 'Welcome to MyDeen.' };
       primary = { label: 'Get started', onPress: next };
       if (mode === 'replay') secondary = { label: 'Close', onPress: () => end(false) };
       break;
 
     case 'qibla': {
-      heads = { find: 'Find the Qibla.', found: 'Makkah is that way.', near: "You're by the Kaaba." };
+      heads = { find: 'Find the Qibla.', found: 'Mecca is that way.', near: "You're by the Kaaba." };
       head = byKaaba ? 'near' : located ? 'found' : 'find';
       headlineLabel = heads[head];
       if (byKaaba) {
@@ -712,7 +722,7 @@ export function Onboarding() {
       } else if (status === 'error') {
         lines = { only: "We couldn't find you just now. Try again, or choose a city." };
       } else {
-        lines = { only: 'We use your location for your prayer times and the way to Makkah.' };
+        lines = { only: 'We use your location for your prayer times and the way to Mecca.' };
       }
       if (located) {
         secondary = { label: 'Choose a different city', onPress: openCity };
@@ -767,29 +777,19 @@ export function Onboarding() {
         off: "They're off for now. You can turn them on in Settings.",
       };
       line = notif === 'denied' ? 'off' : notif === 'granted' ? 'on' : 'ask';
-      const five = (times?.listRows ?? []).filter((r) => r.id !== 'sunrise').slice(0, 5);
-      // Today's five times on the sunset, lighting up one by one once the athan is on.
-      const cell = (label: string, at: Date, name: string, time: string) => (
-        <>
-          <Text variant="footnote" numberOfLines={1} maxFontSizeMultiplier={SCALE.footnote} style={{ color: name }}>
-            {label}
-          </Text>
-          <Text variant="title3" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={SCALE.body} style={{ color: time, fontVariant: ['tabular-nums'] }}>
-            {formatClockShort(at, settings.use24Hour, tz)}
-          </Text>
-        </>
-      );
+      // What they'll get, as two lock screen banners: the next prayer's athan and a Quran goal reminder.
+      const upcoming = (times?.listRows ?? []).filter((r) => r.id !== 'sunrise');
+      const nextPrayer = upcoming.find((r) => r.time.getTime() > now.getTime()) ?? upcoming[0];
       object = (
-        <View accessible accessibilityLabel={five.map((r) => `${r.label} ${clock(r.time)}`).join(', ')} style={styles.row}>
-          {five.map((r, i) => (
-            <View key={r.id} style={styles.flex}>
-              <Animated.View style={[styles.cellInner, { gap: space.xxs, opacity: unlit[i] }]}>{cell(r.label, r.time, tone.tertiary, tone.secondary)}</Animated.View>
-              <Animated.View style={[StyleSheet.absoluteFill, styles.cellInner, { gap: space.xxs, opacity: lit[i], transform: reduce ? [] : [{ translateY: litY[i] }] }]}>
-                {cell(r.label, r.time, tone.secondary, tone.text)}
-              </Animated.View>
-            </View>
-          ))}
-        </View>
+        <NotificationPreview
+          prayer={nextPrayer?.label ?? 'Asr'}
+          goalAt={settings.use24Hour ? '21:00' : '9:00 PM'}
+          tone={tone}
+          veil={veil}
+          fs={rowFs}
+          maxScale={SCALE.body}
+          ping={granted}
+        />
       );
       if (notif === 'granted') {
         primary = { label: 'Continue', onPress: next };
@@ -887,14 +887,7 @@ export function Onboarding() {
           setFatihah(null);
           return;
         }
-        setFatihahOff(false);
-        playFatihah(getReciter(id), (e: FatihahEvent) => {
-          if (e === 'loading' || e === 'playing') setFatihah({ id, state: e });
-          else {
-            setFatihah(null);
-            if (e === 'failed') setFatihahOff(true);
-          }
-        });
+        hearFatihah(id);
       };
       const soundOf = (id: string) => (fatihah?.id === id ? fatihah.state : null);
       if (faces) {
@@ -943,10 +936,10 @@ export function Onboarding() {
     }
 
     case 'ready':
-      heads = { only: 'Ready to go.' };
-      headlineLabel = 'Ready to go.';
-      lines = { only: located ? `Your times for ${location.city} are set.` : 'Choose your city any time in Settings.' };
-      primary = { label: 'Bismillah', onPress: () => end(true) };
+      heads = { only: 'Bismillah.' };
+      headlineLabel = 'Bismillah.';
+      lines = { only: 'MyDeen is ready for you.' };
+      primary = { label: 'Begin', onPress: () => end(true) };
       break;
   }
 
@@ -1074,7 +1067,7 @@ export function Onboarding() {
       {/* The step's words: alone under the sky on a statement, at the head of the group otherwise. */}
       <View style={[styles.content, { top: wordsTop }, { paddingHorizontal: gutter }]}>{words}</View>
 
-      {/* Rows, tiles, faces and today's times, at the foot of the group. */}
+      {/* Rows, tiles, faces and the notification preview, at the foot of the group. */}
       {object ? (
         <Animated.View style={[styles.content, { bottom: height - objectBottom, paddingHorizontal: step === 'reciter' && faces ? space.lg : gutter }, group[2]]}>{object}</Animated.View>
       ) : null}
@@ -1120,7 +1113,6 @@ const styles = StyleSheet.create({
   wrap: { flexWrap: 'wrap' },
   centred: { justifyContent: 'center' },
   greeting: { textAlign: 'left' },
-  cellInner: { alignItems: 'center' },
   play: { width: TOUCH_TARGET, height: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
   playGlyph: { width: space.xxxl, height: space.xxxl },
   flex: { flex: 1 },

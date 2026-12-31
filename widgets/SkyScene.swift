@@ -73,31 +73,114 @@ let SKY_NEW_MOON: Double = 0.03
 /// Craters on the fuller moons: centre and radius in moon radii.
 private let SKY_CRATERS: [(CGFloat, CGFloat, CGFloat)] = [(-0.4, 0.16, 0.3), (0.3, -0.42, 0.15), (0.08, 0.56, 0.12)]
 
-/// The milky way (palettes.ts MILKY_WAY): ellipses (cx, cy, rx, ry) along a band 0 to 1 long and 1 wide.
-private let SKY_MILKY_WAY: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
-  (0.03, 0, 0.07, 0.36),
-  (0.1, 0.16, 0.08, 0.52),
-  (0.17, -0.04, 0.1, 0.44),
-  (0.23, -0.15, 0.07, 0.36),
-  (0.3, 0.08, 0.08, 0.52),
-  (0.37, 0.13, 0.1, 0.44),
-  (0.43, -0.11, 0.07, 0.36),
-  (0.5, -0.1, 0.08, 0.52),
-  (0.57, 0.14, 0.1, 0.44),
-  (0.63, 0.06, 0.07, 0.36),
-  (0.7, -0.15, 0.08, 0.52),
-  (0.77, -0.02, 0.1, 0.44),
-  (0.83, 0.16, 0.07, 0.36),
-  (0.9, -0.02, 0.08, 0.52),
-  (0.97, -0.16, 0.1, 0.44),
-  (0.1, 0.03, 0.09, 0.22),
-  (0.3, -0.03, 0.09, 0.22),
-  (0.5, 0.03, 0.09, 0.22),
-  (0.7, -0.03, 0.09, 0.22),
-  (0.9, 0.03, 0.09, 0.22),
+/// The milky way (palettes.ts MILKY_WAY): three faint layers, each one shape, its edge sampled as
+/// (along, top, bottom) in a band 0 to 1 long and 1 wide; and the dust of tiny stars along its spine
+/// (along, across, radius on a 390 wide sky, opacity).
+private let SKY_MILKY_LAYERS: [(alpha: Double, edge: [(CGFloat, CGFloat, CGFloat)])] = [
+  (0.026, [(-0.03, -0.386, 0.481), (0.014, -0.466, 0.572), (0.058, -0.442, 0.563), (0.102, -0.364, 0.49), (0.147, -0.317, 0.439), (0.191, -0.327, 0.43), (0.235, -0.361, 0.428), (0.279, -0.357, 0.399), (0.323, -0.302, 0.332), (0.367, -0.266, 0.267), (0.412, -0.301, 0.256), (0.456, -0.371, 0.279), (0.5, -0.428, 0.273), (0.544, -0.45, 0.242), (0.588, -0.448, 0.24), (0.632, -0.461, 0.311), (0.677, -0.487, 0.44), (0.721, -0.475, 0.547), (0.765, -0.418, 0.542), (0.809, -0.357, 0.438), (0.853, -0.321, 0.342), (0.897, -0.324, 0.322), (0.942, -0.332, 0.363), (0.986, -0.286, 0.409), (1.03, -0.196, 0.408)]),
+  (0.03, [(-0.03, -0.137, 0.357), (0.014, -0.14, 0.332), (0.058, -0.125, 0.258), (0.102, -0.102, 0.198), (0.147, -0.102, 0.194), (0.191, -0.12, 0.241), (0.235, -0.132, 0.303), (0.279, -0.145, 0.329), (0.323, -0.173, 0.306), (0.367, -0.231, 0.266), (0.412, -0.311, 0.234), (0.456, -0.362, 0.206), (0.5, -0.347, 0.178), (0.544, -0.288, 0.158), (0.588, -0.23, 0.154), (0.632, -0.202, 0.18), (0.677, -0.206, 0.224), (0.721, -0.206, 0.24), (0.765, -0.171, 0.211), (0.809, -0.128, 0.176), (0.853, -0.115, 0.182), (0.897, -0.142, 0.248), (0.942, -0.192, 0.348), (0.986, -0.215, 0.417), (1.03, -0.184, 0.412)]),
+  (0.034, [(-0.03, -0.022, 0.125), (0.014, -0.031, 0.135), (0.058, -0.053, 0.138), (0.102, -0.068, 0.135), (0.147, -0.074, 0.135), (0.191, -0.077, 0.145), (0.235, -0.087, 0.169), (0.279, -0.104, 0.185), (0.323, -0.115, 0.166), (0.367, -0.121, 0.106), (0.412, -0.137, 0.035), (0.456, -0.164, -0.014), (0.5, -0.193, -0.025), (0.544, -0.206, -0.004), (0.588, -0.182, 0.026), (0.632, -0.133, 0.045), (0.677, -0.094, 0.059), (0.721, -0.088, 0.078), (0.765, -0.113, 0.098), (0.809, -0.144, 0.117), (0.853, -0.145, 0.133), (0.897, -0.108, 0.147), (0.942, -0.061, 0.168), (0.986, -0.029, 0.194), (1.03, -0.021, 0.202)]),
+]
+private let SKY_MILKY_DUST: [(CGFloat, CGFloat, CGFloat, Double)] = [
+  (0, 0.219, 0.687, 0.591),
+  (0.929, 0.163, 0.639, 0.333),
+  (0.07, 0.012, 0.557, 0.34),
+  (0.72, -0.107, 0.409, 0.276),
+  (0.693, 0.15, 0.372, 0.505),
+  (0.323, 0.137, 0.422, 0.394),
+  (0.938, 0.082, 0.401, 0.328),
+  (0.629, 0.204, 0.709, 0.324),
+  (0.181, 0.135, 0.65, 0.323),
+  (0.73, 0.248, 0.461, 0.404),
+  (0.091, -0.083, 0.531, 0.316),
+  (0.912, 0.061, 0.562, 0.505),
+  (0.36, -0.055, 0.582, 0.24),
+  (0.222, 0.085, 0.61, 0.306),
+  (0.598, -0.009, 0.741, 0.384),
+  (0.561, -0.2, 0.444, 0.48),
+  (0.895, -0.18, 0.362, 0.29),
+  (0.776, -0.095, 0.709, 0.355),
+  (0.912, -0.01, 0.645, 0.418),
+  (0.619, 0.019, 0.471, 0.352),
+  (0.731, -0.026, 0.391, 0.259),
+  (0.454, -0.127, 0.497, 0.499),
+  (0.164, 0.301, 0.546, 0.239),
+  (0.075, -0.056, 0.671, 0.248),
+  (0.316, 0.091, 0.485, 0.231),
+  (0.025, -0.105, 0.386, 0.524),
+  (0.195, 0.184, 0.415, 0.423),
+  (0.962, 0.061, 0.545, 0.533),
+  (0.847, 0.014, 0.662, 0.467),
+  (0.914, 0.128, 0.394, 0.474),
+  (0.331, -0.105, 0.637, 0.534),
+  (0.863, -0.139, 0.479, 0.503),
+  (0.616, 0.168, 0.352, 0.578),
+  (0.013, 0.144, 0.539, 0.27),
+  (0.902, -0.083, 0.446, 0.591),
+  (0.645, 0.061, 0.606, 0.35),
+  (0.83, 0.158, 0.481, 0.419),
+  (0.996, -0.034, 0.5, 0.586),
+  (0.182, 0.059, 0.471, 0.489),
+  (0.464, -0.04, 0.728, 0.258),
+  (0.142, -0.24, 0.739, 0.475),
+  (0.964, 0.051, 0.36, 0.234),
+  (0.707, -0.106, 0.743, 0.563),
+  (0.416, -0.082, 0.701, 0.353),
+  (0.324, 0.222, 0.479, 0.578),
+  (0.038, 0.143, 0.502, 0.465),
+  (0.852, -0.095, 0.731, 0.396),
+  (0.865, -0.114, 0.588, 0.343),
+  (0.641, 0.009, 0.552, 0.427),
+  (0.578, -0.147, 0.565, 0.443),
+  (0.546, 0.088, 0.476, 0.42),
+  (0.307, 0.059, 0.456, 0.437),
+  (0.71, -0.012, 0.696, 0.459),
+  (0.898, 0.018, 0.47, 0.583),
+  (0.549, -0.085, 0.447, 0.473),
+  (0.613, -0.253, 0.555, 0.562),
+  (0.451, -0.237, 0.567, 0.496),
+  (0.071, 0.2, 0.705, 0.428),
+  (0.184, -0.026, 0.54, 0.536),
+  (0.447, -0.244, 0.434, 0.385),
+  (0.999, 0.023, 0.507, 0.46),
+  (0.931, 0.048, 0.532, 0.481),
+  (0.501, 0.126, 0.358, 0.563),
+  (0.879, 0.134, 0.534, 0.565),
+  (0.018, -0.101, 0.625, 0.233),
+  (0.103, 0.103, 0.741, 0.318),
+  (0.741, 0.149, 0.677, 0.487),
+  (0.021, -0.128, 0.531, 0.314),
+  (0.13, 0.007, 0.494, 0.528),
+  (0.048, 0.11, 0.62, 0.288),
 ]
 let SKY_MILKY = Color(dtHex: 0x8FA8E8)
-let SKY_MILKY_ALPHA: Double = 0.075
+let SKY_MILKY_DUST_COLOR = Color(dtHex: 0xD3DCF6)
+
+/// A layer's outline (palettes.ts milkyPath): along its top edge and back along its bottom, curving
+/// through the midpoints of the samples so no corner shows.
+func milkyPath(_ edge: [(CGFloat, CGFloat, CGFloat)]) -> Path {
+  let ring = edge.map { CGPoint(x: $0.0, y: $0.1) } + edge.reversed().map { CGPoint(x: $0.0, y: $0.2) }
+  let mid = { (a: CGPoint, b: CGPoint) in CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2) }
+  var p = Path()
+  p.move(to: mid(ring[ring.count - 1], ring[0]))
+  for i in ring.indices { p.addQuadCurve(to: mid(ring[i], ring[(i + 1) % ring.count]), control: ring[i]) }
+  p.closeSubpath()
+  return p
+}
+
+/// Where the milky way lies (palettes.ts milkyFrame, scene units): rising gently to the right from the
+/// foot of the open sky at `bottom`, at least `span` tall; nil where there's no room for it.
+func milkyFrame(_ top: CGFloat, _ bottom: CGFloat, span: CGFloat) -> (x0: CGFloat, y0: CGFloat, angle: CGFloat, len: CGFloat, wide: CGFloat)? {
+  let lo = max(16, min(top, bottom - span))
+  let h = bottom - lo
+  if h < 56 { return nil }
+  let wide = min(56, h * 0.46)
+  let rise = max(0, min(84, h - wide * 1.45))
+  let mid = lo + h / 2
+  let x0: CGFloat = -24, x1: CGFloat = 414
+  let y0 = mid + rise / 2, y1 = mid - rise / 2
+  return (x0, y0, atan2(y1 - y0, x1 - x0), hypot(x1 - x0, y1 - y0), wide)
+}
 
 /// Each star of the field: 0 a dot, else a sparkle of that size (SPARKLE_SIZE, on a 390 wide sky).
 private let SKY_STAR_KINDS: [Int] = [3, 1, 0, 0, 2, 1, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0, 1, 3, 0, 0, 1, 2, 0, 0, 1, 0, 3]
@@ -546,8 +629,8 @@ let SKY_FOG_HIGH: Double = 0.42
 /// Rain in two tones, the near streaks and the far.
 let SKY_RAIN_DAY = Color(dtHex: 0x5D6F8E)
 let SKY_RAIN_DAY_FAR = Color(dtHex: 0x7F8FA8)
-let SKY_RAIN_NIGHT = Color(dtHex: 0x5A6C9E)
-let SKY_RAIN_NIGHT_FAR = Color(dtHex: 0x434F7C)
+let SKY_RAIN_NIGHT = Color(dtHex: 0xAEB9D8)
+let SKY_RAIN_NIGHT_FAR = Color(dtHex: 0x6F7CA3)
 let SKY_SNOW = Color(dtHex: 0xFFFFFF)
 let SKY_SNOW_DOT = Color(dtHex: 0xDCE2F6)
 let SKY_STAR = Color(dtHex: 0xF8E5BF)
@@ -1058,7 +1141,7 @@ struct SkyFullView: View {
       let grey = skyDrain(period, fade, weather)
       let open = weather.map { max(0, 1 - $0.cloud * 1.1 - $0.fog) } ?? 1
       // A few stars show in the gaps under all but total cover; the moon glows through thin cover.
-      let clear = weather.map { max(1 - $0.cloud * 1.1 - $0.fog, 0.3 * (1 - smooth(0.8, 1, $0.cloud)) * (1 - $0.fog)) } ?? 1
+      let clear = weather.map { max(1 - $0.cloud * 1.1 - $0.fog, 0.6 * (1 - smooth(0.92, 1, $0.cloud)) * (1 - $0.fog)) } ?? 1
       let veil = weather.map { max(0.7, 1 - 0.3 * smooth(0.55, 1, $0.cloud) - 0.25 * $0.fog) * (1 - 0.6 * smooth(0.9, 1, $0.cloud)) } ?? 1
       let milky = milkyLevel(scene.starOpacity + ((next ?? scene).starOpacity - scene.starOpacity) * k) * open
       let places = zone.map { bodyPlaces($0, w, h) } ?? []
@@ -1076,7 +1159,7 @@ struct SkyFullView: View {
           .compositingGroup()
           .opacity(grey)
         }
-        if milky > 0 { milkyWay(w, h).opacity(milky) }
+        if milky > 0, let zone { milkyWay(zone, w, h).opacity(milky) }
         if clear > 0 {
           stars(scene, w, h).opacity((1 - k) * clear)
           if let next { stars(next, w, h).opacity(k * clear) }
@@ -1101,7 +1184,10 @@ struct SkyFullView: View {
   /// The stars, only those that fall in the open sky (`open`), so they stay off the text.
   private func stars(_ scene: SkyScenePalette, _ w: CGFloat, _ h: CGFloat) -> some View {
     let areas = open.map { CGRect(x: $0.minX * w, y: $0.minY * h, width: $0.width * w, height: $0.height * h) }
-    let shown: [Int] = (0..<scene.stars).filter { i in
+    // Fewer as the sky fills (SkyIllustration.tsx starShare), none only under total cover.
+    let share = weather.map { 1 - 0.6 * smooth(0.35, 0.95, $0.cloud) } ?? 1
+    let count = Int((Double(scene.stars) * share).rounded())
+    let shown: [Int] = (0..<count).filter { i in
       let p = starPoint(STAR_FIELD[i], w, h)
       return areas.contains { $0.contains(p) }
     }
@@ -1115,16 +1201,25 @@ struct SkyFullView: View {
     }
   }
 
-  /// The milky way at night: soft flat blobs along a band from low on the left to high on the right.
-  private func milkyWay(_ w: CGFloat, _ h: CGFloat) -> some View {
-    let x0 = -0.08 * w, y0 = 0.85 * h, x1 = 1.08 * w, y1 = 0.04 * h
-    let len = hypot(x1 - x0, y1 - y0)
-    let wide = min(70 * w / 390, 0.42 * h)
-    let t = CGAffineTransform(translationX: x0, y: y0).rotated(by: atan2(y1 - y0, x1 - x0)).scaledBy(x: len, y: wide)
-    return ZStack {
-      ForEach(SKY_MILKY_WAY.indices, id: \.self) { i in
-        let e = SKY_MILKY_WAY[i]
-        Path(ellipseIn: CGRect(x: e.0 - e.2, y: e.1 - e.3, width: e.2 * 2, height: e.3 * 2)).applying(t).fill(SKY_MILKY).opacity(SKY_MILKY_ALPHA)
+  /// The milky way at night: a faint river of stars rising gently to the right, kept inside the open
+  /// sky (`zone`, shares of the widget), never behind the widget's words.
+  @ViewBuilder
+  private func milkyWay(_ zone: CGRect, _ w: CGFloat, _ h: CGFloat) -> some View {
+    let s = w / 390
+    if let f = milkyFrame(zone.minY * h / s, zone.maxY * h / s, span: 0) {
+      let t = CGAffineTransform(scaleX: s, y: s).translatedBy(x: f.x0, y: f.y0).rotated(by: f.angle).scaledBy(x: f.len, y: f.wide)
+      let c = cos(f.angle), sn = sin(f.angle)
+      ZStack {
+        ForEach(SKY_MILKY_LAYERS.indices, id: \.self) { i in
+          milkyPath(SKY_MILKY_LAYERS[i].edge).applying(t).fill(SKY_MILKY).opacity(SKY_MILKY_LAYERS[i].alpha)
+        }
+        ForEach(SKY_MILKY_DUST.indices, id: \.self) { i in
+          let d = SKY_MILKY_DUST[i]
+          let x = (f.x0 + d.0 * f.len * c - d.1 * f.wide * sn) * s
+          let y = (f.y0 + d.0 * f.len * sn + d.1 * f.wide * c) * s
+          let r = max(0.4, d.2 * s)
+          Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)).fill(SKY_MILKY_DUST_COLOR).opacity(d.3)
+        }
       }
     }
   }
@@ -1150,8 +1245,8 @@ struct SkyFullView: View {
           let top = area.minY + (y - ch) * s, bottom = area.minY + y * s
           let dx = max(lo - b.x, 0, b.x - hi)
           let dy = max(top - b.y, 0, b.y - bottom)
-          let reach = b.reach + 4 * s
-          return a * (1 + (smooth(Double(reach), Double(reach + 18 * s), Double(hypot(dx, dy))) - 1) * min(1, b.shown * 1.5))
+          let reach = b.reach + 8 * s
+          return a * (1 + (smooth(Double(reach), Double(reach + 26 * s), Double(hypot(dx, dy))) - 1) * min(1, b.shown * 3))
         }
       }
       let keepLeft = area.minX > 1

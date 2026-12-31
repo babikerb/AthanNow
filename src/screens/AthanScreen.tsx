@@ -131,8 +131,8 @@ export default function AthanScreen() {
   // done and starts fading away to it.
   const skyHidden = !settings.onboardingComplete;
 
-  // Gate on `hasRestored`: `location` is seeded with Makkah, and scheduling off that seed before the
-  // saved city is read back would book a week of Makkah athans. Held while the setup is up, then
+  // Gate on `hasRestored`: `location` is seeded with Mecca, and scheduling off that seed before the
+  // saved city is read back would book a week of Mecca athans. Held while the setup is up, then
   // booked once with what was chosen there (and the permission it may have granted).
   useNotificationScheduler(hasRestored && !setupUp ? location : null, settings);
 
@@ -185,7 +185,7 @@ export default function AthanScreen() {
   );
 
   // Write a week of times to the widget only when the city or the day's times change, and never
-  // from the Makkah seed before the saved city is restored.
+  // from the Mecca seed before the saved city is restored.
   const widgetKey = prayerData && location ? `${cityName}|${prayerData.listRows[0]?.time.getTime()}|${use24Hour}|${calcMethod}|${asrMadhab}` : '';
   useEffect(() => {
     if (!prayerData || !location || !hasRestored) return;
@@ -425,7 +425,7 @@ export default function AthanScreen() {
   const quiet = !isNow && !t.highContrast && nextPrayerTime.getTime() - now.getTime() <= QUIET_MS;
 
 
-  // Unresolved states never pass Makkah off as the user's city.
+  // Unresolved states never pass Mecca off as the user's city.
   const unresolved = !!location && !location.isManual && hasRestored;
   type Notice = { text: string; actions: { label: string; onPress: () => void }[] };
   const stateNotice: Notice | null = !unresolved

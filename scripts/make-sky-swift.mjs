@@ -58,7 +58,7 @@ const [toShade, toGrey, litFlat, alphaOvercast] = grab(
   'cloudLook',
 );
 const { CLOUDS } = mod;
-const { WEATHER, SUNS, HALO, MOON, CRATERS, MILKY_WAY, MILKY, STAR_KINDS, SPARKLE_SIZE, FOG_ALPHA, OVERCAST_DRAIN, NIGHT_PERIODS } = mod;
+const { WEATHER, SUNS, HALO, MOON, CRATERS, MILKY_WAY, MILKY_DUST, MILKY, STAR_KINDS, SPARKLE_SIZE, FOG_ALPHA, OVERCAST_DRAIN, NIGHT_PERIODS } = mod;
 const FOG_CAPS = constValue(life, 'FOG_CAPS');
 const [NEW_MOON] = grab(fs.readFileSync(path.join(root, 'src/components/sky/moon.ts'), 'utf8'), /export const NEW_MOON = ([\d.]+);/, 'NEW_MOON');
 // sameLightGrey from SkyIllustration.tsx, run here to give each sky its grey (cloud and fog drain it).
@@ -205,12 +205,43 @@ let SKY_NEW_MOON: Double = ${n(NEW_MOON)}
 /// Craters on the fuller moons: centre and radius in moon radii.
 private let SKY_CRATERS: [(CGFloat, CGFloat, CGFloat)] = [${CRATERS.map(([x, y, r]) => `(${n(x)}, ${n(y)}, ${n(r)})`).join(', ')}]
 
-/// The milky way (palettes.ts MILKY_WAY): ellipses (cx, cy, rx, ry) along a band 0 to 1 long and 1 wide.
-private let SKY_MILKY_WAY: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
-${MILKY_WAY.map(([a, b, c, d]) => `  (${n(a)}, ${n(b)}, ${n(c)}, ${n(d)}),`).join('\n')}
+/// The milky way (palettes.ts MILKY_WAY): three faint layers, each one shape, its edge sampled as
+/// (along, top, bottom) in a band 0 to 1 long and 1 wide; and the dust of tiny stars along its spine
+/// (along, across, radius on a 390 wide sky, opacity).
+private let SKY_MILKY_LAYERS: [(alpha: Double, edge: [(CGFloat, CGFloat, CGFloat)])] = [
+${MILKY_WAY.map((l) => `  (${n(l.alpha)}, [${l.edge.map(([a, b, c]) => `(${n(a)}, ${n(b)}, ${n(c)})`).join(', ')}]),`).join('\n')}
+]
+private let SKY_MILKY_DUST: [(CGFloat, CGFloat, CGFloat, Double)] = [
+${MILKY_DUST.map(([a, b, c, d]) => `  (${n(a)}, ${n(b)}, ${n(c)}, ${n(d)}),`).join('\n')}
 ]
 let SKY_MILKY = ${hex(MILKY.color)}
-let SKY_MILKY_ALPHA: Double = ${n(MILKY.alpha)}
+let SKY_MILKY_DUST_COLOR = ${hex(MILKY.dust)}
+
+/// A layer's outline (palettes.ts milkyPath): along its top edge and back along its bottom, curving
+/// through the midpoints of the samples so no corner shows.
+func milkyPath(_ edge: [(CGFloat, CGFloat, CGFloat)]) -> Path {
+  let ring = edge.map { CGPoint(x: $0.0, y: $0.1) } + edge.reversed().map { CGPoint(x: $0.0, y: $0.2) }
+  let mid = { (a: CGPoint, b: CGPoint) in CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2) }
+  var p = Path()
+  p.move(to: mid(ring[ring.count - 1], ring[0]))
+  for i in ring.indices { p.addQuadCurve(to: mid(ring[i], ring[(i + 1) % ring.count]), control: ring[i]) }
+  p.closeSubpath()
+  return p
+}
+
+/// Where the milky way lies (palettes.ts milkyFrame, scene units): rising gently to the right from the
+/// foot of the open sky at \`bottom\`, at least \`span\` tall; nil where there's no room for it.
+func milkyFrame(_ top: CGFloat, _ bottom: CGFloat, span: CGFloat) -> (x0: CGFloat, y0: CGFloat, angle: CGFloat, len: CGFloat, wide: CGFloat)? {
+  let lo = max(16, min(top, bottom - span))
+  let h = bottom - lo
+  if h < 56 { return nil }
+  let wide = min(56, h * 0.46)
+  let rise = max(0, min(84, h - wide * 1.45))
+  let mid = lo + h / 2
+  let x0: CGFloat = -24, x1: CGFloat = 414
+  let y0 = mid + rise / 2, y1 = mid - rise / 2
+  return (x0, y0, atan2(y1 - y0, x1 - x0), hypot(x1 - x0, y1 - y0), wide)
+}
 
 /// Each star of the field: 0 a dot, else a sparkle of that size (SPARKLE_SIZE, on a 390 wide sky).
 private let SKY_STAR_KINDS: [Int] = [${STAR_KINDS.join(', ')}]
@@ -940,7 +971,7 @@ struct SkyFullView: View {
       let grey = skyDrain(period, fade, weather)
       let open = weather.map { max(0, 1 - $0.cloud * 1.1 - $0.fog) } ?? 1
       // A few stars show in the gaps under all but total cover; the moon glows through thin cover.
-      let clear = weather.map { max(1 - $0.cloud * 1.1 - $0.fog, 0.3 * (1 - smooth(0.8, 1, $0.cloud)) * (1 - $0.fog)) } ?? 1
+      let clear = weather.map { max(1 - $0.cloud * 1.1 - $0.fog, 0.6 * (1 - smooth(0.92, 1, $0.cloud)) * (1 - $0.fog)) } ?? 1
       let veil = weather.map { max(0.7, 1 - 0.3 * smooth(0.55, 1, $0.cloud) - 0.25 * $0.fog) * (1 - 0.6 * smooth(0.9, 1, $0.cloud)) } ?? 1
       let milky = milkyLevel(scene.starOpacity + ((next ?? scene).starOpacity - scene.starOpacity) * k) * open
       let places = zone.map { bodyPlaces($0, w, h) } ?? []
@@ -958,7 +989,7 @@ struct SkyFullView: View {
           .compositingGroup()
           .opacity(grey)
         }
-        if milky > 0 { milkyWay(w, h).opacity(milky) }
+        if milky > 0, let zone { milkyWay(zone, w, h).opacity(milky) }
         if clear > 0 {
           stars(scene, w, h).opacity((1 - k) * clear)
           if let next { stars(next, w, h).opacity(k * clear) }
@@ -983,7 +1014,10 @@ struct SkyFullView: View {
   /// The stars, only those that fall in the open sky (\`open\`), so they stay off the text.
   private func stars(_ scene: SkyScenePalette, _ w: CGFloat, _ h: CGFloat) -> some View {
     let areas = open.map { CGRect(x: $0.minX * w, y: $0.minY * h, width: $0.width * w, height: $0.height * h) }
-    let shown: [Int] = (0..<scene.stars).filter { i in
+    // Fewer as the sky fills (SkyIllustration.tsx starShare), none only under total cover.
+    let share = weather.map { 1 - 0.6 * smooth(0.35, 0.95, $0.cloud) } ?? 1
+    let count = Int((Double(scene.stars) * share).rounded())
+    let shown: [Int] = (0..<count).filter { i in
       let p = starPoint(STAR_FIELD[i], w, h)
       return areas.contains { $0.contains(p) }
     }
@@ -997,16 +1031,25 @@ struct SkyFullView: View {
     }
   }
 
-  /// The milky way at night: soft flat blobs along a band from low on the left to high on the right.
-  private func milkyWay(_ w: CGFloat, _ h: CGFloat) -> some View {
-    let x0 = -0.08 * w, y0 = 0.85 * h, x1 = 1.08 * w, y1 = 0.04 * h
-    let len = hypot(x1 - x0, y1 - y0)
-    let wide = min(70 * w / 390, 0.42 * h)
-    let t = CGAffineTransform(translationX: x0, y: y0).rotated(by: atan2(y1 - y0, x1 - x0)).scaledBy(x: len, y: wide)
-    return ZStack {
-      ForEach(SKY_MILKY_WAY.indices, id: \\.self) { i in
-        let e = SKY_MILKY_WAY[i]
-        Path(ellipseIn: CGRect(x: e.0 - e.2, y: e.1 - e.3, width: e.2 * 2, height: e.3 * 2)).applying(t).fill(SKY_MILKY).opacity(SKY_MILKY_ALPHA)
+  /// The milky way at night: a faint river of stars rising gently to the right, kept inside the open
+  /// sky (\`zone\`, shares of the widget), never behind the widget's words.
+  @ViewBuilder
+  private func milkyWay(_ zone: CGRect, _ w: CGFloat, _ h: CGFloat) -> some View {
+    let s = w / 390
+    if let f = milkyFrame(zone.minY * h / s, zone.maxY * h / s, span: 0) {
+      let t = CGAffineTransform(scaleX: s, y: s).translatedBy(x: f.x0, y: f.y0).rotated(by: f.angle).scaledBy(x: f.len, y: f.wide)
+      let c = cos(f.angle), sn = sin(f.angle)
+      ZStack {
+        ForEach(SKY_MILKY_LAYERS.indices, id: \\.self) { i in
+          milkyPath(SKY_MILKY_LAYERS[i].edge).applying(t).fill(SKY_MILKY).opacity(SKY_MILKY_LAYERS[i].alpha)
+        }
+        ForEach(SKY_MILKY_DUST.indices, id: \\.self) { i in
+          let d = SKY_MILKY_DUST[i]
+          let x = (f.x0 + d.0 * f.len * c - d.1 * f.wide * sn) * s
+          let y = (f.y0 + d.0 * f.len * sn + d.1 * f.wide * c) * s
+          let r = max(0.4, d.2 * s)
+          Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)).fill(SKY_MILKY_DUST_COLOR).opacity(d.3)
+        }
       }
     }
   }
@@ -1032,8 +1075,8 @@ struct SkyFullView: View {
           let top = area.minY + (y - ch) * s, bottom = area.minY + y * s
           let dx = max(lo - b.x, 0, b.x - hi)
           let dy = max(top - b.y, 0, b.y - bottom)
-          let reach = b.reach + 4 * s
-          return a * (1 + (smooth(Double(reach), Double(reach + 18 * s), Double(hypot(dx, dy))) - 1) * min(1, b.shown * 1.5))
+          let reach = b.reach + 8 * s
+          return a * (1 + (smooth(Double(reach), Double(reach + 26 * s), Double(hypot(dx, dy))) - 1) * min(1, b.shown * 3))
         }
       }
       let keepLeft = area.minX > 1

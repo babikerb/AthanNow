@@ -139,8 +139,8 @@ export const WEATHER = {
   cloudShadeNight: '#283049',
   /** Fog: long flat bands in two tones (laid at FOG_ALPHA), pale by day, slate at night. */
   fog: { day: '#E4E7EC', night: '#5A6488' },
-  /** Rain: short slanted streaks in two tones, the near and the far; darker than a pale day sky, paler than the dark. */
-  rain: { day: { near: '#5D6F8E', far: '#7F8FA8' }, night: { near: '#5A6C9E', far: '#434F7C' } },
+  /** Rain: short slanted streaks in two tones, the near and the far; darker than a pale day sky; pale silver on the night's navy. */
+  rain: { day: { near: '#5D6F8E', far: '#7F8FA8' }, night: { near: '#AEB9D8', far: '#6F7CA3' } },
   /** Snow: dots, and a few six-point flakes. */
   snow: '#FFFFFF',
   snowDot: '#DCE2F6',
@@ -190,17 +190,73 @@ export const CRATERS: [number, number, number][] = [
 ];
 
 /**
- * The milky way: soft overlapping blobs along a band across the night sky, each laid flat at
- * MILKY_ALPHA so where they overlap reads a tone lighter. Ellipses (cx, cy, rx, ry) in a frame where
- * the band runs from 0 (lower left) to 1 (upper right) along x, and y is across it (band widths).
+ * The milky way: a faint river of stars across the upper night sky. Three long irregular layers, each
+ * one flat shape (no circles to show their edges), laid one inside the next at a very low `alpha` so
+ * the band only lightens toward its spine; and a fine dust of tiny stars along that spine. In a frame
+ * where the band runs from 0 (left) to 1 (right) along x, and y is across it in band widths, the
+ * outer layer half a band either side at most. Each layer's edge is sampled as (x, top, bottom).
  */
-export const MILKY_WAY: [number, number, number, number][] = [
-  [0.03, 0.00, 0.07, 0.36], [0.10, 0.16, 0.08, 0.52], [0.17, -0.04, 0.10, 0.44], [0.23, -0.15, 0.07, 0.36], [0.30, 0.08, 0.08, 0.52],
-  [0.37, 0.13, 0.10, 0.44], [0.43, -0.11, 0.07, 0.36], [0.50, -0.10, 0.08, 0.52], [0.57, 0.14, 0.10, 0.44], [0.63, 0.06, 0.07, 0.36],
-  [0.70, -0.15, 0.08, 0.52], [0.77, -0.02, 0.10, 0.44], [0.83, 0.16, 0.07, 0.36], [0.90, -0.02, 0.08, 0.52], [0.97, -0.16, 0.10, 0.44],
-  [0.10, 0.03, 0.09, 0.22], [0.30, -0.03, 0.09, 0.22], [0.50, 0.03, 0.09, 0.22], [0.70, -0.03, 0.09, 0.22], [0.90, 0.03, 0.09, 0.22],
+const MW_SAMPLES = 25;
+const mwCentre = (x: number) => 0.07 * Math.sin(2 * Math.PI * (x * 1.15 + 0.12)) + 0.03 * Math.sin(2 * Math.PI * (x * 2.7 + 0.4));
+function mwLayer(half: number, seed: number, offset: number): [number, number, number][] {
+  return Array.from({ length: MW_SAMPLES }, (_, i) => {
+    const x = -0.03 + (1.06 * i) / (MW_SAMPLES - 1);
+    const w = half * (0.74 + 0.16 * Math.sin(2 * Math.PI * (x * 1.6 + seed)) + 0.1 * Math.sin(2 * Math.PI * (x * 4.1 + seed * 2.3)));
+    const c = mwCentre(x) + offset;
+    const top = c - w * (1 + 0.12 * Math.sin(2 * Math.PI * (x * 3.3 + seed * 1.7)));
+    const bottom = c + w * (1 + 0.12 * Math.sin(2 * Math.PI * (x * 2.9 + seed * 0.6)));
+    return [+x.toFixed(4), +top.toFixed(4), +bottom.toFixed(4)];
+  });
+}
+export const MILKY_WAY: { alpha: number; edge: [number, number, number][] }[] = [
+  { alpha: 0.026, edge: mwLayer(0.5, 0.1, 0) },
+  { alpha: 0.03, edge: mwLayer(0.3, 0.55, 0.02) },
+  { alpha: 0.034, edge: mwLayer(0.14, 0.83, -0.01) },
 ];
-export const MILKY = { color: '#8FA8E8', alpha: 0.075 };
+/** The dust along the spine: (along, across in band widths, radius in pt on a 390 wide sky, opacity). */
+export const MILKY_DUST: [number, number, number, number][] = (() => {
+  let s = 41;
+  const rnd = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
+  return Array.from({ length: 70 }, () => {
+    const x = rnd();
+    const across = mwCentre(x) + ((rnd() + rnd() + rnd() - 1.5) / 1.5) * 0.34;
+    return [+x.toFixed(4), +across.toFixed(4), +(0.35 + rnd() * 0.4).toFixed(3), +(0.22 + rnd() * 0.38).toFixed(3)];
+  });
+})();
+export const MILKY = { color: '#8FA8E8', dust: '#D3DCF6' };
+
+/**
+ * A layer's outline (scene units, in the band's own frame): along its top edge and back along its
+ * bottom, curving through the midpoints of the samples so no corner shows.
+ */
+export function milkyPath(edge: [number, number, number][]): string {
+  const ring = [...edge.map(([x, t]) => [x, t]), ...edge.slice().reverse().map(([x, , b]) => [x, b])];
+  const mid = (a: number[], b: number[]) => `${((a[0] + b[0]) / 2).toFixed(4)} ${((a[1] + b[1]) / 2).toFixed(4)}`;
+  let d = `M${mid(ring[ring.length - 1], ring[0])}`;
+  ring.forEach((p, i) => {
+    d += ` Q${p[0].toFixed(4)} ${p[1].toFixed(4)} ${mid(p, ring[(i + 1) % ring.length])}`;
+  });
+  return `${d} Z`;
+}
+
+/**
+ * Where the milky way lies (scene units): along the upper sky from `top` down to the foot of the
+ * open sky at `bottom`, rising gently to the right; at least `MILKY_SPAN` tall, so where the open
+ * sky is short it runs on up behind the chrome at the top, so faint the words over it read as ever.
+ * Its origin, angle (radians), length and width, or null where there's no room for it.
+ */
+export const MILKY_SPAN = 150;
+export function milkyFrame(top: number, bottom: number) {
+  const lo = Math.max(16, Math.min(top, bottom - MILKY_SPAN));
+  const h = bottom - lo;
+  if (h < 56) return null;
+  const wide = Math.min(56, h * 0.46);
+  const rise = Math.max(0, Math.min(84, h - wide * 1.45));
+  const mid = lo + h / 2;
+  const x0 = -24, x1 = 414;
+  const y0 = mid + rise / 2, y1 = mid - rise / 2;
+  return { x0, y0, angle: Math.atan2(y1 - y0, x1 - x0), len: Math.hypot(x1 - x0, y1 - y0), wide };
+}
 
 /**
  * Clouds in three flat tones for each sky (sampled from design/mockups/clouds2/reference.png): the lit

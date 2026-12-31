@@ -42,7 +42,7 @@ export function prevIndex(index: number, flow: Flow): number {
 /**
  * How each step is laid out. Statement: the words low, the sky above them as the stage. Instrument:
  * the title at the top, one object in the open sky. Choice: the title at the top, rows, tiles or faces
- * low, with open sky kept between them. The welcome and the last word ("Ready to go.") are statements.
+ * low, with open sky kept between them. The welcome and the last word ("Bismillah.") are statements.
  */
 export type Layout = 'statement' | 'instrument' | 'choice';
 export function layoutOf(step: Step): Layout {

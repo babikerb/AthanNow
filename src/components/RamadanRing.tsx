@@ -21,11 +21,11 @@ export function RamadanRing({ status, text, secondary, track, accent }: { status
   const c = 2 * Math.PI * r;
   const label =
     status.phase === 'during'
-      ? `Ramadan, day ${status.day} of ${status.length}`
+      ? `${status.day} Ramadan`
       : status.phase === 'tonight'
         ? 'Ramadan begins tonight'
         : `Ramadan in ${status.days} ${status.days === 1 ? 'day' : 'days'}`;
-  const below = status.phase === 'during' ? 'of Ramadan' : status.phase === 'tonight' ? 'Ramadan' : `${status.days === 1 ? 'day' : 'days'} to Ramadan`;
+  const below = status.phase === 'during' ? 'Ramadan' : status.phase === 'tonight' ? 'Ramadan' : `${status.days === 1 ? 'day' : 'days'} to Ramadan`;
   return (
     <View accessible accessibilityRole="text" accessibilityLabel={label} style={{ alignItems: 'center', gap: space.xs }}>
       <View style={{ width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' }}>

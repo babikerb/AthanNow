@@ -11,7 +11,7 @@ export const CALC_METHODS: { key: CalcMethod; label: string }[] = [
   { key: 'MuslimWorldLeague', label: 'Muslim World League' },
   { key: 'Egyptian', label: 'Egyptian General Authority' },
   { key: 'Karachi', label: 'University of Karachi' },
-  { key: 'UmmAlQura', label: 'Umm al-Qura (Makkah)' },
+  { key: 'UmmAlQura', label: 'Umm al-Qura (Mecca)' },
   { key: 'Dubai', label: 'Dubai' },
   { key: 'Qatar', label: 'Qatar' },
   { key: 'Kuwait', label: 'Kuwait' },

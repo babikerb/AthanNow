@@ -10,12 +10,7 @@ import { SkyLife } from './sky/SkyLife';
 import { ScenePeriod } from './sky/palettes';
 import type { SkyLights } from './sky/skyStage';
 import type { SkyWeather } from './sky/weather';
-import { TiltView } from 'sky-motion';
 
-// How far the sky shifts each way as the phone tilts, against the hills that stay put; it runs a
-// little past the screen's edges so none shows.
-const TILT = 9;
-const BLEED = 14;
 
 export type { ScenePeriod } from './sky/palettes';
 
@@ -157,17 +152,17 @@ function SkyScene({ period, width, height, clearTop, layout, zone, arc, lights, 
           <Animated.View key={l.id} style={[StyleSheet.absoluteFill, { opacity: l.v }]}>
             {layout === 'full' ? (
               <>
-                {/* The sky, its sun and moon, stars, clouds and birds, shifting with the phone's tilt. */}
-                <TiltView amount={reduceMotion ? 0 : TILT} style={StyleSheet.absoluteFill}>
-                  <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} arc={own.arc} lights={own.lights} weather={weather} groundLift={groundLift} blend={at} moon={today} part="sky" bodies={false} bleed={BLEED} />
+                {/* The sky, its sun and moon, stars, clouds and birds: still however the phone moves. */}
+                <View style={StyleSheet.absoluteFill}>
+                  <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} arc={own.arc} lights={own.lights} weather={weather} groundLift={groundLift} blend={at} moon={today} part="sky" bodies={false} />
                   <SkyLife layer="sky" period={l.period} width={width} height={height} clearTop={clearTop ?? 0} groundLift={groundLift ?? 0} zone={zone} blend={at} weather={weather} still={still} arc={own.arc} lights={own.lights} />
                   {/* The sun and moon on a layer of their own over the clouds (which fade away round
                       them), so neither is ever lost behind one; a glide moves this layer on the
                       native side and redraws nothing. */}
                   <Animated.View style={[StyleSheet.absoluteFill, shift && { transform: [{ translateX: shift.x }, { translateY: shift.y }] }]}>
-                    <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} arc={own.arc} lights={own.lights} weather={weather} groundLift={groundLift} blend={at} moon={today} part="bodies" bleed={BLEED} />
+                    <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} arc={own.arc} lights={own.lights} weather={weather} groundLift={groundLift} blend={at} moon={today} part="bodies" />
                   </Animated.View>
-                </TiltView>
+                </View>
                 {/* The hills and the skyline in front, still, with any fog lying over them. */}
                 <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} groundLift={groundLift} blend={at} moon={today} part="ground" />
                 <SkyLife

@@ -269,23 +269,36 @@ function Reader({ display }: { display: Display }) {
   const micRow = useRef<View>(null);
   const [micSpot, setMicSpot] = useState<MicSpot | null>(null);
   const spotWanted = RECITATION_ENABLED && canFollow && reading && display.ready && display.pageColorAsked && !display.aiNoteSeen && !askColour && !colourClosing && !listening && !testing;
+  /** The mic's centre in the window: the row's right end (the mic is its last round button). */
+  const measureMic = useCallback(() => {
+    micRow.current?.measureInWindow((x, y, w, h) => {
+      if (!(w > 0 && h > 0)) return;
+      const next = { x: x + w - control.roundLarge / 2, y: y + h / 2, size: control.roundLarge };
+      setMicSpot((prev) => (prev && Math.abs(prev.x - next.x) < 1 && Math.abs(prev.y - next.y) < 1 ? prev : next));
+    });
+  }, []);
   useEffect(() => {
     if (!spotWanted || micSpot) return;
     let measure: ReturnType<typeof setTimeout> | undefined;
     const id = setTimeout(() => {
       setHidden(false);
       setRowOpen(null);
-      measure = setTimeout(() => {
-        micRow.current?.measureInWindow((x, y, w, h) => {
-          if (w > 0 && h > 0) setMicSpot({ x: x + w - control.roundLarge / 2, y: y + h / 2, size: control.roundLarge });
-        });
-      }, motion.duration.emphasis);
+      // Once the bars and the player have formed and settled.
+      measure = setTimeout(measureMic, GLASS_FORM_MS + motion.duration.emphasis);
     }, 700);
     return () => {
       clearTimeout(id);
       if (measure) clearTimeout(measure);
     };
-  }, [spotWanted, micSpot]);
+  }, [spotWanted, micSpot, measureMic]);
+  // The foot changed under the tip (the player grew or went, the screen turned): measured again, so the
+  // cutout and the pointer stay on the mic.
+  const spotShown = !!micSpot;
+  useEffect(() => {
+    if (!spotShown) return;
+    const id = setTimeout(measureMic, motion.duration.standard);
+    return () => clearTimeout(id);
+  }, [spotShown, footHeight, width, screenHeight, measureMic]);
   const doneMicSpot = useCallback(() => {
     setMicSpot(null);
     display.set({ aiNoteSeen: true });
@@ -1122,30 +1135,34 @@ function Reader({ display }: { display: Display }) {
                         </GlassPresence>
                       )}
                       {/* Beside it, the reading mode in one tap: the system's menu from a round glass
-                          button, the same size as the bookmark. It goes while either end is open. */}
+                          button, the same size and glass as the bookmark. The glass is drawn alone (as
+                          the bookmark's and the mic's are) and the menu laid over it, never inside it:
+                          a SwiftUI host inside the glass let a stale picture show through. It goes while
+                          either end is open. */}
                       {RECITATION_ENABLED && listening && hasListeningOrb ? null : (
                         <GlassPresence value={betweenPresence}>
-                          <Glass interactive style={{ width: control.roundLarge, height: control.roundLarge, borderRadius: radius.pill, overflow: "hidden" }}>
-                            <GlassFade>
-                            <NativeMenu
-                              width={control.roundLarge}
-                              height={control.roundLarge}
-                              colorScheme={pagePalette.dark ? "dark" : "light"}
-                              items={<ReadingModeItems display={display} />}
-                            >
-                              <View
-                                pointerEvents={rowOpen ? "none" : "auto"}
-                                style={{ width: control.roundLarge, height: control.roundLarge, alignItems: "center", justifyContent: "center" }}
-                                accessible
-                                accessibilityRole="button"
-                                accessibilityLabel="Reading mode"
-                                accessibilityValue={{ text: LAYOUTS.find((l) => l.id === display.view)?.name }}
+                          <View style={{ width: control.roundLarge, height: control.roundLarge }}>
+                            <Glass interactive style={[StyleSheet.absoluteFill, { borderRadius: radius.pill, overflow: "hidden" }]} />
+                            <GlassFade style={StyleSheet.absoluteFill}>
+                              <NativeMenu
+                                width={control.roundLarge}
+                                height={control.roundLarge}
+                                colorScheme={pagePalette.dark ? "dark" : "light"}
+                                items={<ReadingModeItems display={display} />}
                               >
-                                <SymbolView name="character.book.closed" size={space.lg + space.xxs} weight="semibold" tintColor={pagePalette.text} style={{ width: space.xxl, height: space.xxl }} />
-                              </View>
-                            </NativeMenu>
+                                <View
+                                  pointerEvents={rowOpen ? "none" : "auto"}
+                                  style={{ width: control.roundLarge, height: control.roundLarge, alignItems: "center", justifyContent: "center" }}
+                                  accessible
+                                  accessibilityRole="button"
+                                  accessibilityLabel="Reading mode"
+                                  accessibilityValue={{ text: LAYOUTS.find((l) => l.id === display.view)?.name }}
+                                >
+                                  <SymbolView name="character.book.closed" size={space.lg + space.xxs} weight="semibold" tintColor={pagePalette.text} style={{ width: space.xxl, height: space.xxl }} />
+                                </View>
+                              </NativeMenu>
                             </GlassFade>
-                          </Glass>
+                          </View>
                         </GlassPresence>
                       )}
                       <GlassPresence value={betweenPresence}>

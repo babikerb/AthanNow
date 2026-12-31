@@ -1,10 +1,10 @@
 import React, { memo, useId } from 'react';
-import Svg, { Circle, ClipPath, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, ClipPath, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 import { lerp, mix, mixStops, smooth, type SkyBlend } from './blend';
 import { CLOUD_SHAPES } from './cloudShapes';
 import { litAngle, moonPath, NEW_MOON, type MoonPhase } from './moon';
-import { CLOUDS, CRATERS, HALO, INK, MILKY, MILKY_WAY, MOON, NIGHT_PERIODS, OVERCAST_DRAIN, SCENES, ScenePeriod, SPARKLE_PATH, SPARKLE_SIZE, STAR_FIELD, STAR_KINDS, SUNS, WEATHER } from './palettes';
+import { CLOUDS, CRATERS, HALO, INK, MILKY, MILKY_DUST, MILKY_WAY, milkyFrame, milkyPath, MOON, NIGHT_PERIODS, OVERCAST_DRAIN, SCENES, ScenePeriod, SPARKLE_PATH, SPARKLE_SIZE, STAR_FIELD, STAR_KINDS, SUNS, WEATHER } from './palettes';
 import type { SkyLight, SkyLights } from './skyStage';
 import type { SkyWeather } from './weather';
 
@@ -53,7 +53,7 @@ interface Props {
   part?: 'all' | 'sky' | 'ground' | 'bodies';
   /** Draw the sun and moon with the sky (default true); false when they have a layer of their own. */
   bodies?: boolean;
-  /** Full layout, sky part: how far (pt) it runs past each edge, to have room to shift as the phone tilts. */
+  /** Full layout, sky part: how far (pt) it runs past each edge, for any layer that needs room past them. */
   bleed?: number;
   /** Full layout: raise the hills by this much (pt) so the skyline sits on top of the tab bar. */
   groundLift?: number;
@@ -385,23 +385,25 @@ export function starLook(i: number) {
   return { kind, size: SPARKLE_SIZE[kind], color: kind === 0 ? WEATHER.starDot : i % 2 ? WEATHER.starGold : WEATHER.star };
 }
 
+const MILKY_PATHS = MILKY_WAY.map((l) => milkyPath(l.edge));
+
 /**
- * The milky way at night: soft blobs laid flat along a band from low on the left to high on the
- * right of the starry sky (scene units, `top` to `bottom`).
+ * The milky way at night: a faint river of stars rising gently to the right along the upper sky,
+ * kept above the foot of the open sky (`top` to `bottom`, scene units; see milkyFrame).
  */
 export function MilkyWay({ top, bottom, opacity }: { top: number; bottom: number; opacity: number }) {
-  const span = Math.max(40, bottom - top);
-  const x0 = -30;
-  const y0 = top + span * 0.82;
-  const x1 = 420;
-  const y1 = top + span * 0.05;
-  const len = Math.hypot(x1 - x0, y1 - y0);
-  const angle = (Math.atan2(y1 - y0, x1 - x0) * 180) / Math.PI;
-  const wide = Math.min(70, span * 0.42);
+  const f = milkyFrame(top, bottom);
+  if (!f) return null;
+  const [cos, sin] = [Math.cos(f.angle), Math.sin(f.angle)];
   return (
-    <G opacity={opacity} transform={`translate(${x0} ${y0}) rotate(${angle}) scale(${len} ${wide})`}>
-      {MILKY_WAY.map(([cx, cy, rx, ry], i) => (
-        <Ellipse key={i} cx={cx} cy={cy} rx={rx} ry={ry} fill={MILKY.color} opacity={MILKY.alpha} />
+    <G opacity={opacity}>
+      <G transform={`translate(${f.x0} ${f.y0}) rotate(${(f.angle * 180) / Math.PI}) scale(${f.len} ${f.wide})`}>
+        {MILKY_PATHS.map((d, i) => (
+          <Path key={i} d={d} fill={MILKY.color} opacity={MILKY_WAY[i].alpha} />
+        ))}
+      </G>
+      {MILKY_DUST.map(([u, v, r, o], i) => (
+        <Circle key={i} cx={f.x0 + u * f.len * cos - v * f.wide * sin} cy={f.y0 + u * f.len * sin + v * f.wide * cos} r={r} fill={MILKY.dust} opacity={o} />
       ))}
     </G>
   );
@@ -423,7 +425,10 @@ export const bodyVeil = (weather: SkyWeather) => Math.max(0.7, 1 - 0.3 * smooth(
 
 /** How much of the starry sky shows through the weather: a few stars in the gaps under all but total cover. */
 export const skyGaps = (weather: SkyWeather | null | undefined) =>
-  weather ? Math.max(1 - weather.cloud * 1.1 - weather.fog, 0.3 * (1 - smooth(0.8, 1, weather.cloud)) * (1 - weather.fog)) : 1;
+  weather ? Math.max(1 - weather.cloud * 1.1 - weather.fog, 0.6 * (1 - smooth(0.92, 1, weather.cloud)) * (1 - weather.fog)) : 1;
+
+/** How many of the stars show through the weather (a share): fewer as the sky fills, none only under total cover. */
+export const starShare = (weather: SkyWeather | null | undefined) => (weather ? 1 - 0.6 * smooth(0.35, 0.95, weather.cloud) : 1);
 
 function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'band', zone, arc, groundLift = 0, blend, moon, lights, weather, part = 'all', bodies: withBodies = true, bleed = 0 }: Props) {
   const scene = SCENES[period];
@@ -463,8 +468,9 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
   // The night's milky way, as starry as the sky is, hidden by cloud and fog as the stars are.
   const starOp = lerp(scene.starOpacity, next ? next.starOpacity : scene.starOpacity, k);
   const milky = full ? milkyLevel(starOp) * (weather ? Math.max(0, 1 - weather.cloud * 1.1 - weather.fog) : 1) : 0;
-  const starTop = clearTop / s;
-  const starBottom = shift + HORIZON + GROUND_DROP - 30;
+  // It keeps above the foot of the open sky, so it never lies behind the words under it.
+  const milkyTop = zone ? zone.top / s : 0;
+  const milkyBottom = zone ? zone.bottom / s : 0;
 
   // The real tilt of the moon's lit side from here, where the sun and moon are known (else a set tilt).
   const sunAt = lights?.sun, moonAt = lights?.moon;
@@ -487,7 +493,7 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
         </>
       )}
 
-      {drawSky && milky > 0 && <MilkyWay top={starTop} bottom={starBottom} opacity={milky} />}
+      {drawSky && milky > 0 && zone && <MilkyWay top={milkyTop} bottom={milkyBottom} opacity={milky} />}
 
       {drawSky && !full && scene.stars > 0 && (
         <G opacity={scene.starOpacity}>

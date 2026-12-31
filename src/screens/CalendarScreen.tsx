@@ -18,7 +18,7 @@ import { useTabBarHeight } from '../hooks/useTabBarHeight';
 import { buildMonthTable, TABLE_PRAYERS, type MonthRow, type MonthTable } from '../utils/monthTable';
 import { smooth } from '../design/motion';
 import { formatClock, formatClockShort, localDayAnchor, ordinal } from '../utils/time';
-import { arabicStyle, radius, space, TOUCH_TARGET } from '../theme/theme';
+import { radius, space, TOUCH_TARGET } from '../theme/theme';
 import { ScrollFade } from '../design/ScrollFade';
 
 /** Relative widths of the lead columns; each time column is one. */
@@ -27,6 +27,8 @@ const LEAD = { date: 0.6, day: 0.8, hijri: 0.85 };
 const ROW_VARIANTS: TypeVariant[] = ['footnote', 'caption', 'caption2'];
 /** Below this height the header drops its small print and sets the Hijri months on one line. */
 const COMPACT_HEIGHT = 700;
+/** Room a time column needs for "Maghrib" or "Sunrise" in the header's size, with air either side. */
+const FULL_LABEL_WIDTH = space.huge - space.xxs;
 /** Dynamic Type in the table stops here, so a month still fits. */
 const TABLE_SCALE = 1.2;
 
@@ -39,7 +41,7 @@ export interface CalendarHandle {
 /**
  * A monthly prayer timetable, like the printed ones in a masjid: the whole month on one screen, one
  * row per day (date, weekday, Hijri day, then the six times) under a header that stays put. The
- * header band carries the Gregorian month large and the Hijri months in Arabic and English. Today
+ * header band carries the Gregorian month large, its arrows beside it, and the Hijri months under it. Today
  * is tinted, the prayer still to come today is filled, and the first day of each Hijri month is
  * marked ("Sha 1"). Rows grow or shrink so the month fits; only when it can't at the smallest size
  * does the table scroll. In a sheet (`inSheet`), the sheet carries the title and Today.
@@ -140,6 +142,10 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
   };
   React.useImperativeHandle(ref, () => ({ today: goToday }));
 
+  // Each time column's width: the full names (Sunrise, Maghrib) only where the longest fits whole,
+  // otherwise every label short, so the header is one size and nothing is cut.
+  const column = (width - 2 * gutter) / (LEAD.date + LEAD.day + LEAD.hijri + TABLE_PRAYERS.length);
+  const fullLabels = column >= FULL_LABEL_WIDTH * scale;
   const cellText = { allowFontScaling: true, maxFontSizeMultiplier: TABLE_SCALE, numberOfLines: 1 } as const;
   const headerA11y = table ? `${monthTitle}, ${table.hijriEnglish}${place ? `, ${place}` : ''}` : monthTitle;
 
@@ -214,30 +220,32 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
         </View>
       )}
 
-      {/* The header band: both calendars, the arrows either side. */}
-      <View style={[styles.band, { marginHorizontal: gutter, backgroundColor: c.surface2, paddingVertical: compact ? t.spacing.xs : t.spacing.sm }]}>
-        <IconButton name="chevron.left" label="Previous month" onPress={() => goMonth(-1)} />
-        <View style={styles.bandTitle} accessible accessibilityRole="header" accessibilityLabel={headerA11y}>
-          <Text variant={compact ? 'title3' : 'title2'} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-            {monthTitle}
-          </Text>
+      {/* The header band: the month with its arrows beside it, then the Hijri months it spans and the
+          place, each on its own line, centred across the whole band (never under the arrows). */}
+      <View
+        style={[styles.band, { marginHorizontal: gutter, backgroundColor: c.surface2, paddingVertical: compact ? t.spacing.xs : t.spacing.sm, paddingBottom: compact ? t.spacing.sm : t.spacing.md }]}
+      >
+        <View style={styles.inline}>
+          <IconButton name="chevron.left" label="Previous month" onPress={() => goMonth(-1)} />
+          <View style={styles.bandTitle} accessible accessibilityRole="header" accessibilityLabel={headerA11y}>
+            <Text variant={compact ? 'title3' : 'title2'} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3} style={styles.center}>
+              {monthTitle}
+            </Text>
+          </View>
+          <IconButton name="chevron.right" label="Next month" onPress={() => goMonth(1)} />
+        </View>
+        <View style={[styles.bandLines, { paddingHorizontal: t.spacing.md, gap: t.spacing.xxs }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
           {table ? (
-            <View style={compact ? [styles.inline, { gap: t.spacing.sm }] : styles.centered}>
-              <Text allowFontScaling={false} numberOfLines={1} style={[arabicStyle('caption'), { color: c.accentText }]}>
-                {table.hijriArabic}
-              </Text>
-              <Text variant="footnote" color="textSecondary" numberOfLines={1} maxFontSizeMultiplier={1.2}>
-                {table.hijriEnglish}
-              </Text>
-            </View>
+            <Text variant="footnote" color="accentText" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.2} style={[styles.center, styles.semibold]}>
+              {table.hijriEnglish}
+            </Text>
           ) : null}
           {!compact && place ? (
-            <Text variant="caption" color="textTertiary" numberOfLines={1} maxFontSizeMultiplier={1.2}>
+            <Text variant="caption" color="textTertiary" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.2} style={styles.center}>
               {place}
             </Text>
           ) : null}
         </View>
-        <IconButton name="chevron.right" label="Next month" onPress={() => goMonth(1)} />
       </View>
 
       {!hasRestored ? (
@@ -256,14 +264,15 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
             importantForAccessibility="no-hide-descendants"
             accessibilityElementsHidden
           >
-            {(['Date', 'Day', 'Hijri'] as const).map((h, i) => (
-              <Text key={h} variant="caption2" color="textSecondary" {...cellText} style={[styles.cell, styles.center, styles.headText, { flex: [LEAD.date, LEAD.day, LEAD.hijri][i] }]}>
+            {/* The date column goes unheaded, as on a printed sheet; every label in one size. */}
+            {(['', 'Day', 'Hijri'] as const).map((h, i) => (
+              <Text key={i} variant="caption2" color="textSecondary" {...cellText} style={[styles.cell, styles.center, styles.headText, { flex: [LEAD.date, LEAD.day, LEAD.hijri][i] }]}>
                 {h}
               </Text>
             ))}
             {TABLE_PRAYERS.map((p) => (
-              <Text key={p.id} variant="caption2" color="textSecondary" {...cellText} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.cell, styles.timeCell, styles.center, styles.headText]}>
-                {p.label}
+              <Text key={p.id} variant="caption2" color="textSecondary" {...cellText} style={[styles.cell, styles.timeCell, styles.center, styles.headText]}>
+                {fullLabels ? p.label : p.short}
               </Text>
             ))}
           </View>
@@ -326,10 +335,10 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   flexShrink: { flexShrink: 1 },
   inline: { flexDirection: 'row', alignItems: 'center' },
-  centered: { alignItems: 'center' },
   titleBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: space.sm },
-  band: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.card, borderCurve: 'continuous' },
-  bandTitle: { flex: 1, alignItems: 'center' },
+  band: { borderRadius: radius.card, borderCurve: 'continuous' },
+  bandTitle: { flex: 1, minWidth: 0, alignItems: 'center' },
+  bandLines: { alignItems: 'stretch' },
   row: { flexDirection: 'row', alignItems: 'center' },
   headRow: { paddingVertical: space.xs, borderBottomWidth: StyleSheet.hairlineWidth },
   headText: { letterSpacing: 0 },
