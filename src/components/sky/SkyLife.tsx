@@ -8,7 +8,7 @@ import { useTheme } from '../../design/theme';
 import { radius } from '../../theme/theme';
 import { lerp, smooth, type SkyBlend } from './blend';
 import { INK, SCENES, ScenePeriod, WEATHER } from './palettes';
-import { Cloud, cloudLook, cloudSet, GROUND_DROP, starPoints } from './SkyIllustration';
+import { Cloud, cloudLook, cloudSet, FRONT, GROUND_DROP, RIDGE_MID, RIDGE_NEAR, starPoints, type CloudLook } from './SkyIllustration';
 import type { SkyWeather } from './weather';
 
 const DAY_BIRDS: ScenePeriod[] = ['sunrise', 'dhuhr', 'asr'];
@@ -69,6 +69,7 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, window
   // More clouds, and nearer ones, as the sky fills; overcast is a full sky of them.
   const cloudCount = weather ? (weather.cloud < 0.12 ? 0 : weather.cloud < 0.35 ? 2 : weather.cloud < 0.6 ? 4 : weather.cloud < 0.85 ? 5 : 7) : 3;
   const overcast = weather ? smooth(0.5, 1, weather.cloud) : 0;
+  const deck = weather ? smooth(0.7, 1, weather.cloud) : 0;
   // Downwind, and quicker in a stronger wind (sways further each way).
   const windDrift = weather ? (0.6 + Math.min(weather.wind, 12) / 8) * (weather.windEast < -0.2 ? -1 : 1) : 1;
   // Sunrise mist in the valley; real fog lies over the hills in bands of its own.
@@ -98,10 +99,12 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, window
       {/* Rain and snow come down out of the clouds (behind them) through the open sky, and are gone
           before the text under it. */}
       {showSky && zone && weather && weather.fall !== 'none' && (
-        <Falling kind={weather.fall} level={weather.fallLevel} windEast={weather.windEast * Math.min(1, weather.wind / 8)} width={width} top={zone.top} bottom={zone.bottom} still={still} />
+        <Falling kind={weather.fall} level={weather.fallLevel} windEast={weather.windEast * Math.min(1, weather.wind / 8)} width={width} top={zone.top + (zone.bottom - zone.top) * 0.3} bottom={zone.bottom} night={night} still={still} />
       )}
       {showSky && zone && clouds > 0 && cloudCount > 0 && (
         <View style={[StyleSheet.absoluteFill, { opacity: clouds }]}>
+          {/* Overcast: the clouds close into a grey ceiling over the top of the sky. */}
+          {deck > 0 && <CloudDeck look={cloudLook(period, blend, overcast)} level={deck} width={width} s={s} zTop={zTop} zH={zH} />}
           {cloudSet(zTop, zH)
             .slice(0, cloudCount)
             // Far to near, so nearer clouds pass in front.
@@ -133,7 +136,7 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, window
         </View>
       )}
       {showGround && arrival > 0 && zone && <TakeOff key={arrival} width={width} from={(shift + 262) * s} to={zone.top} still={still} />}
-      {showGround && weather && weather.fog > 0 && <Fog color={WEATHER.fog[night ? 'night' : 'day']} level={weather.fog} width={width} s={s} shift={shift} still={still} />}
+      {showGround && weather && weather.fog > 0 && <Fog color={WEATHER.fog[night ? 'night' : 'day']} level={weather.fog} width={width} height={height} s={s} shift={shift} still={still} />}
     </View>
   );
 }
@@ -199,7 +202,7 @@ function DriftingCloud({ cloud, s, look, still }: { cloud: ReturnType<typeof clo
     sway.start();
     return () => sway.stop();
   }, [still, cloud.drift, cloud.period, s, x]);
-  const { tint, alpha } = look;
+  const { alpha } = look;
   // A box around the cloud (its soft rim included) in scene units, drawn at screen scale.
   const bx = cloud.x - cloud.h * 0.2;
   const by = cloud.y - cloud.h * 1.2;
@@ -208,7 +211,7 @@ function DriftingCloud({ cloud, s, look, still }: { cloud: ReturnType<typeof clo
   return (
     <Animated.View style={{ position: 'absolute', left: bx * s, top: by * s, width: bw * s, height: bh * s, transform: [{ translateX: x }] }}>
       <Svg width={bw * s} height={bh * s} viewBox={`${bx} ${by} ${bw} ${bh}`}>
-        <Cloud x={cloud.x} y={cloud.y} w={cloud.w} h={cloud.h} tint={tint} alpha={alpha * cloud.a} variant={cloud.v} />
+        <Cloud x={cloud.x} y={cloud.y} w={cloud.w} h={cloud.h} look={look} alpha={alpha * cloud.a} variant={cloud.v} />
       </Svg>
     </Animated.View>
   );
@@ -391,40 +394,55 @@ function Mist({ s, shift, still }: { s: number; shift: number; still: boolean })
   );
 }
 
-// Each drop or flake: where across it falls, how quick it is, where in its fall it starts, how near.
-const DROPS = Array.from({ length: 52 }, (_, i) => ({ x: ((i * 67) % 101) / 100, t: 0.8 + ((i * 37) % 11) / 25, d: ((i * 53) % 97) / 97, z: ((i * 29) % 13) / 12 }));
+// Each drop or flake: where across it falls, how quick it is, where in its fall it starts, how near
+// (under a half: the far layer, small, faint and slow; over: the near one).
+const DROPS = Array.from({ length: 64 }, (_, i) => ({ x: ((i * 67) % 101) / 100, t: 0.8 + ((i * 37) % 11) / 25, d: ((i * 53) % 97) / 97, z: ((i * 29) % 13) / 12 }));
+
+/** How a drop or flake of `p` looks as hard as it's coming down (`level`): its length, width, peak opacity and speed (pt a second). */
+function dropLook(rain: boolean, p: (typeof DROPS)[number], level: number) {
+  const near = p.z >= 0.5;
+  const z = near ? (p.z - 0.5) * 2 : p.z * 2;
+  if (rain) {
+    // Heavier rain falls in longer, clearer streaks.
+    const len = (near ? 13 + 8 * z : 7 + 4 * z) * (0.8 + 0.45 * level);
+    return { len, wide: near ? 1.5 : 1, peak: near ? 0.36 + 0.24 * level : 0.2 + 0.12 * level, speed: (near ? 640 : 430) * p.t };
+  }
+  // Snow: small far flakes drifting slowly, bigger near ones quicker.
+  const size = near ? 3.8 + 1.2 * z : 2 + 0.6 * z;
+  return { len: size, wide: size, peak: near ? 0.85 : 0.5, speed: (near ? 34 : 18) * p.t };
+}
 
 /**
- * Rain (short thin drops, all slanting the way the wind blows) or snow (small flakes drifting down),
- * as hard as it's coming down, falling from `top` and gone by `bottom`. Held still, they stay where
- * they are in their fall.
+ * Rain (fine streaks, all slanting the way the wind blows, a far faint layer behind a near clearer
+ * one) or snow (soft flakes of two sizes), as hard as it's coming down, falling out of the clouds at
+ * `top` and gone by `bottom`. Held still, they stay where they are in their fall.
  */
-function Falling({ kind, level, windEast, width, top, bottom, still }: { kind: 'rain' | 'snow'; level: number; windEast: number; width: number; top: number; bottom: number; still: boolean }) {
+function Falling({ kind, level, windEast, width, top, bottom, night, still }: { kind: 'rain' | 'snow'; level: number; windEast: number; width: number; top: number; bottom: number; night: boolean; still: boolean }) {
   const span = bottom - top;
-  if (span < 60) return null;
-  const count = Math.round(kind === 'rain' ? 16 + 34 * level : 12 + 28 * level);
+  if (span < 40) return null;
+  const count = Math.min(DROPS.length, Math.round(kind === 'rain' ? 14 + 50 * level : 12 + 36 * level));
   // A slant even in still air, so rain never reads as straight lines; with the wind, its way.
-  const slant = Math.abs(windEast) < 0.15 ? 0.12 : Math.max(-0.4, Math.min(0.4, windEast * 0.4));
+  const slant = Math.abs(windEast) < 0.15 ? 0.14 : Math.max(-0.42, Math.min(0.42, windEast * 0.42));
+  const color = kind === 'rain' ? WEATHER.rain[night ? 'night' : 'day'] : WEATHER.snow;
   return (
     <>
       {DROPS.slice(0, count).map((p, i) => (
-        <Drop key={i} kind={kind} p={p} slant={slant} windEast={windEast} width={width} top={top} span={span} still={still} />
+        <Drop key={i} kind={kind} p={p} level={level} color={color} slant={slant} windEast={windEast} width={width} top={top} span={span} still={still} />
       ))}
     </>
   );
 }
 
-function Drop({ kind, p, slant, windEast, width, top, span, still }: { kind: 'rain' | 'snow'; p: (typeof DROPS)[number]; slant: number; windEast: number; width: number; top: number; span: number; still: boolean }) {
+function Drop({ kind, p, level, color, slant, windEast, width, top, span, still }: { kind: 'rain' | 'snow'; p: (typeof DROPS)[number]; level: number; color: string; slant: number; windEast: number; width: number; top: number; span: number; still: boolean }) {
   const v = useRef(new Animated.Value(p.d)).current;
   const rain = kind === 'rain';
+  const look = dropLook(rain, p, level);
   useEffect(() => {
     if (still) {
       v.setValue(p.d);
       return;
     }
-    // Points a second: rain quick, snow slow; nearer ones a little quicker.
-    const speed = (rain ? 520 : 30) * (0.75 + 0.5 * p.z) * p.t;
-    const ms = (span / speed) * 1000;
+    const ms = (span / look.speed) * 1000;
     v.setValue(0);
     const fall = Animated.loop(Animated.timing(v, { toValue: 1, duration: ms, easing: Easing.linear, useNativeDriver: true }));
     const t = setTimeout(() => fall.start(), p.d * ms);
@@ -432,24 +450,22 @@ function Drop({ kind, p, slant, windEast, width, top, span, still }: { kind: 'ra
       clearTimeout(t);
       fall.stop();
     };
-  }, [rain, p, v, span, still]);
-  // Further ones are smaller and fainter.
-  const size = rain ? 6 + 5 * p.z : 2 + 2.5 * p.z;
-  const peak = rain ? 0.18 + 0.22 * p.z : 0.45 + 0.4 * p.z;
+  }, [p, v, span, still, look.speed]);
   const dx = rain ? span * Math.tan(slant) : windEast * 30;
-  const sway = rain ? 0 : 5 + 4 * p.z;
+  // Near flakes swing wider as they drift down.
+  const sway = rain ? 0 : p.z >= 0.5 ? 7 : 3;
   return (
     <Animated.View
       style={{
         position: 'absolute',
         left: p.x * (width + 40) - 20 - dx * 0.5,
-        top: top - size,
-        width: rain ? 1 : size,
-        height: size,
+        top: top - look.len,
+        width: look.wide,
+        height: look.len,
         borderRadius: radius.pill,
-        backgroundColor: rain ? WEATHER.rain : WEATHER.snow,
+        backgroundColor: color,
         // In out of the clouds, and gone over the lower part of the open sky.
-        opacity: v.interpolate({ inputRange: [0, 0.12, 0.6, 1], outputRange: [0, peak, peak, 0] }),
+        opacity: v.interpolate({ inputRange: [0, 0.12, 0.6, 1], outputRange: [0, look.peak, look.peak, 0] }),
         transform: [
           { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, span] }) },
           { translateX: v.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: [0, dx * 0.25 + sway, dx * 0.5, dx * 0.75 - sway, dx] }) },
@@ -460,51 +476,81 @@ function Drop({ kind, p, slant, windEast, width, top, span, still }: { kind: 'ra
   );
 }
 
-// Fog over the hills: flat bands (scene units) along the ridges, each drifting its own way.
-const FOG_BANDS = [
-  { y: 212, h: 18, o: 0.5, dx: 18, ms: 30000 },
-  { y: 244, h: 24, o: 0.42, dx: -24, ms: 38000 },
-  { y: 280, h: 30, o: 0.34, dx: 14, ms: 34000 },
-];
+// Overcast's ceiling: long low banks laid end to end along the top of the open sky, behind the
+// clouds, so as the sky fills they close into one grey layer: (x, scene units; shape).
+const DECK: [number, number][] = [[-56, 1], [44, 0], [142, 1], [246, 0], [330, 1]];
+/** How tall the ceiling's banks are (share of the open sky), and how much longer than tall. */
+const DECK_H = 0.46;
+const DECK_W = 3.9;
 
-/** Fog: a light haze over the whole sky, thickest in flat bands lying over the hills. */
-function Fog({ color, level, width, s, shift, still }: { color: string; level: number; width: number; s: number; shift: number; still: boolean }) {
-  const vs = useRef(FOG_BANDS.map(() => new Animated.Value(0))).current;
+/** Overcast: the clouds close into a grey ceiling along the top of the open sky. */
+function CloudDeck({ look, level, width, s, zTop, zH }: { look: CloudLook; level: number; width: number; s: number; zTop: number; zH: number }) {
+  const ch = zH * DECK_H;
+  const y = zTop + ch;
+  const top = Math.max(0, zTop - ch * 0.3);
+  const bh = (y + ch * 0.2 - top) * s;
+  return (
+    <View style={{ position: 'absolute', left: 0, top: top * s, width, height: bh }}>
+      <Svg width={width} height={bh} viewBox={`0 ${top} 390 ${bh / s}`}>
+        <G opacity={look.alpha * level * 0.9}>
+          {DECK.map(([x, v], i) => (
+            <Cloud key={i} x={x} y={y + (i % 2) * ch * 0.08} w={ch * DECK_W} h={ch} look={look} alpha={1} variant={v} />
+          ))}
+        </G>
+      </Svg>
+    </View>
+  );
+}
+
+// Fog in the valleys (scene units of the 340 tall scene): each bank lies flat from `y` down to the
+// ridge in front of it, so that ridge stands out of it; thicker the lower it lies.
+const FOG_BANDS = [
+  { y: 222, front: RIDGE_MID, o: 0.42 },
+  { y: 262, front: RIDGE_NEAR, o: 0.5 },
+  { y: 296, front: FRONT, o: 0.58 },
+];
+/** How far above a bank its fainter fringe reaches (scene units), so its edge reads soft without a blur. */
+const FOG_FRINGE = 7;
+
+/**
+ * Fog: a gentle veil over the sky, thickening toward the hills, and flat banks lying in the valleys
+ * between them, each with a fainter fringe, slowly thickening and thinning.
+ */
+function Fog({ color, level, width, height, s, shift, still }: { color: string; level: number; width: number; height: number; s: number; shift: number; still: boolean }) {
+  const breathe = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     if (still) {
-      vs.forEach((v) => v.setValue(0));
+      breathe.setValue(1);
       return;
     }
-    const loops = FOG_BANDS.map((b, i) =>
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(vs[i], { toValue: b.dx * s, duration: b.ms, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-          Animated.timing(vs[i], { toValue: 0, duration: b.ms, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        ]),
-      ),
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(breathe, { toValue: 0.8, duration: 12000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(breathe, { toValue: 1, duration: 12000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
     );
-    loops.forEach((l) => l.start());
-    return () => loops.forEach((l) => l.stop());
-  }, [still, s, vs]);
+    loop.start();
+    return () => loop.stop();
+  }, [still, breathe]);
+  // The veil: light over the text, thicker from the far ridge down to the front hill.
+  const low = (shift + 150) * s;
+  const ground = (shift + 300) * s;
+  // A bank: everything from `top` down, less the ridge in front (even-odd), so it lies behind that ridge.
+  const bank = (top: number, front: string) => `M-20 ${top} H410 V340 H-20 Z ${front}`;
   return (
     <>
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: color, opacity: 0.12 * level }]} />
-      {FOG_BANDS.map((b, i) => (
-        <Animated.View
-          key={i}
-          style={{
-            position: 'absolute',
-            left: -width * 0.25,
-            top: (b.y + shift - b.h / 2) * s,
-            width: width * 1.5,
-            height: b.h * s,
-            borderRadius: radius.pill,
-            backgroundColor: color,
-            opacity: b.o * level,
-            transform: [{ translateX: vs[i] }],
-          }}
-        />
-      ))}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: color, opacity: 0.08 * level }]} />
+      <LinearGradient colors={[`${color}00`, color]} locations={[0, 1]} style={{ position: 'absolute', left: 0, right: 0, top: low, height: Math.max(0, ground - low), opacity: 0.3 * level }} />
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: breathe }]}>
+        <Svg width={width} height={height} viewBox={`0 ${-shift} 390 ${height / s}`}>
+          {FOG_BANDS.map((b, i) => (
+            <G key={i} opacity={level}>
+              <Path d={bank(b.y - FOG_FRINGE, b.front)} fill={color} fillRule="evenodd" opacity={b.o * 0.45} />
+              <Path d={bank(b.y, b.front)} fill={color} fillRule="evenodd" opacity={b.o * 0.6} />
+            </G>
+          ))}
+        </Svg>
+      </Animated.View>
     </>
   );
 }

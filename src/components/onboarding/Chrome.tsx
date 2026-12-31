@@ -15,6 +15,8 @@ const NB_HYPHEN = '\u2011';
 // The playing face's ring breathing: down to this, and back, over this long each way.
 const PULSE_LOW = 0.35;
 const PULSE_MS = 900;
+/** How far a reciter's name grows with Dynamic Type: the longest still fits its column on one line. */
+export const NAME_SCALE = 1.1;
 
 /** The sky's tone, as the choices on it use it. */
 type Tone = { text: string; secondary: string; tertiary: string; track: string };
@@ -162,12 +164,13 @@ export function ReciterTile({
   sound?: 'loading' | 'playing' | null;
 }) {
   const { reduceMotion } = useTheme();
-  // While they're heard, the ring breathes (still under Reduce Motion: the speaker says it).
+  // The ring alone says it: faint while their Al-Fatihah is on its way, breathing while it's heard
+  // (steady under Reduce Motion).
   const pulse = useRef(new Animated.Value(1)).current;
   const breathing = sound === 'playing' && !reduceMotion;
   useEffect(() => {
     if (!breathing) {
-      pulse.setValue(1);
+      pulse.setValue(sound === 'loading' ? PULSE_LOW : 1);
       return;
     }
     const ease = Easing.inOut(Easing.sin);
@@ -179,9 +182,9 @@ export function ReciterTile({
     );
     loop.start();
     return () => loop.stop();
-  }, [breathing, pulse]);
-  const nameColor = selected ? tone.text : tone.secondary;
-  const glyph = typeScale.scale.footnote.size;
+  }, [breathing, sound, pulse]);
+  // Every name the same size, weight and colour: the ring alone marks the chosen face. Without the
+  // pictures the chosen name sits on the sky's veil instead.
   return (
     <PressableScale
       haptic="select"
@@ -201,28 +204,9 @@ export function ReciterTile({
             {selected ? <Animated.View pointerEvents="none" style={[styles.ring, { borderColor: accent, opacity: pulse }]} /> : null}
           </View>
         ) : null}
-        <View style={styles.nameRow}>
-          {sound ? (
-            <SymbolView
-              name="speaker.wave.2.fill"
-              size={glyph}
-              tintColor={nameColor}
-              animationSpec={sound === 'playing' && !reduceMotion ? { repeating: true, variableAnimationSpec: { iterative: true, dimInactiveLayers: true, reversing: true } } : undefined}
-              style={[styles.speaker, { opacity: sound === 'loading' ? PULSE_LOW : 1 }]}
-            />
-          ) : null}
-          <Text
-            variant="footnote"
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.7}
-            accessible={false}
-            maxFontSizeMultiplier={1.2}
-            style={[styles.reciterName, { color: nameColor, fontWeight: selected ? '600' : '400' }]}
-          >
-            {name.replace(/-/g, NB_HYPHEN)}
-          </Text>
-        </View>
+        <Text variant="footnote" numberOfLines={1} accessible={false} maxFontSizeMultiplier={NAME_SCALE} style={[styles.reciterName, { color: tone.text }]}>
+          {name.replace(/-/g, NB_HYPHEN)}
+        </Text>
       </View>
     </PressableScale>
   );
@@ -260,9 +244,7 @@ const styles = StyleSheet.create({
   choiceCompact: { paddingVertical: space.xxs },
   choiceText: { flex: 1, gap: space.xxs },
   reciter: { minHeight: TOUCH_TARGET, alignItems: 'center', gap: space.xs, borderRadius: radius.lg, borderCurve: 'continuous', paddingVertical: space.xs, paddingHorizontal: space.xxs },
-  reciterName: { textAlign: 'center', flexShrink: 1 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.xxs, maxWidth: '100%' },
-  speaker: { width: space.lg, height: space.lg },
+  reciterName: { textAlign: 'center', alignSelf: 'stretch' },
   // The chosen face: a ring just outside it, in the step's accent.
   ring: { position: 'absolute', top: -space.xs, left: -space.xs, right: -space.xs, bottom: -space.xs, borderRadius: radius.pill, borderWidth: space.xxs },
   edge: { position: 'absolute', left: 0, width: space.xl },

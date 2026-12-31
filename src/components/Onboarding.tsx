@@ -3,7 +3,7 @@ import { AccessibilityInfo, Animated, Easing, findNodeHandle, Linking, StyleShee
 import { SymbolView } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ATHAN_VOICES, athanVoice } from '../config/athanVoices';
+import { ATHAN_VOICES, athanVoice, DEFAULT_ATHAN_VOICE } from '../config/athanVoices';
 import { useLocation } from '../context/LocationContext';
 import { useOnboarding } from '../context/OnboardingContext';
 import { AsrMadhab, useSettings } from '../context/SettingsContext';
@@ -17,7 +17,7 @@ import { distanceKm } from '../hooks/useLocation';
 import { useQibla } from '../hooks/useQibla';
 import { useStatusBarOverride } from '../hooks/useStatusBar';
 import { loadReciterPictures, useReciterPictures } from '../recitation/reciterPictures';
-import { getReciter, RECITERS } from '../recitation/reciters';
+import { DEFAULT_RECITER, getReciter, RECITERS } from '../recitation/reciters';
 import { arabicStyle, control, palette, space, TOUCH_TARGET, type as typeScale, type TypeVariant } from '../theme/theme';
 import { playAthanPreview, stopAthanPreview } from '../utils/athanPreview';
 import { calcMethodForCountry } from '../utils/calcMethodDefaults';
@@ -26,10 +26,12 @@ import { getPrayerTimes } from '../utils/prayerEngine';
 import { formatClock, formatClockShort, localDayAnchor } from '../utils/time';
 import { formatDistance } from '../utils/units';
 import { LocationSheet } from './LocationSheet';
-import { BackButton, ChoiceRow, EdgeSwipe, ReciterTile, TextAction } from './onboarding/Chrome';
+import { BackButton, ChoiceRow, EdgeSwipe, NAME_SCALE, ReciterTile, TextAction } from './onboarding/Chrome';
 import { playFatihah, stopFatihah, type FatihahEvent } from './onboarding/fatihahPreview';
 import {
   compassUnder,
+  composeColumn,
+  faceSide,
   facingQibla,
   homeArc,
   isCompact,
@@ -39,6 +41,7 @@ import {
   periodNow,
   prevIndex,
   rowsOf,
+  rowSizes,
   STEP_ARC,
   STEP_SKY,
   STEPS,
@@ -68,10 +71,12 @@ import { arcPoint, HILLS_UNITS } from './sky/SkyIllustration';
  *  prompt, on tap; hearing the athan)  6 Sound (with notifications on)  7 Reciter (reading the Quran;
  *  a tap plays them reciting Al-Fatihah)  8 Ready to go, on Home's own sky: Bismillah, and into the app.
  *
- * Three layouts. Statement (the welcome and the last word): the words low, the sky above them as the stage. Instrument: the title at
- * the top, one object in the open sky. Choice: the title at the top, rows, tiles or faces low, with
- * room for the sun or moon kept between them. The whole flow is one fixed screen: nothing scrolls,
- * and every block's room is worked out from the type sizes before a step mounts.
+ * Three layouts. Statement (the welcome and the last word): the sky as the stage, the words under it.
+ * Instrument: the title at the top, the compass in the open sky. Choice: the title, the sun or moon's
+ * open sky, then rows, tiles or faces. Statements and choices are one centred column (composeColumn),
+ * so no step is crammed at the top or heavy on the hills. The optional steps have a Skip that keeps
+ * the usual choice. The whole flow is one fixed screen: nothing scrolls, and every block's room is
+ * worked out from the type sizes before a step mounts.
  */
 
 // How far each kind of text grows with Dynamic Type.
@@ -109,9 +114,11 @@ const NOTCH_AT = 0.05;
 const DIAL_BOTTOM = 0.92;
 // Never two haptics closer than this.
 const HAPTIC_GAP_MS = 300;
-// The reciters' faces: five to a row, two rows.
-const RECITER_COLS = 5;
-const FACE_MAX = space.giant + space.lg;
+// The reciters' faces: four to a row at most, in rows of three, four and three, never smaller than
+// they were at five to a row, nor bigger than this.
+const RECITER_COLS = 4;
+const FACE_MIN = space.huge + space.sm;
+const FACE_MAX = space.giant + space.xxl;
 // The welcome's greeting under its headline, in the mushaf's face.
 const GREETING = 'السلام عليكم';
 // The reciter whose Al-Fatihah is on its way or being heard.
@@ -383,32 +390,56 @@ export function Onboarding() {
   const rowH = Math.max(TOUCH_TARGET, (lineOf('headline') + space.xxs + lineOf('footnote')) * rowFs + 2 * space.xs);
   // The Asr rows: the first one's schools may wrap to a second line.
   const asrH = 2 * rowH + (ASR_DETAIL_LINES - 1) * lineOf('footnote') * rowFs + space.xs;
-  // The reciters: faces five to a row in two rows, as big as the room allows; names alone in two
-  // columns without the pictures.
-  const gridW = width - 2 * gutter;
+  // The reciters: faces four to a row at most, in rows of 3, 4, 3, as big as the room allows (they may
+  // reach half way into the hills); names alone in two columns without the pictures. The faces' grid
+  // runs a little wider than the words so every name fits its column on one line at one size.
+  const gridW = width - 2 * space.lg;
   const colW = Math.floor(gridW / RECITER_COLS);
-  const nameH = lineOf('footnote') * rowFs;
-  const faceRoom = groundTop - (openTop + bodyRoom(STEP_SKY.reciter) + t.spacing.lg);
-  const face = Math.floor(Math.max(TOUCH_TARGET, Math.min(colW - 2 * space.xs, (faceRoom - space.sm) / 2 - nameH - 3 * space.xs, FACE_MAX)));
-  const faceRowH = face + 3 * space.xs + nameH;
+  const nameH = lineOf('footnote') * Math.min(fontScale, NAME_SCALE);
+  const faceRows = rowSizes(RECITERS.length, RECITER_COLS);
+  const tileExtra = 3 * space.xs + nameH;
+  // The line under the reciters' title is one line at the default text size (a name, or the hint).
+  const wordsHFor = (s: Step) => (s === 'reciter' && !big && fontScale <= 1 ? wordsH - (lineLines - 1) * lineOf(lineVariant) : wordsH);
+  const faceRoom = hillsTop + hillsH / 2 - contentTop - wordsHFor('reciter') - 2 * t.spacing.lg - bodyRoom(STEP_SKY.reciter);
+  const face = faceSide({ room: faceRoom, rows: faceRows.length, rowGap: space.sm, extra: tileExtra, colW, inset: 2 * space.xs, min: FACE_MIN, max: FACE_MAX });
+  const faceRowH = face + tileExtra;
   const nameRows = rowsOf(RECITERS.length, 2);
-  const galleryH = faces ? 2 * faceRowH + space.sm : nameRows * TOUCH_TARGET + (nameRows - 1) * space.xs;
+  const galleryH = faces ? faceRows.length * faceRowH + (faceRows.length - 1) * space.sm : nameRows * TOUCH_TARGET + (nameRows - 1) * space.xs;
   const stripH = lineOf('footnote') * Math.min(fontScale, SCALE.footnote) + space.xxs + lineOf('title3') * rowFs;
   const objectH = (s: Step) =>
     s === 'asr' ? asrH : s === 'sound' ? 3 * rowH + 2 * space.xs : s === 'athan' ? stripH : s === 'reciter' ? galleryH : 0;
   // The setting sun sits on the skyline: today's times stand clear above it.
   const maghribBody = SCENES.maghrib.body;
   const maghribClear = (340 - HILLS_UNITS - (maghribBody.y - maghribBody.r)) * sceneScale;
-  // Rows, tiles and faces sit just above the hills, low enough to leave the sun or moon its open sky
-  // under the words; with large text or a short phone they move down over the hills (never past the
-  // button's ground).
-  const objectBottomFor = (s: Step) => {
-    if (s === 'athan') return Math.min(groundTop, Math.max(hillsTop - maghribClear - space.md, wordsBottom + t.spacing.lg + objectH(s)));
-    if (s === 'ready') return groundTop;
-    const sky = bodyRoom(STEP_SKY[s]);
-    return Math.max(hillsTop - t.spacing.lg, Math.min(openTop + sky + t.spacing.lg + objectH(s), groundTop));
+  // Every step but the Qibla is one centred column (see composeColumn). A choice: the words, the sun
+  // or moon's open sky, then the rows, tiles or faces, in the open sky above the hills (over them only
+  // with large text or a short phone). The athan's times stand above the setting sun. A statement: the
+  // sky as the stage, then the words under it, lifted off the hills by as much room as is left above.
+  const columnFor = (s: Step) => {
+    if (layoutOf(s) === 'statement') {
+      const period = s === 'ready' ? homePeriod : STEP_SKY[s as Exclude<Step, 'ready'>];
+      const bottom = hillsTop - t.spacing.xxl;
+      return composeColumn({ top: chromeH + t.spacing.lg, bottom, floor: bottom, gap: t.spacing.lg, blocks: [bodyRoom(period), statementH(s)], grow: 0 });
+    }
+    if (s === 'athan') {
+      return composeColumn({ top: contentTop, bottom: hillsTop - maghribClear - space.md, floor: groundTop, gap: t.spacing.lg, blocks: [wordsH, 0, stripH], grow: 1 });
+    }
+    return composeColumn({ top: contentTop, bottom: hillsTop - t.spacing.lg, floor: groundTop, gap: t.spacing.lg, blocks: [wordsHFor(s), bodyRoom(STEP_SKY[s as Exclude<Step, 'ready'>]), objectH(s)], grow: 1 });
   };
+  const blockOf = (s: Step, i: number) => {
+    const c = columnFor(s);
+    return { top: c.tops[i], bottom: c.tops[i] + c.heights[i] };
+  };
+  const objectBottomFor = (s: Step) => (layoutOf(s) === 'choice' ? blockOf(s, 2).bottom : groundTop);
   const objectBottom = objectBottomFor(STEPS[index]);
+  // Where the words go: a choice's from the top of its column; a statement's held to the foot of theirs.
+  // On Home's own sky the last words also keep clear under Home's open sky.
+  const wordsTop = layout === 'choice' ? blockOf(step, 0).top : contentTop;
+  const statementBottom = (s: Step) => {
+    const own = blockOf(s, 1).bottom;
+    const home = s === 'ready' ? homeSky?.zone : undefined;
+    return home ? Math.min(hillsTop - t.spacing.xxl, Math.max(own, home.bottom + t.spacing.lg + statementH(s))) : own;
+  };
   // The instrument: a band of open sky for the sun under the words, then the compass. It's placed
   // from where the sky really draws the sun (its lowest point), with clear sky under it before the
   // notch, so the pointer never sits under the sun; the dial is as big as the rest of the sky allows
@@ -426,12 +457,17 @@ export function Onboarding() {
     const z = (top: number, bottom: number) => ({ top, bottom: Math.max(top, bottom) });
     switch (layoutOf(s)) {
       // The last word is on Home's own sky, with Home's open sky (where Home publishes it ends).
-      case 'statement':
-        return s === 'ready' && homeSky?.zone ? homeSky.zone : z(chromeH + t.spacing.lg, hillsTop - t.spacing.xxl - statementH(s) - t.spacing.lg);
+      case 'statement': {
+        if (s === 'ready' && homeSky?.zone) return homeSky.zone;
+        const b = blockOf(s, 0);
+        return z(b.top, b.bottom);
+      }
       case 'instrument':
         return z(qiblaZone.top, qiblaZone.bottom);
-      case 'choice':
-        return z(openTop, objectBottomFor(s) - objectH(s) - t.spacing.lg);
+      case 'choice': {
+        const b = blockOf(s, 1);
+        return z(b.top, b.bottom);
+      }
     }
   };
   const skyStep = STEPS[skyIndex];
@@ -847,13 +883,16 @@ export function Onboarding() {
       };
       const soundOf = (id: string) => (fatihah?.id === id ? fatihah.state : null);
       if (faces) {
-        const rows = [RECITERS.slice(0, RECITER_COLS), RECITERS.slice(RECITER_COLS)];
+        const rows = faceRows.map((n, r) => {
+          const from = faceRows.slice(0, r).reduce((a, b) => a + b, 0);
+          return RECITERS.slice(from, from + n).map((x, c) => ({ x, i: from + c }));
+        });
         object = (
           <View accessibilityRole="radiogroup" style={{ gap: space.sm }}>
             {rows.map((row, r) => (
               <View key={r} style={[styles.row, styles.centred]}>
-                {row.map((x, c) => (
-                  <Animated.View key={x.id} style={itemStyle[r * RECITER_COLS + c]}>
+                {row.map(({ x, i }) => (
+                  <Animated.View key={x.id} style={itemStyle[i]}>
                     <ReciterTile
                       name={shortName(x.name)}
                       picture={<ReciterPicture reciter={x} size={face} />}
@@ -873,7 +912,7 @@ export function Onboarding() {
           </View>
         );
       } else {
-        const halfW = (gridW - space.sm) / 2;
+        const halfW = (width - 2 * gutter - space.sm) / 2;
         object = (
           <View accessibilityRole="radiogroup" style={[styles.row, styles.wrap, { columnGap: space.sm, rowGap: space.xs }]}>
             {RECITERS.map((x, i) => (
@@ -936,6 +975,40 @@ export function Onboarding() {
       }
     : null;
   const showBack = index > 0;
+  // Skip keeps the usual choice (on a replay, theirs) and moves on: Standard Asr, notifications left
+  // unasked, the default athan, Mishary Alafasy. Any preview stops as the step goes.
+  const keepDefaults = mode === 'initial';
+  const skipFor = (s: Step): (() => void) | null => {
+    switch (s) {
+      case 'asr':
+        return () => {
+          if (keepDefaults && settings.asrMadhab !== 'Standard') settings.update({ asrMadhab: 'Standard' });
+        };
+      case 'athan':
+        return notif === 'granted' || notif === 'asking' ? null : () => {};
+      case 'sound':
+        return () => {
+          if (keepDefaults) settings.updateNotifications({ athanSound: true, athanVoice: DEFAULT_ATHAN_VOICE });
+        };
+      case 'reciter':
+        return () => {
+          if (keepDefaults && reciter && reciter.id !== DEFAULT_RECITER.id) reciter.set(DEFAULT_RECITER.id);
+        };
+      default:
+        return null;
+    }
+  };
+  const skip = skipFor(step);
+  const pressSkip = () => {
+    if (!skip || busy.current || leaving.current) return;
+    tapped();
+    stopAthanPreview();
+    stopFatihah();
+    setPlaying(null);
+    setFatihah(null);
+    skip();
+    next();
+  };
 
   return (
     <Animated.View onLayout={firstLayout} style={[StyleSheet.absoluteFill, styles.root, { backgroundColor: ground, opacity: leave }]} accessibilityViewIsModal>
@@ -972,16 +1045,23 @@ export function Onboarding() {
         </Animated.View>
       ) : null}
 
-      {/* Back on the left; nothing else up here. */}
-      <View style={[styles.topBar, { paddingTop: insets.top, height: chromeH, paddingLeft: gutter - t.spacing.md, paddingRight: gutter }]}>
+      {/* Back on the left; Skip on the right on a step that has a default to keep. */}
+      <View style={[styles.topBar, { paddingTop: insets.top, height: chromeH, paddingLeft: gutter - t.spacing.md, paddingRight: gutter - t.spacing.lg }]}>
         {showBack ? <BackButton onPress={back} color={tone.text} /> : <View style={styles.backSpace} />}
+        {skip ? (
+          <Animated.View style={group[0]}>
+            <TextAction label="Skip" onPress={pressSkip} color={tone.secondary} hint="Keeps the usual choice and moves on" />
+          </Animated.View>
+        ) : null}
       </View>
 
-      {/* The step's words: low on a statement, at the top otherwise. */}
-      <View style={[styles.content, layout === 'statement' ? { bottom: height - (hillsTop - t.spacing.xxl) } : { top: contentTop }, { paddingHorizontal: gutter }]}>{words}</View>
+      {/* The step's words: under the sky on a statement, at the head of the column otherwise. */}
+      <View style={[styles.content, layout === 'statement' ? { bottom: height - statementBottom(step) } : { top: wordsTop }, { paddingHorizontal: gutter }]}>{words}</View>
 
-      {/* Rows, tiles, faces and today's times, low, with open sky kept above them. */}
-      {object ? <Animated.View style={[styles.content, { bottom: height - objectBottom, paddingHorizontal: gutter }, group[2]]}>{object}</Animated.View> : null}
+      {/* Rows, tiles, faces and today's times, at the foot of the column, with open sky kept above them. */}
+      {object ? (
+        <Animated.View style={[styles.content, { bottom: height - objectBottom, paddingHorizontal: step === 'reciter' && faces ? space.lg : gutter }, group[2]]}>{object}</Animated.View>
+      ) : null}
 
       {/* The buttons on the ink ground under the skyline (always the dark theme's, as the ground is).
           The glass itself never fades: its words change in place, and it dissolves on Start. */}
@@ -1014,7 +1094,7 @@ const QIBLA_COMPACT_BELOW = space.giant * 3;
 
 const styles = StyleSheet.create({
   root: { zIndex: 100 },
-  topBar: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: space.xs },
+  topBar: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.xs },
   backSpace: { width: TOUCH_TARGET, height: TOUCH_TARGET },
   content: { position: 'absolute', left: 0, right: 0 },
   compass: { position: 'absolute' },

@@ -176,3 +176,55 @@ export function compassUnder(o: { bodyBottom: number; gap: number; floor: number
 export function rowsOf(count: number, cols: number): number {
   return cols > 0 ? Math.ceil(count / cols) : 0;
 }
+
+/**
+ * A step as one composition down the screen: its blocks in order (the words, the open sky for the sun
+ * or moon, the rows or faces), `gap` apart, centred between `top` and `bottom`. The sky block (`grow`)
+ * takes half of any room left over and the other half is shared above and below, so the words never
+ * sit crammed at the top over an empty middle, nor everything low on the hills. When the blocks don't
+ * fit, the column runs on past `bottom` toward `floor` (over the hills, never past the button's
+ * ground), and only then does the sky give up its room.
+ */
+export function composeColumn(o: { top: number; bottom: number; floor: number; gap: number; blocks: number[]; grow: number }): { tops: number[]; heights: number[] } {
+  const n = o.blocks.length;
+  const need = o.blocks.reduce((a, b) => a + b, 0) + o.gap * Math.max(0, n - 1);
+  const bottom = Math.max(o.bottom, Math.min(o.floor, o.top + need));
+  const span = Math.max(0, bottom - o.top);
+  const heights = [...o.blocks];
+  const over = need - span;
+  if (over > 0 && o.grow >= 0 && o.grow < n) heights[o.grow] = Math.max(0, heights[o.grow] - over);
+  const used = heights.reduce((a, b) => a + b, 0) + o.gap * Math.max(0, n - 1);
+  const free = Math.max(0, span - used);
+  if (o.grow >= 0 && o.grow < n) heights[o.grow] += free / 2;
+  let y = o.top + (o.grow >= 0 && o.grow < n ? free / 4 : free / 2);
+  const tops = heights.map((h) => {
+    const at = y;
+    y += h + o.gap;
+    return at;
+  });
+  return { tops, heights };
+}
+
+/**
+ * How many to a row for `count` items at most `cols` a row, in as few rows as that takes, the rows as
+ * even as they can be and any longer ones in the middle (ten at four a row: 3, 4, 3).
+ */
+export function rowSizes(count: number, cols: number): number[] {
+  const rows = rowsOf(count, cols);
+  if (!rows) return [];
+  const base = Math.floor(count / rows);
+  const sizes = Array.from({ length: rows }, () => base);
+  // The extra ones go to the middle rows first, then outwards.
+  const order = sizes.map((_, i) => i).sort((a, b) => Math.abs(a - (rows - 1) / 2) - Math.abs(b - (rows - 1) / 2) || a - b);
+  for (let k = 0; k < count - base * rows; k++) sizes[order[k]]++;
+  return sizes;
+}
+
+/**
+ * A face's side in a gallery of `rows` rows filling `room` (rows `rowGap` apart, each a face and
+ * `extra` for its name and padding), never wider than its column less `inset`, nor past `min`..`max`.
+ */
+export function faceSide(o: { room: number; rows: number; rowGap: number; extra: number; colW: number; inset: number; min: number; max: number }): number {
+  const byRoom = o.rows > 0 ? (o.room - (o.rows - 1) * o.rowGap) / o.rows - o.extra : o.max;
+  return Math.floor(Math.max(o.min, Math.min(o.max, o.colW - o.inset, byRoom)));
+}

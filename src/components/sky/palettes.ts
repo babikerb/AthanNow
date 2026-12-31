@@ -127,19 +127,35 @@ export const SCENES: Record<ScenePeriod, ScenePalette> = {
 };
 
 /**
- * The weather's own colours, drawn over every sky. Clouds take their tint from the period; these are
- * the light on their tops, the shade under them, the haze of fog and what falls.
+ * The weather's own colours, drawn over every sky. Clouds take their tones from the period (CLOUDS);
+ * these are what overcast pulls them toward, the haze of fog and what falls.
  */
 export const WEATHER = {
   /** Sunlit cloud tops. */
   cloudLight: '#FFFFFF',
-  /** Pulled toward under a cloud, for its shaded base. */
+  /** What heavy skies pull every cloud toward: a grey deck. */
   cloudShade: '#5B6478',
   /** Fog lying over the hills: pale by day, dim at night. */
   fog: { day: '#E4E7EC', night: '#4A4D63' },
-  rain: '#E6ECF5',
+  /** Rain: darker streaks against a pale day sky, pale ones against the dark. */
+  rain: { day: '#5D6B80', night: '#C9D2E2' },
   snow: '#FFFFFF',
   star: '#FFFFFF',
+};
+
+/**
+ * Clouds in three flat tones for each sky: the shaded base, the body, and the crown lit from the sun's
+ * (or moon's) side; how solid they are, and which side the light comes from (-1 left, 0 overhead,
+ * 1 right: the sun rises on the left and sets on the right).
+ */
+export const CLOUDS: Record<ScenePeriod, { shade: string; body: string; lit: string; alpha: number; side: number }> = {
+  fajr: { shade: '#262952', body: '#383A66', lit: '#5E5682', alpha: 0.92, side: -1 },
+  sunrise: { shade: '#3F3B64', body: '#6E5A7B', lit: '#E7A98D', alpha: 0.94, side: -1 },
+  dhuhr: { shade: '#8FA4BE', body: '#DCE5EE', lit: '#FFFFFF', alpha: 0.94, side: 0.3 },
+  asr: { shade: '#97A6BE', body: '#E0E3E6', lit: '#FFF5E2', alpha: 0.94, side: 0.8 },
+  maghrib: { shade: '#3B2951', body: '#603C64', lit: '#DB8571', alpha: 0.94, side: 1 },
+  isha: { shade: '#211F44', body: '#33315C', lit: '#544E7E', alpha: 0.92, side: 0.5 },
+  night: { shade: '#1B1A36', body: '#2B2A4B', lit: '#47466D', alpha: 0.92, side: 0.5 },
 };
 
 // Deterministic star field (same sky every launch), kept above the ridges and off the chrome strip.
