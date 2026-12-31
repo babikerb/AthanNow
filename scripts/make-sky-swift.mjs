@@ -38,11 +38,11 @@ function grab(src, re, what) {
   if (!m) throw new Error(`make-sky-swift: ${what} not found (its source changed; update the generator)`);
   return m.slice(1).map(Number);
 }
-const PUFFS = constValue(illustration, 'PUFFS');
-const FLECKS = constValue(illustration, 'FLECKS');
-const [CROWN] = grab(illustration, /const CROWN = ([\d.]+);/, 'CROWN');
-const [SHADE_DEPTH] = grab(illustration, /const SHADE_DEPTH = ([\d.]+);/, 'SHADE_DEPTH');
-const [LIT_INSET] = grab(illustration, /const LIT_INSET = ([\d.]+);/, 'LIT_INSET');
+// The traced cloud shapes (scripts/trace-clouds.mjs), each tone one SVG path in a box as tall as the cloud.
+const shapesJs = ts.transpileModule(fs.readFileSync(path.join(root, 'src/components/sky/cloudShapes.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+const shapesMod = {};
+new Function('exports', shapesJs)(shapesMod);
+const { CLOUD_SHAPES } = shapesMod;
 const DEPTHS = constValue(illustration, 'DEPTHS');
 const CLOUD_SPOTS = constValue(illustration, 'CLOUD_SPOTS');
 const DROPS = constValue(life, 'DROPS');
@@ -425,28 +425,17 @@ let SKY_RAIN_NIGHT = ${hex(WEATHER.rain.night)}
 let SKY_SNOW = ${hex(WEATHER.snow)}
 let SKY_STAR = ${hex(WEATHER.star)}
 
-/// Clouds in three flat tones for each sky (palettes.ts CLOUDS): the shaded base, the body and the lit
-/// crown; how solid they are, and which side the light comes from (-1 left, 0 overhead, 1 right).
-private let CLOUD_TONES: [String: (shade: SkyRGB, body: SkyRGB, lit: SkyRGB, alpha: Double, side: Double)] = [
-${Object.entries(CLOUDS).map(([k, c]) => `  "${k}": (shade: ${rgbHex(c.shade)}, body: ${rgbHex(c.body)}, lit: ${rgbHex(c.lit)}, alpha: ${n(c.alpha)}, side: ${n(c.side)}),`).join('\n')}
+/// Clouds in three flat tones for each sky (palettes.ts CLOUDS): the shade along the base, the body and
+/// the lit tops; and how solid they are.
+private let CLOUD_TONES: [String: (shade: SkyRGB, body: SkyRGB, lit: SkyRGB, alpha: Double)] = [
+${Object.entries(CLOUDS).map(([k, c]) => `  "${k}": (shade: ${rgbHex(c.shade)}, body: ${rgbHex(c.body)}, lit: ${rgbHex(c.lit)}, alpha: ${n(c.alpha)}),`).join('\n')}
 ]
 
-/// Cumulus shapes: lobes heaped on a flat base, as (across, as a share of the length; centre above the
-/// base and radius, as shares of the height). A heap, a long low bank, a tower.
-private let CLOUD_PUFFS: [[(CGFloat, CGFloat, CGFloat)]] = [
-${PUFFS.map((v) => `  [${v.map(([a, b, c]) => `(${n(a)}, ${n(b)}, ${n(c)})`).join(', ')}],`).join('\n')}
+/// The cloud shapes (src/components/sky/cloudShapes.ts, traced from the design): each tone one SVG path
+/// (M, C and Z) in a box as tall as the cloud, the base on y 0, the top at y -1, \`aspect\` long.
+private let CLOUD_SHAPES: [(aspect: CGFloat, lit: String, body: String, shade: String)] = [
+${CLOUD_SHAPES.map((c) => `  // ${c.name}\n  (aspect: ${n(c.aspect)}, lit: "${c.lit}", body: "${c.body}", shade: "${c.shade}"),`).join('\n')}
 ]
-
-/// Wisps broken off at altitude beside each shape: (across and up; length and thickness, as shares of
-/// the height).
-private let CLOUD_FLECKS: [[(CGFloat, CGFloat, CGFloat, CGFloat)]] = [
-${FLECKS.map((v) => `  [${v.map(([a, b, c, d]) => `(${n(a)}, ${n(b)}, ${n(c)}, ${n(d)})`).join(', ')}],`).join('\n')}
-]
-/// Lobes reaching this high make the lit crown; the shade shows this far under the body; the lit edge
-/// on a crown lobe is this thick (share of the lobe).
-private let CLOUD_CROWN: CGFloat = ${n(CROWN)}
-private let CLOUD_SHADE_DEPTH: CGFloat = ${n(SHADE_DEPTH)}
-private let CLOUD_LIT_INSET: CGFloat = ${n(LIT_INSET)}
 
 /// Three depths: far clouds small, faint and high; near ones big and solid. Each as tall as \`h\`, or
 /// \`k\` of the open sky where that is smaller.
@@ -455,13 +444,13 @@ ${DEPTHS.map((d) => `  (h: ${n(d.h)}, k: ${n(d.k)}, a: ${n(d.a)}),`).join('\n')}
 ]
 
 /// In the order they gather as the sky clouds over: x (scene units), how far down the cloud band
-/// (0 top, 1 bottom), length against height, depth (0 far, 2 near) and shape.
-private let CLOUD_SPOTS: [(x: CGFloat, f: CGFloat, w: CGFloat, z: Int, v: Int)] = [
-${CLOUD_SPOTS.map((c) => `  (x: ${n(c.x)}, f: ${n(c.f)}, w: ${n(c.w)}, z: ${c.z}, v: ${c.v}),`).join('\n')}
+/// (0 top, 1 bottom), depth (0 far, 2 near), shape, and how tall against its depth's height.
+private let CLOUD_SPOTS: [(x: CGFloat, f: CGFloat, z: Int, v: Int, s: CGFloat)] = [
+${CLOUD_SPOTS.map((c) => `  (x: ${n(c.x)}, f: ${n(c.f)}, z: ${c.z}, v: ${c.v}, s: ${n(c.s)}),`).join('\n')}
 ]
 
 /// Overcast's ceiling (SkyLife.tsx CloudDeck): long low banks end to end along the top of the open sky,
-/// (x, scene units; shape), as tall as this share of it and this much longer than tall.
+/// (x, scene units; shape), as tall as this share of it and this much longer than its shape.
 private let CLOUD_DECK: [(CGFloat, Int)] = [${DECK.map(([x, v]) => `(${n(x)}, ${v})`).join(', ')}]
 private let CLOUD_DECK_H: CGFloat = ${n(DECK_H)}
 private let CLOUD_DECK_W: CGFloat = ${n(DECK_W)}
@@ -478,13 +467,12 @@ ${FOG_BANDS.map((b) => `  (y: ${n(b.y)}, o: ${n(b.o)}),`).join('\n')}
 ]
 private let FOG_FRINGE: CGFloat = ${n(FOG_FRINGE)}
 
-/// A cloud's three tones for this sky, how solid it is and which side its light comes from.
+/// A cloud's three tones for this sky, and how solid it is.
 struct SkyCloudLook {
   let shade: SkyRGB
   let body: SkyRGB
   let lit: SkyRGB
   let alpha: Double
-  let side: Double
 }
 
 /// A cloud's look for this sky (SkyIllustration.tsx cloudLook): heavier skies carry heavier clouds,
@@ -497,13 +485,13 @@ func cloudLook(_ period: String, _ fade: SkyFade?, overcast: Double) -> SkyCloud
       return toward.mix(toward.sameLightGrey, ${n(toGrey)} * overcast)
     }
     let body = heavy(c.body)
-    return SkyCloudLook(shade: heavy(c.shade), body: body, lit: heavy(c.lit).mix(body, ${n(litFlat)} * overcast), alpha: min(1, c.alpha + ${n(alphaOvercast)} * overcast), side: c.side * (1 - overcast))
+    return SkyCloudLook(shade: heavy(c.shade), body: body, lit: heavy(c.lit).mix(body, ${n(litFlat)} * overcast), alpha: min(1, c.alpha + ${n(alphaOvercast)} * overcast))
   }
   let a = look(period)
   guard let fade else { return a }
   let b = look(fade.to)
   let k = fade.k
-  return SkyCloudLook(shade: a.shade.mix(b.shade, k), body: a.body.mix(b.body, k), lit: a.lit.mix(b.lit, k), alpha: a.alpha + (b.alpha - a.alpha) * k, side: a.side + (b.side - a.side) * k)
+  return SkyCloudLook(shade: a.shade.mix(b.shade, k), body: a.body.mix(b.body, k), lit: a.lit.mix(b.lit, k), alpha: a.alpha + (b.alpha - a.alpha) * k)
 }
 
 /// How many clouds for this much cover (SkyLife.tsx): more, and nearer ones, as the sky fills.
@@ -528,76 +516,69 @@ func cloudSet(_ zTop: CGFloat, _ zH: CGFloat) -> [SkyCloudPlace] {
   let band = zH * 0.62
   return CLOUD_SPOTS.map { c -> SkyCloudPlace in
     let t = CLOUD_DEPTHS[c.z]
-    let h = max(8, min(t.h, zH * t.k))
+    let h = max(6, min(t.h, zH * t.k) * c.s)
     let top = zTop + h
-    return SkyCloudPlace(x: c.x, y: top + c.f * max(0, band - h), w: h * c.w, h: h, a: t.a, z: c.z, v: c.v)
+    return SkyCloudPlace(x: c.x, y: top + c.f * max(0, band - h), w: cloudWidth(c.v, h), h: h, a: t.a, z: c.z, v: c.v)
   }
 }
 
-/// A capsule from x0 to x1, its bottom on y, \`t\` tall.
-private func cloudCapsule(_ x0: CGFloat, _ x1: CGFloat, _ y: CGFloat, _ t: CGFloat) -> Path {
-  Path(roundedRect: CGRect(x: x0, y: y - t, width: max(0, x1 - x0), height: t), cornerRadius: t / 2)
+/// How long a cloud of shape \`v\` is at \`h\` tall.
+func cloudWidth(_ v: Int, _ h: CGFloat) -> CGFloat {
+  h * CLOUD_SHAPES[v % CLOUD_SHAPES.count].aspect
 }
 
-private func cloudCircle(_ cx: CGFloat, _ cy: CGFloat, _ r: CGFloat) -> Path {
-  Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2))
-}
-
-/// A cloud's three tones as parts (SkyIllustration.tsx cloudShapes): the whole silhouette in shade;
-/// the crown's lobes in light; the body over them, the silhouette raised off the base so the shade
-/// shows along the underside, each crown lobe drawn back from the light so a lit edge is left on its
-/// sunward side; and the wisps.
-private func cloudShapes(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ v: Int, _ side: Double) -> (shade: [Path], lit: [Path], body: [Path], wisps: [Path]) {
-  let lobes = CLOUD_PUFFS[v % CLOUD_PUFFS.count]
-  let t = h * 0.3
-  let d = h * CLOUD_SHADE_DEPTH
-  let first = lobes.first!.0
-  let last = lobes.last!.0
-  let sd = CGFloat(side)
-  let len = (sd * 0.6 * sd * 0.6 + 1).squareRoot()
-  let ux = sd * 0.6 / len
-  let uy = 1 / len
-  func crown(_ l: (CGFloat, CGFloat, CGFloat)) -> Bool { l.1 + l.2 >= CLOUD_CROWN }
-  func lobe(_ l: (CGFloat, CGFloat, CGFloat), _ dx: CGFloat = 0, _ dy: CGFloat = 0, _ shrink: CGFloat = 0) -> Path {
-    cloudCircle(x + l.0 * w + dx, y - l.1 * h + dy, l.2 * h - shrink)
+/// An SVG path of absolute M, C and Z commands (as cloudShapes.ts writes them) as a Path.
+private func cloudPath(_ d: String) -> Path {
+  var p = Path()
+  var nums: [CGFloat] = []
+  var cmd: Character = " "
+  var token = ""
+  func number() {
+    if let v = Double(token) { nums.append(CGFloat(v)) }
+    token = ""
   }
-  // The inside, through every lobe's centre down to the base, so the lobes read as one mass.
-  func core(_ dy: CGFloat) -> Path {
-    Path { p in
-      p.move(to: CGPoint(x: x + first * w, y: y + dy))
-      for l in lobes { p.addLine(to: CGPoint(x: x + l.0 * w, y: y - l.1 * h + dy)) }
-      p.addLine(to: CGPoint(x: x + last * w, y: y + dy))
+  func flush() {
+    switch cmd {
+    case "M":
+      if nums.count >= 2 { p.move(to: CGPoint(x: nums[0], y: nums[1])) }
+    case "C":
+      var i = 0
+      while i + 5 < nums.count {
+        p.addCurve(to: CGPoint(x: nums[i + 4], y: nums[i + 5]), control1: CGPoint(x: nums[i], y: nums[i + 1]), control2: CGPoint(x: nums[i + 2], y: nums[i + 3]))
+        i += 6
+      }
+    case "Z":
       p.closeSubpath()
+    default:
+      break
+    }
+    nums.removeAll()
+  }
+  for ch in d {
+    if ch == "M" || ch == "C" || ch == "Z" {
+      number()
+      flush()
+      cmd = ch
+    } else if ch == " " || ch == "," {
+      number()
+    } else if ch == "-" && !token.isEmpty {
+      number()
+      token = "-"
+    } else {
+      token.append(ch)
     }
   }
-  let shade = [cloudCapsule(x + w * 0.06, x + w * 0.94, y, t), core(0)] + lobes.map { lobe($0) }
-  let lit = lobes.filter(crown).map { lobe($0, 0, -d) }
-  let body = [cloudCapsule(x + w * 0.1, x + w * 0.9, y - d, t), core(-d)] + lobes.map { l -> Path in
-    if !crown(l) { return lobe(l, 0, -d) }
-    let e = l.2 * h * CLOUD_LIT_INSET
-    return lobe(l, -ux * e, uy * e - d, e)
-  }
-  let wisps = CLOUD_FLECKS[v % CLOUD_FLECKS.count].flatMap { f -> [Path] in
-    let cx = x + f.0 * w
-    let by = y - f.1 * h - d
-    return [cloudCapsule(cx - f.2 * h / 2, cx + f.2 * h / 2, by, f.3 * h), cloudCircle(cx - f.2 * h * 0.08, by - f.3 * h * 0.9, f.3 * h * 0.95)]
-  }
-  return (shade, lit, body, wisps)
+  number()
+  flush()
+  return p
 }
 
-/// Parts filled solid and flattened into one layer, so where they overlap never darkens.
-private func solid(_ parts: [Path], _ t: CGAffineTransform, _ color: Color) -> some View {
-  ZStack {
-    ForEach(parts.indices, id: \\.self) { i in
-      parts[i].applying(t).fill(color)
-    }
-  }
-  .compositingGroup()
-}
+/// Each shape's three tones, read once.
+private let CLOUD_PATHS: [(lit: Path, body: Path, shade: Path)] = CLOUD_SHAPES.map { (lit: cloudPath($0.lit), body: cloudPath($0.body), shade: cloudPath($0.shade)) }
 
-/// One cloud as Home draws it, in three flat tones laid down as one (so the shade never shows through
-/// the body): a shaded base, the body, and its crown lit from the side the light comes from, with a
-/// few wisps at altitude. (x, y) is the left end of its base, in scene units drawn through \`t\`.
+/// One cloud as Home draws it (SkyIllustration.tsx Cloud), in three flat tones laid down as one: the
+/// silhouette lit, the body over it, the shade along the flat base over that. Shape \`v\`; (x, y) is the
+/// left end of its base, \`w\` long and \`h\` tall, in scene units drawn through \`t\`.
 struct SkyCloud: View {
   let x: CGFloat
   let y: CGFloat
@@ -609,12 +590,13 @@ struct SkyCloud: View {
   let t: CGAffineTransform
 
   var body: some View {
-    let c = cloudShapes(x, y, w, h, v, look.side)
+    let i = v % CLOUD_PATHS.count
+    let c = CLOUD_PATHS[i]
+    let m = CGAffineTransform(translationX: x, y: y).scaledBy(x: w / CLOUD_SHAPES[i].aspect, y: h).concatenating(t)
     ZStack {
-      solid(c.shade, t, look.shade.color)
-      solid(c.lit, t, look.lit.color)
-      solid(c.body, t, look.body.color)
-      solid(c.wisps, t, look.body.color)
+      c.lit.applying(m).fill(look.lit.color)
+      c.body.applying(m).fill(look.body.color)
+      c.shade.applying(m).fill(look.shade.color)
     }
     .compositingGroup()
     .opacity(alpha)
@@ -656,8 +638,8 @@ struct SkySceneView: View {
         if let next { starField(next, t).opacity(k) }
         if scene.clouds {
           let look = cloudLook(period, nil, overcast: 0)
-          SkyCloud(x: 52, y: 160, w: 96, h: 30, look: look, alpha: look.alpha, t: t)
-          SkyCloud(x: 244, y: 182, w: 92, h: 22, v: 1, look: look, alpha: look.alpha * 0.8, t: t)
+          SkyCloud(x: 52, y: 160, w: cloudWidth(2, 30), h: 30, v: 2, look: look, alpha: look.alpha, t: t)
+          SkyCloud(x: 244, y: 182, w: cloudWidth(3, 22), h: 22, v: 3, look: look, alpha: look.alpha * 0.8, t: t)
         }
         if let lights {
           realBodies(lights, visibleTop: 340 - geo.size.height / s, t)
@@ -897,7 +879,7 @@ struct SkyFullView: View {
           ZStack {
             ForEach(CLOUD_DECK.indices, id: \\.self) { i in
               let b = CLOUD_DECK[i]
-              SkyCloud(x: b.0, y: ch * 1.15 + CGFloat(i % 2) * ch * 0.08, w: ch * CLOUD_DECK_W, h: ch, v: b.1, look: look, alpha: 1, t: t)
+              SkyCloud(x: b.0, y: ch * 1.15 + CGFloat(i % 2) * ch * 0.08, w: cloudWidth(b.1, ch) * CLOUD_DECK_W, h: ch, v: b.1, look: look, alpha: 1, t: t)
             }
           }
           .compositingGroup()

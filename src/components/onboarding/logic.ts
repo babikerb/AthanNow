@@ -178,31 +178,38 @@ export function rowsOf(count: number, cols: number): number {
 }
 
 /**
- * A step as one composition down the screen: its blocks in order (the words, the open sky for the sun
- * or moon, the rows or faces), `gap` apart, centred between `top` and `bottom`. The sky block (`grow`)
- * takes half of any room left over and the other half is shared above and below, so the words never
- * sit crammed at the top over an empty middle, nor everything low on the hills. When the blocks don't
- * fit, the column runs on past `bottom` toward `floor` (over the hills, never past the button's
- * ground), and only then does the sky give up its room.
+ * A step as one group (the words, then any rows, tiles or faces) in the room between the top bar
+ * (`top`) and the button (`bottom`). A choice takes `split` of the spare room above it and the rest
+ * below, so it sits a little above true centre; a statement (given `centre`) has its middle at that
+ * share of the room. It never ends past `floor`, nor starts above `top`. The sun or moon gets its own
+ * slot clear of the group, `gap` away: the sky above it when that holds `body`, else the sky under it
+ * down to `skyFloor`, else the sky above reaching up to `skyTop` (into the top bar's band, between its
+ * buttons), and only when none does is the group moved down (never past `floor`) to open the sky.
  */
-export function composeColumn(o: { top: number; bottom: number; floor: number; gap: number; blocks: number[]; grow: number }): { tops: number[]; heights: number[] } {
-  const n = o.blocks.length;
-  const need = o.blocks.reduce((a, b) => a + b, 0) + o.gap * Math.max(0, n - 1);
-  const bottom = Math.max(o.bottom, Math.min(o.floor, o.top + need));
-  const span = Math.max(0, bottom - o.top);
-  const heights = [...o.blocks];
-  const over = need - span;
-  if (over > 0 && o.grow >= 0 && o.grow < n) heights[o.grow] = Math.max(0, heights[o.grow] - over);
-  const used = heights.reduce((a, b) => a + b, 0) + o.gap * Math.max(0, n - 1);
-  const free = Math.max(0, span - used);
-  if (o.grow >= 0 && o.grow < n) heights[o.grow] += free / 2;
-  let y = o.top + (o.grow >= 0 && o.grow < n ? free / 4 : free / 2);
-  const tops = heights.map((h) => {
-    const at = y;
-    y += h + o.gap;
-    return at;
-  });
-  return { tops, heights };
+export function composeGroup(o: {
+  top: number;
+  bottom: number;
+  floor: number;
+  height: number;
+  split?: number;
+  centre?: number;
+  body: number;
+  gap: number;
+  skyFloor: number;
+  skyTop?: number;
+}): { top: number; bottom: number; zone: { top: number; bottom: number } } {
+  const span = Math.max(0, o.bottom - o.top);
+  const free = Math.max(0, span - o.height);
+  const wanted = o.centre != null ? o.top + o.centre * span - o.height / 2 : o.top + free * (o.split ?? 0.45);
+  let top = Math.max(o.top, Math.min(wanted, o.floor - o.height));
+  let skyTop = o.top;
+  if (top - o.gap - o.top < o.body) {
+    const under = top + o.height + o.gap;
+    if (o.skyFloor - under >= o.body) return { top, bottom: top + o.height, zone: { top: under, bottom: o.skyFloor } };
+    skyTop = Math.min(o.top, o.skyTop ?? o.top);
+    top = Math.max(top, Math.min(skyTop + o.gap + o.body, o.floor - o.height));
+  }
+  return { top, bottom: top + o.height, zone: { top: skyTop, bottom: Math.max(skyTop, top - o.gap) } };
 }
 
 /**
@@ -228,3 +235,13 @@ export function faceSide(o: { room: number; rows: number; rowGap: number; extra:
   const byRoom = o.rows > 0 ? (o.room - (o.rows - 1) * o.rowGap) / o.rows - o.extra : o.max;
   return Math.floor(Math.max(o.min, Math.min(o.max, o.colW - o.inset, byRoom)));
 }
+
+/**
+ * A reciter as people call them, short enough for a face's column: "Sudais", "Alafasy", "Shuraim"
+ * (the last name without its Al-, As-, Ash-); a two-word name that starts with Abdul whole.
+ */
+export const shortName = (name: string) => {
+  const w = name.split(' ');
+  const last = w.length <= 1 || w[0] === 'Abdul' ? name : w[w.length - 1];
+  return last.replace(/^A[a-z]{1,2}-(?=[A-Z])/, '');
+};

@@ -1,12 +1,14 @@
 /**
  * The range test's opening words and skip: what a round gives never runs into the next ayah, a short
- * ayah is given whole, skip plays the passage word by word before it moves on, and every state a round
- * can be in has a way out.
+ * ayah is given whole, skip writes the rest of the round in by itself before it moves on, nothing in
+ * the test plays audio, and every state a round can be in has a way out.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-import { afterHearing, givenCount, givenWords, heardAll, heardYet, HINT, isShortAyah, roundPhase, roundStep, skipAction, type RoundEvent, type RoundPhase } from '../src/quran/rangeTest';
+import { givenCount, givenWords, HINT, isShortAyah, revealDone, revealed, roundPhase, roundStep, skipAction, startReveal, stepReveal, type RoundEvent, type RoundPhase } from '../src/quran/rangeTest';
 import { openingOf, passageOf, WHOLE_AYAH } from '../src/recitation/testSpans';
 import type { SurahAudio } from '../src/recitation/surahAudio';
 
@@ -76,25 +78,14 @@ test('a skipped passage is heard whole, each word named', () => {
   assert.deepEqual(span.refs?.[2], { ayah: 4, word: 1 });
 });
 
-test('heard words show up to where the sheikh is, and every ayah before it', () => {
-  const h = { from: 4, ayah: 4, word: 2 };
-  assert.ok(heardYet({ ayah: 3, pos: 2 }, h));
-  assert.ok(heardYet({ ayah: 4, pos: 2 }, h));
-  assert.ok(!heardYet({ ayah: 4, pos: 3 }, h));
-  assert.ok(!heardYet({ ayah: 5, pos: 1 }, h));
-  assert.ok(!heardYet({ ayah: 4, pos: 1 }, { from: 4, ayah: 4, word: 0 }));
-});
-
-test('skip: nothing in the count, listen first, then on', () => {
-  assert.equal(skipAction('counting', false), 'none');
-  assert.equal(skipAction('counting', true), 'none');
-  assert.equal(skipAction('listening', false), 'hear');
-  assert.equal(skipAction('leading', false), 'hear');
-  assert.equal(skipAction('hearing', false), 'next');
-  assert.equal(skipAction('waiting', false), 'next');
-  assert.equal(skipAction('showing', false), 'next');
-  assert.equal(skipAction('listening', true), 'end');
-  assert.equal(skipAction('loading', false), 'none');
+test('skip: nothing in the count, the rest written in first, then on', () => {
+  assert.equal(skipAction('counting'), 'none');
+  assert.equal(skipAction('loading'), 'none');
+  assert.equal(skipAction('stuck'), 'none');
+  assert.equal(skipAction('listening'), 'reveal');
+  assert.equal(skipAction('leading'), 'reveal');
+  assert.equal(skipAction('revealing'), 'next');
+  assert.equal(skipAction('showing'), 'next');
 });
 
 test('a passage with no word timing has no words to follow, so it shows at once', () => {
@@ -104,9 +95,6 @@ test('a passage with no word timing has no words to follow, so it shows at once'
   assert.equal(span.words.length, 0);
   assert.equal(span.from, 2000);
   assert.equal(span.to, 6000);
-  // Shown all at once: every word of every ayah of it.
-  const h = heardAll(3);
-  for (const w of BURUJ) assert.ok(heardYet(w, h), `${w.ayah}:${w.pos} hidden`);
 });
 
 test('an ayah without word timing in a timed passage comes whole as it begins', () => {
@@ -118,87 +106,108 @@ test('an ayah without word timing in a timed passage comes whole as it begins', 
   assert.equal(span.words.length, 6);
   // Its words in order still: the sheikh's place never steps back.
   assert.ok(span.words.every((ms, i) => i === 0 || ms >= span.words[i - 1]));
-  const at = span.refs![2];
-  assert.ok(heardYet({ ayah: 4, pos: 3 }, { from: 3, ...at }));
-  assert.ok(!heardYet({ ayah: 5, pos: 1 }, { from: 3, ...at }));
 });
 
-test('a skipped passage never moves on before the voice has finished', () => {
-  assert.equal(afterHearing(true), 'pause');
-  // Not heard (no recording, or it stopped): it waits for skip again, every word showing.
-  assert.equal(afterHearing(false), 'wait');
-  const failed = heardAll(4, true);
-  assert.ok(failed.failed);
-  assert.ok(heardYet({ ayah: 5, pos: 3 }, failed));
-  assert.equal(heardAll(4).failed, undefined);
-  // And while it waits (or plays), skip moves on.
-  assert.equal(skipAction('waiting', false), 'next');
-  assert.equal(skipAction('hearing', false), 'next');
+test('a skip writes in the rest of the round, a word at a time, and finishes', () => {
+  // Al-Buruj 3 given (its two words), 4:1 said; the rest still to come.
+  const shown = BURUJ.map((w, k) => w.end || k <= 1 || k === 3);
+  let r = startReveal(BURUJ, shown);
+  // End markers are never written in; what showed stays.
+  assert.deepEqual(r.order.map((k) => `${BURUJ[k].ayah}:${BURUJ[k].pos}`), ['4:2', '4:3', '5:1', '5:2', '5:3']);
+  assert.ok(revealed(r, 0) && revealed(r, 3) && !revealed(r, 4));
+  let steps = 0;
+  while (!revealDone(r)) {
+    const before = r.n;
+    r = stepReveal(r, false);
+    assert.equal(r.n, before + 1, 'one word a step');
+    steps++;
+    assert.ok(steps <= BURUJ.length, 'the reveal never ends');
+  }
+  assert.equal(steps, 5);
+  BURUJ.forEach((w, k) => assert.ok(w.end || revealed(r, k), `${w.ayah}:${w.pos} still hidden`));
+  // Never past its end.
+  assert.equal(stepReveal(r, false).n, r.order.length);
 });
 
-const PHASES: RoundPhase[] = ['loading', 'counting', 'leading', 'listening', 'hearing', 'waiting', 'showing', 'stuck'];
-const EVENTS: RoundEvent[] = ['skip', 'loaded', 'failedToLoad', 'retry', 'counted', 'ledIn', 'recited', 'heard', 'notHeard', 'rested'];
+test('with Reduce Motion the rest shows at once', () => {
+  const r = stepReveal(startReveal(BURUJ, BURUJ.map((w) => w.end)), true);
+  assert.ok(revealDone(r));
+  BURUJ.forEach((w, k) => assert.ok(w.end || revealed(r, k)));
+});
+
+test('a round with nothing left to write in is done at once', () => {
+  assert.ok(revealDone(startReveal(BURUJ, BURUJ.map(() => true))));
+  assert.ok(revealDone(startReveal([], [])));
+});
+
+test('the test plays no audio: no player, no audio mode, no voice', () => {
+  const src = readFileSync(join(process.cwd(), 'src/components/quran/RangeTestSession.tsx'), 'utf8');
+  for (const banned of ['expo-audio', 'createAudioPlayer', 'useAudioPlayer', 'setAudioModeAsync', 'testVoice', 'createTestVoice', 'micCue']) {
+    assert.ok(!src.includes(banned), `the session uses ${banned}`);
+  }
+  // The reciter plays in one place only: "Listen" on the results, after the microphone has stopped.
+  const plays = src.split('playSurah(').length - 1;
+  assert.equal(plays, 1);
+  const listen = src.slice(src.indexOf('const listen = useCallback'), src.indexOf('playSurah('));
+  assert.ok(listen.includes('follow.stop()') && listen.includes('follow.settled()'), 'plays before the microphone has stopped');
+});
+
+const PHASES: RoundPhase[] = ['loading', 'counting', 'leading', 'listening', 'revealing', 'showing', 'stuck'];
+const EVENTS: RoundEvent[] = ['skip', 'loaded', 'failedToLoad', 'retry', 'counted', 'ledIn', 'recited', 'revealed', 'rested'];
 
 test('every state a round is in has a way on', () => {
-  for (const muted of [false, true]) {
-    for (const start of PHASES) {
-      // From any phase, some run of events reaches the next round (closing aside, which always works).
-      const seen = new Set<RoundPhase>();
-      const queue: RoundPhase[] = [start];
-      let out = false;
-      while (queue.length && !out) {
-        const p = queue.shift()!;
-        if (seen.has(p)) continue;
-        seen.add(p);
-        for (const e of EVENTS) {
-          const n = roundStep(p, e, muted);
-          if (n === 'next') out = true;
-          else if (!seen.has(n)) queue.push(n);
-        }
+  for (const start of PHASES) {
+    // From any phase, some run of events reaches the next round (closing aside, which always works).
+    const seen = new Set<RoundPhase>();
+    const queue: RoundPhase[] = [start];
+    let out = false;
+    while (queue.length && !out) {
+      const p = queue.shift()!;
+      if (seen.has(p)) continue;
+      seen.add(p);
+      for (const e of EVENTS) {
+        const n = roundStep(p, e);
+        if (n === 'next') out = true;
+        else if (!seen.has(n)) queue.push(n);
       }
-      assert.ok(out, `${start} (muted ${muted}) has no way on`);
     }
+    assert.ok(out, `${start} has no way on`);
   }
 });
 
 test('skip twice always moves on, whatever the round is doing', () => {
-  for (const muted of [false, true]) {
-    for (const p of PHASES) {
-      if (skipAction(p, muted) === 'none') continue;
-      const once = roundStep(p, 'skip', muted);
-      const twice = once === 'next' ? 'next' : roundStep(once, 'skip', muted);
-      assert.equal(twice, 'next', `${p} (muted ${muted}): skip twice left it ${twice}`);
-    }
+  for (const p of PHASES) {
+    if (skipAction(p) === 'none') continue;
+    const once = roundStep(p, 'skip');
+    const twice = once === 'next' ? 'next' : roundStep(once, 'skip');
+    assert.equal(twice, 'next', `${p}: skip twice left it ${twice}`);
   }
 });
 
-test('the voice failing never strands a skipped round', () => {
-  // Heard: shown, then on after the pause. Not heard: every word shows, and skip moves on.
-  assert.equal(roundStep('hearing', 'heard', false), 'showing');
-  assert.equal(roundStep('showing', 'rested', false), 'next');
-  assert.equal(roundStep('hearing', 'notHeard', false), 'waiting');
-  assert.equal(roundStep('waiting', 'skip', false), 'next');
+test('a skipped round moves on by itself once its words are in', () => {
+  assert.equal(roundStep('listening', 'skip'), 'revealing');
+  assert.equal(roundStep('revealing', 'revealed'), 'showing');
+  assert.equal(roundStep('showing', 'rested'), 'next');
   // A round whose page can't be had: try again, or close.
-  assert.equal(roundStep('loading', 'failedToLoad', false), 'stuck');
-  assert.equal(roundStep('stuck', 'retry', false), 'loading');
+  assert.equal(roundStep('loading', 'failedToLoad'), 'stuck');
+  assert.equal(roundStep('stuck', 'retry'), 'loading');
 });
 
 test('no skip in the count: the count goes on to the lead-in', () => {
-  assert.equal(roundStep('counting', 'skip', false), 'counting');
-  assert.equal(roundStep('counting', 'counted', false), 'leading');
-  assert.equal(roundStep('leading', 'ledIn', false), 'listening');
-  assert.equal(roundStep('listening', 'recited', false), 'showing');
+  assert.equal(roundStep('counting', 'skip'), 'counting');
+  assert.equal(roundStep('counting', 'counted'), 'leading');
+  assert.equal(roundStep('leading', 'ledIn'), 'listening');
+  assert.equal(roundStep('listening', 'recited'), 'showing');
 });
 
 test('the phase read from the screen', () => {
-  const base = { stuck: false, hasRound: true, counting: false, showing: false, hearing: false, failed: false, leading: false };
+  const base = { stuck: false, hasRound: true, counting: false, showing: false, revealing: false, leading: false };
   assert.equal(roundPhase(base), 'listening');
   assert.equal(roundPhase({ ...base, counting: true }), 'counting');
   assert.equal(roundPhase({ ...base, leading: true }), 'leading');
-  assert.equal(roundPhase({ ...base, hearing: true }), 'hearing');
-  assert.equal(roundPhase({ ...base, hearing: true, failed: true }), 'waiting');
-  // Heard to its end: shown, even with the hearing still held.
-  assert.equal(roundPhase({ ...base, hearing: true, showing: true }), 'showing');
+  assert.equal(roundPhase({ ...base, revealing: true }), 'revealing');
+  // Written in to its end: shown, even with the reveal still held.
+  assert.equal(roundPhase({ ...base, revealing: true, showing: true }), 'showing');
   assert.equal(roundPhase({ ...base, hasRound: false }), 'loading');
   assert.equal(roundPhase({ ...base, stuck: true, counting: true }), 'stuck');
 });

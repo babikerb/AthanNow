@@ -8,7 +8,7 @@ import { useTheme } from '../../design/theme';
 import { radius } from '../../theme/theme';
 import { lerp, smooth, type SkyBlend } from './blend';
 import { INK, SCENES, ScenePeriod, WEATHER } from './palettes';
-import { Cloud, cloudLook, cloudSet, FRONT, GROUND_DROP, RIDGE_MID, RIDGE_NEAR, starPoints, type CloudLook } from './SkyIllustration';
+import { Cloud, cloudLook, cloudSet, cloudWidth, FRONT, GROUND_DROP, RIDGE_MID, RIDGE_NEAR, starPoints, type CloudLook } from './SkyIllustration';
 import type { SkyWeather } from './weather';
 
 const DAY_BIRDS: ScenePeriod[] = ['sunrise', 'dhuhr', 'asr'];
@@ -476,12 +476,13 @@ function Drop({ kind, p, level, color, slant, windEast, width, top, span, still 
   );
 }
 
-// Overcast's ceiling: long low banks laid end to end along the top of the open sky, behind the
-// clouds, so as the sky fills they close into one grey layer: (x, scene units; shape).
-const DECK: [number, number][] = [[-56, 1], [44, 0], [142, 1], [246, 0], [330, 1]];
-/** How tall the ceiling's banks are (share of the open sky), and how much longer than tall. */
+// Overcast's ceiling: long low banks (the long heap and the low bank) laid end to end along the top
+// of the open sky, behind the clouds, so as the sky fills they close into one grey layer: (x, scene
+// units; shape).
+const DECK: [number, number][] = [[-56, 3], [40, 0], [142, 3], [240, 0], [330, 3]];
+/** How tall the ceiling's banks are (share of the open sky), and how much longer than their shape. */
 const DECK_H = 0.46;
-const DECK_W = 3.9;
+const DECK_W = 1.35;
 
 /** Overcast: the clouds close into a grey ceiling along the top of the open sky. */
 function CloudDeck({ look, level, width, s, zTop, zH }: { look: CloudLook; level: number; width: number; s: number; zTop: number; zH: number }) {
@@ -494,7 +495,7 @@ function CloudDeck({ look, level, width, s, zTop, zH }: { look: CloudLook; level
       <Svg width={width} height={bh} viewBox={`0 ${top} 390 ${bh / s}`}>
         <G opacity={look.alpha * level * 0.9}>
           {DECK.map(([x, v], i) => (
-            <Cloud key={i} x={x} y={y + (i % 2) * ch * 0.08} w={ch * DECK_W} h={ch} look={look} alpha={1} variant={v} />
+            <Cloud key={i} x={x} y={y + (i % 2) * ch * 0.08} w={cloudWidth(v, ch) * DECK_W} h={ch} look={look} alpha={1} variant={v} />
           ))}
         </G>
       </Svg>

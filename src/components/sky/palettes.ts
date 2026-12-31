@@ -144,18 +144,19 @@ export const WEATHER = {
 };
 
 /**
- * Clouds in three flat tones for each sky: the shaded base, the body, and the crown lit from the sun's
- * (or moon's) side; how solid they are, and which side the light comes from (-1 left, 0 overhead,
- * 1 right: the sun rises on the left and sets on the right).
+ * Clouds in three flat tones for each sky (sampled from design/mockups/clouds2/reference.png): the lit
+ * tops, the body and the shade along the base; and how solid they are. Dawn's are peach and rose,
+ * midday's cream and blue grey (warmed a little by Asr), sunset's gold, coral and mauve, and night's
+ * slate and navy; sunrise is half way from dawn to midday.
  */
-export const CLOUDS: Record<ScenePeriod, { shade: string; body: string; lit: string; alpha: number; side: number }> = {
-  fajr: { shade: '#262952', body: '#383A66', lit: '#5E5682', alpha: 0.92, side: -1 },
-  sunrise: { shade: '#3F3B64', body: '#6E5A7B', lit: '#E7A98D', alpha: 0.94, side: -1 },
-  dhuhr: { shade: '#8FA4BE', body: '#DCE5EE', lit: '#FFFFFF', alpha: 0.94, side: 0.3 },
-  asr: { shade: '#97A6BE', body: '#E0E3E6', lit: '#FFF5E2', alpha: 0.94, side: 0.8 },
-  maghrib: { shade: '#3B2951', body: '#603C64', lit: '#DB8571', alpha: 0.94, side: 1 },
-  isha: { shade: '#211F44', body: '#33315C', lit: '#544E7E', alpha: 0.92, side: 0.5 },
-  night: { shade: '#1B1A36', body: '#2B2A4B', lit: '#47466D', alpha: 0.92, side: 0.5 },
+export const CLOUDS: Record<ScenePeriod, { shade: string; body: string; lit: string; alpha: number }> = {
+  fajr: { shade: '#D98396', body: '#F9AF9A', lit: '#FCD7B8', alpha: 0.9 },
+  sunrise: { shade: '#B99BB7', body: '#E7C6C2', lit: '#FBE6D2', alpha: 0.94 },
+  dhuhr: { shade: '#98B3D8', body: '#D5DDEA', lit: '#FAF4EB', alpha: 0.96 },
+  asr: { shade: '#9BABD0', body: '#D9D4DC', lit: '#FBEAD2', alpha: 0.96 },
+  maghrib: { shade: '#B36D94', body: '#F89073', lit: '#FDC26E', alpha: 0.94 },
+  isha: { shade: '#33528C', body: '#6684BA', lit: '#ADBDDA', alpha: 0.9 },
+  night: { shade: '#33528C', body: '#6684BA', lit: '#ADBDDA', alpha: 0.86 },
 };
 
 // Deterministic star field (same sky every launch), kept above the ridges and off the chrome strip.

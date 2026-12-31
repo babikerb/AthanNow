@@ -30,7 +30,7 @@ import { BackButton, ChoiceRow, EdgeSwipe, NAME_SCALE, ReciterTile, TextAction }
 import { playFatihah, stopFatihah, type FatihahEvent } from './onboarding/fatihahPreview';
 import {
   compassUnder,
-  composeColumn,
+  composeGroup,
   faceSide,
   facingQibla,
   homeArc,
@@ -42,6 +42,7 @@ import {
   prevIndex,
   rowsOf,
   rowSizes,
+  shortName,
   STEP_ARC,
   STEP_SKY,
   STEPS,
@@ -71,10 +72,11 @@ import { arcPoint, HILLS_UNITS } from './sky/SkyIllustration';
  *  prompt, on tap; hearing the athan)  6 Sound (with notifications on)  7 Reciter (reading the Quran;
  *  a tap plays them reciting Al-Fatihah)  8 Ready to go, on Home's own sky: Bismillah, and into the app.
  *
- * Three layouts. Statement (the welcome and the last word): the sky as the stage, the words under it.
- * Instrument: the title at the top, the compass in the open sky. Choice: the title, the sun or moon's
- * open sky, then rows, tiles or faces. Statements and choices are one centred column (composeColumn),
- * so no step is crammed at the top or heavy on the hills. The optional steps have a Skip that keeps
+ * Three layouts. Statement (the welcome and the last word): the words alone, a little above the
+ * middle, the sky over them as the stage. Instrument: the title at the top, the compass in the open
+ * sky. Choice: the title and its rows, tiles or faces as one group, centred a little high between the
+ * top bar and the button. The sun or moon takes the open sky the group leaves (composeGroup), so no
+ * step is crammed at the top or heavy on the hills. The optional steps have a Skip that keeps
  * the usual choice. The whole flow is one fixed screen: nothing scrolls, and every block's room is
  * worked out from the type sizes before a step mounts.
  */
@@ -129,17 +131,15 @@ type Notif = 'unknown' | 'undetermined' | 'asking' | 'granted' | 'denied';
 const SECOND_VOICE = 'qassas';
 // The schools under each Asr choice wrap rather than cut off.
 const ASR_DETAIL_LINES = 2;
+// Where a step's group sits between the top bar and the button: a choice with this share of the spare
+// room above it (a little above true centre), a statement's words with their middle this far down.
+const CHOICE_SPLIT = 0.45;
+const STATEMENT_AT = 0.4;
 
 // By the Kaaba every way faces it: no compass, no turning.
 const nearKaaba = (km: number) => km < 5;
 
 const lineOf = (v: TypeVariant) => typeScale.scale[v].line;
-
-/** A reciter as people call them: "As-Sudais", "Alafasy"; a two-word name that starts with Abdul whole. */
-const shortName = (name: string) => {
-  const w = name.split(' ');
-  return w.length <= 1 || w[0] === 'Abdul' ? name : w[w.length - 1];
-};
 
 export function Onboarding() {
   const { active, mode, finish } = useOnboarding();
@@ -384,15 +384,25 @@ export function Onboarding() {
   const bodyRoom = (p: ScenePeriod) => 2 * (SCENES[p].body.r * sceneScale + space.sm) + space.lg;
   // The welcome's greeting under its headline.
   const greetH = typeScale.arabic.ayah.line * Math.min(fontScale, SCALE.body) + space.xs;
-  const statementH = (s: Step) => wordsH + (s === 'welcome' ? greetH : 0);
+  // A statement's words as they read: one line of headline and one under it (two each with large text).
+  const statementLines = big ? 2 : 1;
+  const statementWordsH = statementLines * (lineOf(headVariant) * Math.min(fontScale, SCALE.headline) + lineOf(lineVariant) * Math.min(fontScale, SCALE.body)) + headGap;
+  const statementH = (s: Step) => statementWordsH + (s === 'welcome' ? greetH : 0);
+  // The group between the top bar and the button: the words, then (`groupGap` under them) the rows,
+  // tiles or faces; the sun or moon's slot is kept `skyGap` clear of it.
+  const groupTop = chromeH + t.spacing.sm;
+  const buttonTop = height - footerH;
+  const groupGap = compact ? t.spacing.lg : t.spacing.xxl;
+  const skyGap = t.spacing.lg;
 
   const rowFs = Math.min(fontScale, SCALE.body);
   const rowH = Math.max(TOUCH_TARGET, (lineOf('headline') + space.xxs + lineOf('footnote')) * rowFs + 2 * space.xs);
   // The Asr rows: the first one's schools may wrap to a second line.
   const asrH = 2 * rowH + (ASR_DETAIL_LINES - 1) * lineOf('footnote') * rowFs + space.xs;
-  // The reciters: faces four to a row at most, in rows of 3, 4, 3, as big as the room allows (they may
-  // reach half way into the hills); names alone in two columns without the pictures. The faces' grid
-  // runs a little wider than the words so every name fits its column on one line at one size.
+  // The reciters: faces four to a row at most, in rows of 3, 4, 3, as big as the room under the moon's
+  // slot and the words allows (down to the button's ground); names alone in two columns without the
+  // pictures. The faces' grid runs a little wider than the words, and the names are short ("Shuraim"),
+  // so each fits its column on one line.
   const gridW = width - 2 * space.lg;
   const colW = Math.floor(gridW / RECITER_COLS);
   const nameH = lineOf('footnote') * Math.min(fontScale, NAME_SCALE);
@@ -400,7 +410,7 @@ export function Onboarding() {
   const tileExtra = 3 * space.xs + nameH;
   // The line under the reciters' title is one line at the default text size (a name, or the hint).
   const wordsHFor = (s: Step) => (s === 'reciter' && !big && fontScale <= 1 ? wordsH - (lineLines - 1) * lineOf(lineVariant) : wordsH);
-  const faceRoom = hillsTop + hillsH / 2 - contentTop - wordsHFor('reciter') - 2 * t.spacing.lg - bodyRoom(STEP_SKY.reciter);
+  const faceRoom = groundTop - groupTop - bodyRoom(STEP_SKY.reciter) - skyGap - wordsHFor('reciter') - groupGap;
   const face = faceSide({ room: faceRoom, rows: faceRows.length, rowGap: space.sm, extra: tileExtra, colW, inset: 2 * space.xs, min: FACE_MIN, max: FACE_MAX });
   const faceRowH = face + tileExtra;
   const nameRows = rowsOf(RECITERS.length, 2);
@@ -411,35 +421,37 @@ export function Onboarding() {
   // The setting sun sits on the skyline: today's times stand clear above it.
   const maghribBody = SCENES.maghrib.body;
   const maghribClear = (340 - HILLS_UNITS - (maghribBody.y - maghribBody.r)) * sceneScale;
-  // Every step but the Qibla is one centred column (see composeColumn). A choice: the words, the sun
-  // or moon's open sky, then the rows, tiles or faces, in the open sky above the hills (over them only
-  // with large text or a short phone). The athan's times stand above the setting sun. A statement: the
-  // sky as the stage, then the words under it, lifted off the hills by as much room as is left above.
-  const columnFor = (s: Step) => {
+  // Every step but the Qibla is one group (see composeGroup). A choice: the words and its rows, tiles
+  // or faces, a little above the middle, ending above the hills where they fit (over them only with
+  // large text or a short phone). The athan's times stand clear above the setting sun on the skyline,
+  // whose place is fixed. A statement: the words alone, their middle 40% of the way down. The sun or
+  // moon takes the open sky above the group, or under it when that's too low, or (the reciters on a
+  // short phone) up into the top bar's band between Back and Skip.
+  const groupFor = (s: Step) => {
     if (layoutOf(s) === 'statement') {
       const period = s === 'ready' ? homePeriod : STEP_SKY[s as Exclude<Step, 'ready'>];
-      const bottom = hillsTop - t.spacing.xxl;
-      return composeColumn({ top: chromeH + t.spacing.lg, bottom, floor: bottom, gap: t.spacing.lg, blocks: [bodyRoom(period), statementH(s)], grow: 0 });
+      return composeGroup({ top: groupTop, bottom: buttonTop, floor: hillsTop - t.spacing.xxl, height: statementH(s), centre: STATEMENT_AT, body: bodyRoom(period), gap: skyGap, skyFloor: hillsTop });
     }
-    if (s === 'athan') {
-      return composeColumn({ top: contentTop, bottom: hillsTop - maghribClear - space.md, floor: groundTop, gap: t.spacing.lg, blocks: [wordsH, 0, stripH], grow: 1 });
-    }
-    return composeColumn({ top: contentTop, bottom: hillsTop - t.spacing.lg, floor: groundTop, gap: t.spacing.lg, blocks: [wordsHFor(s), bodyRoom(STEP_SKY[s as Exclude<Step, 'ready'>]), objectH(s)], grow: 1 });
+    const obj = objectH(s);
+    const h = wordsHFor(s) + (obj ? groupGap + obj : 0);
+    const athan = s === 'athan';
+    const floor = athan ? hillsTop - maghribClear - space.md : groundTop;
+    const body = athan ? 0 : bodyRoom(STEP_SKY[s as Exclude<Step, 'ready'>]);
+    return composeGroup({ top: groupTop, bottom: buttonTop, floor, height: h, split: CHOICE_SPLIT, body, gap: skyGap, skyFloor: athan ? hillsTop - maghribClear : hillsTop, skyTop: insets.top });
   };
-  const blockOf = (s: Step, i: number) => {
-    const c = columnFor(s);
-    return { top: c.tops[i], bottom: c.tops[i] + c.heights[i] };
-  };
-  const objectBottomFor = (s: Step) => (layoutOf(s) === 'choice' ? blockOf(s, 2).bottom : groundTop);
+  const objectBottomFor = (s: Step) => (layoutOf(s) === 'choice' ? groupFor(s).bottom : groundTop);
   const objectBottom = objectBottomFor(STEPS[index]);
-  // Where the words go: a choice's from the top of its column; a statement's held to the foot of theirs.
-  // On Home's own sky the last words also keep clear under Home's open sky.
-  const wordsTop = layout === 'choice' ? blockOf(step, 0).top : contentTop;
-  const statementBottom = (s: Step) => {
-    const own = blockOf(s, 1).bottom;
+  // On Home's own sky the last words keep clear under where Home draws the sun or moon.
+  const readyArc = homeSky?.arc ?? (sunrise && maghrib ? homeArc(now, sunrise, maghrib) : 0.2);
+  const statementTop = (s: Step) => {
+    const own = groupFor(s).top;
     const home = s === 'ready' ? homeSky?.zone : undefined;
-    return home ? Math.min(hillsTop - t.spacing.xxl, Math.max(own, home.bottom + t.spacing.lg + statementH(s))) : own;
+    const at = home ? arcPoint(homePeriod, readyArc, width, home) : null;
+    if (!at) return own;
+    const clear = at.y + SCENES[homePeriod].body.r * sceneScale + skyGap;
+    return Math.max(own, Math.min(clear, hillsTop - t.spacing.xxl - statementH(s)));
   };
+  const wordsTop = layout === 'choice' ? groupFor(step).top : layout === 'statement' ? statementTop(step) : contentTop;
   // The instrument: a band of open sky for the sun under the words, then the compass. It's placed
   // from where the sky really draws the sun (its lowest point), with clear sky under it before the
   // notch, so the pointer never sits under the sun; the dial is as big as the rest of the sky allows
@@ -457,17 +469,13 @@ export function Onboarding() {
     const z = (top: number, bottom: number) => ({ top, bottom: Math.max(top, bottom) });
     switch (layoutOf(s)) {
       // The last word is on Home's own sky, with Home's open sky (where Home publishes it ends).
-      case 'statement': {
+      case 'statement':
         if (s === 'ready' && homeSky?.zone) return homeSky.zone;
-        const b = blockOf(s, 0);
-        return z(b.top, b.bottom);
-      }
+        return groupFor(s).zone;
       case 'instrument':
         return z(qiblaZone.top, qiblaZone.bottom);
-      case 'choice': {
-        const b = blockOf(s, 1);
-        return z(b.top, b.bottom);
-      }
+      case 'choice':
+        return groupFor(s).zone;
     }
   };
   const skyStep = STEPS[skyIndex];
@@ -479,7 +487,7 @@ export function Onboarding() {
   const asrAt = asrTimes[settings.asrMadhab];
   const skyArc =
     skyStep === 'ready'
-      ? homeSky?.arc ?? (sunrise && maghrib ? homeArc(now, sunrise, maghrib) : 0.2)
+      ? readyArc
       : skyStep === 'asr' && asrAt && sunrise && maghrib
         ? sunArc(asrAt, sunrise, maghrib)
         : skyStep === 'welcome' && !drifted && !reduce
@@ -747,11 +755,15 @@ export function Onboarding() {
     }
 
     case 'athan': {
-      heads = { ask: 'Hear the athan.', on: 'The athan is on.' };
+      heads = { ask: 'Turn on\nnotifications.', on: 'Notifications\nare on.' };
       head = notif === 'granted' ? 'on' : 'ask';
-      headlineLabel = heads[head];
-      lines = { ask: 'At every prayer time, even when the app is closed.', off: 'Notifications are off. You can turn them on in Settings.' };
-      line = notif === 'denied' ? 'off' : 'ask';
+      headlineLabel = head === 'on' ? 'Notifications are on.' : 'Turn on notifications.';
+      lines = {
+        ask: 'Hear the athan at every prayer, even when the app is closed.',
+        on: "You'll hear the athan at every prayer.",
+        off: "They're off for now. You can turn them on in Settings.",
+      };
+      line = notif === 'denied' ? 'off' : notif === 'granted' ? 'on' : 'ask';
       const five = (times?.listRows ?? []).filter((r) => r.id !== 'sunrise').slice(0, 5);
       // Today's five times on the sunset, lighting up one by one once the athan is on.
       const cell = (label: string, at: Date, name: string, time: string) => (
@@ -783,7 +795,7 @@ export function Onboarding() {
         secondary = { label: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) };
       } else {
         // The label stays while the system asks: nothing of ours changes under its alert.
-        primary = { label: 'Turn on athan', onPress: askNotifications, loading: notif === 'unknown' };
+        primary = { label: 'Turn on', onPress: askNotifications, loading: notif === 'unknown' };
         secondary = { label: 'Not now', onPress: next };
       }
       break;
@@ -895,6 +907,7 @@ export function Onboarding() {
                   <Animated.View key={x.id} style={itemStyle[i]}>
                     <ReciterTile
                       name={shortName(x.name)}
+                      label={x.name}
                       picture={<ReciterPicture reciter={x} size={face} />}
                       selected={x.id === chosen}
                       onPress={() => pick(x.id)}
@@ -1055,10 +1068,10 @@ export function Onboarding() {
         ) : null}
       </View>
 
-      {/* The step's words: under the sky on a statement, at the head of the column otherwise. */}
-      <View style={[styles.content, layout === 'statement' ? { bottom: height - statementBottom(step) } : { top: wordsTop }, { paddingHorizontal: gutter }]}>{words}</View>
+      {/* The step's words: alone under the sky on a statement, at the head of the group otherwise. */}
+      <View style={[styles.content, { top: wordsTop }, { paddingHorizontal: gutter }]}>{words}</View>
 
-      {/* Rows, tiles, faces and today's times, at the foot of the column, with open sky kept above them. */}
+      {/* Rows, tiles, faces and today's times, at the foot of the group. */}
       {object ? (
         <Animated.View style={[styles.content, { bottom: height - objectBottom, paddingHorizontal: step === 'reciter' && faces ? space.lg : gutter }, group[2]]}>{object}</Animated.View>
       ) : null}

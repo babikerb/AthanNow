@@ -139,6 +139,7 @@ export function ChoiceRow({
  */
 export function ReciterTile({
   name,
+  label,
   picture,
   selected,
   onPress,
@@ -150,6 +151,8 @@ export function ReciterTile({
   sound = null,
 }: {
   name: string;
+  /** Their full name, for VoiceOver, when `name` is the short one. */
+  label?: string;
   /** The face, already sized; null shows the name alone. */
   picture: React.ReactNode | null;
   selected: boolean;
@@ -190,7 +193,7 @@ export function ReciterTile({
       haptic="select"
       onPress={onPress}
       accessibilityRole="radio"
-      accessibilityLabel={name}
+      accessibilityLabel={label ?? name}
       accessibilityHint={sound === 'playing' ? 'Stops Al-Fatihah' : 'Chooses them and plays Al-Fatihah'}
       accessibilityState={{ checked: selected, selected, busy: sound === 'loading' }}
       accessibilityValue={sound === 'playing' ? { text: 'Playing Al-Fatihah' } : undefined}
@@ -204,7 +207,15 @@ export function ReciterTile({
             {selected ? <Animated.View pointerEvents="none" style={[styles.ring, { borderColor: accent, opacity: pulse }]} /> : null}
           </View>
         ) : null}
-        <Text variant="footnote" numberOfLines={1} accessible={false} maxFontSizeMultiplier={NAME_SCALE} style={[styles.reciterName, { color: tone.text }]}>
+        <Text
+          variant="footnote"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+          accessible={false}
+          maxFontSizeMultiplier={NAME_SCALE}
+          style={[styles.reciterName, { color: tone.text }]}
+        >
           {name.replace(/-/g, NB_HYPHEN)}
         </Text>
       </View>

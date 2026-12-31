@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { cardinalWord, compassSide, compassUnder, composeColumn, countdown, faceSide, facingQibla, homeArc, isCompact, layoutOf, nextIndex, periodNow, prevIndex, rowsOf, rowSizes, STEPS, sunArc, wrap180, type Flow } from '../src/components/onboarding/logic.ts';
+import { cardinalWord, compassSide, compassUnder, composeGroup, countdown, faceSide, facingQibla, homeArc, isCompact, layoutOf, nextIndex, periodNow, prevIndex, rowsOf, rowSizes, shortName, STEPS, sunArc, wrap180, type Flow } from '../src/components/onboarding/logic.ts';
 
 const at = (i: number) => STEPS[i];
 
@@ -134,38 +134,38 @@ test('the compass notch keeps well clear of the sun on every phone', () => {
   assert.ok(roomy.top + 390 * 0.05 > 164);
 });
 
-const bottomOf = (c: { tops: number[]; heights: number[] }, i: number) => c.tops[i] + c.heights[i];
-
-test('a step is one centred column: as much room above the words as under the last block', () => {
-  const c = composeColumn({ top: 100, bottom: 600, floor: 700, gap: 16, blocks: [150, 60, 120], grow: 1 });
-  const above = c.tops[0] - 100;
-  const below = 600 - bottomOf(c, 2);
-  assert.ok(Math.abs(above - below) < 1e-9);
-  assert.ok(above > 0);
-  // The sky takes the other half of the spare room, and the blocks keep their gaps.
-  assert.ok(Math.abs(c.heights[1] - 60 - 2 * above) < 1e-9);
-  assert.equal(c.tops[1], bottomOf(c, 0) + 16);
-  assert.equal(c.tops[2], bottomOf(c, 1) + 16);
-  assert.deepEqual([c.heights[0], c.heights[2]], [150, 120]);
+test('a choice sits a little above the middle, with the sun in the sky above it', () => {
+  const g = composeGroup({ top: 100, bottom: 700, floor: 690, height: 300, split: 0.45, body: 60, gap: 16, skyFloor: 600 });
+  // 300 spare: 135 above, 165 below.
+  assert.equal(g.top, 235);
+  assert.equal(700 - g.bottom, 165);
+  assert.deepEqual(g.zone, { top: 100, bottom: 219 });
 });
 
-test('a column too tall runs on toward the ground, then the sky gives way, never past the floor', () => {
-  // 150 + 60 + 300 + 2 gaps = 542: past the bottom (400 of room), within the floor (600).
-  const over = composeColumn({ top: 100, bottom: 500, floor: 700, gap: 16, blocks: [150, 60, 300], grow: 1 });
-  assert.equal(over.tops[0], 100);
-  assert.equal(bottomOf(over, 2), 642);
-  assert.equal(over.heights[1], 60);
-  // Past the floor too: the sky shrinks so the faces still end on it.
-  const tight = composeColumn({ top: 100, bottom: 500, floor: 620, gap: 16, blocks: [150, 60, 300], grow: 1 });
-  assert.equal(bottomOf(tight, 2), 620);
-  assert.equal(tight.heights[1], 38);
+test('a statement has its middle 40% of the way down', () => {
+  const g = composeGroup({ top: 100, bottom: 700, floor: 580, height: 100, centre: 0.4, body: 60, gap: 16, skyFloor: 600 });
+  assert.equal((g.top + g.bottom) / 2, 340);
+  // Never past its floor.
+  const low = composeGroup({ top: 100, bottom: 700, floor: 300, height: 100, centre: 0.4, body: 60, gap: 16, skyFloor: 600 });
+  assert.equal(low.bottom, 300);
 });
 
-test('a statement: the sky over the words, the words lifted off the hills by a quarter of the room', () => {
-  const c = composeColumn({ top: 100, bottom: 600, floor: 600, gap: 16, blocks: [50, 150], grow: 0 });
-  const free = 500 - 216;
-  assert.equal(bottomOf(c, 1), 600 - free / 4);
-  assert.equal(c.tops[0], 100 + free / 4);
+test('no room above: the sun moves under the group, and only then does the group move down', () => {
+  // Too little sky above (4 for a 60 body) but plenty under it.
+  const under = composeGroup({ top: 100, bottom: 700, floor: 690, height: 400, split: 0.1, body: 60, gap: 16, skyFloor: 690 });
+  assert.equal(under.top, 120);
+  assert.deepEqual(under.zone, { top: 536, bottom: 690 });
+  // Under it is too short too: the group moves down to open the sky above, never past the floor.
+  const pushed = composeGroup({ top: 100, bottom: 700, floor: 690, height: 500, split: 0.45, body: 60, gap: 16, skyFloor: 650 });
+  assert.equal(pushed.top, 176);
+  assert.deepEqual(pushed.zone, { top: 100, bottom: 160 });
+  // Or, given the top bar's band, the sky reaches up into it before the group moves.
+  const band = composeGroup({ top: 100, bottom: 700, floor: 690, height: 500, split: 0.45, body: 60, gap: 16, skyFloor: 650, skyTop: 60 });
+  assert.equal(band.top, 145);
+  assert.deepEqual(band.zone, { top: 60, bottom: 129 });
+  const tight = composeGroup({ top: 100, bottom: 700, floor: 620, height: 500, split: 0.45, body: 60, gap: 16, skyFloor: 600 });
+  assert.equal(tight.bottom, 620);
+  assert.equal(tight.top, 120);
 });
 
 test('ten reciters at four a row: three, four, three', () => {
@@ -187,32 +187,97 @@ test('the faces fill their room, within their column and the bounds', () => {
   assert.equal(face(500, 80), 72);
 });
 
-// The reciters' step on each phone, worked out as Onboarding does at the default text size: the words
-// at the head, the moon's sky, then 3, 4, 3 faces, all above the button's ground and the moon's sky
-// never squeezed below the moon itself.
-test('the reciters fit with the moon clear on an SE, a 6.1 inch phone and a Pro Max', () => {
-  const phones = [
-    { w: 375, h: 667, top: 20, bottom: 0, compact: true },
-    { w: 390, h: 844, top: 47, bottom: 34, compact: false },
-    { w: 430, h: 932, top: 59, bottom: 34, compact: false },
-  ];
-  for (const p of phones) {
-    const s = p.w / 390;
-    const words = p.compact ? 2 * 41 + 12 + 20 : 2 * 44 + 16 + 24;
-    const footer = p.bottom + 16 + 48 + 2 + 44;
-    const hills = Math.round(88 * s);
-    const contentTop = p.top + 44 + (p.compact ? 8 : 20);
-    const hillsTop = p.h - footer - hills;
-    const ground = p.h - footer - 8;
-    const moon = 15 * s;
-    const sky = 2 * (moon + 8) + 16;
-    const colW = Math.floor((p.w - 32) / 4);
-    const rows = rowSizes(10, 4);
-    const face = faceSide({ room: hillsTop + hills / 2 - contentTop - words - 32 - sky, rows: rows.length, rowGap: 8, extra: 30, colW, inset: 8, min: 56, max: 88 });
-    const gallery = rows.length * (face + 30) + (rows.length - 1) * 8;
-    const c = composeColumn({ top: contentTop, bottom: hillsTop - 16, floor: ground, gap: 16, blocks: [words, sky, gallery], grow: 1 });
-    assert.ok(bottomOf(c, 2) <= ground + 1e-9, `${p.w}: the faces end above the ground`);
-    assert.ok(c.heights[1] >= 2 * moon + 8, `${p.w}: the moon has its sky`);
-    assert.ok(face >= 56 && face <= colW - 8, `${p.w}: faces sized ${face}`);
+// Every step but the Qibla on each phone, worked out as Onboarding does at the default text size.
+const PHONES = [
+  { name: 'SE', w: 375, h: 667, top: 20, bottom: 0, compact: true },
+  { name: '6.1', w: 390, h: 844, top: 47, bottom: 34, compact: false },
+  { name: 'Pro Max', w: 430, h: 932, top: 59, bottom: 34, compact: false },
+];
+const RADII = { welcome: 11, asr: 20, athan: 0, sound: 18, reciter: 15, ready: 18 } as const;
+
+function layout(p: (typeof PHONES)[number]) {
+  const s = p.w / 390;
+  const head = p.compact ? 41 : 44;
+  const line = p.compact ? 20 : 24;
+  const headGap = p.compact ? 12 : 16;
+  const words = 2 * head + headGap + 2 * line;
+  const reciterWords = words - line;
+  const statement = head + headGap + line;
+  const footer = p.bottom + 16 + 48 + 2 + 44;
+  const chrome = p.top + 44;
+  const top = chrome + 8;
+  const buttonTop = p.h - footer;
+  const hillsTop = p.h - footer - Math.round(88 * s);
+  const ground = p.h - footer - 8;
+  const groupGap = p.compact ? 16 : 24;
+  const body = (r: number) => (r ? 2 * (r * s + 8) + 16 : 0);
+  const clear = 60 * s;
+  const colW = Math.floor((p.w - 32) / 4);
+  const face = faceSide({ room: ground - top - body(15) - 16 - reciterWords - groupGap, rows: 3, rowGap: 8, extra: 30, colW, inset: 8, min: 56, max: 88 });
+  const gallery = 3 * (face + 30) + 2 * 8;
+  const heights = {
+    welcome: statement + 50,
+    ready: statement,
+    asr: words + groupGap + 2 * 50 + 18 + 4,
+    athan: words + groupGap + 18 + 2 + 26,
+    sound: words + groupGap + 3 * 50 + 8,
+    reciter: reciterWords + groupGap + gallery,
+  };
+  const steps = Object.fromEntries(
+    (Object.keys(heights) as (keyof typeof heights)[]).map((k) => {
+      const statementStep = k === 'welcome' || k === 'ready';
+      const athan = k === 'athan';
+      const g = composeGroup({
+        top,
+        bottom: buttonTop,
+        floor: statementStep ? hillsTop - 24 : athan ? hillsTop - clear - 12 : ground,
+        height: heights[k],
+        ...(statementStep ? { centre: 0.4 } : { split: 0.45 }),
+        body: body(RADII[k]),
+        gap: 16,
+        skyFloor: athan ? hillsTop - clear : hillsTop,
+        skyTop: statementStep ? undefined : p.top,
+      });
+      return [k, { ...g, above: g.top - chrome, below: buttonTop - g.bottom, centre: (g.top + g.bottom) / 2 - chrome, span: buttonTop - chrome }];
+    }),
+  );
+  return { s, face, colW, ground, hillsTop, clear, chrome, steps, body };
+}
+
+test('every step is balanced on an SE, a 6.1 inch phone and a Pro Max', () => {
+  for (const p of PHONES) {
+    const l = layout(p);
+    for (const [k, g] of Object.entries(l.steps)) {
+      const at = `${p.name} ${k}`;
+      // The group never runs past the button's ground, and the sun or moon has its slot, clear of it.
+      assert.ok(g.bottom <= l.ground + 1e-9, `${at}: ends above the ground`);
+      if (RADII[k as keyof typeof RADII]) {
+        assert.ok(g.zone.bottom - g.zone.top >= l.body(RADII[k as keyof typeof RADII]) - 1e-9, `${at}: the sky body has its room`);
+        assert.ok(g.zone.bottom <= g.top - 16 + 1e-9 || g.zone.top >= g.bottom + 16 - 1e-9, `${at}: the sky body is clear of the words`);
+      }
+      if (k === 'welcome' || k === 'ready') {
+        // The words' middle about 40% of the way down.
+        assert.ok(Math.abs(g.centre / g.span - 0.4) < 0.02, `${at}: centred at ${(g.centre / g.span).toFixed(2)}`);
+      } else {
+        // Never more room above than below: a little above the middle, never top heavy nor low.
+        assert.ok(g.above <= g.below + 1e-9, `${at}: ${g.above} above, ${g.below} below`);
+        assert.ok(g.above >= 0.5 * g.below, `${at}: not crammed at the top (${g.above} above, ${g.below} below)`);
+      }
+    }
+    // The times stand clear above the setting sun.
+    assert.ok(l.steps.athan.bottom <= l.hillsTop - l.clear - 12 + 1e-9, `${p.name}: the times above the sun`);
+    assert.ok(l.face >= 56 && l.face <= l.colW - 8, `${p.name}: faces sized ${l.face}`);
+  }
+});
+
+test('reciters go by short names that fit a face\'s column', () => {
+  const names = ['Mishary Alafasy', 'Maher Al-Muaiqly', 'Abdur-Rahman As-Sudais', 'Saud Ash-Shuraim', 'Yasser Ad-Dossary', 'Abu Bakr Ash-Shatri', 'Al-Minshawi', 'Mahmoud Al-Husary', 'Abdul Basit', 'Hani Ar-Rifai'];
+  const short = names.map(shortName);
+  assert.deepEqual(short, ['Alafasy', 'Muaiqly', 'Sudais', 'Shuraim', 'Dossary', 'Shatri', 'Minshawi', 'Husary', 'Abdul Basit', 'Rifai']);
+  // The footnote face is about 0.55 of its 13 point size a letter: every name fits the SE's 85 point
+  // column less its padding at 1.1x, the longest after shrinking no more than to 0.8.
+  for (const n of short) {
+    const w = n.length * 13 * 0.55 * 1.1;
+    assert.ok(w * (n.length > 8 ? 0.8 : 1) <= 85 - 4, `${n} fits`);
   }
 });

@@ -24,7 +24,7 @@ const LAYOUTS: { id: ReaderView; name: string; icon: SFSymbol }[] = [
 
 /** The page at the top: its first three lines, the box as tall as they need at its width (the reader
  *  spaces a line about twice the page's text size, which is its width over 21.2 ems; 10 above). */
-const previewHeight = (width: number) => Math.round(10 + 3 * ((width - 28) / 21.2) * 2);
+export const previewHeight = (width: number) => Math.round(10 + 3 * ((width - 28) / 21.2) * 2);
 const FADE_MS = 160;
 const nothing = () => {};
 

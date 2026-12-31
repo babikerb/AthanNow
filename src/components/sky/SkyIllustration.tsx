@@ -2,6 +2,7 @@ import React, { memo, useId } from 'react';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 import { lerp, mix, mixStops, smooth, type SkyBlend } from './blend';
+import { CLOUD_SHAPES } from './cloudShapes';
 import { litAngle, moonPath, type MoonPhase } from './moon';
 import { CLOUDS, INK, SCENES, ScenePeriod, STAR_FIELD, WEATHER } from './palettes';
 import type { SkyLight, SkyLights } from './skyStage';
@@ -74,8 +75,8 @@ export function sameLightGrey(hex: string): string {
   return `#${h}${h}${h}`;
 }
 
-/** A cloud's three tones for this sky, how solid it is and which side its light comes from. */
-export type CloudLook = { shade: string; body: string; lit: string; alpha: number; side: number };
+/** A cloud's three tones for this sky, and how solid it is. */
+export type CloudLook = { shade: string; body: string; lit: string; alpha: number };
 
 /**
  * A cloud's look for this sky. Heavier skies carry heavier clouds: greyer, flatter lit, more solid,
@@ -89,13 +90,13 @@ export function cloudLook(period: ScenePeriod, blend?: SkyBlend | null, overcast
       return mix(toward, sameLightGrey(toward), 0.55 * overcast);
     };
     const body = heavy(c.body);
-    return { shade: heavy(c.shade), body, lit: mix(heavy(c.lit), body, 0.6 * overcast), alpha: Math.min(1, c.alpha + 0.06 * overcast), side: c.side * (1 - overcast) };
+    return { shade: heavy(c.shade), body, lit: mix(heavy(c.lit), body, 0.6 * overcast), alpha: Math.min(1, c.alpha + 0.06 * overcast) };
   };
   const a = look(period);
   if (!blend) return a;
   const b = look(blend.to);
   const k = blend.colorK;
-  return { shade: mix(a.shade, b.shade, k), body: mix(a.body, b.body, k), lit: mix(a.lit, b.lit, k), alpha: lerp(a.alpha, b.alpha, k), side: lerp(a.side, b.side, k) };
+  return { shade: mix(a.shade, b.shade, k), body: mix(a.body, b.body, k), lit: mix(a.lit, b.lit, k), alpha: lerp(a.alpha, b.alpha, k) };
 }
 
 // Three depths. Far clouds are small, faint, high and slow; near ones big, solid, lower and quicker,
@@ -107,16 +108,20 @@ const DEPTHS = [
   { h: 44, k: 0.54, a: 1, drift: 38, period: 70000 },
 ];
 // In the order they gather as the sky clouds over: x (scene units), how far down the cloud band
-// (0 top, 1 bottom), length against height, depth (0 far, 2 near), shape, and which way it sways.
+// (0 top, 1 bottom), depth (0 far, 2 near), shape (CLOUD_SHAPES), how tall against its depth's
+// height (the thin wisps less), and which way it sways.
 const CLOUD_SPOTS = [
-  { x: 18, f: 0.45, w: 3.4, z: 1, v: 0, d: 1 },
-  { x: 206, f: 0.92, w: 3.1, z: 2, v: 2, d: -1 },
-  { x: 168, f: 0.04, w: 4.4, z: 0, v: 1, d: 1 },
-  { x: 300, f: 0.36, w: 3.4, z: 0, v: 0, d: -1 },
-  { x: 250, f: 0.2, w: 4.2, z: 1, v: 1, d: 1 },
-  { x: -40, f: 1, w: 3.6, z: 2, v: 0, d: 1 },
-  { x: 76, f: 0, w: 2.9, z: 0, v: 2, d: -1 },
+  { x: 14, f: 0.5, z: 1, v: 3, s: 1, d: 1 },
+  { x: 218, f: 0.92, z: 2, v: 2, s: 1, d: -1 },
+  { x: 150, f: 0.04, z: 0, v: 6, s: 0.55, d: 1 },
+  { x: 300, f: 0.34, z: 0, v: 4, s: 1, d: -1 },
+  { x: 268, f: 0.1, z: 1, v: 1, s: 1.15, d: 1 },
+  { x: -36, f: 1, z: 2, v: 0, s: 1, d: 1 },
+  { x: 96, f: 0, z: 0, v: 7, s: 0.55, d: -1 },
 ];
+
+/** How long a cloud of shape `v` is at `h` tall. */
+export const cloudWidth = (v: number, h: number) => h * CLOUD_SHAPES[v % CLOUD_SHAPES.length].aspect;
 
 /**
  * Full-layout clouds (scene units), shared by the drifting layer. They keep to the upper part of the
@@ -126,123 +131,24 @@ export function cloudSet(zTop: number, zH: number) {
   const band = zH * 0.62;
   return CLOUD_SPOTS.map((c) => {
     const t = DEPTHS[c.z];
-    const h = Math.max(8, Math.min(t.h, zH * t.k));
+    const h = Math.max(6, Math.min(t.h, zH * t.k) * c.s);
     const top = zTop + h;
-    return { x: c.x, y: top + c.f * Math.max(0, band - h), w: h * c.w, h, a: t.a, drift: t.drift * c.d, period: t.period, z: c.z, v: c.v };
+    return { x: c.x, y: top + c.f * Math.max(0, band - h), w: cloudWidth(c.v, h), h, a: t.a, drift: t.drift * c.d, period: t.period, z: c.z, v: c.v };
   });
 }
 
 /**
- * A cumulus outline: flat base, uneven rounded bumps over the top (no two the same size), so it reads
- * as a cloud rather than an ellipse. (x, y) is the left end of the base.
- */
-export function cloudPath(x: number, y: number, w: number, h: number): string {
-  const pts: [number, number][] = [
-    [x, y],
-    [x + w * 0.16, y - h * 0.42],
-    [x + w * 0.38, y - h * 0.82],
-    [x + w * 0.6, y - h],
-    [x + w * 0.8, y - h * 0.55],
-    [x + w, y],
-  ];
-  let d = `M${x + h * 0.25} ${y} Q${x} ${y} ${x} ${y - h * 0.08}`;
-  for (let i = 1; i < pts.length; i++) {
-    const [x0, y0] = i === 1 ? [x, y - h * 0.08] : pts[i - 1];
-    const [x1, y1] = pts[i];
-    const r = Math.hypot(x1 - x0, y1 - y0) * (0.56 + (i % 2) * 0.1);
-    d += ` A${r} ${r} 0 0 1 ${x1} ${y1}`;
-  }
-  return `${d} Q${x + w} ${y + h * 0.04} ${x + w - h * 0.25} ${y} Z`;
-}
-
-// Cumulus shapes: lobes heaped on a flat base into one silhouette, as (across, as a share of the
-// length; centre above the base and radius, as shares of the height), each sitting on or above the
-// base so the underside stays flat. A heap, a long low bank, a tower.
-const PUFFS: [number, number, number][][] = [
-  [[0.1, 0.2, 0.2], [0.24, 0.32, 0.3], [0.4, 0.46, 0.36], [0.47, 0.7, 0.28], [0.57, 0.6, 0.4], [0.72, 0.46, 0.34], [0.87, 0.26, 0.26]],
-  [[0.07, 0.18, 0.18], [0.18, 0.3, 0.28], [0.31, 0.42, 0.34], [0.45, 0.5, 0.36], [0.58, 0.62, 0.38], [0.71, 0.48, 0.34], [0.83, 0.32, 0.28], [0.93, 0.18, 0.18]],
-  [[0.12, 0.2, 0.2], [0.28, 0.34, 0.32], [0.46, 0.5, 0.36], [0.56, 0.68, 0.32], [0.7, 0.46, 0.34], [0.87, 0.24, 0.24]],
-];
-// Wisps broken off at altitude beside each shape: (across and up, as above; length and thickness,
-// as shares of the height).
-const FLECKS: [number, number, number, number][][] = [
-  [[0.1, 0.62, 0.3, 0.1], [0.9, 0.7, 0.24, 0.08]],
-  [[0.1, 0.58, 0.28, 0.09], [0.9, 0.54, 0.32, 0.1]],
-  [[0.1, 0.6, 0.26, 0.09], [0.86, 0.8, 0.22, 0.08]],
-];
-// Lobes whose tops reach this high (share of the height) make the crown that catches the light.
-const CROWN = 0.74;
-// How far the shade lies below the body (share of the height), and how thick the lit edge on a
-// crown lobe is (share of the lobe).
-const SHADE_DEPTH = 0.13;
-const LIT_INSET = 0.2;
-
-const circle = (cx: number, cy: number, r: number) => `M${cx - r} ${cy} A${r} ${r} 0 1 1 ${cx + r} ${cy} A${r} ${r} 0 1 1 ${cx - r} ${cy} Z`;
-/** A capsule from x0 to x1, its bottom on y, `t` tall. */
-const capsule = (x0: number, x1: number, y: number, t: number) => {
-  const r = t / 2;
-  return `M${x0 + r} ${y - t} H${x1 - r} A${r} ${r} 0 0 1 ${x1 - r} ${y} H${x0 + r} A${r} ${r} 0 0 1 ${x0 + r} ${y - t} Z`;
-};
-
-/**
- * A cloud's three tones as outlines (every part of each wound the same way, so overlaps never
- * darken): the whole silhouette in shade; the crown's lobes in light; and the body over them, the
- * same silhouette raised off the base so the shade shows along the underside, each crown lobe drawn
- * back from the light (`side`) so a lit edge is left on its sunward side. Then the wisps, small puffs
- * broken off at altitude. (x, y) is the left end of the base; it rises about `h` above it.
- */
-export function cloudShapes(x: number, y: number, w: number, h: number, v: number, side: number) {
-  const lobes = PUFFS[v % PUFFS.length];
-  const t = h * 0.3;
-  const d = h * SHADE_DEPTH;
-  const first = lobes[0][0];
-  const last = lobes[lobes.length - 1][0];
-  const lobe = ([cx, cy, r]: [number, number, number], dx = 0, dy = 0, shrink = 0) => circle(x + cx * w + dx, y - cy * h + dy, r * h - shrink);
-  const crown = ([, cy, r]: [number, number, number]) => cy + r >= CROWN;
-  // The inside, through every lobe's centre down to the base, so the lobes read as one mass with
-  // only their edges showing.
-  const core = (dy: number) =>
-    `M${x + first * w} ${y + dy}` + lobes.map(([cx, cy]) => ` L${x + cx * w} ${y - cy * h + dy}`).join('') + ` L${x + last * w} ${y + dy} Z`;
-  const len = Math.hypot(side * 0.6, 1);
-  const ux = (side * 0.6) / len;
-  const uy = 1 / len;
-  const shade = capsule(x + w * 0.06, x + w * 0.94, y, t) + core(0) + lobes.map((l) => lobe(l)).join('');
-  const lit = lobes.filter(crown).map((l) => lobe(l, 0, -d)).join('');
-  const body =
-    capsule(x + w * 0.1, x + w * 0.9, y - d, t) +
-    core(-d) +
-    lobes
-      .map((l) => {
-        if (!crown(l)) return lobe(l, 0, -d);
-        // Back from the light by `e` and smaller by as much: it still touches the lobe's edge on the
-        // far side, and leaves a crescent of light on the near one.
-        const e = l[2] * h * LIT_INSET;
-        return lobe(l, -ux * e, uy * e - d, e);
-      })
-      .join('');
-  const wisps = FLECKS[v % FLECKS.length]
-    .map(([fx, fy, fl, ft]) => {
-      const cx = x + fx * w;
-      const by = y - fy * h - d;
-      return capsule(cx - (fl * h) / 2, cx + (fl * h) / 2, by, ft * h) + circle(cx - fl * h * 0.08, by - ft * h * 0.9, ft * h * 0.95);
-    })
-    .join('');
-  return { shade, lit, body, wisps };
-}
-
-/**
- * One cloud in three flat tones, laid down as one (so the shade never shows through the body):
- * a shaded base, the body, and its crown lit from the side the light comes from, with a few wisps
- * broken off at altitude. (x, y) is the left end of its base; it rises `h` above it.
+ * One cloud in three flat tones, laid down as one (so no tone shows through another): the whole
+ * silhouette in the lit tone, the body over it, and the shade along the flat base over that. Shape
+ * `variant` of CLOUD_SHAPES; (x, y) is the left end of its base, and it rises `h` above it, `w` long.
  */
 export function Cloud({ x, y, w, h, look, alpha, variant = 0 }: { x: number; y: number; w: number; h: number; look: CloudLook; alpha: number; variant?: number }) {
-  const c = cloudShapes(x, y, w, h, variant, look.side);
+  const c = CLOUD_SHAPES[variant % CLOUD_SHAPES.length];
   return (
-    <G opacity={alpha}>
-      <Path d={c.shade} fill={look.shade} />
+    <G opacity={alpha} transform={`translate(${x} ${y}) scale(${w / c.aspect} ${h})`}>
       <Path d={c.lit} fill={look.lit} />
       <Path d={c.body} fill={look.body} />
-      <Path d={c.wisps} fill={look.body} />
+      <Path d={c.shade} fill={look.shade} />
     </G>
   );
 }
@@ -435,8 +341,8 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
       <G transform={`translate(0 ${shift + (full ? GROUND_DROP : 0)})`}>
         {!full && scene.clouds && (
           <>
-            <Cloud x={52} y={160} w={96} h={30} look={cloud} alpha={cloud.alpha} />
-            <Cloud x={244} y={182} w={92} h={22} look={cloud} alpha={cloud.alpha * 0.8} variant={1} />
+            <Cloud x={52} y={160} w={cloudWidth(2, 30)} h={30} look={cloud} alpha={cloud.alpha} variant={2} />
+            <Cloud x={244} y={182} w={cloudWidth(3, 22)} h={22} look={cloud} alpha={cloud.alpha * 0.8} variant={3} />
           </>
         )}
         {ridges && (

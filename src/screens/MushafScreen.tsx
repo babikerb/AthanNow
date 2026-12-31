@@ -184,16 +184,22 @@ function Reader({ display }: { display: Display }) {
   // A test opened from elsewhere (Explore) can be set before this tab has focus: kept for its focus.
   const testingRef = useRef(false);
   readingRef.current = reading;
-  // The first time the mushaf opens, its page colour is offered once, a moment after it is up.
+  // The first time the mushaf opens, its page colour and tajweed colours are offered once, a moment
+  // after it is up (tajweed alone for readers who chose their page colour before it was asked).
   const [askColour, setAskColour] = useState(false);
+  const [askingColour, setAskingColour] = useState(false);
   useEffect(() => {
-    if (!reading || !display.ready || display.pageColorAsked) return;
-    const id = setTimeout(() => setAskColour(true), 700);
+    if (!reading || !display.ready || (display.pageColorAsked && display.tajweedAsked)) return;
+    const id = setTimeout(() => {
+      // What's asked is fixed as it opens, so choosing doesn't change the sheet under the finger.
+      setAskingColour(!display.pageColorAsked);
+      setAskColour(true);
+    }, 700);
     return () => clearTimeout(id);
-  }, [reading, display.ready, display.pageColorAsked]);
+  }, [reading, display.ready, display.pageColorAsked, display.tajweedAsked]);
   const doneAskingColour = useCallback(() => {
     setAskColour(false);
-    display.set({ pageColorAsked: true });
+    display.set({ pageColorAsked: true, tajweedAsked: true });
   }, [display.set]); // eslint-disable-line react-hooks/exhaustive-deps
   const { width, height: screenHeight } = useWindowDimensions();
   const landscape = width > screenHeight;
@@ -1205,7 +1211,7 @@ ${follow.debug.heard || "(nothing yet)"}`}
         onBookmarks={displayToBookmarks}
         onClosed={displayClosed}
       />
-      <PageColourPrompt visible={askColour} display={display} onDone={doneAskingColour} />
+      <PageColourPrompt visible={askColour} askColour={askingColour} display={display} page={page} colors={readerColors} dark={pagePalette.dark} onDone={doneAskingColour} />
       <RangeTestSheet
         visible={rangeOpen}
         onClose={closeRange}
