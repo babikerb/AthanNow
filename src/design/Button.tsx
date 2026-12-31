@@ -30,9 +30,12 @@ export interface ButtonProps {
   style?: StyleProp<ViewStyle>;
   /** A tap felt on press. iOS buttons don't buzz, so none unless a flow asks for one. */
   haptic?: 'none' | 'light' | 'select';
+  /** Off, the words keep their size rather than shrinking to fit: for a short word in a popover, where
+   *  a shrink-to-fit label can be measured taller than it is and stretch what holds it. */
+  fit?: boolean;
 }
 
-export function Button({ label, onPress, variant = 'primary', icon, leading, loading, disabled, fullWidth, accessibilityHint, compact, shown = true, style, haptic = 'none' }: ButtonProps) {
+export function Button({ label, onPress, variant = 'primary', icon, leading, loading, disabled, fullWidth, accessibilityHint, compact, shown = true, style, haptic = 'none', fit = true }: ButtonProps) {
   const t = useTheme();
   const inactive = disabled || loading;
   const fg: TextColor = variant === 'primary' ? 'onAccent' : variant === 'destructive' ? 'danger' : variant === 'ghost' ? 'accentText' : 'text';
@@ -45,7 +48,7 @@ export function Button({ label, onPress, variant = 'primary', icon, leading, loa
   const content = (
     <Animated.View style={{ opacity: words, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: t.spacing.sm, flexShrink: 1 }}>
       {leading && !loading ? leading : icon && !loading ? <SymbolView name={icon} size={typeTokens.scale.headline.size} tintColor={t.c[fg]} /> : null}
-      <Text variant={compact ? 'subhead' : 'headline'} color={inactive && !loading ? 'textTertiary' : fg} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.6} style={{ opacity: loading ? 0 : 1, textAlign: 'center', flexShrink: 1, fontWeight: compact ? '600' : undefined }}>
+      <Text variant={compact ? 'subhead' : 'headline'} color={inactive && !loading ? 'textTertiary' : fg} numberOfLines={1} adjustsFontSizeToFit={fit} minimumFontScale={0.8} maxFontSizeMultiplier={1.6} style={{ opacity: loading ? 0 : 1, textAlign: 'center', flexShrink: 1, fontWeight: compact ? '600' : undefined }}>
         {label}
       </Text>
       {loading ? <ActivityIndicator color={t.c[fg]} style={StyleSheet.absoluteFill} /> : null}

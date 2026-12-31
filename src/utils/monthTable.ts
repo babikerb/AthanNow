@@ -25,6 +25,8 @@ export interface MonthRow {
   /** "Mon", "Fri". */
   weekday: string;
   weekdayLong: string;
+  /** 0 Sunday to 6 Saturday: Fridays are tinted, and a hairline opens each week. */
+  weekdayIndex: number;
   isToday: boolean;
   isPast: boolean;
   hijriDay: number;
@@ -80,6 +82,7 @@ export function buildMonthTable({ coords, year, month, calcMethod, asrMadhab, to
       day: i + 1,
       weekday: date.toLocaleDateString('en-US', { weekday: 'short' }),
       weekdayLong: date.toLocaleDateString('en-US', { weekday: 'long' }),
+      weekdayIndex: date.getDay(),
       isToday,
       isPast: !isToday && date.getTime() < todayStart,
       hijriDay: h.day,

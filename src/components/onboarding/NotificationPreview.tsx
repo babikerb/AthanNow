@@ -21,21 +21,26 @@ const lineOf = (v: TypeVariant) => typeScale.scale[v].line;
 /** One banner's height at text scale `fs`: the app row, the title, the body, inside its padding. */
 const bannerHeight = (fs: number) => 2 * space.md + (lineOf('caption') + space.xxs + lineOf('headline') + lineOf('subhead')) * fs;
 
-/** The height the two banners take, for the onboarding's layout. */
-export function notificationPreviewHeight(fs: number) {
-  return 2 * bannerHeight(fs) + GAP;
+/** The height `count` banners take (two, or one where the room is short), for the onboarding's layout. */
+export function notificationPreviewHeight(fs: number, count: 1 | 2 = 2) {
+  return count * bannerHeight(fs) + (count - 1) * GAP;
 }
+
+/** The ayah the second banner shows: a short one, with its meaning as the notification gives it. */
+export const PREVIEW_AYAH = { title: 'Ayah of the day', body: 'Indeed, with hardship comes ease. (94:6)' };
 
 type Banner = { title: string; body: string; when: string };
 
 /**
- * What notifications bring, shown as two lock screen banners on the sky: the next prayer's athan and a
- * Quran goal reminder. They rise into place as the step comes in (a fade alone with Reduce Motion),
+ * What notifications bring, shown as two lock screen banners on the sky: the next prayer's athan and the
+ * ayah of the day (at the time it really comes, half an hour after Fajr). Where the room is short,
+ * `count` 1 shows the athan alone rather than letting the banners crowd the words. They rise into place as the step comes in (a fade alone with Reduce Motion),
  * and the first drops in again each time `ping` changes (notifications just turned on).
  */
 export function NotificationPreview({
   prayer,
-  goalAt,
+  ayahAt,
+  count = 2,
   tone,
   veil,
   fs,
@@ -43,7 +48,9 @@ export function NotificationPreview({
   ping,
 }: {
   prayer: string;
-  goalAt: string;
+  /** When the ayah of the day arrives, as a clock ("5:52 AM"). */
+  ayahAt: string;
+  count?: 1 | 2;
   tone: { text: string; secondary: string };
   veil: string;
   fs: number;
@@ -81,8 +88,8 @@ export function NotificationPreview({
 
   const banners: Banner[] = [
     { title: prayer, body: `It's time for ${prayer}.`, when: 'now' },
-    { title: 'Quran goal', body: '2 pages left today.', when: goalAt },
-  ];
+    { ...PREVIEW_AYAH, when: ayahAt },
+  ].slice(0, count);
   const styleFor = useMemo(
     () => [
       { opacity: op[0], transform: [{ translateY: Animated.add(ty[0], drop) }] },

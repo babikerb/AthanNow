@@ -27,6 +27,8 @@ test('the month table has a row per day, marks the Hijri month start and finds t
   assert.ok(!('hijriArabic' in table));
   // Fridays read as Fri, never as a special label.
   assert.equal(table.rows[0].weekday, 'Fri');
+  assert.equal(table.rows[0].weekdayIndex, 5);
+  assert.equal(table.rows[2].weekdayIndex, 0);
   for (const r of table.rows) assert.equal(Object.values(r.times).filter(Boolean).length, 6);
 });
 

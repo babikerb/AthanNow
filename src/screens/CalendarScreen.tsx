@@ -21,10 +21,13 @@ import { formatClock, formatClockShort, localDayAnchor, ordinal } from '../utils
 import { radius, space, TOUCH_TARGET } from '../theme/theme';
 import { ScrollFade } from '../design/ScrollFade';
 
-/** Relative widths of the lead columns; each time column is one. */
-const LEAD = { date: 0.6, day: 0.8, hijri: 0.85 };
-/** Row text, largest first: the biggest that lets the whole month fit is used. */
-const ROW_VARIANTS: TypeVariant[] = ['footnote', 'caption', 'caption2'];
+/** Relative widths of the lead columns (the date with its weekday, then the quieter Hijri day); each
+ *  time column is one. */
+const LEAD = { date: 1.35, hijri: 0.8 };
+/** A row is never shorter than this, so the month reads with air; the table scrolls when it must. */
+const MIN_ROW = space.xxxl;
+/** Below this width for a time column, the row text steps down from footnote to caption. */
+const ROOMY_COLUMN = space.huge - space.sm;
 /** Below this height the header drops its small print and sets the Hijri months on one line. */
 const COMPACT_HEIGHT = 700;
 /** Room a time column needs for "Maghrib" or "Sunrise" in the header's size, with air either side. */
@@ -40,11 +43,12 @@ export interface CalendarHandle {
 
 /**
  * A monthly prayer timetable, like the printed ones in a masjid: the whole month on one screen, one
- * row per day (date, weekday, Hijri day, then the six times) under a header that stays put. The
+ * row per day (the date with its weekday, the Hijri day quieter, then the six times) under a header
+ * that stays put. The
  * header band carries the Gregorian month large, its arrows beside it, and the Hijri months under it. Today
  * is tinted, the prayer still to come today is filled, and the first day of each Hijri month is
- * marked ("Sha 1"). Rows grow or shrink so the month fits; only when it can't at the smallest size
- * does the table scroll. In a sheet (`inSheet`), the sheet carries the title and Today.
+ * marked ("Sha 1"). Fridays are tinted and a hairline opens each week. Rows share the height down
+ * to a floor that keeps them apart, and below it the table scrolls. In a sheet (`inSheet`), the sheet carries the title and Today.
  */
 const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; inSheet?: boolean }>(function CalendarScreen({ onBack, inSheet }, ref) {
   const t = useTheme();
@@ -55,6 +59,8 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
   const insets = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
   const gutter = width <= 375 ? t.spacing.lg : t.spacing.xl;
+  // Each time column's width; the lead columns are fractions of it.
+  const column = (width - 2 * gutter) / (LEAD.date + LEAD.hijri + TABLE_PRAYERS.length);
   const compact = height < COMPACT_HEIGHT;
   const scale = Math.min(Math.max(fontScale, 1), TABLE_SCALE);
   // Over the Athan screen's sky while it shows; only while the Athan tab is the one showing.
@@ -102,14 +108,13 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
   const fit = useMemo(() => {
     const n = Math.max(rows.length, 1);
     const per = tableH > 0 ? (tableH - footerH - bottomPad) / n : 0;
-    for (const v of ROW_VARIANTS) {
-      // The smallest size may sit with no air round it, as a printed sheet does; the larger ones get some.
-      const need = t.type(v).lineHeight! * scale + (v === ROW_VARIANTS[ROW_VARIANTS.length - 1] ? 0 : space.xs);
-      if (per >= need) return { variant: v, rowH: Math.min(per, TOUCH_TARGET), scrolls: false };
-    }
-    const v = ROW_VARIANTS[ROW_VARIANTS.length - 1];
-    return { variant: v, rowH: t.type(v).lineHeight! * scale + space.xxs, scrolls: true };
-  }, [rows.length, tableH, footerH, bottomPad, scale, t]);
+    // One size of text for the rows, by the room a column has; the rows share the height down to a
+    // floor that keeps them apart, and scroll below it.
+    const variant: TypeVariant = column >= ROOMY_COLUMN * scale ? 'footnote' : 'caption';
+    const floor = Math.max(MIN_ROW, t.type(variant).lineHeight! * scale + space.sm);
+    if (per >= floor) return { variant, rowH: Math.min(per, TOUCH_TARGET), scrolls: false };
+    return { variant, rowH: floor, scrolls: true };
+  }, [rows.length, tableH, footerH, bottomPad, scale, column, t]);
 
   const scrollRef = useRef<ScrollView>(null);
   const scrollToToday = (animated: boolean) => {
@@ -144,15 +149,18 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
 
   // Each time column's width: the full names (Sunrise, Maghrib) only where the longest fits whole,
   // otherwise every label short, so the header is one size and nothing is cut.
-  const column = (width - 2 * gutter) / (LEAD.date + LEAD.day + LEAD.hijri + TABLE_PRAYERS.length);
   const fullLabels = column >= FULL_LABEL_WIDTH * scale;
   const cellText = { allowFontScaling: true, maxFontSizeMultiplier: TABLE_SCALE, numberOfLines: 1 } as const;
   const headerA11y = table ? `${monthTitle}, ${table.hijriEnglish}${place ? `, ${place}` : ''}` : monthTitle;
 
-  const renderRow = (r: MonthRow, i: number) => {
+  const renderRow = (r: MonthRow) => {
     const ink: TextColor = r.isToday ? 'accentText' : r.isPast ? 'textTertiary' : 'text';
-    const strong = r.isToday ? styles.bold : null;
+    const strong = r.isToday ? styles.semibold : null;
     const label = rowSentence(r, use24Hour, tz);
+    // Fridays carry a quiet tint (Jumuah), and a hairline opens each week, so the month reads in weeks
+    // rather than as one long run of stripes.
+    const friday = r.weekdayIndex === 5;
+    const weekStart = r.weekdayIndex === 0 && r.day > 1;
     return (
       <View
         key={r.day}
@@ -161,36 +169,38 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
         style={[
           styles.row,
           { height: fit.rowH, paddingHorizontal: gutter },
-          r.isToday ? { backgroundColor: c.accentSoft } : i % 2 === 1 ? { backgroundColor: c.surface1 } : null,
+          r.isToday ? { backgroundColor: c.accentSoft } : friday ? { backgroundColor: c.surface1 } : null,
+          weekStart ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.hairline } : null,
         ]}
       >
-        <View style={[styles.cell, styles.dateCell, { flex: LEAD.date, gap: t.spacing.xxs }]}>
-          <Text variant={fit.variant} color={ink} {...cellText} style={[styles.tabular, styles.semibold, strong]}>
+        {/* The date, and its weekday smaller and quieter beside it. */}
+        <View style={[styles.cell, styles.dateCell, { flex: LEAD.date, gap: t.spacing.xs }]}>
+          <Text variant={fit.variant} color={ink} {...cellText} style={[styles.tabular, styles.dateNumber, { minWidth: column * 0.45 }, strong]}>
             {r.day}
+          </Text>
+          <Text variant="caption2" color={r.isToday ? ink : r.isPast ? 'textTertiary' : 'textSecondary'} {...cellText} style={[styles.flexShrink, strong]}>
+            {r.weekday}
           </Text>
           {r.occasion ? <View style={[styles.dot, { backgroundColor: c.info }]} /> : null}
         </View>
-        <Text variant={fit.variant} color={ink} {...cellText} style={[styles.cell, styles.center, { flex: LEAD.day }, strong]}>
-          {r.weekday}
-        </Text>
         <Text
-          variant={fit.variant}
-          color={r.hijriMonthStart ? 'accentText' : r.isToday ? ink : 'textTertiary'}
+          variant="caption2"
+          color={r.hijriMonthStart || r.isToday ? 'accentText' : 'textTertiary'}
           {...cellText}
           adjustsFontSizeToFit
           minimumFontScale={0.8}
-          style={[styles.cell, styles.center, styles.tabular, { flex: LEAD.hijri }, r.hijriMonthStart || r.isToday ? styles.bold : null]}
+          style={[styles.cell, styles.center, styles.tabular, { flex: LEAD.hijri }, r.hijriMonthStart || r.isToday ? styles.semibold : null]}
         >
           {r.hijriLabel}
         </Text>
         {TABLE_PRAYERS.map((p) => {
           const time = r.times[p.id];
           const next = p.id === r.nextId;
-          const color: TextColor = next ? 'onAccent' : p.id === 'sunrise' && !r.isToday ? (r.isPast ? 'textTertiary' : 'textSecondary') : ink;
+          const color: TextColor = next ? 'onAccent' : p.id === 'sunrise' ? (r.isPast ? 'textTertiary' : 'textSecondary') : ink;
           return (
             <View key={p.id} style={[styles.cell, styles.timeCell]}>
-              <View style={next ? [styles.nextFill, { backgroundColor: c.accentText, height: fit.rowH - space.xxs }] : styles.plainFill}>
-                <Text variant={fit.variant} color={color} {...cellText} style={[styles.center, styles.tabular, strong]}>
+              <View style={next ? [styles.nextFill, { backgroundColor: c.accentText, height: fit.rowH - space.xs }] : styles.plainFill}>
+                <Text variant={fit.variant} color={color} {...cellText} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.center, styles.tabular, next ? styles.semibold : strong]}>
                   {time ? formatClockShort(time, use24Hour, tz) : ''}
                 </Text>
               </View>
@@ -260,16 +270,15 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
         <>
           {/* Column header, fixed above the days. */}
           <View
-            style={[styles.row, styles.headRow, { marginTop: compact ? t.spacing.xs : t.spacing.sm, paddingHorizontal: gutter, borderBottomColor: c.hairline }]}
+            style={[styles.row, styles.headRow, { marginTop: compact ? t.spacing.sm : t.spacing.md, paddingHorizontal: gutter, borderBottomColor: c.hairline }]}
             importantForAccessibility="no-hide-descendants"
             accessibilityElementsHidden
           >
             {/* The date column goes unheaded, as on a printed sheet; every label in one size. */}
-            {(['', 'Day', 'Hijri'] as const).map((h, i) => (
-              <Text key={i} variant="caption2" color="textSecondary" {...cellText} style={[styles.cell, styles.center, styles.headText, { flex: [LEAD.date, LEAD.day, LEAD.hijri][i] }]}>
-                {h}
-              </Text>
-            ))}
+            <View style={[styles.cell, { flex: LEAD.date }]} />
+            <Text variant="caption2" color="textTertiary" {...cellText} style={[styles.cell, styles.center, styles.headText, { flex: LEAD.hijri }]}>
+              Hijri
+            </Text>
             {TABLE_PRAYERS.map((p) => (
               <Text key={p.id} variant="caption2" color="textSecondary" {...cellText} style={[styles.cell, styles.timeCell, styles.center, styles.headText]}>
                 {fullLabels ? p.label : p.short}
@@ -343,14 +352,15 @@ const styles = StyleSheet.create({
   headRow: { paddingVertical: space.xs, borderBottomWidth: StyleSheet.hairlineWidth },
   headText: { letterSpacing: 0 },
   cell: { minWidth: 0 },
-  dateCell: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  dateCell: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'flex-start' },
+  dateNumber: { textAlign: 'right', fontWeight: '500' },
   timeCell: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   center: { textAlign: 'center' },
   tabular: { fontVariant: ['tabular-nums'] },
   semibold: { fontWeight: '600' },
   bold: { fontWeight: '700' },
   // Today's prayer still to come, filled in the accent.
-  nextFill: { alignSelf: 'stretch', justifyContent: 'center', borderRadius: radius.xs, borderCurve: 'continuous' },
+  nextFill: { alignSelf: 'stretch', justifyContent: 'center', marginHorizontal: space.xxs, borderRadius: radius.xs, borderCurve: 'continuous' },
   plainFill: { alignSelf: 'stretch', justifyContent: 'center' },
   dot: { width: space.xs, height: space.xs, borderRadius: radius.pill },
   notice: { flex: 1, alignItems: 'center', justifyContent: 'center' },

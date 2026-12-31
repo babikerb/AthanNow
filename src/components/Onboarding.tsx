@@ -174,6 +174,10 @@ export function Onboarding() {
   const [drifted, setDrifted] = useState(false);
   const [now] = useState(() => new Date());
   const [dial, setDial] = useState<CompassStatus | null>(null);
+  // Each step's words as they really laid out (the copy can wrap to a line more than the type sizes
+  // promise): the layout makes room for the taller of the two, so nothing sits on the words.
+  const [wordsSeen, setWordsSeen] = useState<Partial<Record<Step, number>>>({});
+  const noteWords = (s: Step, h: number) => setWordsSeen((m) => (Math.abs((m[s] ?? 0) - h) < 1 ? m : { ...m, [s]: Math.ceil(h) }));
   const [facing, setFacing] = useState(false);
   // Bismillah or Close pressed: the button's glass dissolves as the layer fades.
   const [ending, setEnding] = useState(false);
@@ -399,8 +403,9 @@ export function Onboarding() {
   const chromeH = insets.top + TOUCH_TARGET;
   const contentTop = chromeH + (compact ? t.spacing.sm : t.spacing.xl);
   const hillsTop = height - footerH - hillsH;
-  const wordsBottom = contentTop + wordsH;
-  const openTop = wordsBottom + t.spacing.lg;
+  const wordsBottom = contentTop + Math.max(wordsH, wordsSeen.qibla ?? 0);
+  // The sun's band under the Qibla's words starts a clear gap below them.
+  const openTop = wordsBottom + t.spacing.xl;
   const groundTop = height - footerH - space.sm;
   // The open sky a step's sun or moon needs, with a little room for the clouds around it.
   const bodyRoom = (p: ScenePeriod) => 2 * (SCENES[p].body.r * sceneScale + space.sm) + space.lg;
@@ -409,12 +414,13 @@ export function Onboarding() {
   // A statement's words as they read: one line of headline and one under it (two each with large text).
   const statementLines = big ? 2 : 1;
   const statementWordsH = statementLines * (lineOf(headVariant) * Math.min(fontScale, SCALE.headline) + lineOf(lineVariant) * Math.min(fontScale, SCALE.body)) + headGap;
-  const statementH = (s: Step) => statementWordsH + (s === 'welcome' ? greetH : 0);
+  const statementH = (s: Step) => Math.max(statementWordsH + (s === 'welcome' ? greetH : 0), wordsSeen[s] ?? 0);
   // The group between the top bar and the button: the words, then (`groupGap` under them) the rows,
   // tiles or faces; the sun or moon's slot is kept `skyGap` clear of it.
   const groupTop = chromeH + t.spacing.sm;
   const buttonTop = height - footerH;
-  const groupGap = compact ? t.spacing.lg : t.spacing.xxl;
+  // Never less than xl between the words and what's under them, on any size.
+  const groupGap = compact ? t.spacing.xl : t.spacing.xxl;
   const skyGap = t.spacing.lg;
 
   const rowFs = Math.min(fontScale, SCALE.body);
@@ -431,18 +437,22 @@ export function Onboarding() {
   const faceRows = rowSizes(RECITERS.length, RECITER_COLS);
   const tileExtra = 3 * space.xs + nameH;
   // The line under the reciters' title is one line at the default text size (a name, or the hint).
-  const wordsHFor = (s: Step) => (s === 'reciter' && !big && fontScale <= 1 ? wordsH - (lineLines - 1) * lineOf(lineVariant) : wordsH);
+  const wordsHFor = (s: Step) => Math.max(s === 'reciter' && !big && fontScale <= 1 ? wordsH - (lineLines - 1) * lineOf(lineVariant) : wordsH, wordsSeen[s] ?? 0);
   const faceRoom = groundTop - groupTop - bodyRoom(STEP_SKY.reciter) - skyGap - wordsHFor('reciter') - groupGap;
   const face = faceSide({ room: faceRoom, rows: faceRows.length, rowGap: space.sm, extra: tileExtra, colW, inset: 2 * space.xs, min: FACE_MIN, max: FACE_MAX });
   const faceRowH = face + tileExtra;
   const nameRows = rowsOf(RECITERS.length, 2);
   const galleryH = faces ? faceRows.length * faceRowH + (faceRows.length - 1) * space.sm : nameRows * TOUCH_TARGET + (nameRows - 1) * space.xs;
-  const previewH = notificationPreviewHeight(rowFs);
-  const objectH = (s: Step) =>
-    s === 'asr' ? asrH : s === 'sound' ? 3 * rowH + 2 * space.xs : s === 'athan' ? previewH : s === 'reciter' ? galleryH : 0;
-  // The setting sun sits on the skyline: the notification preview stands clear above it.
+  // The notification preview: both banners where they fit between the words and the setting sun, the
+  // athan's alone where they don't (never over the words).
   const maghribBody = SCENES.maghrib.body;
   const maghribClear = (340 - HILLS_UNITS - (maghribBody.y - maghribBody.r)) * sceneScale;
+  const athanRoom = hillsTop - maghribClear - space.md - groupTop;
+  const bannerCount: 1 | 2 = wordsHFor('athan') + groupGap + notificationPreviewHeight(rowFs, 2) <= athanRoom ? 2 : 1;
+  const previewH = notificationPreviewHeight(rowFs, bannerCount);
+  const objectH = (s: Step) =>
+    s === 'asr' ? asrH : s === 'sound' ? 3 * rowH + 2 * space.xs : s === 'athan' ? previewH : s === 'reciter' ? galleryH : 0;
+  // The setting sun sits on the skyline: the notification preview stands clear above it (maghribClear).
   // Every step but the Qibla is one group (see composeGroup). A choice: the words and its rows, tiles
   // or faces, a little above the middle, ending above the hills where they fit (over them only with
   // large text or a short phone). The notification preview stands clear above the setting sun on the skyline,
@@ -777,13 +787,16 @@ export function Onboarding() {
         off: "They're off for now. You can turn them on in Settings.",
       };
       line = notif === 'denied' ? 'off' : notif === 'granted' ? 'on' : 'ask';
-      // What they'll get, as two lock screen banners: the next prayer's athan and a Quran goal reminder.
+      // What they'll get, as lock screen banners: the next prayer's athan and the ayah of the day, at
+      // the time it comes (half an hour after Fajr, as the notifications schedule it).
       const upcoming = (times?.listRows ?? []).filter((r) => r.id !== 'sunrise');
       const nextPrayer = upcoming.find((r) => r.time.getTime() > now.getTime()) ?? upcoming[0];
+      const fajrAt = rowTime('fajr');
       object = (
         <NotificationPreview
           prayer={nextPrayer?.label ?? 'Asr'}
-          goalAt={settings.use24Hour ? '21:00' : '9:00 PM'}
+          ayahAt={fajrAt ? clock(new Date(fajrAt.getTime() + AYAH_AFTER_FAJR_MS)) : settings.use24Hour ? '06:00' : '6:00 AM'}
+          count={bannerCount}
           tone={tone}
           veil={veil}
           fs={rowFs}
@@ -1065,7 +1078,9 @@ export function Onboarding() {
       </View>
 
       {/* The step's words: alone under the sky on a statement, at the head of the group otherwise. */}
-      <View style={[styles.content, { top: wordsTop }, { paddingHorizontal: gutter }]}>{words}</View>
+      <View style={[styles.content, { top: wordsTop }, { paddingHorizontal: gutter }]} onLayout={(e) => noteWords(step, e.nativeEvent.layout.height)}>
+        {words}
+      </View>
 
       {/* Rows, tiles, faces and the notification preview, at the foot of the group. */}
       {object ? (
@@ -1097,6 +1112,9 @@ export function Onboarding() {
     </Animated.View>
   );
 }
+
+// The ayah of the day comes this long after Fajr (see rescheduleNotifications in utils/notifications).
+const AYAH_AFTER_FAJR_MS = 30 * 60_000;
 
 // Below this the compass draws its lighter dial (the JavaScript one drops its fine ticks).
 const QIBLA_COMPACT_BELOW = space.giant * 3;

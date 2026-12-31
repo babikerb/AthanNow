@@ -107,10 +107,10 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, window
           </View>
         ))}
       {showSky && zone && openSky > 0.4 && (lead === 'isha' || lead === 'night') && <ShootingStar width={width} top={clearTop} bottom={zone.bottom} still={still} />}
-      {/* Rain and snow come down out of the clouds (behind them) through the open sky, and are gone
-          before the text under it. */}
+      {/* Rain and snow come down out of the clouds (behind them) all the way down the screen, behind
+          the words and the hills, fading out as they near the ground. */}
       {showSky && zone && weather && weather.fall !== 'none' && (
-        <Falling kind={weather.fall} level={weather.fallLevel} windEast={weather.windEast * Math.min(1, weather.wind / 8)} width={width} top={zone.top + (zone.bottom - zone.top) * 0.3} bottom={Math.max(zone.bottom, zone.top + (zone.bottom - zone.top) * 0.3 + FALL_MIN * s)} night={night} still={still} />
+        <Falling kind={weather.fall} level={weather.fallLevel} windEast={weather.windEast * Math.min(1, weather.wind / 8)} width={width} top={zone.top + (zone.bottom - zone.top) * 0.3} bottom={height} night={night} still={still} />
       )}
       {showSky && zone && clouds > 0 && cloudCount > 0 && (
         <View style={[StyleSheet.absoluteFill, { opacity: clouds }]}>
@@ -446,7 +446,7 @@ const MIST_CAPS: [number, number, number, number, boolean][] = [
 
 // Each drop or flake: where across it falls, how quick it is, where in its fall it starts, how near
 // (under a half: the far layer, small, faint and slow; over: the near one).
-const DROPS = Array.from({ length: 64 }, (_, i) => ({ x: ((i * 67) % 101) / 100, t: 0.8 + ((i * 37) % 11) / 25, d: ((i * 53) % 97) / 97, z: ((i * 29) % 13) / 12 }));
+const DROPS = Array.from({ length: 96 }, (_, i) => ({ x: ((i * 67) % 101) / 100, t: 0.82 + ((i * 37) % 11) / 28, d: ((i * 53) % 97) / 97, z: ((i * 29) % 13) / 12 }));
 /** Which drops are drawn as six-point flakes when it snows (the near ones among them). */
 const isFlake = (p: (typeof DROPS)[number]) => Math.round(p.x * 100) % 4 === 1;
 /** A simple six-point snowflake in a box of -1 to 1: three strokes through the middle, a V near each tip. */
@@ -465,31 +465,33 @@ function dropLook(rain: boolean, p: (typeof DROPS)[number], level: number) {
   const near = p.z >= 0.5;
   const z = near ? (p.z - 0.5) * 2 : p.z * 2;
   if (rain) {
-    // Heavier rain falls in longer, clearer streaks.
-    const len = (near ? 13 + 8 * z : 7 + 4 * z) * (0.8 + 0.45 * level);
-    return { len, wide: near ? 3 : 2, peak: near ? 0.62 + 0.3 * level : 0.45 + 0.25 * level, speed: (near ? 640 : 430) * p.t, flake: false };
+    // Light rain: fine short streaks taking about a second and a half to cross the screen (the far
+    // layer longer still), faint enough never to dim the words. Heavier rain: a little longer,
+    // clearer and quicker.
+    const len = (near ? 13 + 4 * z : 10 + 2 * z) * (0.9 + 0.15 * level);
+    const peak = near ? 0.32 + 0.13 * level : 0.2 + 0.1 * level;
+    return { len, wide: near ? 1.5 : 1, peak, speed: (near ? 480 : 290) * (1 + 0.3 * level) * p.t, flake: false };
   }
   // Snow: small far flakes drifting slowly, bigger near ones quicker.
   const size = near ? 3.8 + 1.2 * z : 2 + 0.6 * z;
   // A few of the near ones are six-point flakes, the rest dots.
   const flake = near && isFlake(p);
-  return { len: flake ? size * 2.6 : size, wide: flake ? size * 2.6 : size, peak: near ? 0.85 : 0.5, speed: (near ? 34 : 18) * p.t, flake };
+  return { len: flake ? size * 2.6 : size, wide: flake ? size * 2.6 : size, peak: near ? 0.85 : 0.5, speed: (near ? 46 : 28) * p.t, flake };
 }
-
-/** However short the open sky, rain and snow fall at least this far (scene units) before they're gone. */
-const FALL_MIN = 120;
 
 /**
  * Rain (fine streaks, all slanting the way the wind blows, a far faint layer behind a near clearer
  * one) or snow (soft flakes of two sizes), as hard as it's coming down, falling out of the clouds at
- * `top` and gone by `bottom`. Held still, they stay where they are in their fall.
+ * `top` down the whole screen to `bottom`, fading near the ground. Each drop loops on its own (native
+ * driver) at its own speed and offset, so it never falls as one sheet. Held still (Reduce Motion), they
+ * stay where they are in their fall, fainter.
  */
 function Falling({ kind, level, windEast, width, top, bottom, night, still }: { kind: 'rain' | 'snow'; level: number; windEast: number; width: number; top: number; bottom: number; night: boolean; still: boolean }) {
   const span = bottom - top;
   if (span < 40) return null;
-  const count = Math.min(DROPS.length, Math.round(kind === 'rain' ? 14 + 50 * level : 12 + 36 * level));
+  const count = Math.min(DROPS.length, Math.round(kind === 'rain' ? 40 + 56 * level : 18 + 40 * level));
   // A slant even in still air, so rain never reads as straight lines; with the wind, its way.
-  const slant = Math.abs(windEast) < 0.15 ? 0.14 : Math.max(-0.42, Math.min(0.42, windEast * 0.42));
+  const slant = Math.abs(windEast) < 0.15 ? 0.1 : Math.max(-0.26, Math.min(0.26, windEast * 0.26));
   const tones = WEATHER.rain[night ? 'night' : 'day'];
   return (
     <>
@@ -525,14 +527,15 @@ function Drop({ kind, p, level, color, slant, windEast, width, top, span, still 
     <Animated.View
       style={{
         position: 'absolute',
-        left: p.x * (width + 40) - 20 - dx * 0.5,
+        // Spread so the whole width is covered however far the wind carries it.
+        left: p.x * (width + 40 + Math.abs(dx)) - 20 - Math.max(dx, 0),
         top: top - look.len,
         width: look.wide,
         height: look.len,
         borderRadius: radius.pill,
         backgroundColor: look.flake ? undefined : color,
-        // In out of the clouds, and gone over the lower part of the open sky.
-        opacity: v.interpolate({ inputRange: [0, 0.12, 0.6, 1], outputRange: [0, look.peak, look.peak, 0] }),
+        // In out of the clouds, and gently gone as it nears the hills. Held still, fainter.
+        opacity: v.interpolate({ inputRange: [0, 0.06, 0.72, 1], outputRange: [0, 1, 1, 0].map((o) => o * look.peak * (still ? 0.7 : 1)) }),
         transform: [
           { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, span] }) },
           { translateX: v.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: [0, dx * 0.25 + sway, dx * 0.5, dx * 0.75 - sway, dx] }) },
