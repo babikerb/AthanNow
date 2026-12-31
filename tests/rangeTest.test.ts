@@ -1,14 +1,15 @@
 /**
  * The range test's opening words and skip: what a round gives never runs into the next ayah, a short
- * ayah is given whole, skip writes the rest of the round in by itself before it moves on, nothing in
- * the test plays audio, and every state a round can be in has a way out.
+ * ayah is given whole and word by word, skip writes the rest of the round in with the sheikh (or by
+ * itself) before it moves on, the voice and the microphone never overlap, a stalled voice falls back
+ * to the silent reveal, the eye shows one word a tap, and every state a round can be in has a way out.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { givenCount, givenWords, HINT, isShortAyah, revealDone, revealed, roundPhase, roundStep, skipAction, startReveal, stepReveal, type RoundEvent, type RoundPhase } from '../src/quran/rangeTest';
+import { afterVoice, givenCount, givenWords, HINT, isShortAyah, revealDone, revealed, revealTo, roundPhase, roundStep, skipAction, startReveal, stepOpening, stepReveal, VOICE_WATCHDOG_MS, type RoundEvent, type RoundPhase } from '../src/quran/rangeTest';
 import { openingOf, passageOf, WHOLE_AYAH } from '../src/recitation/testSpans';
 import type { SurahAudio } from '../src/recitation/surahAudio';
 
@@ -140,20 +141,75 @@ test('a round with nothing left to write in is done at once', () => {
   assert.ok(revealDone(startReveal([], [])));
 });
 
-test('the test plays no audio: no player, no audio mode, no voice', () => {
-  const src = readFileSync(join(process.cwd(), 'src/components/quran/RangeTestSession.tsx'), 'utf8');
-  for (const banned of ['expo-audio', 'createAudioPlayer', 'useAudioPlayer', 'setAudioModeAsync', 'testVoice', 'createTestVoice', 'micCue']) {
-    assert.ok(!src.includes(banned), `the session uses ${banned}`);
+const read = (f: string) => readFileSync(join(process.cwd(), f), 'utf8');
+
+test('the voice and the microphone never overlap, and nothing changes the audio session from JS', () => {
+  const session = read('src/components/quran/RangeTestSession.tsx');
+  const voice = read('src/recitation/testVoice.ts');
+  // No player or audio mode of the session's own, and no reader player for "Listen".
+  for (const banned of ['expo-audio', 'createAudioPlayer', 'useAudioPlayer', 'setAudioModeAsync', 'playSurah(']) {
+    assert.ok(!session.includes(banned), `the session uses ${banned}`);
   }
-  // The reciter plays in one place only: "Listen" on the results, after the microphone has stopped.
-  const plays = src.split('playSurah(').length - 1;
-  assert.equal(plays, 1);
-  const listen = src.slice(src.indexOf('const listen = useCallback'), src.indexOf('playSurah('));
-  assert.ok(listen.includes('follow.stop()') && listen.includes('follow.settled()'), 'plays before the microphone has stopped');
+  // The voice: one player for the test, never the audio mode, the microphone stopped before it plays.
+  assert.equal(voice.split('createAudioPlayer(').length - 1, 1, 'one player for the test');
+  assert.ok(!voice.includes('setAudioModeAsync('), 'the voice sets the audio mode');
+  assert.ok(voice.indexOf('await within(quiet()') > 0 && voice.indexOf('await within(quiet()') < voice.indexOf('p.play()'), 'plays before the microphone has stopped');
+  assert.ok(session.includes('quiet: () => followNow.current.stop()'));
+  // The session held natively for the whole test, let go of as it closes.
+  assert.ok(session.includes('holdAudioSession(true)') && session.includes('holdAudioSession(false)'));
+  // The voice paused before the microphone starts.
+  const begin = session.indexOf('void follow.begin(');
+  assert.ok(begin > 0 && session.lastIndexOf('voice.stop();', begin) > session.lastIndexOf('useEffect(', begin), 'the microphone starts with the voice playing');
+});
+
+test('the eye shows one word a tap, never an ayah', () => {
+  const session = read('src/components/quran/RangeTestSession.tsx');
+  assert.ok(session.includes("follow.peek('word', hintEnd)"));
+  assert.ok(!session.includes("peek('ayah'") && !session.includes("what = 'ayah'"), 'the eye shows a whole ayah');
+  const eye = session.slice(session.indexOf('label="Peek at the next word"') - 300, session.indexOf('label="Peek at the next word"'));
+  assert.ok(!eye.includes('onLongPress'), 'holding the eye shows more');
+});
+
+test('the opening comes a word at a time, all at once with Reduce Motion', () => {
+  let n = 0;
+  const steps: number[] = [];
+  while (n < 5) steps.push((n = stepOpening(n, 5, false)));
+  assert.deepEqual(steps, [1, 2, 3, 4, 5]);
+  assert.equal(stepOpening(5, 5, false), 5, 'never past the opening');
+  assert.equal(stepOpening(0, 3, true), 3);
+});
+
+test('a stalled voice falls back to the silent reveal; stopped, nothing follows it', () => {
+  assert.equal(VOICE_WATCHDOG_MS, 3000);
+  assert.equal(afterVoice('done'), 'all');
+  assert.equal(afterVoice('failed'), 'silent');
+  assert.equal(afterVoice('stopped'), 'none');
+  // The watchdog giving up leaves the round where it is: its words go on without the voice.
+  assert.equal(roundStep('revealing', 'stalled'), 'revealing');
+  assert.equal(roundStep('leading', 'stalled'), 'leading');
+  // Halfway through with the voice, the silent reveal goes on from there to the end.
+  const shown = BURUJ.map((w, k) => w.end || k <= 1);
+  let r = revealTo(startReveal(BURUJ, shown), BURUJ, 4, 2);
+  assert.equal(r.n, 2);
+  let steps = 0;
+  while (!revealDone(r)) {
+    r = stepReveal(r, false);
+    assert.ok(++steps <= BURUJ.length, 'the reveal never ends');
+  }
+  assert.equal(steps, 4);
+});
+
+test('the voice writes the words in as it says them, never back', () => {
+  const r0 = startReveal(BURUJ, BURUJ.map((w) => w.end));
+  const r1 = revealTo(r0, BURUJ, 3, 2);
+  assert.deepEqual(r1.order.slice(0, r1.n).map((k) => `${BURUJ[k].ayah}:${BURUJ[k].pos}`), ['3:1', '3:2']);
+  assert.equal(revealTo(r1, BURUJ, 3, 1), r1, 'stepped back');
+  // An ayah without word timing comes whole.
+  assert.equal(revealTo(r1, BURUJ, 4, WHOLE_AYAH).n, 5);
 });
 
 const PHASES: RoundPhase[] = ['loading', 'counting', 'leading', 'listening', 'revealing', 'showing', 'stuck'];
-const EVENTS: RoundEvent[] = ['skip', 'loaded', 'failedToLoad', 'retry', 'counted', 'ledIn', 'recited', 'revealed', 'rested'];
+const EVENTS: RoundEvent[] = ['skip', 'loaded', 'failedToLoad', 'retry', 'counted', 'ledIn', 'recited', 'revealed', 'stalled', 'rested'];
 
 test('every state a round is in has a way on', () => {
   for (const start of PHASES) {
@@ -175,12 +231,15 @@ test('every state a round is in has a way on', () => {
   }
 });
 
-test('skip twice always moves on, whatever the round is doing', () => {
+test('skip twice always moves on, whatever the round is doing, the voice stalled or not', () => {
   for (const p of PHASES) {
     if (skipAction(p) === 'none') continue;
     const once = roundStep(p, 'skip');
     const twice = once === 'next' ? 'next' : roundStep(once, 'skip');
     assert.equal(twice, 'next', `${p}: skip twice left it ${twice}`);
+    // The voice giving up between the taps changes nothing.
+    const stalled = once === 'next' ? 'next' : roundStep(roundStep(once, 'stalled') as RoundPhase, 'skip');
+    assert.equal(stalled, 'next', `${p}: skip, stall, skip left it ${stalled}`);
   }
 });
 

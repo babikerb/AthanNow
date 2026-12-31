@@ -13,7 +13,7 @@ export type Body =
 export interface ScenePalette {
   /** Top to horizon. */
   sky: string[];
-  /** Far, mid, near. Empty for Maghrib, where the sun sits straight behind the skyline. */
+  /** Far, mid, near: darker toward the front (the front hill is the app's ink). */
   ridges: [string, string, string] | [];
   body: Body;
   stars: number;
@@ -48,81 +48,81 @@ export const SKY_TONES_STRONG: Record<SkyTone, (typeof SKY_TONES)['light']> = {
 // Coordinates are in the scene's 390 x 340 viewBox.
 export const SCENES: Record<ScenePeriod, ScenePalette> = {
   fajr: {
-    sky: ['#1B1830', '#2C2747', '#4A3B5E', '#6B4A63'],
-    ridges: ['#3A3352', '#2B2540', '#211B30'],
-    body: { kind: 'crescent', x: 300, y: 96, r: 11, color: '#E7E3F8', waning: true },
+    sky: ['#142350', '#2E356B', '#81618A', '#B57F92'],
+    ridges: ['#463F7E', '#353466', '#262852'],
+    body: { kind: 'crescent', x: 300, y: 96, r: 11, color: '#FAE9C2', waning: true },
     stars: 12,
     starOpacity: 0.45,
     clouds: false,
     plane: false,
     statusBar: 'light',
-    full: { sky: [['#121430', 0], ['#1B1E44', 0.3], ['#272858', 0.55], ['#3A3367', 0.74], ['#5A4472', 0.86], ['#86607C', 0.95], ['#A8787F', 1]], tone: 'light' },
+    full: { sky: [['#0E1A3E', 0], ['#142350', 0.3], ['#1E2C5E', 0.55], ['#2E356B', 0.74], ['#4C4479', 0.86], ['#81618A', 0.95], ['#B57F92', 1]], tone: 'light' },
   },
   sunrise: {
-    sky: ['#2E3352', '#5A5872', '#B88A86', '#E2A884'],
-    ridges: ['#8C7488', '#5B4C66', '#33293F'],
-    body: { kind: 'sun', x: 112, y: 214, r: 28, color: '#F6D7A8' },
+    sky: ['#3F3F86', '#58498F', '#E29A97', '#F8BC8C'],
+    ridges: ['#94689E', '#64508F', '#463F80'],
+    body: { kind: 'sun', x: 112, y: 214, r: 28, color: '#F8AD86' },
     stars: 0,
     starOpacity: 0,
     clouds: true,
     plane: false,
     statusBar: 'light',
-    full: { sky: [['#1D2446', 0], ['#283057', 0.3], ['#353A65', 0.55], ['#454370', 0.72], ['#6A5479', 0.85], ['#B97B7A', 0.93], ['#EDB383', 1]], tone: 'light' },
+    full: { sky: [['#3A3D86', 0], ['#42428B', 0.3], ['#48428A', 0.55], ['#594383', 0.72], ['#6B4373', 0.8], ['#BD6F8C', 0.88], ['#EE9F92', 0.95], ['#F9C08C', 1]], tone: 'light' },
   },
   dhuhr: {
-    sky: ['#6A8AA1', '#8FA9B9', '#B5C4CB'],
-    ridges: ['#8AA0B0', '#627C90', '#3C4C61'],
-    body: { kind: 'sun', x: 92, y: 78, r: 16, color: '#FFF4DC' },
+    sky: ['#2753A1', '#2B57A5', '#8FB0E2'],
+    ridges: ['#557DBC', '#355796', '#233F77'],
+    body: { kind: 'sun', x: 92, y: 78, r: 16, color: '#F9E6BE' },
     stars: 0,
     starOpacity: 0,
     clouds: true,
     plane: false,
     statusBar: 'light',
-    full: { sky: [['#7BA3C6', 0], ['#8AAFCD', 0.3], ['#9DBBD5', 0.55], ['#B6CCDD', 0.78], ['#C9D8E2', 0.92], ['#D6E0E5', 1]], tone: 'dark' },
+    full: { sky: [['#24509E', 0], ['#2753A1', 0.3], ['#27529E', 0.55], ['#284F99', 0.8], ['#5A82C5', 0.88], ['#8FB0E2', 0.95], ['#B3CCEE', 1]], tone: 'light' },
   },
   asr: {
-    sky: ['#6F93B3', '#A3BDD3', '#E2D6C0'],
-    ridges: ['#8FA3B5', '#65798E', '#3E4C60'],
-    body: { kind: 'sun', x: 304, y: 128, r: 20, color: '#F3D9A6' },
+    sky: ['#244C93', '#2A529A', '#EDB777'],
+    ridges: ['#C99C74', '#7C6383', '#47426F'],
+    body: { kind: 'sun', x: 304, y: 128, r: 20, color: '#FCB85A' },
     stars: 0,
     starOpacity: 0,
     clouds: true,
     plane: false,
     statusBar: 'light',
-    full: { sky: [['#80A5C6', 0], ['#90B1CE', 0.3], ['#A4BED5', 0.55], ['#BDCCD8', 0.76], ['#D4D6D2', 0.9], ['#E4D7C2', 1]], tone: 'dark' },
+    full: { sky: [['#1F468C', 0], ['#23498F', 0.3], ['#2B4B8B', 0.5], ['#3F4C7E', 0.65], ['#5A5074', 0.8], ['#C29470', 0.84], ['#E9B877', 0.9], ['#F6D096', 1]], tone: 'light' },
   },
   maghrib: {
-    sky: ['#3B2E4F', '#8A5A6A', '#D98C6A', '#E9A27A'],
-    ridges: ['#8A6A78', '#5E4862', '#3A2D45'],
-    body: { kind: 'sun', x: 282, y: 238, r: 46, color: '#F7D9B0' },
+    sky: ['#3A2761', '#7C3B6B', '#EA856F', '#FBB070'],
+    ridges: ['#B36280', '#77477D', '#563973'],
+    body: { kind: 'sun', x: 282, y: 238, r: 46, color: '#F8885A' },
     stars: 5,
     starOpacity: 0.3,
     clouds: false,
     plane: false,
     statusBar: 'light',
-    full: { sky: [['#231C3E', 0], ['#32254F', 0.28], ['#45305C', 0.5], ['#5E3A63', 0.68], ['#7E4666', 0.8], ['#A85868', 0.88], ['#D27A6C', 0.95], ['#EC9C74', 1]], tone: 'light' },
+    full: { sky: [['#2C2156', 0], ['#3A2761', 0.28], ['#4D2D68', 0.5], ['#6C3462', 0.68], ['#823A58', 0.8], ['#C55B66', 0.88], ['#EE8A68', 0.95], ['#FBB070', 1]], tone: 'light' },
   },
   isha: {
-    sky: ['#1A1530', '#2A2148', '#3E2D63'],
-    ridges: ['#2A2340', '#221C35', '#1E1829'],
-    body: { kind: 'crescent', x: 306, y: 78, r: 18, color: '#EDE6F8' },
+    sky: ['#14285B', '#203C7B', '#33559E'],
+    ridges: ['#25417F', '#1A316A', '#132451'],
+    body: { kind: 'crescent', x: 306, y: 78, r: 18, color: '#FAE9C2' },
     stars: 18,
-    starOpacity: 0.7,
+    starOpacity: 0.85,
     clouds: false,
     plane: false,
     statusBar: 'light',
-    full: { sky: [['#100F26', 0], ['#171535', 0.35], ['#211C45', 0.65], ['#2E2554', 0.88], ['#392D5F', 1]], tone: 'light' },
+    full: { sky: [['#112050', 0], ['#14285B', 0.3], ['#19316A', 0.6], ['#203C7B', 0.8], ['#2A4A8F', 0.92], ['#33559E', 1]], tone: 'light' },
   },
   night: {
-    sky: ['#141022', '#1E1832', '#2C2444'],
-    ridges: ['#251F38', '#211B31', '#1D1729'],
-    body: { kind: 'crescent', x: 84, y: 66, r: 15, color: '#E4DDF0' },
+    sky: ['#0F1F4C', '#15295C', '#1C3570'],
+    ridges: ['#1E3874', '#152B60', '#0F1E49'],
+    body: { kind: 'crescent', x: 84, y: 66, r: 15, color: '#FAE9C2' },
     stars: 28,
-    starOpacity: 0.75,
+    starOpacity: 0.9,
     clouds: false,
     plane: false,
     statusBar: 'light',
-    full: { sky: [['#0A0A18', 0], ['#100F22', 0.4], ['#18152F', 0.75], ['#211C3B', 1]], tone: 'light' },
+    full: { sky: [['#0B173F', 0], ['#0F1F4C', 0.4], ['#15295C', 0.75], ['#1C3570', 1]], tone: 'light' },
   },
 };
 
@@ -133,15 +133,74 @@ export const SCENES: Record<ScenePeriod, ScenePalette> = {
 export const WEATHER = {
   /** Sunlit cloud tops. */
   cloudLight: '#FFFFFF',
-  /** What heavy skies pull every cloud toward: a grey deck. */
+  /** What heavy skies pull every cloud toward by day: a grey deck. */
   cloudShade: '#5B6478',
-  /** Fog lying over the hills: pale by day, dim at night. */
-  fog: { day: '#E4E7EC', night: '#4A4D63' },
-  /** Rain: darker streaks against a pale day sky, pale ones against the dark. */
-  rain: { day: '#5D6B80', night: '#C9D2E2' },
+  /** And by night: slate navy, never a grey-brown. */
+  cloudShadeNight: '#34497A',
+  /** Fog: long flat bands in two tones (laid at FOG_ALPHA), pale by day, slate at night. */
+  fog: { day: '#E4E7EC', night: '#8A9CCB' },
+  /** Rain: short slanted streaks in two tones, the near and the far; darker than a pale day sky, paler than the dark. */
+  rain: { day: { near: '#5D6F8E', far: '#7F8FA8' }, night: { near: '#5E80CA', far: '#4766AD' } },
+  /** Snow: dots, and a few six-point flakes. */
   snow: '#FFFFFF',
-  star: '#FFFFFF',
+  snowDot: '#DCE2F6',
+  /** Stars: four-point sparkles in cream and gold, and pale dots. */
+  star: '#F8E5BF',
+  starGold: '#F9D8A7',
+  starDot: '#C9CCE4',
 };
+
+/** How solid fog's two tones are: the long faint bands, and the brighter ones laid over them. */
+export const FOG_ALPHA = { low: 0.24, high: 0.42 };
+
+/** How much of the sky's colour heavy cloud drains (SkyIllustration) by day and by night: night keeps its navy. */
+export const OVERCAST_DRAIN = { day: 1, night: 0.3 };
+
+/** Periods drawn as night (night tones for clouds, rain and fog). */
+export const NIGHT_PERIODS: ScenePeriod[] = ['isha', 'night', 'fajr'];
+
+/**
+ * The sun for each sky (as the design's panels): its disc, and two flat halo rings in `halo` round
+ * it, the inner one (out to HALO.inner radii) as solid as `inner`, the outer (to HALO.outer) as `outer`.
+ * Dawn peach, midday pale cream with pale grey-white rings, afternoon golden orange, sunset deep coral
+ * with violet-rose rings. Skies with no sun keep the one nearest them, so a fade never swaps it.
+ */
+export const SUNS: Record<ScenePeriod, { disc: string; halo: string; inner: number; outer: number }> = {
+  night: { disc: '#F8AD86', halo: '#F2A08E', inner: 0.5, outer: 0.24 },
+  fajr: { disc: '#F8AD86', halo: '#F2A08E', inner: 0.5, outer: 0.24 },
+  sunrise: { disc: '#F8AD86', halo: '#F2A08E', inner: 0.5, outer: 0.24 },
+  dhuhr: { disc: '#F9E6BE', halo: '#F1EEE6', inner: 0.6, outer: 0.24 },
+  asr: { disc: '#FCB85A', halo: '#FCB85A', inner: 0.56, outer: 0.22 },
+  maghrib: { disc: '#F8885A', halo: '#E0708A', inner: 0.4, outer: 0.2 },
+  isha: { disc: '#F8885A', halo: '#E0708A', inner: 0.4, outer: 0.2 },
+};
+/** The halo rings' outer radii, in sun radii. */
+export const HALO = { inner: 1.42, outer: 1.85 };
+
+/**
+ * The moon in three flat tones: the lit face, its craters, and the dark side, laid at `darkAlpha` so
+ * it is barely lighter than whatever sky is behind it.
+ */
+export const MOON = { lit: '#FAE9C2', crater: '#E6D6B8', dark: '#8FA6D8', darkAlpha: 0.18 };
+/** Craters on the fuller moons: centre and radius in moon radii (the face facing right as drawn). */
+export const CRATERS: [number, number, number][] = [
+  [-0.4, 0.16, 0.3],
+  [0.3, -0.42, 0.15],
+  [0.08, 0.56, 0.12],
+];
+
+/**
+ * The milky way: soft overlapping blobs along a band across the night sky, each laid flat at
+ * MILKY_ALPHA so where they overlap reads a tone lighter. Ellipses (cx, cy, rx, ry) in a frame where
+ * the band runs from 0 (lower left) to 1 (upper right) along x, and y is across it (band widths).
+ */
+export const MILKY_WAY: [number, number, number, number][] = [
+  [0.03, 0.00, 0.07, 0.36], [0.10, 0.16, 0.08, 0.52], [0.17, -0.04, 0.10, 0.44], [0.23, -0.15, 0.07, 0.36], [0.30, 0.08, 0.08, 0.52],
+  [0.37, 0.13, 0.10, 0.44], [0.43, -0.11, 0.07, 0.36], [0.50, -0.10, 0.08, 0.52], [0.57, 0.14, 0.10, 0.44], [0.63, 0.06, 0.07, 0.36],
+  [0.70, -0.15, 0.08, 0.52], [0.77, -0.02, 0.10, 0.44], [0.83, 0.16, 0.07, 0.36], [0.90, -0.02, 0.08, 0.52], [0.97, -0.16, 0.10, 0.44],
+  [0.10, 0.03, 0.09, 0.22], [0.30, -0.03, 0.09, 0.22], [0.50, 0.03, 0.09, 0.22], [0.70, -0.03, 0.09, 0.22], [0.90, 0.03, 0.09, 0.22],
+];
+export const MILKY = { color: '#8FA8E8', alpha: 0.075 };
 
 /**
  * Clouds in three flat tones for each sky (sampled from design/mockups/clouds2/reference.png): the lit
@@ -166,3 +225,12 @@ function seededStars(n: number) {
   return Array.from({ length: n }, () => ({ x: 8 + rnd() * 374, y: 56 + rnd() * 130, r: 0.6 + rnd() * 0.9, o: 0.5 + rnd() * 0.5 }));
 }
 export const STAR_FIELD = seededStars(28);
+
+/**
+ * What each star of the field is: 0 a dot, else a four-point sparkle of size 1 (small), 2 or 3 (the
+ * big few); and its half-size (pt on a 390 wide sky) for each. Sparkles are cream, every other one gold.
+ */
+export const STAR_KINDS = STAR_FIELD.map((_, i) => (i % 9 === 0 ? 3 : i % 9 === 4 ? 2 : i % 4 === 1 ? 1 : 0));
+export const SPARKLE_SIZE = [0, 3, 4.6, 6.6];
+/** A four-point sparkle, arms out to 1, sides drawn in to the middle. */
+export const SPARKLE_PATH = 'M0 -1 Q0.13 -0.13 1 0 Q0.13 0.13 0 1 Q-0.13 0.13 -1 0 Q-0.13 -0.13 0 -1 Z';

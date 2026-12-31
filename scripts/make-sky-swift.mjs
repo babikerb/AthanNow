@@ -54,11 +54,13 @@ const [DECK_W] = grab(life, /const DECK_W = ([\d.]+);/, 'DECK_W');
 // cloudLook: how overcast pulls the tones (toward the deck's grey, then out of colour).
 const [toShade, toGrey, litFlat, alphaOvercast] = grab(
   illustration,
-  /mix\(hex, WEATHER\.cloudShade, ([\d.]+) \* overcast\);\s+return mix\(toward, sameLightGrey\(toward\), ([\d.]+) \* overcast\);[\s\S]*?lit: mix\(heavy\(c\.lit\), body, ([\d.]+) \* overcast\), alpha: Math\.min\(1, c\.alpha \+ ([\d.]+) \* overcast\)/,
+  /mix\(hex, night \? WEATHER\.cloudShadeNight : WEATHER\.cloudShade, ([\d.]+) \* overcast\);\s+return mix\(toward, sameLightGrey\(toward\), \(night \? OVERCAST_DRAIN\.night : OVERCAST_DRAIN\.day\) \* ([\d.]+) \* overcast\);[\s\S]*?lit: mix\(heavy\(c\.lit\), body, ([\d.]+) \* overcast\), alpha: Math\.min\(1, c\.alpha \+ ([\d.]+) \* overcast\)/,
   'cloudLook',
 );
 const { CLOUDS } = mod;
-const { WEATHER } = mod;
+const { WEATHER, SUNS, HALO, MOON, CRATERS, MILKY_WAY, MILKY, STAR_KINDS, SPARKLE_SIZE, FOG_ALPHA, OVERCAST_DRAIN, NIGHT_PERIODS } = mod;
+const FOG_CAPS = constValue(life, 'FOG_CAPS');
+const [NEW_MOON] = grab(fs.readFileSync(path.join(root, 'src/components/sky/moon.ts'), 'utf8'), /export const NEW_MOON = ([\d.]+);/, 'NEW_MOON');
 // sameLightGrey from SkyIllustration.tsx, run here to give each sky its grey (cloud and fog drain it).
 const greySrc = illustration.match(/export function sameLightGrey[\s\S]*?\r?\n}\r?\n/)[0];
 const sameLightGrey = new Function(`${ts.transpileModule(greySrc.replace('export ', ''), { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText}; return sameLightGrey;`)();
@@ -146,10 +148,107 @@ extension Color {
 }
 
 let SKY_INK = ${hex(INK)}
-/// The real sun high and low (the midday and sunset suns), and the moon (Isha's).
-let SKY_SUN_HIGH = ${hex(SCENES.dhuhr.body.color)}
-let SKY_SUN_LOW = ${hex(SCENES.maghrib.body.color)}
-let SKY_MOON = ${hex(SCENES.isha.body.color)}
+
+/// The sun for each sky (palettes.ts SUNS): its disc and two flat halo rings in \`halo\`, the inner one
+/// (out to SKY_HALO_INNER radii) as solid as \`inner\`, the outer (to SKY_HALO_OUTER) as \`outer\`.
+private let SKY_SUNS: [String: (disc: SkyRGB, halo: SkyRGB, inner: Double, outer: Double)] = [
+${Object.entries(SUNS).map(([k, v]) => `  "${k}": (disc: ${rgbHex(v.disc)}, halo: ${rgbHex(v.halo)}, inner: ${n(v.inner)}, outer: ${n(v.outer)}),`).join('\n')}
+]
+let SKY_HALO_INNER: CGFloat = ${n(HALO.inner)}
+let SKY_HALO_OUTER: CGFloat = ${n(HALO.outer)}
+
+/// The sun's look for this sky, part-way to the next one's through a fade (SkyIllustration.tsx sunLook).
+struct SkySunLook {
+  let disc: Color
+  let halo: Color
+  let inner: Double
+  let outer: Double
+}
+func sunLook(_ period: String, _ fade: SkyFade?) -> SkySunLook {
+  let a = SKY_SUNS[period] ?? SKY_SUNS["dhuhr"]!
+  let b = fade.flatMap { SKY_SUNS[$0.to] } ?? a
+  let k = fade?.k ?? 0
+  return SkySunLook(disc: a.disc.mix(b.disc, k).color, halo: a.halo.mix(b.halo, k).color, inner: a.inner + (b.inner - a.inner) * k, outer: a.outer + (b.outer - a.outer) * k)
+}
+
+/// The sun: a flat disc in two flat halo rings.
+struct SkySun: View {
+  let x: CGFloat
+  let y: CGFloat
+  let r: CGFloat
+  let look: SkySunLook
+  var t: CGAffineTransform = .identity
+
+  var body: some View {
+    let R = r * SKY_HALO_OUTER
+    let ri = r * SKY_HALO_INNER
+    func disc(_ q: CGFloat) -> Path { Path(ellipseIn: CGRect(x: x - q, y: y - q, width: q * 2, height: q * 2)) }
+    var outerRing = disc(R)
+    outerRing.addPath(disc(ri))
+    var innerRing = disc(ri)
+    innerRing.addPath(disc(r * 0.9))
+    return ZStack {
+      outerRing.applying(t).fill(look.halo, style: FillStyle(eoFill: true)).opacity(look.outer)
+      innerRing.applying(t).fill(look.halo, style: FillStyle(eoFill: true)).opacity(look.inner)
+      disc(r).applying(t).fill(look.disc)
+    }
+  }
+}
+
+/// The moon in three flat tones (palettes.ts MOON): the dark side barely lighter than the sky, the lit face, and its craters.
+let SKY_MOON = ${hex(MOON.lit)}
+let SKY_MOON_CRATER = ${hex(MOON.crater)}
+let SKY_MOON_DARK = ${hex(MOON.dark)}
+let SKY_MOON_DARK_ALPHA: Double = ${n(MOON.darkAlpha)}
+/// Under this lit fraction the moon is new: only its dark side shows.
+let SKY_NEW_MOON: Double = ${n(NEW_MOON)}
+/// Craters on the fuller moons: centre and radius in moon radii.
+private let SKY_CRATERS: [(CGFloat, CGFloat, CGFloat)] = [${CRATERS.map(([x, y, r]) => `(${n(x)}, ${n(y)}, ${n(r)})`).join(', ')}]
+
+/// The milky way (palettes.ts MILKY_WAY): ellipses (cx, cy, rx, ry) along a band 0 to 1 long and 1 wide.
+private let SKY_MILKY_WAY: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
+${MILKY_WAY.map(([a, b, c, d]) => `  (${n(a)}, ${n(b)}, ${n(c)}, ${n(d)}),`).join('\n')}
+]
+let SKY_MILKY = ${hex(MILKY.color)}
+let SKY_MILKY_ALPHA: Double = ${n(MILKY.alpha)}
+
+/// Each star of the field: 0 a dot, else a sparkle of that size (SPARKLE_SIZE, on a 390 wide sky).
+private let SKY_STAR_KINDS: [Int] = [${STAR_KINDS.join(', ')}]
+private let SKY_SPARKLE_SIZE: [CGFloat] = [${SPARKLE_SIZE.map(n).join(', ')}]
+
+/// A four-point sparkle at (x, y), arms out to \`size\` (palettes.ts SPARKLE_PATH).
+func sparklePath(_ x: CGFloat, _ y: CGFloat, _ size: CGFloat) -> Path {
+  var p = Path()
+  let c: CGFloat = 0.13 * size
+  p.move(to: CGPoint(x: x, y: y - size))
+  p.addQuadCurve(to: CGPoint(x: x + size, y: y), control: CGPoint(x: x + c, y: y - c))
+  p.addQuadCurve(to: CGPoint(x: x, y: y + size), control: CGPoint(x: x + c, y: y + c))
+  p.addQuadCurve(to: CGPoint(x: x - size, y: y), control: CGPoint(x: x - c, y: y + c))
+  p.addQuadCurve(to: CGPoint(x: x, y: y - size), control: CGPoint(x: x - c, y: y - c))
+  p.closeSubpath()
+  return p
+}
+
+/// One star of the field: a dot of radius \`r\`, or its sparkle at \`scale\` (pt a scene unit), in its colour.
+func starShape(_ i: Int, _ x: CGFloat, _ y: CGFloat, r: CGFloat, scale: CGFloat) -> (Path, Color) {
+  let kind = i < SKY_STAR_KINDS.count ? SKY_STAR_KINDS[i] : 0
+  if kind == 0 { return (Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), SKY_STAR_DOT) }
+  return (sparklePath(x, y, SKY_SPARKLE_SIZE[kind] * scale), i % 2 == 1 ? SKY_STAR_GOLD : SKY_STAR)
+}
+
+/// How much the milky way shows for a sky this starry (SkyIllustration.tsx milkyLevel).
+func milkyLevel(_ starOpacity: Double) -> Double { smooth(0.5, 0.72, starOpacity) }
+
+/// Periods drawn as night (palettes.ts NIGHT_PERIODS): night tones, and heavy cloud drains the sky less.
+let SKY_NIGHT_PERIODS: Set<String> = [${NIGHT_PERIODS.map((p) => `"${p}"`).join(', ')}]
+private func drainOf(_ p: String) -> Double { SKY_NIGHT_PERIODS.contains(p) ? ${n(OVERCAST_DRAIN.night)} : ${n(OVERCAST_DRAIN.day)} }
+/// How much of the sky's colour cloud and fog drain (SkyIllustration.tsx skyDrain): by night it stays navy.
+func skyDrain(_ period: String, _ fade: SkyFade?, _ wx: SkyWeather?) -> Double {
+  guard let wx else { return 0 }
+  let grey = min(0.7, smooth(0.45, 1, wx.cloud) * 0.6 + wx.fog * 0.35)
+  guard let fade else { return grey * drainOf(period) }
+  return grey * (drainOf(period) + (drainOf(fade.to) - drainOf(period)) * fade.k)
+}
 
 enum SkyBody {
   case sun(x: CGFloat, y: CGFloat, r: CGFloat, color: Color)
@@ -223,7 +322,7 @@ func moonPhase(_ date: Date) -> (fraction: Double, litRight: Bool) {
   terms += 0.214 * sin(2 * N)
   terms += 0.11 * sin(D)
   let i = Double.pi - D - rad * terms
-  return (max(0.05, (1 + cos(i)) / 2), sin(i) > 0)
+  return (((1 + cos(i)) / 2 * 50).rounded() / 50, sin(i) > 0)
 }
 
 private let STAR_FIELD: [(CGFloat, CGFloat, CGFloat, Double)] = [
@@ -332,21 +431,21 @@ func skyStage(_ date: Date, lat: Double, lon: Double, afterAsr: Bool, toAsr: Sky
   if rising {
     if alt < -18 { return ("night", nil) }
     if alt < -12 { return across("night", "fajr", alt, -18, -12) }
-    if alt < -4 { return ("fajr", nil) }
-    if alt < 0 { return across("fajr", "sunrise", alt, -4, 0) }
-    if alt < 6 { return ("sunrise", nil) }
-    if alt < 12 { return across("sunrise", "dhuhr", alt, 6, 12) }
+    if alt < -6 { return ("fajr", nil) }
+    if alt < 1 { return across("fajr", "sunrise", alt, -6, 1) }
+    if alt < 4 { return ("sunrise", nil) }
+    if alt < 14 { return across("sunrise", "dhuhr", alt, 4, 14) }
     return ("dhuhr", nil)
   }
   let day = afterAsr ? "asr" : "dhuhr"
-  if alt > 10 { return (day, afterAsr ? nil : toAsr) }
-  if alt > 4 { return across(day, "maghrib", alt, 10, 4) }
-  if alt > -3 { return ("maghrib", nil) }
-  if alt > -10 { return across("maghrib", "isha", alt, -3, -10) }
+  if alt > 16 { return (day, afterAsr ? nil : toAsr) }
+  if alt > 3 { return across(day, "maghrib", alt, 16, 3) }
+  if alt > -2 { return ("maghrib", nil) }
+  if alt > -11 { return across("maghrib", "isha", alt, -2, -11) }
   return (beforeMidnight ? "isha" : "night", nil)
 }
 
-private func smooth(_ a: Double, _ b: Double, _ v: Double) -> Double {
+func smooth(_ a: Double, _ b: Double, _ v: Double) -> Double {
   let k = min(1, max(0, (v - a) / (b - a)))
   return k * k * (3 - 2 * k)
 }
@@ -418,12 +517,22 @@ struct SkyWeather: Codable {
 /// Sunlit cloud tops, the shade pulled in under a cloud, fog by day and night, rain, snow, stars (WEATHER).
 let SKY_CLOUD_LIGHT = ${rgbHex(WEATHER.cloudLight)}
 let SKY_CLOUD_SHADE = ${rgbHex(WEATHER.cloudShade)}
+let SKY_CLOUD_SHADE_NIGHT = ${rgbHex(WEATHER.cloudShadeNight)}
 let SKY_FOG_DAY = ${hex(WEATHER.fog.day)}
 let SKY_FOG_NIGHT = ${hex(WEATHER.fog.night)}
-let SKY_RAIN_DAY = ${hex(WEATHER.rain.day)}
-let SKY_RAIN_NIGHT = ${hex(WEATHER.rain.night)}
+/// Fog's two tones: its long faint bands and the brighter ones over them (FOG_ALPHA).
+let SKY_FOG_LOW: Double = ${n(FOG_ALPHA.low)}
+let SKY_FOG_HIGH: Double = ${n(FOG_ALPHA.high)}
+/// Rain in two tones, the near streaks and the far.
+let SKY_RAIN_DAY = ${hex(WEATHER.rain.day.near)}
+let SKY_RAIN_DAY_FAR = ${hex(WEATHER.rain.day.far)}
+let SKY_RAIN_NIGHT = ${hex(WEATHER.rain.night.near)}
+let SKY_RAIN_NIGHT_FAR = ${hex(WEATHER.rain.night.far)}
 let SKY_SNOW = ${hex(WEATHER.snow)}
+let SKY_SNOW_DOT = ${hex(WEATHER.snowDot)}
 let SKY_STAR = ${hex(WEATHER.star)}
+let SKY_STAR_GOLD = ${hex(WEATHER.starGold)}
+let SKY_STAR_DOT = ${hex(WEATHER.starDot)}
 
 /// Clouds in three flat tones for each sky (palettes.ts CLOUDS): the shade along the base, the body and
 /// the lit tops; and how solid they are.
@@ -460,12 +569,15 @@ private let FALL_DROPS: [(x: Double, t: Double, d: Double, z: Double)] = [
 ${DROPS.map((p) => `  (x: ${n(p.x)}, t: ${n(p.t)}, d: ${n(p.d)}, z: ${n(p.z)}),`).join('\n')}
 ]
 
-/// Fog's banks in the valleys (scene units of the 340 tall scene): where each lies from, and how thick.
-/// No hills here, so each is a flat band down to the next; its fringe reaches this far above it.
+/// Fog's banks in the valleys (scene units of the 340 tall scene): where each lies, and how thick.
 private let FOG_BANDS: [(y: CGFloat, o: Double)] = [
 ${FOG_BANDS.map((b) => `  (y: ${n(b.y)}, o: ${n(b.o)}),`).join('\n')}
 ]
-private let FOG_FRINGE: CGFloat = ${n(FOG_FRINGE)}
+/// Each bank's long flat bands (SkyLife.tsx FOG_CAPS): x, how far below its line, length, thickness
+/// (scene units), and whether it's the brighter tone.
+private let FOG_CAPS: [(x: CGFloat, dy: CGFloat, l: CGFloat, t: CGFloat, hi: Bool)] = [
+${FOG_CAPS.map(([x, dy, l, t, hi]) => `  (x: ${n(x)}, dy: ${n(dy)}, l: ${n(l)}, t: ${n(t)}, hi: ${hi}),`).join('\n')}
+]
 
 /// A cloud's three tones for this sky, and how solid it is.
 struct SkyCloudLook {
@@ -477,12 +589,23 @@ struct SkyCloudLook {
 
 /// A cloud's look for this sky (SkyIllustration.tsx cloudLook): heavier skies carry heavier clouds,
 /// greyer, flatter lit, more solid, until overcast is one grey deck.
+/// Once the sun is down the clouds' sunset-lit tops dim to the dusk's tones over the next few minutes
+/// rather than staying lit until night (SkyIllustration.tsx cloudBlend).
+func cloudFade(_ period: String, _ fade: SkyFade?, _ sunH: Double?) -> SkyFade? {
+  guard let sunH, period == "maghrib" else { return fade }
+  let dusk = smooth(0, -0.1, sunH)
+  if dusk <= 0 { return fade }
+  return SkyFade(to: "isha", k: max(fade?.to == "isha" ? fade!.k : 0, dusk))
+}
+
 func cloudLook(_ period: String, _ fade: SkyFade?, overcast: Double) -> SkyCloudLook {
   func look(_ p: String) -> SkyCloudLook {
     let c = CLOUD_TONES[p] ?? CLOUD_TONES["dhuhr"]!
+    // By night heavy cloud goes slate navy, drained only a little.
+    let night = SKY_NIGHT_PERIODS.contains(p)
     func heavy(_ v: SkyRGB) -> SkyRGB {
-      let toward = v.mix(SKY_CLOUD_SHADE, ${n(toShade)} * overcast)
-      return toward.mix(toward.sameLightGrey, ${n(toGrey)} * overcast)
+      let toward = v.mix(night ? SKY_CLOUD_SHADE_NIGHT : SKY_CLOUD_SHADE, ${n(toShade)} * overcast)
+      return toward.mix(toward.sameLightGrey, drainOf(p) * ${n(toGrey)} * overcast)
     }
     let body = heavy(c.body)
     return SkyCloudLook(shade: heavy(c.shade), body: body, lit: heavy(c.lit).mix(body, ${n(litFlat)} * overcast), alpha: min(1, c.alpha + ${n(alphaOvercast)} * overcast))
@@ -659,9 +782,8 @@ struct SkySceneView: View {
     ZStack {
       ForEach(0..<scene.stars, id: \\.self) { i in
         let st = STAR_FIELD[i]
-        Path(ellipseIn: CGRect(x: st.0 - st.2, y: st.1 - st.2, width: st.2 * 2, height: st.2 * 2))
-          .applying(t)
-          .fill(SKY_STAR.opacity(st.3 * scene.starOpacity))
+        let star = starShape(i, st.0, st.1, r: st.2, scale: 1)
+        star.0.applying(t).fill(star.1.opacity(st.3 * scene.starOpacity))
       }
     }
   }
@@ -692,21 +814,17 @@ struct SkySceneView: View {
     }
     let sunShown = smooth(-0.03, 0.01, l.sun.h)
     let moonShown = (1 - smooth(-0.08, -0.04, l.sun.h)) * smooth(-0.03, 0.01, l.moon.h)
-    let low = 1 - smooth(0.05, 0.4, l.sun.h)
-    let sr = fit(17)
+    let sr = fit(17) / SKY_HALO_OUTER * 1.3
     let sp = place(l.sun, sr)
     let mr = fit(13)
     let mp = place(l.moon, mr)
     ZStack {
       if moonShown > 0 {
-        moonShape(mp.x, mp.y, mr).applying(t).fill(SKY_MOON).opacity(moonShown)
+        moonView(mp.x, mp.y, mr, t).opacity(moonShown)
       }
       if sunShown > 0 {
-        ZStack {
-          Path(ellipseIn: CGRect(x: sp.x - sr, y: sp.y - sr, width: sr * 2, height: sr * 2)).applying(t).fill(SKY_SUN_HIGH)
-          Path(ellipseIn: CGRect(x: sp.x - sr, y: sp.y - sr, width: sr * 2, height: sr * 2)).applying(t).fill(SKY_SUN_LOW).opacity(low)
-        }
-        .opacity(sunShown)
+        // Behind the hills as it sets: they are drawn over it.
+        SkySun(x: sp.x, y: sp.y, r: sr, look: sunLook(period, fade), t: t).opacity(sunShown)
       }
     }
   }
@@ -731,11 +849,34 @@ struct SkySceneView: View {
   @ViewBuilder
   private func bodyShape(_ b: SkyBody, _ t: CGAffineTransform) -> some View {
     switch b {
-    case let .sun(x, y, r, color):
-      Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)).applying(t).fill(color)
-    case let .crescent(x, y, r, color, _):
-      moonShape(x, y, r).applying(t).fill(color)
+    case let .sun(x, y, r, _):
+      SkySun(x: x, y: y, r: r, look: sunLook(period, fade), t: t)
+    case let .crescent(x, y, r, _, _):
+      moonView(x, y, r, t)
     }
+  }
+
+  /// Tonight's moon in three flat tones (SkyIllustration.tsx Moon): the dark side barely lighter than
+  /// the sky, the lit part by the real phase, and on fuller moons craters, only on the lit part.
+  func moonView(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat, _ t: CGAffineTransform = .identity) -> some View {
+    let phase = moonPhase(date)
+    let tilt = (phase.litRight ? -18.0 : 18.0) * Double.pi / 180
+    let lit = moonShape(x, y, r).applying(t)
+    let craters = phase.fraction >= SKY_NEW_MOON ? smooth(0.3, 0.55, phase.fraction) : 0
+    var spots = Path()
+    for c in SKY_CRATERS {
+      let cx = Double(x) + (Double(c.0) * cos(tilt) - Double(c.1) * sin(tilt)) * Double(r)
+      let cy = Double(y) + (Double(c.0) * sin(tilt) + Double(c.1) * cos(tilt)) * Double(r)
+      spots.addEllipse(in: CGRect(x: cx - Double(c.2 * r), y: cy - Double(c.2 * r), width: Double(c.2 * r) * 2, height: Double(c.2 * r) * 2))
+    }
+    return ZStack {
+      Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)).applying(t).fill(SKY_MOON_DARK).opacity(SKY_MOON_DARK_ALPHA)
+      if phase.fraction >= SKY_NEW_MOON {
+        lit.fill(SKY_MOON)
+        if craters > 0 { spots.applying(t).fill(SKY_MOON_CRATER).opacity(craters).clipShape(lit) }
+      }
+    }
+    .compositingGroup()
   }
 
   /// The lit part of tonight's moon, tilted as Home draws it.
@@ -796,9 +937,11 @@ struct SkyFullView: View {
       let k = next == nil ? 0 : fade!.k
       // Cloud and fog drain the colour from the sky without making it lighter or darker, hide the
       // stars, and veil the sun and moon (SkyIllustration.tsx, SkyLife.tsx).
-      let grey = weather.map { min(0.7, smooth(0.45, 1, $0.cloud) * 0.6 + $0.fog * 0.35) } ?? 0
+      let grey = skyDrain(period, fade, weather)
       let clear = weather.map { max(0, 1 - $0.cloud * 1.1 - $0.fog) } ?? 1
-      let veil = weather.map { max(0.12, 1 - 0.85 * smooth(0.55, 1, $0.cloud) - 0.5 * $0.fog) } ?? 1
+      let veil = weather.map { max(0.7, 1 - 0.3 * smooth(0.55, 1, $0.cloud) - 0.25 * $0.fog) } ?? 1
+      let milky = milkyLevel(scene.starOpacity + ((next ?? scene).starOpacity - scene.starOpacity) * k) * clear
+      let places = zone.map { bodyPlaces($0, w, h) } ?? []
       ZStack {
         LinearGradient(stops: scene.full, startPoint: .top, endPoint: .bottom)
         if let next {
@@ -813,6 +956,7 @@ struct SkyFullView: View {
           .compositingGroup()
           .opacity(grey)
         }
+        if milky > 0 { milkyWay(w, h).opacity(milky) }
         if clear > 0 {
           stars(scene, w, h).opacity((1 - k) * clear)
           if let next { stars(next, w, h).opacity(k * clear) }
@@ -821,7 +965,7 @@ struct SkyFullView: View {
           let area = CGRect(x: band.minX * w, y: band.minY * h, width: band.width * w, height: band.height * h)
           // Rain and snow come down out of the clouds (behind them) and are gone before the words.
           if let wx = weather, wx.fall == "rain" || wx.fall == "snow" { falling(wx, area, w) }
-          clouds(scene, next, k, area, w)
+          clouds(scene, next, k, area, w, places.map { ($0.x, $0.y, $0.reach, $0.shown * veil) })
         }
         if let zone { bodies(scene, next, k, zone, w, h).opacity(veil) }
         if let wx = weather, wx.fog > 0 { fog(wx, scene, next, k, w, h) }
@@ -845,9 +989,22 @@ struct SkyFullView: View {
       ForEach(shown, id: \\.self) { i in
         let st = STAR_FIELD[i]
         let p = starPoint(st, w, h)
-        let r = st.2 * 0.8
-        Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2))
-          .fill(SKY_STAR.opacity(st.3 * scene.starOpacity))
+        let star = starShape(i, p.x, p.y, r: st.2 * 0.8, scale: min(1, w / 390) * 0.8)
+        star.0.fill(star.1.opacity(st.3 * scene.starOpacity))
+      }
+    }
+  }
+
+  /// The milky way at night: soft flat blobs along a band from low on the left to high on the right.
+  private func milkyWay(_ w: CGFloat, _ h: CGFloat) -> some View {
+    let x0 = -0.08 * w, y0 = 0.85 * h, x1 = 1.08 * w, y1 = 0.04 * h
+    let len = hypot(x1 - x0, y1 - y0)
+    let wide = min(70 * w / 390, 0.42 * h)
+    let t = CGAffineTransform(translationX: x0, y: y0).rotated(by: atan2(y1 - y0, x1 - x0)).scaledBy(x: len, y: wide)
+    return ZStack {
+      ForEach(SKY_MILKY_WAY.indices, id: \\.self) { i in
+        let e = SKY_MILKY_WAY[i]
+        Path(ellipseIn: CGRect(x: e.0 - e.2, y: e.1 - e.3, width: e.2 * 2, height: e.3 * 2)).applying(t).fill(SKY_MILKY).opacity(SKY_MILKY_ALPHA)
       }
     }
   }
@@ -857,15 +1014,26 @@ struct SkyFullView: View {
   /// overcast; without the weather, the scene's own three by day. A cloud is kept inside an edge of
   /// the area that isn't the widget's own edge, so none strays over the words beside it.
   @ViewBuilder
-  private func clouds(_ scene: SkyScenePalette, _ next: SkyScenePalette?, _ k: Double, _ area: CGRect, _ w: CGFloat) -> some View {
+  private func clouds(_ scene: SkyScenePalette, _ next: SkyScenePalette?, _ k: Double, _ area: CGRect, _ w: CGFloat, _ avoid: [(x: CGFloat, y: CGFloat, reach: CGFloat, shown: Double)]) -> some View {
     let shown: Double = weather != nil ? 1 : (scene.clouds ? 1 - k : 0) + ((next ?? scene).clouds ? k : 0)
     let count = weather.map { cloudCount($0.cloud) } ?? 3
     if shown > 0, count > 0, area.width > 0, area.height > 0 {
       let overcast = weather.map { smooth(0.5, 1, $0.cloud) } ?? 0
       let lead = k < 0.5 || fade == nil ? period : fade!.to
-      let look = weather != nil ? cloudLook(period, fade, overcast: overcast) : cloudLook(scene.clouds ? period : lead, scene.clouds ? fade : nil, overcast: 0)
+      let look = weather != nil ? cloudLook(period, cloudFade(period, fade, lights?.sun.h), overcast: overcast) : cloudLook(scene.clouds ? period : lead, scene.clouds ? fade : nil, overcast: 0)
       let s = area.width / 390
       let t = CGAffineTransform(translationX: area.minX, y: area.minY).scaledBy(x: s, y: s)
+      // A cloud fades as it nears the sun or moon (SkyLife.tsx clearOf), so neither is ever behind one.
+      let clearOf = { (x: CGFloat, y: CGFloat, cw: CGFloat, ch: CGFloat) -> Double in
+        avoid.reduce(1.0) { a, b in
+          let lo = area.minX + x * s, hi = area.minX + (x + cw) * s
+          let top = area.minY + (y - ch) * s, bottom = area.minY + y * s
+          let dx = max(lo - b.x, 0, b.x - hi)
+          let dy = max(top - b.y, 0, b.y - bottom)
+          let reach = b.reach + 4 * s
+          return a * (1 + (smooth(Double(reach), Double(reach + 18 * s), Double(hypot(dx, dy))) - 1) * min(1, b.shown * 1.5))
+        }
+      }
       let keepLeft = area.minX > 1
       let keepRight = area.maxX < w - 1
       let placed = Array(cloudSet(0, area.height / s).prefix(count).enumerated())
@@ -879,7 +1047,9 @@ struct SkyFullView: View {
           ZStack {
             ForEach(CLOUD_DECK.indices, id: \\.self) { i in
               let b = CLOUD_DECK[i]
-              SkyCloud(x: b.0, y: ch * 1.15 + CGFloat(i % 2) * ch * 0.08, w: cloudWidth(b.1, ch) * CLOUD_DECK_W, h: ch, v: b.1, look: look, alpha: 1, t: t)
+              let y = ch * 1.15 + CGFloat(i % 2) * ch * 0.08
+              let cw = cloudWidth(b.1, ch) * CLOUD_DECK_W
+              SkyCloud(x: b.0, y: y, w: cw, h: ch, v: b.1, look: look, alpha: clearOf(b.0, y, cw, ch), t: t)
             }
           }
           .compositingGroup()
@@ -889,7 +1059,7 @@ struct SkyFullView: View {
           let c = placed[i]
           let x0 = keepRight ? min(c.x, 390 - c.w) : c.x
           let x = keepLeft ? max(x0, 0) : x0
-          SkyCloud(x: x, y: c.y, w: c.w, h: c.h, v: c.v, look: look, alpha: look.alpha * c.a, t: t)
+          SkyCloud(x: x, y: c.y, w: c.w, h: c.h, v: c.v, look: look, alpha: look.alpha * c.a * clearOf(x, c.y, c.w, c.h), t: t)
         }
       }
       .opacity(shown)
@@ -921,9 +1091,11 @@ struct SkyFullView: View {
         let z = near ? (d.z - 0.5) * 2 : d.z * 2
         let streak: Double = (near ? 13 + 8 * z : 7 + 4 * z) * (0.8 + 0.45 * level)
         let flake: Double = near ? 3.8 + 1.2 * z : 2 + 0.6 * z
-        let len = CGFloat(rain ? streak : flake) * 0.8
-        let wide: CGFloat = rain ? (near ? 1.5 : 1) : len
-        let rainPeak: Double = near ? 0.36 + 0.24 * level : 0.2 + 0.12 * level
+        // A few of the near flakes are six-point flakes (SkyLife.tsx isFlake), the rest dots.
+        let isFlake = !rain && near && Int((d.x * 100).rounded()) % 4 == 1
+        let len = CGFloat(rain ? streak : flake) * 0.8 * (isFlake ? 2.6 : 1)
+        let wide: CGFloat = rain ? (near ? 3 : 2) * 0.8 : len
+        let rainPeak: Double = near ? 0.62 + 0.3 * level : 0.45 + 0.25 * level
         let peak: Double = rain ? rainPeak : (near ? 0.85 : 0.5)
         let dx: CGFloat = rain ? span * tan(slant) : CGFloat(windEast * 30)
         let o = d.d < 0.12 ? peak * d.d / 0.12 : d.d <= 0.6 ? peak : peak * (1 - d.d) / 0.4
@@ -932,12 +1104,34 @@ struct SkyFullView: View {
         let cx: CGFloat = area.minX + across + drift
         let cy: CGFloat = top - len / 2 + span * CGFloat(d.d)
         let turn = CGAffineTransform(translationX: cx, y: cy).rotated(by: -slant)
-        Path(roundedRect: CGRect(x: -wide / 2, y: -len / 2, width: wide, height: len), cornerRadius: wide / 2)
-          .applying(turn)
-          .fill(rain ? (night ? SKY_RAIN_NIGHT : SKY_RAIN_DAY) : SKY_SNOW)
-          .opacity(o)
+        let tone: Color = rain ? (night ? (near ? SKY_RAIN_NIGHT : SKY_RAIN_NIGHT_FAR) : (near ? SKY_RAIN_DAY : SKY_RAIN_DAY_FAR)) : (near ? SKY_SNOW : SKY_SNOW_DOT)
+        if isFlake {
+          flakePath(len / 2.2).applying(turn).stroke(tone, style: StrokeStyle(lineWidth: max(0.8, len * 0.09), lineCap: .round)).opacity(o)
+        } else {
+          Path(roundedRect: CGRect(x: -wide / 2, y: -len / 2, width: wide, height: len), cornerRadius: wide / 2)
+            .applying(turn)
+            .fill(tone)
+            .opacity(o)
+        }
       }
     }
+  }
+
+  /// A simple six-point snowflake of radius \`r\` round 0, 0 (SkyLife.tsx FLAKE_PATH): three strokes, a V near each tip.
+  private func flakePath(_ r: CGFloat) -> Path {
+    var p = Path()
+    for i in 0..<6 {
+      let a = CGFloat(i) * .pi / 3
+      p.move(to: .zero)
+      p.addLine(to: CGPoint(x: cos(a) * 0.95 * r, y: sin(a) * 0.95 * r))
+      let m = CGPoint(x: cos(a) * 0.55 * r, y: sin(a) * 0.55 * r)
+      for side: CGFloat in [1, -1] {
+        let b = a + side * .pi / 4
+        p.move(to: m)
+        p.addLine(to: CGPoint(x: m.x + cos(b) * 0.3 * r, y: m.y + sin(b) * 0.3 * r))
+      }
+    }
+    return p
   }
 
   /// Fog: a gentle veil over the whole sky, thickening low down, and flat banks low down where Home's lie
@@ -949,57 +1143,70 @@ struct SkyFullView: View {
     let s = w / 390
     return ZStack {
       Rectangle().fill(color).opacity(0.08 * wx.fog)
-      LinearGradient(colors: [color.opacity(0), color], startPoint: UnitPoint(x: 0.5, y: 0.45), endPoint: .bottom).opacity(0.22 * wx.fog)
       ForEach(FOG_BANDS.indices, id: \\.self) { i in
         let b = FOG_BANDS[i]
         let y0 = h * b.y / 340
-        let y1 = i + 1 < FOG_BANDS.count ? h * FOG_BANDS[i + 1].y / 340 : h
-        let fringe = FOG_FRINGE * s
-        Path(CGRect(x: 0, y: y0 - fringe, width: w, height: max(0, y1 - y0 + fringe))).fill(color).opacity(b.o * 0.3 * wx.fog)
-        Path(CGRect(x: 0, y: y0, width: w, height: max(0, y1 - y0))).fill(color).opacity(b.o * 0.4 * wx.fog)
+        ForEach(FOG_CAPS.indices, id: \\.self) { j in
+          let c = FOG_CAPS[j]
+          let x = (c.x + CGFloat((i * 53) % 90) - 45) * s
+          Path(roundedRect: CGRect(x: x, y: y0 + c.dy * s, width: c.l * s, height: c.t * s), cornerRadius: c.t * s / 2)
+            .fill(color)
+            .opacity((c.hi ? SKY_FOG_HIGH : SKY_FOG_LOW) * b.o / 0.5 * wx.fog * 0.85)
+        }
       }
     }
   }
 
-  /// The real sun and moon in the open part of the sky: across it by where they are, up it by how high
-  /// they've climbed; the moon only once the sun is down, the sun warmer as it gets low. Without a
-  /// place, the scene's own sun or moon in the middle of it.
-  @ViewBuilder
-  private func bodies(_ scene: SkyScenePalette, _ next: SkyScenePalette?, _ k: Double, _ zone: CGRect, _ w: CGFloat, _ h: CGFloat) -> some View {
+  /// Where the sun (kind 0) and moon (1) sit in the open part of the sky (pt): across it by where they are,
+  /// up it by how high they've climbed, the sun's halo kept inside it, drawn whole (SkyIllustration.tsx
+  /// placeBodies). The moon only once the sun is down.
+  /// Without a place, the scene's own sun or moon in the middle. With how far round each the clouds keep
+  /// clear, and how much of each shows.
+  private func bodyPlaces(_ zone: CGRect, _ w: CGFloat, _ h: CGFloat) -> [(kind: Int, x: CGFloat, y: CGFloat, r: CGFloat, reach: CGFloat, shown: Double)] {
     let z = CGRect(x: zone.minX * w, y: zone.minY * h, width: zone.width * w, height: zone.height * h)
-    let r = max(6, min(11, z.height / 2 - 2))
-    let place = { (x: Double, up: Double) -> CGPoint in
+    let sr = max(4, min(11, (z.height / 2 - 2) / SKY_HALO_OUTER))
+    let mr = max(6, min(11, z.height / 2 - 2)) * 0.85
+    // Kept inside the open sky, clear of the widget's words: low in the sky it fades at the foot of it
+    // as it sets and comes up there as it rises.
+    let place = { (x: Double, up: Double, r: CGFloat) -> CGPoint in
       CGPoint(
         x: z.minX + r + CGFloat(min(1, max(0, x))) * max(0, z.width - 2 * r),
         y: z.maxY - r - CGFloat(min(1, max(0, up))) * max(0, z.height - 2 * r)
       )
     }
+    let R = sr * SKY_HALO_OUTER
+    guard let l = lights else {
+      let scene = SKY_SCENES[period] ?? SKY_SCENES["night"]!
+      let k = fade == nil ? 0 : fade!.k
+      let b = (k < 0.5 || fade == nil) ? scene.body : (SKY_SCENES[fade!.to] ?? scene).body
+      if case .sun = b { return [(0, z.midX, z.midY, sr, R, 1)] }
+      return [(1, z.midX, z.midY, mr, mr * 1.25, 1)]
+    }
+    let sh = l.sun.h
+    let sp = place(l.sun.x, sh, R)
+    // The sun fades as it goes down and comes up; the moon comes out as the twilight deepens and fades
+    // with the dawn (SkyIllustration.tsx placeBodies).
+    let sunShown = smooth(-0.03, 0.05, sh)
+    let moonShown = (1 - smooth(-0.14, -0.02, sh)) * smooth(-0.03, 0.05, l.moon.h)
+    let mp = place(l.moon.x, l.moon.h, mr)
+    var out: [(kind: Int, x: CGFloat, y: CGFloat, r: CGFloat, reach: CGFloat, shown: Double)] = []
+    if moonShown > 0 { out.append((1, mp.x, mp.y, mr, mr * 1.25, moonShown)) }
+    if sunShown > 0 { out.append((0, sp.x, sp.y, sr, R, sunShown)) }
+    return out
+  }
+
+  /// The sun and moon where bodyPlaces puts them: the sun in its halo rings, the moon in three tones.
+  private func bodies(_ scene: SkyScenePalette, _ next: SkyScenePalette?, _ k: Double, _ zone: CGRect, _ w: CGFloat, _ h: CGFloat) -> some View {
     let moon = SkySceneView(period: period, date: date)
-    if let l = lights {
-      let sunShown = smooth(-0.03, 0.01, l.sun.h)
-      let moonShown = (1 - smooth(-0.08, -0.04, l.sun.h)) * smooth(-0.03, 0.01, l.moon.h)
-      let low = 1 - smooth(0.05, 0.4, l.sun.h)
-      let sp = place(l.sun.x, l.sun.h)
-      let mp = place(l.moon.x, l.moon.h)
-      ZStack {
-        if moonShown > 0 {
-          moon.moonShape(mp.x, mp.y, r * 0.85).fill(SKY_MOON).opacity(moonShown)
+    let places = bodyPlaces(zone, w, h)
+    return ZStack {
+      ForEach(places.indices, id: \\.self) { i in
+        let b = places[i]
+        if b.kind == 0 {
+          SkySun(x: b.x, y: b.y, r: b.r, look: sunLook(period, fade)).opacity(b.shown)
+        } else {
+          moon.moonView(b.x, b.y, b.r).opacity(b.shown)
         }
-        if sunShown > 0 {
-          ZStack {
-            Path(ellipseIn: CGRect(x: sp.x - r, y: sp.y - r, width: r * 2, height: r * 2)).fill(SKY_SUN_HIGH)
-            Path(ellipseIn: CGRect(x: sp.x - r, y: sp.y - r, width: r * 2, height: r * 2)).fill(SKY_SUN_LOW).opacity(low)
-          }
-          .opacity(sunShown)
-        }
-      }
-    } else {
-      let b = (k < 0.5 || next == nil) ? scene.body : next!.body
-      switch b {
-      case let .sun(_, _, _, color):
-        Path(ellipseIn: CGRect(x: z.midX - r, y: z.midY - r, width: r * 2, height: r * 2)).fill(color)
-      case let .crescent(_, _, _, color, _):
-        moon.moonShape(z.midX, z.midY, r * 0.85).fill(color)
       }
     }
   }

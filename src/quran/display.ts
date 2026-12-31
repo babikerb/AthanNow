@@ -19,9 +19,8 @@ export interface DisplaySettings {
   tajweed: boolean;
   /** The page colour has been offered once, the first time the mushaf opened. */
   pageColorAsked: boolean;
-  /** Tajweed colours have been offered once, the first time the mushaf opened (or the next, for
-   *  readers who chose their page colour before it was asked). */
-  tajweedAsked: boolean;
+  /** The note that the recitation tests hear with AI, which can make mistakes, has been shown once. */
+  aiNoteSeen: boolean;
   /** Following a recitation: a tap of the phone at each mistake, and when the reciter goes off. */
   mistakeHaptics: boolean;
 }
@@ -44,7 +43,7 @@ export const PAGE_PALETTES: Record<Exclude<PageColour, 'system'>, PagePalette> =
 // Page colours no longer offered, and the one each becomes.
 const RETIRED: Record<string, PageColour> = { dusk: 'midnight' };
 
-const DEFAULTS: DisplaySettings = { view: 'mushaf', textScale: 1.6, translit: false, keepAwake: true, pageColor: 'system', tajweed: false, pageColorAsked: false, tajweedAsked: false, mistakeHaptics: true };
+const DEFAULTS: DisplaySettings = { view: 'mushaf', textScale: 1.6, translit: false, keepAwake: true, pageColor: 'system', tajweed: false, pageColorAsked: false, aiNoteSeen: false, mistakeHaptics: true };
 
 export function useDisplaySettings() {
   const [s, setS] = useState<DisplaySettings>(DEFAULTS);

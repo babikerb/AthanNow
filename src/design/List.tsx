@@ -70,6 +70,8 @@ export function ListGroup({ children, footer, dividerInset }: { children: React.
 export interface ListRowProps {
   title: string;
   subtitle?: string;
+  /** A third line under the subtitle, quieter still (a test round's result under its ayahs). */
+  detail?: string;
   icon?: SFSymbol;
   /** The icon on a solid tile of this colour, white on top (the Settings app's rows). */
   tile?: string;
@@ -89,7 +91,7 @@ export interface ListRowProps {
 }
 
 /** 44pt minimum row: optional leading SF Symbol, title/subtitle, value and chevron. */
-export function ListRow({ title, subtitle, icon, tile, leading, value, accessory, onPress, destructive, selected, expanded, accessibilityHint }: ListRowProps) {
+export function ListRow({ title, subtitle, detail, icon, tile, leading, value, accessory, onPress, destructive, selected, expanded, accessibilityHint }: ListRowProps) {
   const t = useTheme();
   const { fontScale } = useWindowDimensions();
   // At the largest text sizes the value sits under the title, left-aligned and wrapping.
@@ -129,6 +131,11 @@ export function ListRow({ title, subtitle, icon, tile, leading, value, accessory
         {subtitle ? (
           <Text variant="footnote" color="textSecondary">
             {subtitle}
+          </Text>
+        ) : null}
+        {detail ? (
+          <Text variant="footnote" color="textTertiary">
+            {detail}
           </Text>
         ) : null}
         {stack ? (

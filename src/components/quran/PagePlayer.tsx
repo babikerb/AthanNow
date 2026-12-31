@@ -17,11 +17,11 @@ import { TapTarget } from '../recitation/TapTarget';
 import { control, radius, space, TOUCH_TARGET } from '../../theme/theme';
 
 /** A plain control: the glyph alone, in a 44 point target. */
-function Control({ name, label, onPress, size = 20, active, disabled }: { name: SFSymbol; label: string; onPress: () => void; size?: number; active?: boolean; disabled?: boolean }) {
+function Control({ name, label, onPress, size = space.xxl - space.xxs, target = TOUCH_TARGET, active, disabled }: { name: SFSymbol; label: string; onPress: () => void; size?: number; /** The square tapped, at least 44. */ target?: number; active?: boolean; disabled?: boolean }) {
   const t = useTheme();
   return (
-    <TapTarget haptic="select" onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, selected: active }}>
-      <SymbolView name={name} size={size} tintColor={disabled ? t.c.glyphQuiet : active ? t.c.accent : t.c.text} style={{ width: size + 8, height: size + 8 }} />
+    <TapTarget size={target} haptic="select" onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, selected: active }}>
+      <SymbolView name={name} size={size} tintColor={disabled ? t.c.glyphQuiet : active ? t.c.accent : t.c.text} style={{ width: size + space.sm, height: size + space.sm }} />
     </TapTarget>
   );
 }
@@ -50,8 +50,8 @@ function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation, flush
               backgroundColor: t.c.surface1,
               borderWidth: StyleSheet.hairlineWidth,
               borderColor: t.c.hairline,
-              paddingHorizontal: t.spacing.md,
-              paddingTop: t.spacing.sm,
+              paddingHorizontal: t.spacing.lg,
+              paddingTop: t.spacing.md,
               paddingBottom: t.spacing.sm,
             }
       }
@@ -59,13 +59,13 @@ function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation, flush
       {/* The reciter, with the whole row to their name, and stop. The longest shrinks a little to fit. */}
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <ReciterChooser onFallback={onChooseReciter} style={{ flex: 1 }}>
-          <View style={{ height: space.huge, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md, paddingLeft: t.spacing.xs }}>
-            <ReciterPicture reciter={r.reciter} size={space.xxxl + space.sm} />
-            <View style={{ flex: 1 }}>
-              <Text variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.3}>
+          <View style={{ height: space.giant, flexDirection: 'row', alignItems: 'center', gap: t.spacing.lg }}>
+            <ReciterPicture reciter={r.reciter} size={space.huge + space.sm} />
+            <View style={{ flex: 1, gap: t.spacing.xxs }}>
+              <Text variant="title3" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.3}>
                 {r.reciter.name}
               </Text>
-              <Text variant="footnote" color="textSecondary" numberOfLines={1} maxFontSizeMultiplier={1.3}>
+              <Text variant="subhead" color="textSecondary" numberOfLines={1} maxFontSizeMultiplier={1.3}>
                 {surah ? `${surah.transliteration}: ${r.ayahIndex + 1}` : 'Listen from this page'}
               </Text>
             </View>
@@ -82,13 +82,13 @@ function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation, flush
         </Text>
       ) : null}
 
-      {/* Repeat, the controls, AirPlay. */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      {/* Repeat, the controls, AirPlay: spaced out as in the system's Now Playing. */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: t.spacing.md }}>
         <Control name={r.repeat === 'ayah' ? 'repeat.1' : 'repeat'} label={repeatLabel} active={r.repeat !== 'off'} onPress={r.cycleRepeat} />
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.lg }}>
-          <Control name="backward.fill" size={24} label="Previous ayah" onPress={r.previous} disabled={!surah || r.ayahIndex === 0} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.xl }}>
+          <Control name="backward.fill" size={space.xxxl} target={control.roundLarge} label="Previous ayah" onPress={r.previous} disabled={!surah || r.ayahIndex === 0} />
           <TapTarget
-            size={60}
+            size={space.giant + space.sm}
             haptic="light"
             onPress={() => (r.surahId ? r.togglePlay() : onPlayPage())}
             accessibilityRole="button"
@@ -97,10 +97,10 @@ function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation, flush
             {r.isPlaying && buffering ? (
               <ActivityIndicator color={t.c.text} />
             ) : (
-              <SymbolView name={r.isPlaying ? 'pause.fill' : 'play.fill'} size={36} tintColor={t.c.text} style={{ width: 42, height: 42, marginLeft: r.isPlaying ? 0 : 3 }} />
+              <SymbolView name={r.isPlaying ? 'pause.fill' : 'play.fill'} size={space.huge} tintColor={t.c.text} style={{ width: space.huge + space.sm, height: space.huge + space.sm, marginLeft: r.isPlaying ? 0 : space.xs }} />
             )}
           </TapTarget>
-          <Control name="forward.fill" size={24} label="Next ayah" onPress={r.next} disabled={!surah || r.ayahIndex >= surah.totalVerses - 1} />
+          <Control name="forward.fill" size={space.xxxl} target={control.roundLarge} label="Next ayah" onPress={r.next} disabled={!surah || r.ayahIndex >= surah.totalVerses - 1} />
         </View>
         <View style={{ width: TOUCH_TARGET, height: TOUCH_TARGET }}>
           <AirPlayButton tint={t.c.text} />

@@ -27,7 +27,7 @@ import { formatClock, formatClockShort, localDayAnchor } from '../utils/time';
 import { formatDistance } from '../utils/units';
 import { LocationSheet } from './LocationSheet';
 import { BackButton, ChoiceRow, EdgeSwipe, NAME_SCALE, ReciterTile, TextAction } from './onboarding/Chrome';
-import { playFatihah, stopFatihah, type FatihahEvent } from './onboarding/fatihahPreview';
+import { playFatihah, preloadFatihahs, stopFatihah, type FatihahEvent } from './onboarding/fatihahPreview';
 import {
   compassUnder,
   composeGroup,
@@ -264,9 +264,12 @@ export function Onboarding() {
   const layout = layoutOf(step);
   const wantsQuran = !!reciter;
 
-  // The faces are looked up as the setup opens, so they're there by their step.
+  // The faces are looked up as the setup opens, and every reciter's Al-Fatihah fetched behind them,
+  // so both are there by their step and a tap plays at once.
   useEffect(() => {
-    if (active && wantsQuran) void loadReciterPictures();
+    if (!active || !wantsQuran) return;
+    void loadReciterPictures();
+    preloadFatihahs(RECITERS);
   }, [active, wantsQuran]);
 
   useEffect(

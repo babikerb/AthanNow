@@ -1,10 +1,10 @@
 import React, { memo, useId } from 'react';
-import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, ClipPath, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 import { lerp, mix, mixStops, smooth, type SkyBlend } from './blend';
 import { CLOUD_SHAPES } from './cloudShapes';
-import { litAngle, moonPath, type MoonPhase } from './moon';
-import { CLOUDS, INK, SCENES, ScenePeriod, STAR_FIELD, WEATHER } from './palettes';
+import { litAngle, moonPath, NEW_MOON, type MoonPhase } from './moon';
+import { CLOUDS, CRATERS, HALO, INK, MILKY, MILKY_WAY, MOON, NIGHT_PERIODS, OVERCAST_DRAIN, SCENES, ScenePeriod, SPARKLE_PATH, SPARKLE_SIZE, STAR_FIELD, STAR_KINDS, SUNS, WEATHER } from './palettes';
 import type { SkyLight, SkyLights } from './skyStage';
 import type { SkyWeather } from './weather';
 
@@ -85,9 +85,11 @@ export type CloudLook = { shade: string; body: string; lit: string; alpha: numbe
 export function cloudLook(period: ScenePeriod, blend?: SkyBlend | null, overcast = 0): CloudLook {
   const look = (p: ScenePeriod): CloudLook => {
     const c = CLOUDS[p];
+    // By night heavy cloud goes slate navy, not grey: drained only a little.
+    const night = NIGHT_PERIODS.includes(p);
     const heavy = (hex: string) => {
-      const toward = mix(hex, WEATHER.cloudShade, 0.3 * overcast);
-      return mix(toward, sameLightGrey(toward), 0.55 * overcast);
+      const toward = mix(hex, night ? WEATHER.cloudShadeNight : WEATHER.cloudShade, 0.3 * overcast);
+      return mix(toward, sameLightGrey(toward), (night ? OVERCAST_DRAIN.night : OVERCAST_DRAIN.day) * 0.55 * overcast);
     };
     const body = heavy(c.body);
     return { shade: heavy(c.shade), body, lit: mix(heavy(c.lit), body, 0.6 * overcast), alpha: Math.min(1, c.alpha + 0.06 * overcast) };
@@ -97,6 +99,18 @@ export function cloudLook(period: ScenePeriod, blend?: SkyBlend | null, overcast
   const b = look(blend.to);
   const k = blend.colorK;
   return { shade: mix(a.shade, b.shade, k), body: mix(a.body, b.body, k), lit: mix(a.lit, b.lit, k), alpha: lerp(a.alpha, b.alpha, k) };
+}
+
+/**
+ * The fade the clouds take their tones from: the sky's own, except that once the sun is down their
+ * sunset-lit tops dim to the dusk's tones over the next few minutes rather than staying lit until night.
+ */
+export function cloudBlend(period: ScenePeriod, blend: SkyBlend | null | undefined, sunH?: number): SkyBlend | null | undefined {
+  if (sunH == null || period !== 'maghrib') return blend;
+  const dusk = smooth(0, -0.1, sunH);
+  if (dusk <= 0) return blend;
+  const k = Math.max(blend?.to === 'isha' ? blend.k : 0, dusk);
+  return { to: 'isha', k, colorK: k };
 }
 
 // Three depths. Far clouds are small, faint, high and slow; near ones big, solid, lower and quicker,
@@ -185,37 +199,68 @@ export function arcPoint(period: ScenePeriod, arc: number, width: number, zone: 
 // How far the Maghrib sun drops to be gone behind the skyline (authored units).
 const SUN_SINK = 132;
 
-interface DrawnBody {
+/** The sun's look for this sky (SUNS), part-way to the next one's through a fade. */
+export type SunLook = { disc: string; halo: string; inner: number; outer: number };
+export function sunLook(period: ScenePeriod, blend?: SkyBlend | null): SunLook {
+  const a = SUNS[period];
+  if (!blend) return a;
+  const b = SUNS[blend.to];
+  const k = blend.k;
+  return { disc: mix(a.disc, b.disc, k), halo: mix(a.halo, b.halo, k), inner: lerp(a.inner, b.inner, k), outer: lerp(a.outer, b.outer, k) };
+}
+
+export interface DrawnBody {
   kind: 'sun' | 'moon';
   x: number;
   y: number;
   r: number;
-  color: string;
   opacity: number;
 }
 
-function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'band', zone, arc, groundLift = 0, blend, moon, lights, weather, part = 'all', bodies: withBodies = true, bleed = 0 }: Props) {
-  const scene = SCENES[period];
-  const next = layout === 'full' && blend ? SCENES[blend.to] : null;
-  const k = next ? blend!.k : 0;
-  const colorK = next ? blend!.colorK : 0;
-  const id = useId().replace(/:/g, '');
-  const full = layout === 'full';
+// Where the real sun and moon set (scene units down the hills, as authored): behind the far ridge.
+const HILL_LINE = 222;
+// Under this share of its day's height a sun or moon leaves the open sky for the hills; this far
+// under the horizon it is wholly behind them.
+const LEAVE = 0.3;
+const SET = 0.03;
 
-  // Band: SVG-style `xMidYMax slice` over the 390 x 340 box. Full: scale by width and let the
-  // viewBox run as tall as the screen, with the authored art translated to the bottom.
+/** What a sky's sun and moon are placed from: the illustration's own props. */
+export interface BodyArgs {
+  period: ScenePeriod;
+  width: number;
+  height: number;
+  clearTop?: number;
+  layout?: 'band' | 'full';
+  zone?: { top: number; bottom: number };
+  arc?: number;
+  lights?: SkyLights;
+  groundLift?: number;
+  blend?: SkyBlend | null;
+}
+
+/** The scene's frame: scale (pt a unit), the viewBox height, and how far the authored art moves down. */
+function frame(width: number, height: number, full: boolean, groundLift: number) {
   const s = full ? width / 390 : Math.max(width / 390, height / 340);
   const vbH = full ? height / s : 340;
-  const shift = vbH - 340 - (full ? groundLift / s : 0);
-  const visibleTop = full ? 0 : 340 - height / s;
+  return { s, vbH, shift: vbH - 340 - (full ? groundLift / s : 0) };
+}
 
-  // The open sky in authored units (full layout only).
+/**
+ * Where the sun and moon are drawn (scene units), and how much of each shows. Pure, so the clouds can
+ * keep clear of them: the drifting layer works out the same places.
+ */
+export function placeBodies({ period, width, height, clearTop = 0, layout = 'band', zone, arc, lights, groundLift = 0, blend }: BodyArgs): DrawnBody[] {
+  const full = layout === 'full';
+  const next = full && blend ? SCENES[blend.to] : null;
+  const k = next ? blend!.k : 0;
+  const { s, shift } = frame(width, height, full, groundLift);
+  const visibleTop = full ? 0 : 340 - height / s;
   const zTop = zone ? zone.top / s : 0;
   const zBottom = zone ? zone.bottom / s : 0;
   const zH = Math.max(0, zBottom - zTop);
   const place = (p: ScenePeriod, at: number | undefined): DrawnBody => {
     const b = SCENES[p].body;
-    const drawn: DrawnBody = { kind: b.kind === 'sun' ? 'sun' : 'moon', x: b.x, y: b.y + shift, r: b.r, color: b.color, opacity: 1 };
+    const drawn: DrawnBody = { kind: b.kind === 'sun' ? 'sun' : 'moon', x: b.x, y: b.y + shift, r: b.r, opacity: 1 };
     if (full && zone && at != null && p !== 'maghrib') {
       // A real arc: low at either end of the open sky, highest at midday (or midnight for the moon).
       const f = Math.min(1, Math.max(0, at));
@@ -232,14 +277,14 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
     return drawn;
   };
 
-  // One sun or moon through a fade: it glides and changes size and colour. Where the sun hands over
-  // to the moon, the sun sinks behind the skyline first; at dawn the moon is gone before the sun is up.
+  // One sun or moon through a fade: it glides and changes size. Where the sun hands over to the
+  // moon, the sun sinks behind the skyline first; at dawn the moon is gone before the sun is up.
   const here = place(period, arc);
   let bodies: DrawnBody[] = [here];
   if (next) {
     const there = place(blend!.to, blend!.to === 'sunrise' ? 0 : arc);
     if (here.kind === there.kind) {
-      bodies = [{ ...there, x: lerp(here.x, there.x, k), y: lerp(here.y, there.y, k), r: lerp(here.r, there.r, k), color: mix(here.color, there.color, k) }];
+      bodies = [{ ...there, x: lerp(here.x, there.x, k), y: lerp(here.y, there.y, k), r: lerp(here.r, there.r, k) }];
     } else if (here.kind === 'sun') {
       bodies = k < 0.75 ? [{ ...here, y: here.y + SUN_SINK * smooth(0, 0.75, k) }] : [{ ...there, opacity: smooth(0.75, 1, k) }];
     } else {
@@ -248,40 +293,162 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
   }
 
   // The real sun and moon: across the open sky by where they are in it, up it by how high they are
-  // against the highest they get today, sized so neither is ever cut off by the text or the edges.
+  // against the highest they get today, sized so neither (the sun's halo included) is ever cut off by
+  // the text or the edges. Low in the sky they leave the open sky and go down to the hills, setting
+  // behind them (the hills are drawn over them) and rising from behind them; hidden while their path
+  // crosses the words, so they never show behind them.
   if (full && zone && lights) {
-    const fit = (r: number) => Math.max(6, Math.min(r, zH / 2 - 4));
-    const at = (l: SkyLight, r: number) => ({
-      x: 16 + r + l.x * (390 - 32 - 2 * r),
-      y: zBottom - r - 4 - Math.min(1, Math.max(0, l.h)) * Math.max(0, zH - 2 * r - 8),
-    });
-    const sunR = fit(SCENES.dhuhr.body.r);
-    const moonR = fit(SCENES.night.body.r);
-    const low = 1 - smooth(0, 0.25, lights.sun.h);
-    const sunUp = smooth(-0.03, 0.01, lights.sun.h);
-    const moonUp = smooth(-0.02, 0.02, lights.moon.h);
+    const sunR = Math.max(6, Math.min(SCENES.dhuhr.body.r, (zH / 2 - 4) / HALO.outer));
+    const moonR = Math.max(6, Math.min(SCENES.isha.body.r, zH / 2 - 4));
+    const hills = shift + GROUND_DROP + HILL_LINE;
+    const at = (l: SkyLight, r: number) => {
+      const x = 16 + r + l.x * (390 - 32 - 2 * r);
+      const low = zBottom - r - 4;
+      const h = Math.min(1, l.h);
+      let y: number;
+      if (h >= LEAVE) y = low - ((h - LEAVE) / (1 - LEAVE)) * Math.max(0, zH - 2 * r - 8);
+      else if (h >= 0) y = lerp(hills, low, smooth(0, LEAVE, h) * 0.35 + (h / LEAVE) * 0.65);
+      else y = hills + r * Math.min(1.3, -h / SET);
+      // Never behind the words: it fades out as it leaves the open sky, and back in only in the clear
+      // band just above the hills, before setting behind them.
+      const behind = smooth(low, low + r * 0.5, y) * (1 - smooth(hills - 80, hills - 55, y));
+      return { x, y, dim: 1 - behind };
+    };
+    const sh = lights.sun.h;
+    const sun = at(lights.sun, sunR * HALO.outer);
+    const moon = at(lights.moon, moonR);
+    // Gone once wholly behind the hills.
+    const sunUp = smooth(-SET * 1.5, -SET * 1.2, sh);
+    const moonUp = smooth(-SET * 1.5, -SET * 1.2, lights.moon.h);
     bodies = [];
-    // The moon shows from sunset on, in its real place, and never with the sun: it comes out once the
-    // sun is wholly down, and is gone before the sun starts to show.
-    const night = 1 - smooth(-0.08, -0.04, lights.sun.h);
-    if (moonUp > 0 && night > 0) bodies.push({ kind: 'moon', ...at(lights.moon, moonR), r: moonR, color: SCENES.night.body.color, opacity: moonUp * night });
-    if (sunUp > 0) bodies.push({ kind: 'sun', ...at(lights.sun, sunR), r: sunR, color: mix(SCENES.dhuhr.body.color, SCENES.maghrib.body.color, low), opacity: sunUp });
+    // The moon shows from sunset on, in its real place, and never with the sun: it comes out as the
+    // twilight deepens, and fades as the dawn comes, gone before the sun shows.
+    const night = 1 - smooth(-0.14, -0.02, sh);
+    if (moonUp > 0 && night > 0) bodies.push({ kind: 'moon', x: moon.x, y: moon.y, r: moonR, opacity: moonUp * night * moon.dim });
+    if (sunUp > 0) bodies.push({ kind: 'sun', x: sun.x, y: sun.y, r: sunR, opacity: sunUp * sun.dim });
   }
+  return bodies;
+}
+
+/** How far round a body (scene units) the clouds keep clear: its halo for the sun, a margin for the moon. */
+export const bodyReach = (b: DrawnBody) => (b.kind === 'sun' ? b.r * HALO.outer : b.r * 1.25);
+
+/** A ring between radii `a` and `b` round (x, y), as path data (fill even-odd). */
+const ring = (x: number, y: number, a: number, b: number) =>
+  `M${x - b} ${y}A${b} ${b} 0 1 0 ${x + b} ${y}A${b} ${b} 0 1 0 ${x - b} ${y}Z M${x - a} ${y}A${a} ${a} 0 1 0 ${x + a} ${y}A${a} ${a} 0 1 0 ${x - a} ${y}Z`;
+
+/** The sun: a flat disc in two flat halo rings. */
+export function Sun({ x, y, r, look, opacity = 1 }: { x: number; y: number; r: number; look: SunLook; opacity?: number }) {
+  return (
+    <G opacity={opacity}>
+      <Path d={ring(x, y, r * HALO.inner, r * HALO.outer)} fill={look.halo} fillRule="evenodd" opacity={look.outer} />
+      <Path d={ring(x, y, r * 0.9, r * HALO.inner)} fill={look.halo} fillRule="evenodd" opacity={look.inner} />
+      <Circle cx={x} cy={y} r={r} fill={look.disc} />
+    </G>
+  );
+}
+
+/**
+ * The moon in three flat tones: the dark side barely lighter than the sky, the lit part by the real
+ * phase (the terminator a half ellipse), and on fuller moons a few craters, only on the lit part.
+ * Lit on the right before `tilt` (degrees) turns it; under NEW_MOON only the dark side shows.
+ */
+export function Moon({ x, y, r, fraction, litRight, tilt, opacity = 1, clipId }: { x: number; y: number; r: number; fraction: number; litRight: boolean; tilt: number; opacity?: number; clipId: string }) {
+  const lit = fraction >= NEW_MOON;
+  const d = moonPath(r, Math.min(1, fraction), litRight);
+  const craters = lit ? smooth(0.3, 0.55, fraction) : 0;
+  return (
+    <G transform={`translate(${x} ${y}) rotate(${tilt})`} opacity={opacity}>
+      <Circle cx={0} cy={0} r={r} fill={MOON.dark} opacity={MOON.darkAlpha} />
+      {lit && <Path d={d} fill={MOON.lit} />}
+      {craters > 0 && (
+        <>
+          <Defs>
+            <ClipPath id={clipId}>
+              <Path d={d} />
+            </ClipPath>
+          </Defs>
+          <G clipPath={`url(#${clipId})`} opacity={craters}>
+            {CRATERS.map(([cx, cy, cr], i) => (
+              <Circle key={i} cx={cx * r} cy={cy * r} r={cr * r} fill={MOON.crater} />
+            ))}
+          </G>
+        </>
+      )}
+    </G>
+  );
+}
+
+/** One star: a dot, or a four-point sparkle (STAR_KINDS), at (x, y), `size` its sparkle's half-size. */
+export function starLook(i: number) {
+  const kind = STAR_KINDS[i] ?? 0;
+  return { kind, size: SPARKLE_SIZE[kind], color: kind === 0 ? WEATHER.starDot : i % 2 ? WEATHER.starGold : WEATHER.star };
+}
+
+/**
+ * The milky way at night: soft blobs laid flat along a band from low on the left to high on the
+ * right of the starry sky (scene units, `top` to `bottom`).
+ */
+export function MilkyWay({ top, bottom, opacity }: { top: number; bottom: number; opacity: number }) {
+  const span = Math.max(40, bottom - top);
+  const x0 = -30;
+  const y0 = top + span * 0.82;
+  const x1 = 420;
+  const y1 = top + span * 0.05;
+  const len = Math.hypot(x1 - x0, y1 - y0);
+  const angle = (Math.atan2(y1 - y0, x1 - x0) * 180) / Math.PI;
+  const wide = Math.min(70, span * 0.42);
+  return (
+    <G opacity={opacity} transform={`translate(${x0} ${y0}) rotate(${angle}) scale(${len} ${wide})`}>
+      {MILKY_WAY.map(([cx, cy, rx, ry], i) => (
+        <Ellipse key={i} cx={cx} cy={cy} rx={rx} ry={ry} fill={MILKY.color} opacity={MILKY.alpha} />
+      ))}
+    </G>
+  );
+}
+
+/** How much the night's milky way shows for a sky this starry. */
+export const milkyLevel = (starOpacity: number) => smooth(0.5, 0.72, starOpacity);
+
+/** How much cloud and fog drain the colour from the sky (by night, far less: it stays navy). */
+export function skyDrain(period: ScenePeriod, blend: SkyBlend | null | undefined, weather: SkyWeather | null | undefined): number {
+  if (!weather) return 0;
+  const grey = Math.min(0.7, smooth(0.45, 1, weather.cloud) * 0.6 + weather.fog * 0.35);
+  const at = (p: ScenePeriod) => (NIGHT_PERIODS.includes(p) ? OVERCAST_DRAIN.night : OVERCAST_DRAIN.day);
+  return grey * (blend ? lerp(at(period), at(blend.to), blend.colorK) : at(period));
+}
+
+/** How much the sun and moon are veiled by the weather: a little, never lost. */
+export const bodyVeil = (weather: SkyWeather) => Math.max(0.7, 1 - 0.3 * smooth(0.55, 1, weather.cloud) - 0.25 * weather.fog);
+
+function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'band', zone, arc, groundLift = 0, blend, moon, lights, weather, part = 'all', bodies: withBodies = true, bleed = 0 }: Props) {
+  const scene = SCENES[period];
+  const next = layout === 'full' && blend ? SCENES[blend.to] : null;
+  const k = next ? blend!.k : 0;
+  const colorK = next ? blend!.colorK : 0;
+  const id = useId().replace(/:/g, '');
+  const full = layout === 'full';
+
+  // Band: SVG-style `xMidYMax slice` over the 390 x 340 box. Full: scale by width and let the
+  // viewBox run as tall as the screen, with the authored art translated to the bottom.
+  const { s, vbH, shift } = frame(width, height, full, groundLift);
+
+  let bodies = placeBodies({ period, width, height, clearTop, layout, zone, arc, lights, groundLift, blend });
+  const sun = sunLook(period, next ? blend : null);
 
   const clear: [string, number][] = full ? (next ? mixStops(scene.full.sky, next.full.sky, colorK, k) : scene.full.sky) : scene.sky.map((c, i) => [c, i / (scene.sky.length - 1)]);
   // Cloud and fog drain the colour from the sky without making it lighter or darker, so the text on it
-  // reads as well as ever; they veil the sun and moon too.
-  const grey = full && weather ? Math.min(0.7, smooth(0.45, 1, weather.cloud) * 0.6 + weather.fog * 0.35) : 0;
+  // reads as well as ever; by night they leave it navy.
+  const grey = full ? skyDrain(period, next ? blend : null, weather) : 0;
   const stops: [string, number][] = grey > 0 ? clear.map(([c, o]) => [mix(c, sameLightGrey(c), grey), o]) : clear;
   if (full && weather) {
-    const veil = Math.max(0.12, 1 - 0.85 * smooth(0.55, 1, weather.cloud) - 0.5 * weather.fog);
+    const veil = bodyVeil(weather);
     bodies = bodies.map((b) => ({ ...b, opacity: b.opacity * veil }));
   }
   const drawSky = part === 'all' || part === 'sky';
   const drawGround = part === 'all' || part === 'ground';
   const drawBodies = part === 'bodies' || (drawSky && withBodies);
   const b = full && (drawSky || part === 'bodies') ? bleed / s : 0;
-  // Maghrib has no ridges, so there they fade instead of changing colour.
   const ridges = scene.ridges.length === 3 ? scene.ridges : next?.ridges.length === 3 ? next.ridges : null;
   const ridgeColor = (i: number) => (scene.ridges.length === 3 && next?.ridges.length === 3 ? mix(scene.ridges[i]!, next.ridges[i]!, k) : ridges![i]!);
   const ridgeOpacity = !next ? 1 : scene.ridges.length !== 3 ? k : next.ridges.length !== 3 ? 1 - smooth(0.45, 0.9, k) : 1;
@@ -289,7 +456,12 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
   const cloud = cloudLook(period);
   // Without a phase (band layouts), the scene's own crescent.
   const phase = moon ?? { fraction: 0.18, litRight: !(scene.body.kind === 'crescent' && scene.body.waning) };
-  const starY = (y: number) => y;
+  // The night's milky way, as starry as the sky is, hidden by cloud and fog as the stars are.
+  const starOp = lerp(scene.starOpacity, next ? next.starOpacity : scene.starOpacity, k);
+  const clearSky = weather ? Math.max(0, 1 - weather.cloud * 1.1 - weather.fog) : 1;
+  const milky = full ? milkyLevel(starOp) * clearSky : 0;
+  const starTop = clearTop / s;
+  const starBottom = shift + HORIZON + GROUND_DROP - 30;
 
   // The real tilt of the moon's lit side from here, where the sun and moon are known (else a set tilt).
   const sunAt = lights?.sun, moonAt = lights?.moon;
@@ -312,28 +484,29 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
         </>
       )}
 
+      {drawSky && milky > 0 && <MilkyWay top={starTop} bottom={starBottom} opacity={milky} />}
+
       {drawSky && !full && scene.stars > 0 && (
         <G opacity={scene.starOpacity}>
-          {STAR_FIELD.slice(0, scene.stars).map((st, i) => (
-            <Circle key={i} cx={st.x} cy={starY(st.y)} r={st.r} fill="#FFFFFF" opacity={st.o} />
-          ))}
+          {STAR_FIELD.slice(0, scene.stars).map((st, i) => {
+            const look = starLook(i);
+            return look.kind === 0 ? (
+              <Circle key={i} cx={st.x} cy={st.y} r={st.r} fill={look.color} opacity={st.o} />
+            ) : (
+              <Path key={i} d={SPARKLE_PATH} transform={`translate(${st.x} ${st.y}) scale(${look.size})`} fill={look.color} opacity={st.o} />
+            );
+          })}
         </G>
       )}
 
       {drawBodies &&
-        bodies.map((b) =>
-        b.kind === 'sun' ? (
-          <Circle key="sun" cx={b.x} cy={b.y} r={b.r} fill={b.color} opacity={b.opacity} />
-        ) : (
-          <Path
-            key="moon"
-            d={moonPath(b.r, phase.fraction, tilt != null ? true : phase.litRight)}
-            transform={`translate(${b.x} ${b.y}) rotate(${tilt ?? (phase.litRight ? -18 : 18)})`}
-            fill={b.color}
-            opacity={b.opacity}
-          />
-        ),
-      )}
+        bodies.map((d) =>
+          d.kind === 'sun' ? (
+            <Sun key="sun" x={d.x} y={d.y} r={d.r} look={sun} opacity={d.opacity} />
+          ) : (
+            <Moon key="moon" x={d.x} y={d.y} r={d.r} fraction={phase.fraction} litRight={tilt != null ? true : phase.litRight} tilt={tilt ?? (phase.litRight ? -18 : 18)} opacity={d.opacity} clipId={`moon${id}`} />
+          ),
+        )}
 
       {/* Full layout: clouds drift, so the animated layer (SkyLife) draws them. */}
 

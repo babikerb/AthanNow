@@ -39,6 +39,7 @@ declare class RecitationMicModuleType extends NativeModule<RecitationMicEvents> 
   start(): Promise<void>;
   stop(): Promise<void>;
   cue?(kind: 'start' | 'end'): Promise<void>;
+  holdSession?(on: boolean): Promise<void>;
   recent(seconds: number): Promise<RecentAudio>;
   canHear(): boolean;
   loadHearing(model: string, tokens: string): Promise<void>;
@@ -78,6 +79,15 @@ export async function startMic(): Promise<void> {
 
 export async function stopMic(): Promise<void> {
   await nativeModule?.stop();
+}
+
+/**
+ * A memorization test opening (true) or closing (false): the audio session is set to play and record
+ * once, natively off the main thread, and held for the whole test, so the sheikh's voice and the
+ * microphone take turns without the session changing between them. Nothing in a build without it.
+ */
+export async function holdAudioSession(on: boolean): Promise<void> {
+  if (typeof nativeModule?.holdSession === 'function') await nativeModule.holdSession(on);
 }
 
 /** The test's cues: a tone as it starts, "hasbuk" spoken as it ends. Nothing in a build without them. */

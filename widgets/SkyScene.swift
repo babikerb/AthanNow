@@ -10,10 +10,132 @@ extension Color {
 }
 
 let SKY_INK = Color(dtHex: 0x121316)
-/// The real sun high and low (the midday and sunset suns), and the moon (Isha's).
-let SKY_SUN_HIGH = Color(dtHex: 0xFFF4DC)
-let SKY_SUN_LOW = Color(dtHex: 0xF7D9B0)
-let SKY_MOON = Color(dtHex: 0xEDE6F8)
+
+/// The sun for each sky (palettes.ts SUNS): its disc and two flat halo rings in `halo`, the inner one
+/// (out to SKY_HALO_INNER radii) as solid as `inner`, the outer (to SKY_HALO_OUTER) as `outer`.
+private let SKY_SUNS: [String: (disc: SkyRGB, halo: SkyRGB, inner: Double, outer: Double)] = [
+  "night": (disc: SkyRGB(0xF8AD86), halo: SkyRGB(0xF2A08E), inner: 0.5, outer: 0.24),
+  "fajr": (disc: SkyRGB(0xF8AD86), halo: SkyRGB(0xF2A08E), inner: 0.5, outer: 0.24),
+  "sunrise": (disc: SkyRGB(0xF8AD86), halo: SkyRGB(0xF2A08E), inner: 0.5, outer: 0.24),
+  "dhuhr": (disc: SkyRGB(0xF9E6BE), halo: SkyRGB(0xF1EEE6), inner: 0.6, outer: 0.24),
+  "asr": (disc: SkyRGB(0xFCB85A), halo: SkyRGB(0xFCB85A), inner: 0.56, outer: 0.22),
+  "maghrib": (disc: SkyRGB(0xF8885A), halo: SkyRGB(0xE0708A), inner: 0.4, outer: 0.2),
+  "isha": (disc: SkyRGB(0xF8885A), halo: SkyRGB(0xE0708A), inner: 0.4, outer: 0.2),
+]
+let SKY_HALO_INNER: CGFloat = 1.42
+let SKY_HALO_OUTER: CGFloat = 1.85
+
+/// The sun's look for this sky, part-way to the next one's through a fade (SkyIllustration.tsx sunLook).
+struct SkySunLook {
+  let disc: Color
+  let halo: Color
+  let inner: Double
+  let outer: Double
+}
+func sunLook(_ period: String, _ fade: SkyFade?) -> SkySunLook {
+  let a = SKY_SUNS[period] ?? SKY_SUNS["dhuhr"]!
+  let b = fade.flatMap { SKY_SUNS[$0.to] } ?? a
+  let k = fade?.k ?? 0
+  return SkySunLook(disc: a.disc.mix(b.disc, k).color, halo: a.halo.mix(b.halo, k).color, inner: a.inner + (b.inner - a.inner) * k, outer: a.outer + (b.outer - a.outer) * k)
+}
+
+/// The sun: a flat disc in two flat halo rings.
+struct SkySun: View {
+  let x: CGFloat
+  let y: CGFloat
+  let r: CGFloat
+  let look: SkySunLook
+  var t: CGAffineTransform = .identity
+
+  var body: some View {
+    let R = r * SKY_HALO_OUTER
+    let ri = r * SKY_HALO_INNER
+    func disc(_ q: CGFloat) -> Path { Path(ellipseIn: CGRect(x: x - q, y: y - q, width: q * 2, height: q * 2)) }
+    var outerRing = disc(R)
+    outerRing.addPath(disc(ri))
+    var innerRing = disc(ri)
+    innerRing.addPath(disc(r * 0.9))
+    return ZStack {
+      outerRing.applying(t).fill(look.halo, style: FillStyle(eoFill: true)).opacity(look.outer)
+      innerRing.applying(t).fill(look.halo, style: FillStyle(eoFill: true)).opacity(look.inner)
+      disc(r).applying(t).fill(look.disc)
+    }
+  }
+}
+
+/// The moon in three flat tones (palettes.ts MOON): the dark side barely lighter than the sky, the lit face, and its craters.
+let SKY_MOON = Color(dtHex: 0xFAE9C2)
+let SKY_MOON_CRATER = Color(dtHex: 0xE6D6B8)
+let SKY_MOON_DARK = Color(dtHex: 0x8FA6D8)
+let SKY_MOON_DARK_ALPHA: Double = 0.18
+/// Under this lit fraction the moon is new: only its dark side shows.
+let SKY_NEW_MOON: Double = 0.03
+/// Craters on the fuller moons: centre and radius in moon radii.
+private let SKY_CRATERS: [(CGFloat, CGFloat, CGFloat)] = [(-0.4, 0.16, 0.3), (0.3, -0.42, 0.15), (0.08, 0.56, 0.12)]
+
+/// The milky way (palettes.ts MILKY_WAY): ellipses (cx, cy, rx, ry) along a band 0 to 1 long and 1 wide.
+private let SKY_MILKY_WAY: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
+  (0.03, 0, 0.07, 0.36),
+  (0.1, 0.16, 0.08, 0.52),
+  (0.17, -0.04, 0.1, 0.44),
+  (0.23, -0.15, 0.07, 0.36),
+  (0.3, 0.08, 0.08, 0.52),
+  (0.37, 0.13, 0.1, 0.44),
+  (0.43, -0.11, 0.07, 0.36),
+  (0.5, -0.1, 0.08, 0.52),
+  (0.57, 0.14, 0.1, 0.44),
+  (0.63, 0.06, 0.07, 0.36),
+  (0.7, -0.15, 0.08, 0.52),
+  (0.77, -0.02, 0.1, 0.44),
+  (0.83, 0.16, 0.07, 0.36),
+  (0.9, -0.02, 0.08, 0.52),
+  (0.97, -0.16, 0.1, 0.44),
+  (0.1, 0.03, 0.09, 0.22),
+  (0.3, -0.03, 0.09, 0.22),
+  (0.5, 0.03, 0.09, 0.22),
+  (0.7, -0.03, 0.09, 0.22),
+  (0.9, 0.03, 0.09, 0.22),
+]
+let SKY_MILKY = Color(dtHex: 0x8FA8E8)
+let SKY_MILKY_ALPHA: Double = 0.075
+
+/// Each star of the field: 0 a dot, else a sparkle of that size (SPARKLE_SIZE, on a 390 wide sky).
+private let SKY_STAR_KINDS: [Int] = [3, 1, 0, 0, 2, 1, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0, 1, 3, 0, 0, 1, 2, 0, 0, 1, 0, 3]
+private let SKY_SPARKLE_SIZE: [CGFloat] = [0, 3, 4.6, 6.6]
+
+/// A four-point sparkle at (x, y), arms out to `size` (palettes.ts SPARKLE_PATH).
+func sparklePath(_ x: CGFloat, _ y: CGFloat, _ size: CGFloat) -> Path {
+  var p = Path()
+  let c: CGFloat = 0.13 * size
+  p.move(to: CGPoint(x: x, y: y - size))
+  p.addQuadCurve(to: CGPoint(x: x + size, y: y), control: CGPoint(x: x + c, y: y - c))
+  p.addQuadCurve(to: CGPoint(x: x, y: y + size), control: CGPoint(x: x + c, y: y + c))
+  p.addQuadCurve(to: CGPoint(x: x - size, y: y), control: CGPoint(x: x - c, y: y + c))
+  p.addQuadCurve(to: CGPoint(x: x, y: y - size), control: CGPoint(x: x - c, y: y - c))
+  p.closeSubpath()
+  return p
+}
+
+/// One star of the field: a dot of radius `r`, or its sparkle at `scale` (pt a scene unit), in its colour.
+func starShape(_ i: Int, _ x: CGFloat, _ y: CGFloat, r: CGFloat, scale: CGFloat) -> (Path, Color) {
+  let kind = i < SKY_STAR_KINDS.count ? SKY_STAR_KINDS[i] : 0
+  if kind == 0 { return (Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), SKY_STAR_DOT) }
+  return (sparklePath(x, y, SKY_SPARKLE_SIZE[kind] * scale), i % 2 == 1 ? SKY_STAR_GOLD : SKY_STAR)
+}
+
+/// How much the milky way shows for a sky this starry (SkyIllustration.tsx milkyLevel).
+func milkyLevel(_ starOpacity: Double) -> Double { smooth(0.5, 0.72, starOpacity) }
+
+/// Periods drawn as night (palettes.ts NIGHT_PERIODS): night tones, and heavy cloud drains the sky less.
+let SKY_NIGHT_PERIODS: Set<String> = ["isha", "night", "fajr"]
+private func drainOf(_ p: String) -> Double { SKY_NIGHT_PERIODS.contains(p) ? 0.3 : 1 }
+/// How much of the sky's colour cloud and fog drain (SkyIllustration.tsx skyDrain): by night it stays navy.
+func skyDrain(_ period: String, _ fade: SkyFade?, _ wx: SkyWeather?) -> Double {
+  guard let wx else { return 0 }
+  let grey = min(0.7, smooth(0.45, 1, wx.cloud) * 0.6 + wx.fog * 0.35)
+  guard let fade else { return grey * drainOf(period) }
+  return grey * (drainOf(period) + (drainOf(fade.to) - drainOf(period)) * fade.k)
+}
 
 enum SkyBody {
   case sun(x: CGFloat, y: CGFloat, r: CGFloat, color: Color)
@@ -38,80 +160,80 @@ struct SkyScenePalette {
 
 let SKY_SCENES: [String: SkyScenePalette] = [
     "fajr": SkyScenePalette(
-      sky: [Color(dtHex: 0x1B1830), Color(dtHex: 0x2C2747), Color(dtHex: 0x4A3B5E), Color(dtHex: 0x6B4A63)],
-      full: [.init(color: Color(dtHex: 0x121430), location: 0), .init(color: Color(dtHex: 0x1B1E44), location: 0.3), .init(color: Color(dtHex: 0x272858), location: 0.55), .init(color: Color(dtHex: 0x3A3367), location: 0.74), .init(color: Color(dtHex: 0x5A4472), location: 0.86), .init(color: Color(dtHex: 0x86607C), location: 0.95), .init(color: Color(dtHex: 0xA8787F), location: 1)],
-      fullGrey: [.init(color: Color(dtHex: 0x171717), location: 0), .init(color: Color(dtHex: 0x222222), location: 0.3), .init(color: Color(dtHex: 0x2D2D2D), location: 0.55), .init(color: Color(dtHex: 0x3A3A3A), location: 0.74), .init(color: Color(dtHex: 0x4E4E4E), location: 0.86), .init(color: Color(dtHex: 0x6C6C6C), location: 0.95), .init(color: Color(dtHex: 0x858585), location: 1)],
+      sky: [Color(dtHex: 0x142350), Color(dtHex: 0x2E356B), Color(dtHex: 0x81618A), Color(dtHex: 0xB57F92)],
+      full: [.init(color: Color(dtHex: 0x0E1A3E), location: 0), .init(color: Color(dtHex: 0x142350), location: 0.3), .init(color: Color(dtHex: 0x1E2C5E), location: 0.55), .init(color: Color(dtHex: 0x2E356B), location: 0.74), .init(color: Color(dtHex: 0x4C4479), location: 0.86), .init(color: Color(dtHex: 0x81618A), location: 0.95), .init(color: Color(dtHex: 0xB57F92), location: 1)],
+      fullGrey: [.init(color: Color(dtHex: 0x1C1C1C), location: 0), .init(color: Color(dtHex: 0x262626), location: 0.3), .init(color: Color(dtHex: 0x2F2F2F), location: 0.55), .init(color: Color(dtHex: 0x3A3A3A), location: 0.74), .init(color: Color(dtHex: 0x4B4B4B), location: 0.86), .init(color: Color(dtHex: 0x6C6C6C), location: 0.95), .init(color: Color(dtHex: 0x8E8E8E), location: 1)],
       tone: "light",
-      ridges: [Color(dtHex: 0x3A3352), Color(dtHex: 0x2B2540), Color(dtHex: 0x211B30)],
-      body: .crescent(x: 300, y: 96, r: 11, color: Color(dtHex: 0xE7E3F8), waning: true),
+      ridges: [Color(dtHex: 0x463F7E), Color(dtHex: 0x353466), Color(dtHex: 0x262852)],
+      body: .crescent(x: 300, y: 96, r: 11, color: Color(dtHex: 0xFAE9C2), waning: true),
       stars: 12,
       starOpacity: 0.45,
       clouds: false
     ),
     "sunrise": SkyScenePalette(
-      sky: [Color(dtHex: 0x2E3352), Color(dtHex: 0x5A5872), Color(dtHex: 0xB88A86), Color(dtHex: 0xE2A884)],
-      full: [.init(color: Color(dtHex: 0x1D2446), location: 0), .init(color: Color(dtHex: 0x283057), location: 0.3), .init(color: Color(dtHex: 0x353A65), location: 0.55), .init(color: Color(dtHex: 0x454370), location: 0.72), .init(color: Color(dtHex: 0x6A5479), location: 0.85), .init(color: Color(dtHex: 0xB97B7A), location: 0.93), .init(color: Color(dtHex: 0xEDB383), location: 1)],
-      fullGrey: [.init(color: Color(dtHex: 0x262626), location: 0), .init(color: Color(dtHex: 0x333333), location: 0.3), .init(color: Color(dtHex: 0x3D3D3D), location: 0.55), .init(color: Color(dtHex: 0x484848), location: 0.72), .init(color: Color(dtHex: 0x5C5C5C), location: 0.85), .init(color: Color(dtHex: 0x8B8B8B), location: 0.93), .init(color: Color(dtHex: 0xBFBFBF), location: 1)],
+      sky: [Color(dtHex: 0x3F3F86), Color(dtHex: 0x58498F), Color(dtHex: 0xE29A97), Color(dtHex: 0xF8BC8C)],
+      full: [.init(color: Color(dtHex: 0x3A3D86), location: 0), .init(color: Color(dtHex: 0x42428B), location: 0.3), .init(color: Color(dtHex: 0x48428A), location: 0.55), .init(color: Color(dtHex: 0x594383), location: 0.72), .init(color: Color(dtHex: 0x6B4373), location: 0.8), .init(color: Color(dtHex: 0xBD6F8C), location: 0.88), .init(color: Color(dtHex: 0xEE9F92), location: 0.95), .init(color: Color(dtHex: 0xF9C08C), location: 1)],
+      fullGrey: [.init(color: Color(dtHex: 0x454545), location: 0), .init(color: Color(dtHex: 0x4A4A4A), location: 0.3), .init(color: Color(dtHex: 0x4B4B4B), location: 0.55), .init(color: Color(dtHex: 0x4F4F4F), location: 0.72), .init(color: Color(dtHex: 0x525252), location: 0.8), .init(color: Color(dtHex: 0x878787), location: 0.88), .init(color: Color(dtHex: 0xB3B3B3), location: 0.95), .init(color: Color(dtHex: 0xCBCBCB), location: 1)],
       tone: "light",
-      ridges: [Color(dtHex: 0x8C7488), Color(dtHex: 0x5B4C66), Color(dtHex: 0x33293F)],
-      body: .sun(x: 112, y: 214, r: 28, color: Color(dtHex: 0xF6D7A8)),
+      ridges: [Color(dtHex: 0x94689E), Color(dtHex: 0x64508F), Color(dtHex: 0x463F80)],
+      body: .sun(x: 112, y: 214, r: 28, color: Color(dtHex: 0xF8AD86)),
       stars: 0,
       starOpacity: 0,
       clouds: true
     ),
     "dhuhr": SkyScenePalette(
-      sky: [Color(dtHex: 0x6A8AA1), Color(dtHex: 0x8FA9B9), Color(dtHex: 0xB5C4CB)],
-      full: [.init(color: Color(dtHex: 0x7BA3C6), location: 0), .init(color: Color(dtHex: 0x8AAFCD), location: 0.3), .init(color: Color(dtHex: 0x9DBBD5), location: 0.55), .init(color: Color(dtHex: 0xB6CCDD), location: 0.78), .init(color: Color(dtHex: 0xC9D8E2), location: 0.92), .init(color: Color(dtHex: 0xD6E0E5), location: 1)],
-      fullGrey: [.init(color: Color(dtHex: 0x9F9F9F), location: 0), .init(color: Color(dtHex: 0xABABAB), location: 0.3), .init(color: Color(dtHex: 0xB7B7B7), location: 0.55), .init(color: Color(dtHex: 0xC9C9C9), location: 0.78), .init(color: Color(dtHex: 0xD6D6D6), location: 0.92), .init(color: Color(dtHex: 0xDEDEDE), location: 1)],
-      tone: "dark",
-      ridges: [Color(dtHex: 0x8AA0B0), Color(dtHex: 0x627C90), Color(dtHex: 0x3C4C61)],
-      body: .sun(x: 92, y: 78, r: 16, color: Color(dtHex: 0xFFF4DC)),
+      sky: [Color(dtHex: 0x2753A1), Color(dtHex: 0x2B57A5), Color(dtHex: 0x8FB0E2)],
+      full: [.init(color: Color(dtHex: 0x24509E), location: 0), .init(color: Color(dtHex: 0x2753A1), location: 0.3), .init(color: Color(dtHex: 0x27529E), location: 0.55), .init(color: Color(dtHex: 0x284F99), location: 0.8), .init(color: Color(dtHex: 0x5A82C5), location: 0.88), .init(color: Color(dtHex: 0x8FB0E2), location: 0.95), .init(color: Color(dtHex: 0xB3CCEE), location: 1)],
+      fullGrey: [.init(color: Color(dtHex: 0x535353), location: 0), .init(color: Color(dtHex: 0x555555), location: 0.3), .init(color: Color(dtHex: 0x545454), location: 0.55), .init(color: Color(dtHex: 0x525252), location: 0.8), .init(color: Color(dtHex: 0x828282), location: 0.88), .init(color: Color(dtHex: 0xAEAEAE), location: 0.95), .init(color: Color(dtHex: 0xCACACA), location: 1)],
+      tone: "light",
+      ridges: [Color(dtHex: 0x557DBC), Color(dtHex: 0x355796), Color(dtHex: 0x233F77)],
+      body: .sun(x: 92, y: 78, r: 16, color: Color(dtHex: 0xF9E6BE)),
       stars: 0,
       starOpacity: 0,
       clouds: true
     ),
     "asr": SkyScenePalette(
-      sky: [Color(dtHex: 0x6F93B3), Color(dtHex: 0xA3BDD3), Color(dtHex: 0xE2D6C0)],
-      full: [.init(color: Color(dtHex: 0x80A5C6), location: 0), .init(color: Color(dtHex: 0x90B1CE), location: 0.3), .init(color: Color(dtHex: 0xA4BED5), location: 0.55), .init(color: Color(dtHex: 0xBDCCD8), location: 0.76), .init(color: Color(dtHex: 0xD4D6D2), location: 0.9), .init(color: Color(dtHex: 0xE4D7C2), location: 1)],
-      fullGrey: [.init(color: Color(dtHex: 0xA1A1A1), location: 0), .init(color: Color(dtHex: 0xADADAD), location: 0.3), .init(color: Color(dtHex: 0xBBBBBB), location: 0.55), .init(color: Color(dtHex: 0xCACACA), location: 0.76), .init(color: Color(dtHex: 0xD5D5D5), location: 0.9), .init(color: Color(dtHex: 0xD8D8D8), location: 1)],
-      tone: "dark",
-      ridges: [Color(dtHex: 0x8FA3B5), Color(dtHex: 0x65798E), Color(dtHex: 0x3E4C60)],
-      body: .sun(x: 304, y: 128, r: 20, color: Color(dtHex: 0xF3D9A6)),
+      sky: [Color(dtHex: 0x244C93), Color(dtHex: 0x2A529A), Color(dtHex: 0xEDB777)],
+      full: [.init(color: Color(dtHex: 0x1F468C), location: 0), .init(color: Color(dtHex: 0x23498F), location: 0.3), .init(color: Color(dtHex: 0x2B4B8B), location: 0.5), .init(color: Color(dtHex: 0x3F4C7E), location: 0.65), .init(color: Color(dtHex: 0x5A5074), location: 0.8), .init(color: Color(dtHex: 0xC29470), location: 0.84), .init(color: Color(dtHex: 0xE9B877), location: 0.9), .init(color: Color(dtHex: 0xF6D096), location: 1)],
+      fullGrey: [.init(color: Color(dtHex: 0x484848), location: 0), .init(color: Color(dtHex: 0x4B4B4B), location: 0.3), .init(color: Color(dtHex: 0x4D4D4D), location: 0.5), .init(color: Color(dtHex: 0x4F4F4F), location: 0.65), .init(color: Color(dtHex: 0x555555), location: 0.8), .init(color: Color(dtHex: 0x9D9D9D), location: 0.84), .init(color: Color(dtHex: 0xC0C0C0), location: 0.9), .init(color: Color(dtHex: 0xD6D6D6), location: 1)],
+      tone: "light",
+      ridges: [Color(dtHex: 0xC99C74), Color(dtHex: 0x7C6383), Color(dtHex: 0x47426F)],
+      body: .sun(x: 304, y: 128, r: 20, color: Color(dtHex: 0xFCB85A)),
       stars: 0,
       starOpacity: 0,
       clouds: true
     ),
     "maghrib": SkyScenePalette(
-      sky: [Color(dtHex: 0x3B2E4F), Color(dtHex: 0x8A5A6A), Color(dtHex: 0xD98C6A), Color(dtHex: 0xE9A27A)],
-      full: [.init(color: Color(dtHex: 0x231C3E), location: 0), .init(color: Color(dtHex: 0x32254F), location: 0.28), .init(color: Color(dtHex: 0x45305C), location: 0.5), .init(color: Color(dtHex: 0x5E3A63), location: 0.68), .init(color: Color(dtHex: 0x7E4666), location: 0.8), .init(color: Color(dtHex: 0xA85868), location: 0.88), .init(color: Color(dtHex: 0xD27A6C), location: 0.95), .init(color: Color(dtHex: 0xEC9C74), location: 1)],
-      fullGrey: [.init(color: Color(dtHex: 0x212121), location: 0), .init(color: Color(dtHex: 0x2C2C2C), location: 0.28), .init(color: Color(dtHex: 0x393939), location: 0.5), .init(color: Color(dtHex: 0x474747), location: 0.68), .init(color: Color(dtHex: 0x585858), location: 0.8), .init(color: Color(dtHex: 0x707070), location: 0.88), .init(color: Color(dtHex: 0x929292), location: 0.95), .init(color: Color(dtHex: 0xAFAFAF), location: 1)],
+      sky: [Color(dtHex: 0x3A2761), Color(dtHex: 0x7C3B6B), Color(dtHex: 0xEA856F), Color(dtHex: 0xFBB070)],
+      full: [.init(color: Color(dtHex: 0x2C2156), location: 0), .init(color: Color(dtHex: 0x3A2761), location: 0.28), .init(color: Color(dtHex: 0x4D2D68), location: 0.5), .init(color: Color(dtHex: 0x6C3462), location: 0.68), .init(color: Color(dtHex: 0x823A58), location: 0.8), .init(color: Color(dtHex: 0xC55B66), location: 0.88), .init(color: Color(dtHex: 0xEE8A68), location: 0.95), .init(color: Color(dtHex: 0xFBB070), location: 1)],
+      fullGrey: [.init(color: Color(dtHex: 0x2A2A2A), location: 0), .init(color: Color(dtHex: 0x323232), location: 0.28), .init(color: Color(dtHex: 0x3C3C3C), location: 0.5), .init(color: Color(dtHex: 0x484848), location: 0.68), .init(color: Color(dtHex: 0x525252), location: 0.8), .init(color: Color(dtHex: 0x7C7C7C), location: 0.88), .init(color: Color(dtHex: 0xA4A4A4), location: 0.95), .init(color: Color(dtHex: 0xC0C0C0), location: 1)],
       tone: "light",
-      ridges: [Color(dtHex: 0x8A6A78), Color(dtHex: 0x5E4862), Color(dtHex: 0x3A2D45)],
-      body: .sun(x: 282, y: 238, r: 46, color: Color(dtHex: 0xF7D9B0)),
+      ridges: [Color(dtHex: 0xB36280), Color(dtHex: 0x77477D), Color(dtHex: 0x563973)],
+      body: .sun(x: 282, y: 238, r: 46, color: Color(dtHex: 0xF8885A)),
       stars: 5,
       starOpacity: 0.3,
       clouds: false
     ),
     "isha": SkyScenePalette(
-      sky: [Color(dtHex: 0x1A1530), Color(dtHex: 0x2A2148), Color(dtHex: 0x3E2D63)],
-      full: [.init(color: Color(dtHex: 0x100F26), location: 0), .init(color: Color(dtHex: 0x171535), location: 0.35), .init(color: Color(dtHex: 0x211C45), location: 0.65), .init(color: Color(dtHex: 0x2E2554), location: 0.88), .init(color: Color(dtHex: 0x392D5F), location: 1)],
-      fullGrey: [.init(color: Color(dtHex: 0x121212), location: 0), .init(color: Color(dtHex: 0x191919), location: 0.35), .init(color: Color(dtHex: 0x222222), location: 0.65), .init(color: Color(dtHex: 0x2C2C2C), location: 0.88), .init(color: Color(dtHex: 0x353535), location: 1)],
+      sky: [Color(dtHex: 0x14285B), Color(dtHex: 0x203C7B), Color(dtHex: 0x33559E)],
+      full: [.init(color: Color(dtHex: 0x112050), location: 0), .init(color: Color(dtHex: 0x14285B), location: 0.3), .init(color: Color(dtHex: 0x19316A), location: 0.6), .init(color: Color(dtHex: 0x203C7B), location: 0.8), .init(color: Color(dtHex: 0x2A4A8F), location: 0.92), .init(color: Color(dtHex: 0x33559E), location: 1)],
+      fullGrey: [.init(color: Color(dtHex: 0x242424), location: 0), .init(color: Color(dtHex: 0x2B2B2B), location: 0.3), .init(color: Color(dtHex: 0x343434), location: 0.6), .init(color: Color(dtHex: 0x3F3F3F), location: 0.8), .init(color: Color(dtHex: 0x4D4D4D), location: 0.92), .init(color: Color(dtHex: 0x585858), location: 1)],
       tone: "light",
-      ridges: [Color(dtHex: 0x2A2340), Color(dtHex: 0x221C35), Color(dtHex: 0x1E1829)],
-      body: .crescent(x: 306, y: 78, r: 18, color: Color(dtHex: 0xEDE6F8), waning: false),
+      ridges: [Color(dtHex: 0x25417F), Color(dtHex: 0x1A316A), Color(dtHex: 0x132451)],
+      body: .crescent(x: 306, y: 78, r: 18, color: Color(dtHex: 0xFAE9C2), waning: false),
       stars: 18,
-      starOpacity: 0.7,
+      starOpacity: 0.85,
       clouds: false
     ),
     "night": SkyScenePalette(
-      sky: [Color(dtHex: 0x141022), Color(dtHex: 0x1E1832), Color(dtHex: 0x2C2444)],
-      full: [.init(color: Color(dtHex: 0x0A0A18), location: 0), .init(color: Color(dtHex: 0x100F22), location: 0.4), .init(color: Color(dtHex: 0x18152F), location: 0.75), .init(color: Color(dtHex: 0x211C3B), location: 1)],
-      fullGrey: [.init(color: Color(dtHex: 0x0B0B0B), location: 0), .init(color: Color(dtHex: 0x111111), location: 0.4), .init(color: Color(dtHex: 0x181818), location: 0.75), .init(color: Color(dtHex: 0x202020), location: 1)],
+      sky: [Color(dtHex: 0x0F1F4C), Color(dtHex: 0x15295C), Color(dtHex: 0x1C3570)],
+      full: [.init(color: Color(dtHex: 0x0B173F), location: 0), .init(color: Color(dtHex: 0x0F1F4C), location: 0.4), .init(color: Color(dtHex: 0x15295C), location: 0.75), .init(color: Color(dtHex: 0x1C3570), location: 1)],
+      fullGrey: [.init(color: Color(dtHex: 0x1A1A1A), location: 0), .init(color: Color(dtHex: 0x222222), location: 0.4), .init(color: Color(dtHex: 0x2C2C2C), location: 0.75), .init(color: Color(dtHex: 0x383838), location: 1)],
       tone: "light",
-      ridges: [Color(dtHex: 0x251F38), Color(dtHex: 0x211B31), Color(dtHex: 0x1D1729)],
-      body: .crescent(x: 84, y: 66, r: 15, color: Color(dtHex: 0xE4DDF0), waning: false),
+      ridges: [Color(dtHex: 0x1E3874), Color(dtHex: 0x152B60), Color(dtHex: 0x0F1E49)],
+      body: .crescent(x: 84, y: 66, r: 15, color: Color(dtHex: 0xFAE9C2), waning: false),
       stars: 28,
-      starOpacity: 0.75,
+      starOpacity: 0.9,
       clouds: false
     ),
 ]
@@ -171,7 +293,7 @@ func moonPhase(_ date: Date) -> (fraction: Double, litRight: Bool) {
   terms += 0.214 * sin(2 * N)
   terms += 0.11 * sin(D)
   let i = Double.pi - D - rad * terms
-  return (max(0.05, (1 + cos(i)) / 2), sin(i) > 0)
+  return (((1 + cos(i)) / 2 * 50).rounded() / 50, sin(i) > 0)
 }
 
 private let STAR_FIELD: [(CGFloat, CGFloat, CGFloat, Double)] = [
@@ -329,21 +451,21 @@ func skyStage(_ date: Date, lat: Double, lon: Double, afterAsr: Bool, toAsr: Sky
   if rising {
     if alt < -18 { return ("night", nil) }
     if alt < -12 { return across("night", "fajr", alt, -18, -12) }
-    if alt < -4 { return ("fajr", nil) }
-    if alt < 0 { return across("fajr", "sunrise", alt, -4, 0) }
-    if alt < 6 { return ("sunrise", nil) }
-    if alt < 12 { return across("sunrise", "dhuhr", alt, 6, 12) }
+    if alt < -6 { return ("fajr", nil) }
+    if alt < 1 { return across("fajr", "sunrise", alt, -6, 1) }
+    if alt < 4 { return ("sunrise", nil) }
+    if alt < 14 { return across("sunrise", "dhuhr", alt, 4, 14) }
     return ("dhuhr", nil)
   }
   let day = afterAsr ? "asr" : "dhuhr"
-  if alt > 10 { return (day, afterAsr ? nil : toAsr) }
-  if alt > 4 { return across(day, "maghrib", alt, 10, 4) }
-  if alt > -3 { return ("maghrib", nil) }
-  if alt > -10 { return across("maghrib", "isha", alt, -3, -10) }
+  if alt > 16 { return (day, afterAsr ? nil : toAsr) }
+  if alt > 3 { return across(day, "maghrib", alt, 16, 3) }
+  if alt > -2 { return ("maghrib", nil) }
+  if alt > -11 { return across("maghrib", "isha", alt, -2, -11) }
   return (beforeMidnight ? "isha" : "night", nil)
 }
 
-private func smooth(_ a: Double, _ b: Double, _ v: Double) -> Double {
+func smooth(_ a: Double, _ b: Double, _ v: Double) -> Double {
   let k = min(1, max(0, (v - a) / (b - a)))
   return k * k * (3 - 2 * k)
 }
@@ -415,12 +537,22 @@ struct SkyWeather: Codable {
 /// Sunlit cloud tops, the shade pulled in under a cloud, fog by day and night, rain, snow, stars (WEATHER).
 let SKY_CLOUD_LIGHT = SkyRGB(0xFFFFFF)
 let SKY_CLOUD_SHADE = SkyRGB(0x5B6478)
+let SKY_CLOUD_SHADE_NIGHT = SkyRGB(0x34497A)
 let SKY_FOG_DAY = Color(dtHex: 0xE4E7EC)
-let SKY_FOG_NIGHT = Color(dtHex: 0x4A4D63)
-let SKY_RAIN_DAY = Color(dtHex: 0x5D6B80)
-let SKY_RAIN_NIGHT = Color(dtHex: 0xC9D2E2)
+let SKY_FOG_NIGHT = Color(dtHex: 0x8A9CCB)
+/// Fog's two tones: its long faint bands and the brighter ones over them (FOG_ALPHA).
+let SKY_FOG_LOW: Double = 0.24
+let SKY_FOG_HIGH: Double = 0.42
+/// Rain in two tones, the near streaks and the far.
+let SKY_RAIN_DAY = Color(dtHex: 0x5D6F8E)
+let SKY_RAIN_DAY_FAR = Color(dtHex: 0x7F8FA8)
+let SKY_RAIN_NIGHT = Color(dtHex: 0x5E80CA)
+let SKY_RAIN_NIGHT_FAR = Color(dtHex: 0x4766AD)
 let SKY_SNOW = Color(dtHex: 0xFFFFFF)
-let SKY_STAR = Color(dtHex: 0xFFFFFF)
+let SKY_SNOW_DOT = Color(dtHex: 0xDCE2F6)
+let SKY_STAR = Color(dtHex: 0xF8E5BF)
+let SKY_STAR_GOLD = Color(dtHex: 0xF9D8A7)
+let SKY_STAR_DOT = Color(dtHex: 0xC9CCE4)
 
 /// Clouds in three flat tones for each sky (palettes.ts CLOUDS): the shade along the base, the body and
 /// the lit tops; and how solid they are.
@@ -549,14 +681,21 @@ private let FALL_DROPS: [(x: Double, t: Double, d: Double, z: Double)] = [
   (x: 0.8, t: 1.2, d: 0.423, z: 0.583),
 ]
 
-/// Fog's banks in the valleys (scene units of the 340 tall scene): where each lies from, and how thick.
-/// No hills here, so each is a flat band down to the next; its fringe reaches this far above it.
+/// Fog's banks in the valleys (scene units of the 340 tall scene): where each lies, and how thick.
 private let FOG_BANDS: [(y: CGFloat, o: Double)] = [
   (y: 222, o: 0.42),
   (y: 262, o: 0.5),
   (y: 296, o: 0.58),
 ]
-private let FOG_FRINGE: CGFloat = 7
+/// Each bank's long flat bands (SkyLife.tsx FOG_CAPS): x, how far below its line, length, thickness
+/// (scene units), and whether it's the brighter tone.
+private let FOG_CAPS: [(x: CGFloat, dy: CGFloat, l: CGFloat, t: CGFloat, hi: Bool)] = [
+  (x: -40, dy: -8, l: 230, t: 10, hi: false),
+  (x: 170, dy: -3, l: 260, t: 10, hi: false),
+  (x: 40, dy: 4, l: 190, t: 9, hi: true),
+  (x: -10, dy: 12, l: 250, t: 10, hi: false),
+  (x: 230, dy: 9, l: 150, t: 8, hi: true),
+]
 
 /// A cloud's three tones for this sky, and how solid it is.
 struct SkyCloudLook {
@@ -568,12 +707,23 @@ struct SkyCloudLook {
 
 /// A cloud's look for this sky (SkyIllustration.tsx cloudLook): heavier skies carry heavier clouds,
 /// greyer, flatter lit, more solid, until overcast is one grey deck.
+/// Once the sun is down the clouds' sunset-lit tops dim to the dusk's tones over the next few minutes
+/// rather than staying lit until night (SkyIllustration.tsx cloudBlend).
+func cloudFade(_ period: String, _ fade: SkyFade?, _ sunH: Double?) -> SkyFade? {
+  guard let sunH, period == "maghrib" else { return fade }
+  let dusk = smooth(0, -0.1, sunH)
+  if dusk <= 0 { return fade }
+  return SkyFade(to: "isha", k: max(fade?.to == "isha" ? fade!.k : 0, dusk))
+}
+
 func cloudLook(_ period: String, _ fade: SkyFade?, overcast: Double) -> SkyCloudLook {
   func look(_ p: String) -> SkyCloudLook {
     let c = CLOUD_TONES[p] ?? CLOUD_TONES["dhuhr"]!
+    // By night heavy cloud goes slate navy, drained only a little.
+    let night = SKY_NIGHT_PERIODS.contains(p)
     func heavy(_ v: SkyRGB) -> SkyRGB {
-      let toward = v.mix(SKY_CLOUD_SHADE, 0.3 * overcast)
-      return toward.mix(toward.sameLightGrey, 0.55 * overcast)
+      let toward = v.mix(night ? SKY_CLOUD_SHADE_NIGHT : SKY_CLOUD_SHADE, 0.3 * overcast)
+      return toward.mix(toward.sameLightGrey, drainOf(p) * 0.55 * overcast)
     }
     let body = heavy(c.body)
     return SkyCloudLook(shade: heavy(c.shade), body: body, lit: heavy(c.lit).mix(body, 0.6 * overcast), alpha: min(1, c.alpha + 0.06 * overcast))
@@ -750,9 +900,8 @@ struct SkySceneView: View {
     ZStack {
       ForEach(0..<scene.stars, id: \.self) { i in
         let st = STAR_FIELD[i]
-        Path(ellipseIn: CGRect(x: st.0 - st.2, y: st.1 - st.2, width: st.2 * 2, height: st.2 * 2))
-          .applying(t)
-          .fill(SKY_STAR.opacity(st.3 * scene.starOpacity))
+        let star = starShape(i, st.0, st.1, r: st.2, scale: 1)
+        star.0.applying(t).fill(star.1.opacity(st.3 * scene.starOpacity))
       }
     }
   }
@@ -783,21 +932,17 @@ struct SkySceneView: View {
     }
     let sunShown = smooth(-0.03, 0.01, l.sun.h)
     let moonShown = (1 - smooth(-0.08, -0.04, l.sun.h)) * smooth(-0.03, 0.01, l.moon.h)
-    let low = 1 - smooth(0.05, 0.4, l.sun.h)
-    let sr = fit(17)
+    let sr = fit(17) / SKY_HALO_OUTER * 1.3
     let sp = place(l.sun, sr)
     let mr = fit(13)
     let mp = place(l.moon, mr)
     ZStack {
       if moonShown > 0 {
-        moonShape(mp.x, mp.y, mr).applying(t).fill(SKY_MOON).opacity(moonShown)
+        moonView(mp.x, mp.y, mr, t).opacity(moonShown)
       }
       if sunShown > 0 {
-        ZStack {
-          Path(ellipseIn: CGRect(x: sp.x - sr, y: sp.y - sr, width: sr * 2, height: sr * 2)).applying(t).fill(SKY_SUN_HIGH)
-          Path(ellipseIn: CGRect(x: sp.x - sr, y: sp.y - sr, width: sr * 2, height: sr * 2)).applying(t).fill(SKY_SUN_LOW).opacity(low)
-        }
-        .opacity(sunShown)
+        // Behind the hills as it sets: they are drawn over it.
+        SkySun(x: sp.x, y: sp.y, r: sr, look: sunLook(period, fade), t: t).opacity(sunShown)
       }
     }
   }
@@ -822,11 +967,34 @@ struct SkySceneView: View {
   @ViewBuilder
   private func bodyShape(_ b: SkyBody, _ t: CGAffineTransform) -> some View {
     switch b {
-    case let .sun(x, y, r, color):
-      Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)).applying(t).fill(color)
-    case let .crescent(x, y, r, color, _):
-      moonShape(x, y, r).applying(t).fill(color)
+    case let .sun(x, y, r, _):
+      SkySun(x: x, y: y, r: r, look: sunLook(period, fade), t: t)
+    case let .crescent(x, y, r, _, _):
+      moonView(x, y, r, t)
     }
+  }
+
+  /// Tonight's moon in three flat tones (SkyIllustration.tsx Moon): the dark side barely lighter than
+  /// the sky, the lit part by the real phase, and on fuller moons craters, only on the lit part.
+  func moonView(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat, _ t: CGAffineTransform = .identity) -> some View {
+    let phase = moonPhase(date)
+    let tilt = (phase.litRight ? -18.0 : 18.0) * Double.pi / 180
+    let lit = moonShape(x, y, r).applying(t)
+    let craters = phase.fraction >= SKY_NEW_MOON ? smooth(0.3, 0.55, phase.fraction) : 0
+    var spots = Path()
+    for c in SKY_CRATERS {
+      let cx = Double(x) + (Double(c.0) * cos(tilt) - Double(c.1) * sin(tilt)) * Double(r)
+      let cy = Double(y) + (Double(c.0) * sin(tilt) + Double(c.1) * cos(tilt)) * Double(r)
+      spots.addEllipse(in: CGRect(x: cx - Double(c.2 * r), y: cy - Double(c.2 * r), width: Double(c.2 * r) * 2, height: Double(c.2 * r) * 2))
+    }
+    return ZStack {
+      Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)).applying(t).fill(SKY_MOON_DARK).opacity(SKY_MOON_DARK_ALPHA)
+      if phase.fraction >= SKY_NEW_MOON {
+        lit.fill(SKY_MOON)
+        if craters > 0 { spots.applying(t).fill(SKY_MOON_CRATER).opacity(craters).clipShape(lit) }
+      }
+    }
+    .compositingGroup()
   }
 
   /// The lit part of tonight's moon, tilted as Home draws it.
@@ -887,9 +1055,11 @@ struct SkyFullView: View {
       let k = next == nil ? 0 : fade!.k
       // Cloud and fog drain the colour from the sky without making it lighter or darker, hide the
       // stars, and veil the sun and moon (SkyIllustration.tsx, SkyLife.tsx).
-      let grey = weather.map { min(0.7, smooth(0.45, 1, $0.cloud) * 0.6 + $0.fog * 0.35) } ?? 0
+      let grey = skyDrain(period, fade, weather)
       let clear = weather.map { max(0, 1 - $0.cloud * 1.1 - $0.fog) } ?? 1
-      let veil = weather.map { max(0.12, 1 - 0.85 * smooth(0.55, 1, $0.cloud) - 0.5 * $0.fog) } ?? 1
+      let veil = weather.map { max(0.7, 1 - 0.3 * smooth(0.55, 1, $0.cloud) - 0.25 * $0.fog) } ?? 1
+      let milky = milkyLevel(scene.starOpacity + ((next ?? scene).starOpacity - scene.starOpacity) * k) * clear
+      let places = zone.map { bodyPlaces($0, w, h) } ?? []
       ZStack {
         LinearGradient(stops: scene.full, startPoint: .top, endPoint: .bottom)
         if let next {
@@ -904,6 +1074,7 @@ struct SkyFullView: View {
           .compositingGroup()
           .opacity(grey)
         }
+        if milky > 0 { milkyWay(w, h).opacity(milky) }
         if clear > 0 {
           stars(scene, w, h).opacity((1 - k) * clear)
           if let next { stars(next, w, h).opacity(k * clear) }
@@ -912,7 +1083,7 @@ struct SkyFullView: View {
           let area = CGRect(x: band.minX * w, y: band.minY * h, width: band.width * w, height: band.height * h)
           // Rain and snow come down out of the clouds (behind them) and are gone before the words.
           if let wx = weather, wx.fall == "rain" || wx.fall == "snow" { falling(wx, area, w) }
-          clouds(scene, next, k, area, w)
+          clouds(scene, next, k, area, w, places.map { ($0.x, $0.y, $0.reach, $0.shown * veil) })
         }
         if let zone { bodies(scene, next, k, zone, w, h).opacity(veil) }
         if let wx = weather, wx.fog > 0 { fog(wx, scene, next, k, w, h) }
@@ -936,9 +1107,22 @@ struct SkyFullView: View {
       ForEach(shown, id: \.self) { i in
         let st = STAR_FIELD[i]
         let p = starPoint(st, w, h)
-        let r = st.2 * 0.8
-        Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2))
-          .fill(SKY_STAR.opacity(st.3 * scene.starOpacity))
+        let star = starShape(i, p.x, p.y, r: st.2 * 0.8, scale: min(1, w / 390) * 0.8)
+        star.0.fill(star.1.opacity(st.3 * scene.starOpacity))
+      }
+    }
+  }
+
+  /// The milky way at night: soft flat blobs along a band from low on the left to high on the right.
+  private func milkyWay(_ w: CGFloat, _ h: CGFloat) -> some View {
+    let x0 = -0.08 * w, y0 = 0.85 * h, x1 = 1.08 * w, y1 = 0.04 * h
+    let len = hypot(x1 - x0, y1 - y0)
+    let wide = min(70 * w / 390, 0.42 * h)
+    let t = CGAffineTransform(translationX: x0, y: y0).rotated(by: atan2(y1 - y0, x1 - x0)).scaledBy(x: len, y: wide)
+    return ZStack {
+      ForEach(SKY_MILKY_WAY.indices, id: \.self) { i in
+        let e = SKY_MILKY_WAY[i]
+        Path(ellipseIn: CGRect(x: e.0 - e.2, y: e.1 - e.3, width: e.2 * 2, height: e.3 * 2)).applying(t).fill(SKY_MILKY).opacity(SKY_MILKY_ALPHA)
       }
     }
   }
@@ -948,15 +1132,26 @@ struct SkyFullView: View {
   /// overcast; without the weather, the scene's own three by day. A cloud is kept inside an edge of
   /// the area that isn't the widget's own edge, so none strays over the words beside it.
   @ViewBuilder
-  private func clouds(_ scene: SkyScenePalette, _ next: SkyScenePalette?, _ k: Double, _ area: CGRect, _ w: CGFloat) -> some View {
+  private func clouds(_ scene: SkyScenePalette, _ next: SkyScenePalette?, _ k: Double, _ area: CGRect, _ w: CGFloat, _ avoid: [(x: CGFloat, y: CGFloat, reach: CGFloat, shown: Double)]) -> some View {
     let shown: Double = weather != nil ? 1 : (scene.clouds ? 1 - k : 0) + ((next ?? scene).clouds ? k : 0)
     let count = weather.map { cloudCount($0.cloud) } ?? 3
     if shown > 0, count > 0, area.width > 0, area.height > 0 {
       let overcast = weather.map { smooth(0.5, 1, $0.cloud) } ?? 0
       let lead = k < 0.5 || fade == nil ? period : fade!.to
-      let look = weather != nil ? cloudLook(period, fade, overcast: overcast) : cloudLook(scene.clouds ? period : lead, scene.clouds ? fade : nil, overcast: 0)
+      let look = weather != nil ? cloudLook(period, cloudFade(period, fade, lights?.sun.h), overcast: overcast) : cloudLook(scene.clouds ? period : lead, scene.clouds ? fade : nil, overcast: 0)
       let s = area.width / 390
       let t = CGAffineTransform(translationX: area.minX, y: area.minY).scaledBy(x: s, y: s)
+      // A cloud fades as it nears the sun or moon (SkyLife.tsx clearOf), so neither is ever behind one.
+      let clearOf = { (x: CGFloat, y: CGFloat, cw: CGFloat, ch: CGFloat) -> Double in
+        avoid.reduce(1.0) { a, b in
+          let lo = area.minX + x * s, hi = area.minX + (x + cw) * s
+          let top = area.minY + (y - ch) * s, bottom = area.minY + y * s
+          let dx = max(lo - b.x, 0, b.x - hi)
+          let dy = max(top - b.y, 0, b.y - bottom)
+          let reach = b.reach + 4 * s
+          return a * (1 + (smooth(Double(reach), Double(reach + 18 * s), Double(hypot(dx, dy))) - 1) * min(1, b.shown * 1.5))
+        }
+      }
       let keepLeft = area.minX > 1
       let keepRight = area.maxX < w - 1
       let placed = Array(cloudSet(0, area.height / s).prefix(count).enumerated())
@@ -970,7 +1165,9 @@ struct SkyFullView: View {
           ZStack {
             ForEach(CLOUD_DECK.indices, id: \.self) { i in
               let b = CLOUD_DECK[i]
-              SkyCloud(x: b.0, y: ch * 1.15 + CGFloat(i % 2) * ch * 0.08, w: cloudWidth(b.1, ch) * CLOUD_DECK_W, h: ch, v: b.1, look: look, alpha: 1, t: t)
+              let y = ch * 1.15 + CGFloat(i % 2) * ch * 0.08
+              let cw = cloudWidth(b.1, ch) * CLOUD_DECK_W
+              SkyCloud(x: b.0, y: y, w: cw, h: ch, v: b.1, look: look, alpha: clearOf(b.0, y, cw, ch), t: t)
             }
           }
           .compositingGroup()
@@ -980,7 +1177,7 @@ struct SkyFullView: View {
           let c = placed[i]
           let x0 = keepRight ? min(c.x, 390 - c.w) : c.x
           let x = keepLeft ? max(x0, 0) : x0
-          SkyCloud(x: x, y: c.y, w: c.w, h: c.h, v: c.v, look: look, alpha: look.alpha * c.a, t: t)
+          SkyCloud(x: x, y: c.y, w: c.w, h: c.h, v: c.v, look: look, alpha: look.alpha * c.a * clearOf(x, c.y, c.w, c.h), t: t)
         }
       }
       .opacity(shown)
@@ -1012,9 +1209,11 @@ struct SkyFullView: View {
         let z = near ? (d.z - 0.5) * 2 : d.z * 2
         let streak: Double = (near ? 13 + 8 * z : 7 + 4 * z) * (0.8 + 0.45 * level)
         let flake: Double = near ? 3.8 + 1.2 * z : 2 + 0.6 * z
-        let len = CGFloat(rain ? streak : flake) * 0.8
-        let wide: CGFloat = rain ? (near ? 1.5 : 1) : len
-        let rainPeak: Double = near ? 0.36 + 0.24 * level : 0.2 + 0.12 * level
+        // A few of the near flakes are six-point flakes (SkyLife.tsx isFlake), the rest dots.
+        let isFlake = !rain && near && Int((d.x * 100).rounded()) % 4 == 1
+        let len = CGFloat(rain ? streak : flake) * 0.8 * (isFlake ? 2.6 : 1)
+        let wide: CGFloat = rain ? (near ? 3 : 2) * 0.8 : len
+        let rainPeak: Double = near ? 0.62 + 0.3 * level : 0.45 + 0.25 * level
         let peak: Double = rain ? rainPeak : (near ? 0.85 : 0.5)
         let dx: CGFloat = rain ? span * tan(slant) : CGFloat(windEast * 30)
         let o = d.d < 0.12 ? peak * d.d / 0.12 : d.d <= 0.6 ? peak : peak * (1 - d.d) / 0.4
@@ -1023,12 +1222,34 @@ struct SkyFullView: View {
         let cx: CGFloat = area.minX + across + drift
         let cy: CGFloat = top - len / 2 + span * CGFloat(d.d)
         let turn = CGAffineTransform(translationX: cx, y: cy).rotated(by: -slant)
-        Path(roundedRect: CGRect(x: -wide / 2, y: -len / 2, width: wide, height: len), cornerRadius: wide / 2)
-          .applying(turn)
-          .fill(rain ? (night ? SKY_RAIN_NIGHT : SKY_RAIN_DAY) : SKY_SNOW)
-          .opacity(o)
+        let tone: Color = rain ? (night ? (near ? SKY_RAIN_NIGHT : SKY_RAIN_NIGHT_FAR) : (near ? SKY_RAIN_DAY : SKY_RAIN_DAY_FAR)) : (near ? SKY_SNOW : SKY_SNOW_DOT)
+        if isFlake {
+          flakePath(len / 2.2).applying(turn).stroke(tone, style: StrokeStyle(lineWidth: max(0.8, len * 0.09), lineCap: .round)).opacity(o)
+        } else {
+          Path(roundedRect: CGRect(x: -wide / 2, y: -len / 2, width: wide, height: len), cornerRadius: wide / 2)
+            .applying(turn)
+            .fill(tone)
+            .opacity(o)
+        }
       }
     }
+  }
+
+  /// A simple six-point snowflake of radius `r` round 0, 0 (SkyLife.tsx FLAKE_PATH): three strokes, a V near each tip.
+  private func flakePath(_ r: CGFloat) -> Path {
+    var p = Path()
+    for i in 0..<6 {
+      let a = CGFloat(i) * .pi / 3
+      p.move(to: .zero)
+      p.addLine(to: CGPoint(x: cos(a) * 0.95 * r, y: sin(a) * 0.95 * r))
+      let m = CGPoint(x: cos(a) * 0.55 * r, y: sin(a) * 0.55 * r)
+      for side: CGFloat in [1, -1] {
+        let b = a + side * .pi / 4
+        p.move(to: m)
+        p.addLine(to: CGPoint(x: m.x + cos(b) * 0.3 * r, y: m.y + sin(b) * 0.3 * r))
+      }
+    }
+    return p
   }
 
   /// Fog: a gentle veil over the whole sky, thickening low down, and flat banks low down where Home's lie
@@ -1040,57 +1261,70 @@ struct SkyFullView: View {
     let s = w / 390
     return ZStack {
       Rectangle().fill(color).opacity(0.08 * wx.fog)
-      LinearGradient(colors: [color.opacity(0), color], startPoint: UnitPoint(x: 0.5, y: 0.45), endPoint: .bottom).opacity(0.22 * wx.fog)
       ForEach(FOG_BANDS.indices, id: \.self) { i in
         let b = FOG_BANDS[i]
         let y0 = h * b.y / 340
-        let y1 = i + 1 < FOG_BANDS.count ? h * FOG_BANDS[i + 1].y / 340 : h
-        let fringe = FOG_FRINGE * s
-        Path(CGRect(x: 0, y: y0 - fringe, width: w, height: max(0, y1 - y0 + fringe))).fill(color).opacity(b.o * 0.3 * wx.fog)
-        Path(CGRect(x: 0, y: y0, width: w, height: max(0, y1 - y0))).fill(color).opacity(b.o * 0.4 * wx.fog)
+        ForEach(FOG_CAPS.indices, id: \.self) { j in
+          let c = FOG_CAPS[j]
+          let x = (c.x + CGFloat((i * 53) % 90) - 45) * s
+          Path(roundedRect: CGRect(x: x, y: y0 + c.dy * s, width: c.l * s, height: c.t * s), cornerRadius: c.t * s / 2)
+            .fill(color)
+            .opacity((c.hi ? SKY_FOG_HIGH : SKY_FOG_LOW) * b.o / 0.5 * wx.fog * 0.85)
+        }
       }
     }
   }
 
-  /// The real sun and moon in the open part of the sky: across it by where they are, up it by how high
-  /// they've climbed; the moon only once the sun is down, the sun warmer as it gets low. Without a
-  /// place, the scene's own sun or moon in the middle of it.
-  @ViewBuilder
-  private func bodies(_ scene: SkyScenePalette, _ next: SkyScenePalette?, _ k: Double, _ zone: CGRect, _ w: CGFloat, _ h: CGFloat) -> some View {
+  /// Where the sun (kind 0) and moon (1) sit in the open part of the sky (pt): across it by where they are,
+  /// up it by how high they've climbed, the sun's halo kept inside it, drawn whole (SkyIllustration.tsx
+  /// placeBodies). The moon only once the sun is down.
+  /// Without a place, the scene's own sun or moon in the middle. With how far round each the clouds keep
+  /// clear, and how much of each shows.
+  private func bodyPlaces(_ zone: CGRect, _ w: CGFloat, _ h: CGFloat) -> [(kind: Int, x: CGFloat, y: CGFloat, r: CGFloat, reach: CGFloat, shown: Double)] {
     let z = CGRect(x: zone.minX * w, y: zone.minY * h, width: zone.width * w, height: zone.height * h)
-    let r = max(6, min(11, z.height / 2 - 2))
-    let place = { (x: Double, up: Double) -> CGPoint in
+    let sr = max(4, min(11, (z.height / 2 - 2) / SKY_HALO_OUTER))
+    let mr = max(6, min(11, z.height / 2 - 2)) * 0.85
+    // Kept inside the open sky, clear of the widget's words: low in the sky it fades at the foot of it
+    // as it sets and comes up there as it rises.
+    let place = { (x: Double, up: Double, r: CGFloat) -> CGPoint in
       CGPoint(
         x: z.minX + r + CGFloat(min(1, max(0, x))) * max(0, z.width - 2 * r),
         y: z.maxY - r - CGFloat(min(1, max(0, up))) * max(0, z.height - 2 * r)
       )
     }
+    let R = sr * SKY_HALO_OUTER
+    guard let l = lights else {
+      let scene = SKY_SCENES[period] ?? SKY_SCENES["night"]!
+      let k = fade == nil ? 0 : fade!.k
+      let b = (k < 0.5 || fade == nil) ? scene.body : (SKY_SCENES[fade!.to] ?? scene).body
+      if case .sun = b { return [(0, z.midX, z.midY, sr, R, 1)] }
+      return [(1, z.midX, z.midY, mr, mr * 1.25, 1)]
+    }
+    let sh = l.sun.h
+    let sp = place(l.sun.x, sh, R)
+    // The sun fades as it goes down and comes up; the moon comes out as the twilight deepens and fades
+    // with the dawn (SkyIllustration.tsx placeBodies).
+    let sunShown = smooth(-0.03, 0.05, sh)
+    let moonShown = (1 - smooth(-0.14, -0.02, sh)) * smooth(-0.03, 0.05, l.moon.h)
+    let mp = place(l.moon.x, l.moon.h, mr)
+    var out: [(kind: Int, x: CGFloat, y: CGFloat, r: CGFloat, reach: CGFloat, shown: Double)] = []
+    if moonShown > 0 { out.append((1, mp.x, mp.y, mr, mr * 1.25, moonShown)) }
+    if sunShown > 0 { out.append((0, sp.x, sp.y, sr, R, sunShown)) }
+    return out
+  }
+
+  /// The sun and moon where bodyPlaces puts them: the sun in its halo rings, the moon in three tones.
+  private func bodies(_ scene: SkyScenePalette, _ next: SkyScenePalette?, _ k: Double, _ zone: CGRect, _ w: CGFloat, _ h: CGFloat) -> some View {
     let moon = SkySceneView(period: period, date: date)
-    if let l = lights {
-      let sunShown = smooth(-0.03, 0.01, l.sun.h)
-      let moonShown = (1 - smooth(-0.08, -0.04, l.sun.h)) * smooth(-0.03, 0.01, l.moon.h)
-      let low = 1 - smooth(0.05, 0.4, l.sun.h)
-      let sp = place(l.sun.x, l.sun.h)
-      let mp = place(l.moon.x, l.moon.h)
-      ZStack {
-        if moonShown > 0 {
-          moon.moonShape(mp.x, mp.y, r * 0.85).fill(SKY_MOON).opacity(moonShown)
+    let places = bodyPlaces(zone, w, h)
+    return ZStack {
+      ForEach(places.indices, id: \.self) { i in
+        let b = places[i]
+        if b.kind == 0 {
+          SkySun(x: b.x, y: b.y, r: b.r, look: sunLook(period, fade)).opacity(b.shown)
+        } else {
+          moon.moonView(b.x, b.y, b.r).opacity(b.shown)
         }
-        if sunShown > 0 {
-          ZStack {
-            Path(ellipseIn: CGRect(x: sp.x - r, y: sp.y - r, width: r * 2, height: r * 2)).fill(SKY_SUN_HIGH)
-            Path(ellipseIn: CGRect(x: sp.x - r, y: sp.y - r, width: r * 2, height: r * 2)).fill(SKY_SUN_LOW).opacity(low)
-          }
-          .opacity(sunShown)
-        }
-      }
-    } else {
-      let b = (k < 0.5 || next == nil) ? scene.body : next!.body
-      switch b {
-      case let .sun(_, _, _, color):
-        Path(ellipseIn: CGRect(x: z.midX - r, y: z.midY - r, width: r * 2, height: r * 2)).fill(color)
-      case let .crescent(_, _, _, color, _):
-        moon.moonShape(z.midX, z.midY, r * 0.85).fill(color)
       }
     }
   }

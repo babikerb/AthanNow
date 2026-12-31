@@ -3,6 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EdgeFade } from '../components/quran/EdgeFade';
 import { useTabBarHeight } from '../hooks/useTabBarHeight';
+import { fade } from '../theme/theme';
 import { useTheme } from './theme';
 
 /**
@@ -19,12 +20,12 @@ export function ScrollFade({ over = 'home', color }: { over?: 'tabBar' | 'home';
   const insets = useSafeAreaInsets();
   const tabBarHeight = useTabBarHeight();
   const solid = over === 'tabBar' ? tabBarHeight : insets.bottom;
-  return <EdgeFade edge="bottom" color={color ?? t.c.bg} height={solid + t.spacing.xxl} solid={solid} />;
+  return <EdgeFade edge="bottom" color={color ?? t.c.bg} height={solid + fade.edge} solid={solid} />;
 }
 
 /** Room at the end of a list with a ScrollFade over home, so its last row comes clear of the fade. */
 export function useScrollFadeRoom() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  return insets.bottom + t.spacing.xxl + t.spacing.lg;
+  return insets.bottom + fade.edge + t.spacing.lg;
 }

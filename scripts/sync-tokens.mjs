@@ -236,6 +236,8 @@ export const colorTokens = ${JSON.stringify({ dark: variants.dark, light: varian
 export const spacingTokens = ${JSON.stringify(tokens.spacing)} as const;
 export const radiiTokens = ${JSON.stringify(tokens.radii)} as const;
 export const controlTokens = ${JSON.stringify(Object.fromEntries(Object.entries(tokens.control).filter(([k]) => !k.startsWith('$'))))} as const;
+/** The scroll edge fade: how far the page's ground takes to clear, past what it covers. */
+export const fadeTokens = ${JSON.stringify(Object.fromEntries(Object.entries(tokens.fade).filter(([k]) => !k.startsWith('$'))))} as const;
 export const typeTokens = ${JSON.stringify(tokens.type, null, 2)} as const;
 export const motionTokens = ${JSON.stringify(tokens.motion, null, 2)} as const;
 /** Fixed colours outside the light/dark theme: bookmarks, goal rings, Quran page colours, reader chrome. */
@@ -375,6 +377,12 @@ ${Object.entries(tokens.spacing).map(([k, v]) => `    static let ${k}: CGFloat =
 
   enum Radius {
 ${Object.entries(tokens.radii).map(([k, v]) => `    static let ${k}: CGFloat = ${v}`).join('\n')}
+  }
+
+  /// The scroll edge fade, as the app's ScrollFade: solid over what sits at the edge, then clearing
+  /// in a straight line over \`edge\` points.
+  enum Fade {
+${Object.entries(tokens.fade).filter(([k]) => !k.startsWith('$')).map(([k, v]) => `    static let ${k}: CGFloat = ${v}`).join('\n')}
   }
 
   /// Type sizes, as the app's scale.

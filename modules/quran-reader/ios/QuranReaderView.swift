@@ -1162,7 +1162,9 @@ struct QuranReaderView: ExpoSwiftUI.View {
   }
 
   /// The scrolling layouts' head and foot, with the bars away: the same running head and number as the
-  /// printed page, the text fading out under them.
+  /// printed page, the text fading out under them. The fade is the app's ScrollFade (the Quran tab's,
+  /// Settings'): the page's own ground solid over the head and the number, then clearing in a straight
+  /// line over Theme.Fade.edge, so it follows every page colour, light and dark.
   @ViewBuilder
   private func flowEdges(ctx: ReaderContext) -> some View {
     let theme = ctx.theme
@@ -1170,13 +1172,13 @@ struct QuranReaderView: ExpoSwiftUI.View {
     let bottom = CGFloat(props.bottomInset)
     ZStack {
       VStack(spacing: 0) {
-        theme.background.frame(height: top + Theme.Space.xs)
+        theme.background.frame(height: top)
         LinearGradient(colors: [theme.background, theme.background.opacity(0)], startPoint: .top, endPoint: .bottom)
-          .frame(height: Theme.Space.xxxl)
+          .frame(height: Theme.Fade.edge)
         Spacer(minLength: 0)
         LinearGradient(colors: [theme.background.opacity(0), theme.background], startPoint: .top, endPoint: .bottom)
-          .frame(height: Theme.Space.xxxl)
-        theme.background.frame(height: bottom + Theme.Space.xs)
+          .frame(height: Theme.Fade.edge)
+        theme.background.frame(height: bottom)
       }
       .allowsHitTesting(false)
       VStack(spacing: 0) {

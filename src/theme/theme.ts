@@ -9,7 +9,7 @@
  */
 import type { TextStyle } from 'react-native';
 
-import { colorTokens, controlTokens, motionTokens, paletteTokens, radiiTokens, spacingTokens, typeTokens } from '../design/tokens.generated';
+import { colorTokens, controlTokens, fadeTokens, motionTokens, paletteTokens, radiiTokens, spacingTokens, typeTokens } from '../design/tokens.generated';
 
 export { textStyle, type Palette, type TypeVariant } from '../design/tokens';
 export { useTheme } from '../design/theme';
@@ -30,6 +30,9 @@ export const palette = paletteTokens;
 export const control = controlTokens;
 /** Apple's minimum touch target: every control is at least this big to tap. */
 export const TOUCH_TARGET = controlTokens.touch;
+/** The scroll edge fade (ScrollFade, the reader zoomed in): solid over what sits at the edge, then
+ *  clearing in a straight line over `edge` points. The reader's SwiftUI side reads `Theme.Fade`. */
+export const fade = fadeTokens;
 
 export type ArabicSize = 'caption' | 'small' | 'name' | 'ayah' | 'ayahLarge';
 

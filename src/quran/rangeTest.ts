@@ -31,12 +31,30 @@ export function givenWords(words: Word[], start: AyahRef, count: number): boolea
   return words.map((w) => !w.end && w.surah === start.surah && w.ayah === start.ayah && given++ < count);
 }
 
-/** How long each word of a skipped round takes to be written in: steady, and slow enough to read. */
+/** How long each word of a skipped round takes to be written in without the voice: steady, and slow
+ *  enough to read. */
 export const REVEAL_WORD_MS = 350;
+/** And each of a round's opening words, without the voice. */
+export const LEAD_WORD_MS = 300;
+
+/** How many of a round's opening words show a step on: a word more, or with Reduce Motion all of them. */
+export const stepOpening = (n: number, given: number, reduceMotion: boolean) => (reduceMotion ? given : Math.min(given, Math.max(0, n) + 1));
+
+/** How the sheikh's voice ended: said to its end, stopped (skip, close), or given up on (no
+ *  recording, or the watchdog: no progress from the player for VOICE_WATCHDOG_MS). */
+export type Said = 'done' | 'stopped' | 'failed';
+/** Playback that reports no progress for this long is given up on for the round. */
+export const VOICE_WATCHDOG_MS = 3000;
+
+/** What follows the voice: every word in (`all`), the rest written in without it, a word at a time
+ *  from where it got to (`silent`), or nothing (it was stopped: whatever stopped it moves on). */
+export function afterVoice(said: Said): 'all' | 'silent' | 'none' {
+  return said === 'done' ? 'all' : said === 'failed' ? 'silent' : 'none';
+}
 
 /**
- * A skipped round's words written in by themselves, one at a time (no voice: the test never plays
- * audio). `kept`: what already showed when skip was tapped (the opening given, the words said, the
+ * A skipped round's words written in, one at a time, as the sheikh recites them (or by themselves).
+ * `kept`: what already showed when skip was tapped (the opening given, the words said, the
  * words peeked at); `order`: the rest, in the order they're printed; `n`: how many of those are in.
  */
 export type Reveal = { kept: Set<number>; order: number[]; n: number };
@@ -57,6 +75,18 @@ export function startReveal(words: Word[], shown: boolean[]): Reveal {
 /** The reveal a step on: a word more, or with Reduce Motion every word at once. Never past its end. */
 export const stepReveal = (r: Reveal, reduceMotion: boolean): Reveal => ({ ...r, n: reduceMotion ? r.order.length : Math.min(r.order.length, r.n + 1) });
 
+/** The reveal as far as the voice has got: every word to be written in up to and with word `word` of
+ *  `ayah` (WHOLE_AYAH: all of it). Never back. */
+export function revealTo(r: Reveal, words: Word[], ayah: number, word: number): Reveal {
+  let n = r.n;
+  while (n < r.order.length) {
+    const w = words[r.order[n]];
+    if (!w || w.ayah > ayah || (w.ayah === ayah && w.pos > word)) break;
+    n++;
+  }
+  return n === r.n ? r : { ...r, n };
+}
+
 /** Whether every word of the round is in. */
 export const revealDone = (r: Reveal) => r.n >= r.order.length;
 
@@ -71,9 +101,10 @@ export function revealed(r: Reveal, k: number): boolean {
  * Where a round is.
  * - `loading`: its passage still coming (or the test's rounds).
  * - `counting`: the count before it, 5 to 1.
- * - `leading`: its opening words being given, as text.
+ * - `leading`: its opening words being given, one by one, with the sheikh's voice where it plays.
  * - `listening`: the reciter's turn (the microphone starting, on, or failed: skip is the way on).
- * - `revealing`: skipped, the microphone off, the rest of its words written in by themselves.
+ * - `revealing`: skipped, the microphone off, the rest of its words written in as the sheikh recites
+ *   them (by themselves, if the voice can't be had or stalls).
  * - `showing`: over, its words all there to read over before the next.
  * - `stuck`: its words couldn't be had at all: try again, or close.
  */
@@ -91,6 +122,8 @@ export type RoundEvent =
   | 'recited'
   /** A skipped round's words are all written in. */
   | 'revealed'
+  /** The voice gave up (the watchdog): the words go on without it, the phase as it was. */
+  | 'stalled'
   /** The pause after a round is over. */
   | 'rested';
 

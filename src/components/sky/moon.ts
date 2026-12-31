@@ -9,8 +9,8 @@ export interface MoonPhase {
   litRight: boolean;
 }
 
-// A new moon can't be seen; the sky keeps the thinnest crescent rather than an empty arc.
-const THINNEST = 0.05;
+// Under this lit fraction the moon is new: only its dark side shows, as a faint disc.
+export const NEW_MOON = 0.03;
 
 export function moonPhase(date: Date, latitude = 0): MoonPhase {
   const rad = Math.PI / 180;
@@ -25,7 +25,7 @@ export function moonPhase(date: Date, latitude = 0): MoonPhase {
   const fraction = (1 + Math.cos(i)) / 2;
   // The phase angle has the sign of the half of the month: 180 at new, through 0 at full.
   const waxing = Math.sin(i) > 0;
-  return { fraction: Math.max(THINNEST, Math.round(fraction * 50) / 50), waxing, litRight: latitude < 0 ? !waxing : waxing };
+  return { fraction: Math.round(fraction * 50) / 50, waxing, litRight: latitude < 0 ? !waxing : waxing };
 }
 
 /** The lit part of a moon of radius `r` centred on 0,0, as SVG path data. */

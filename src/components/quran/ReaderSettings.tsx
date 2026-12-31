@@ -1,8 +1,7 @@
-import { QuranReader, type ReaderView } from 'quran-reader';
+import { QuranReader } from 'quran-reader';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { ListGroup, ListRow, SectionHeader } from '../../design/List';
 import { smooth } from '../../design/motion';
@@ -14,13 +13,11 @@ import { TAJWEED_RULES } from '../../quran/tajweed';
 import { radius, space } from '../../theme/theme';
 import { Sheet } from '../Sheet';
 import { PageColourPicker } from './PageColourPicker';
+import { LAYOUTS, setLayout } from './ReadingModeMenu';
+import { RECITE_AI_NOTE } from './ReciteSpotlight';
+import { RECITATION_ENABLED } from '../../config/features';
 import { ScrollFade, useScrollFadeRoom } from '../../design/ScrollFade';
 
-const LAYOUTS: { id: ReaderView; name: string; icon: SFSymbol }[] = [
-  { id: 'mushaf', name: 'Page', icon: 'book.fill' },
-  { id: 'translation', name: 'Ayah by ayah', icon: 'text.alignleft' },
-  { id: 'words', name: 'Word by word', icon: 'character.book.closed.fill' },
-];
 
 /** The page at the top: its first three lines, the box as tall as they need at its width (the reader
  *  spaces a line about twice the page's text size, which is its width over 21.2 ems; 10 above). */
@@ -158,7 +155,7 @@ function ReaderSettingsBody({
         </ListGroup>
 
         <SectionHeader title="Reading" />
-        <ListGroup dividerInset={inset}>
+        <ListGroup dividerInset={inset} footer={RECITATION_ENABLED ? RECITE_AI_NOTE : undefined}>
           <ListRow icon={layout.icon} title="Layout" value={layout.name} onPress={() => setLayoutOpen(true)} />
           {display.view === 'words' ? (
             <ListRow icon="textformat.abc" title="Transliteration" accessory={<Toggle label="Transliteration" value={display.translit} onValueChange={(v) => display.set({ translit: v })} />} />
@@ -218,7 +215,7 @@ function ReaderSettingsBody({
                   selected={chosen}
                   accessory={<></>}
                   onPress={() => {
-                    if (!chosen) set({ view: l.id });
+                    setLayout(display, l.id);
                     setLayoutOpen(false);
                   }}
                 />

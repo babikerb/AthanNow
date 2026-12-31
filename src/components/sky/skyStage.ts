@@ -25,12 +25,13 @@ export function sunPosition(date: Date, lat: number, lon: number): { altitude: n
 }
 
 // The sun heights (degrees) where one sky gives way to the next, each over a band, as the real sky
-// does: astronomical dawn at -18, the sun up at 0, the colour gone from the west by about -10.
+// does: astronomical dawn at -18, the sun up at 0, the colour gone from the west by about -11; the
+// afternoon sky warms from about 16 degrees down.
 const NIGHT_TO_FAJR: [number, number] = [-18, -12];
-const FAJR_TO_SUNRISE: [number, number] = [-4, 0];
-const SUNRISE_TO_DAY: [number, number] = [6, 12];
-const DAY_TO_SUNSET: [number, number] = [10, 4];
-const SUNSET_TO_ISHA: [number, number] = [-3, -10];
+const FAJR_TO_SUNRISE: [number, number] = [-6, 1];
+const SUNRISE_TO_DAY: [number, number] = [4, 14];
+const DAY_TO_SUNSET: [number, number] = [16, 3];
+const SUNSET_TO_ISHA: [number, number] = [-2, -11];
 
 // The fade moves in steps, so the sky redraws now and then rather than every second.
 const STEPS = 120;

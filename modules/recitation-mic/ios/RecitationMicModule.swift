@@ -28,6 +28,10 @@ public class RecitationMicModule: Module {
   private var generation = 0
   // The test's cues: two soft notes rising as it starts, falling as it ends.
   private var tone: AVAudioPlayer?
+  // A memorization test open: the session is set to play and record once, as it opens, and kept
+  // active until it closes, so the sheikh's voice and the microphone take turns in one session and
+  // nothing changes its category or lets it go between them (that is what froze the screen).
+  private var held = false
 
   public func definition() -> ModuleDefinition {
     Name("RecitationMic")
@@ -52,6 +56,12 @@ public class RecitationMicModule: Module {
 
     AsyncFunction("stop") { [weak self] in
       self?.stop(reason: nil)
+    }.runOnQueue(micQueue)
+
+    /// A memorization test opening (true) or closing (false): the audio session set to play and record
+    /// once and held active for the whole test, on this queue, never the main or JavaScript thread.
+    AsyncFunction("holdSession") { [weak self] (on: Bool) in
+      try self?.hold(on)
     }.runOnQueue(micQueue)
 
     /// A cue for the test: "start", two soft rising notes; "end", the same two falling (in the session the
@@ -144,10 +154,32 @@ public class RecitationMicModule: Module {
     View(ListeningOrbView.self)
   }
 
+  private func hold(_ on: Bool) throws {
+    let session = AVAudioSession.sharedInstance()
+    if on {
+      held = true
+      if session.category != .playAndRecord {
+        try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
+      }
+      try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+      try session.setActive(true)
+      return
+    }
+    guard held else { return }
+    held = false
+    if !running, session.category == .playAndRecord {
+      try? session.setActive(false, options: .notifyOthersOnDeactivation)
+    }
+  }
+
   private func start() throws {
     if running { return }
     let session = AVAudioSession.sharedInstance()
-    try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
+    // Held for a test: already play and record, so the category is left alone (changing it reroutes
+    // the sheikh's player); made active again in case another player let it go.
+    if !(held && session.category == .playAndRecord) {
+      try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
+    }
     // iOS mutes haptics while recording unless asked not to: the tap on a mistake needs them.
     try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
     try session.setActive(true)
@@ -240,7 +272,8 @@ public class RecitationMicModule: Module {
     // taken it (the test's sheikh), letting go would cut that player off mid-word.
     let mine = generation
     let letGo: () -> Void = { [weak self] in
-      guard let self, !self.running, self.generation == mine else { return }
+      // Held for a test: kept active for the sheikh's voice; let go of when the test closes.
+      guard let self, !self.running, !self.held, self.generation == mine else { return }
       let session = AVAudioSession.sharedInstance()
       guard session.category == .playAndRecord else { return }
       try? session.setActive(false, options: .notifyOthersOnDeactivation)

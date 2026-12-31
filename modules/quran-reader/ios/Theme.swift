@@ -32,6 +32,12 @@ enum Theme {
     static let pill: CGFloat = 999
   }
 
+  /// The scroll edge fade, as the app's ScrollFade: solid over what sits at the edge, then clearing
+  /// in a straight line over `edge` points.
+  enum Fade {
+    static let edge: CGFloat = 24
+  }
+
   /// Type sizes, as the app's scale.
   enum Size {
     static let caption2: CGFloat = 11

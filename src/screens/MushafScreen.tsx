@@ -51,6 +51,7 @@ import { listenForOpenAyah, listenForOpenGoals, listenForOpenInQuran, listenForT
 import { NativeMenu } from "../components/NativeMenu";
 import { ChoiceBar } from "../components/quran/ChoiceBar";
 import { ContentsItems } from "../components/quran/ContentsMenu";
+import { LAYOUTS, ReadingModeItems } from "../components/quran/ReadingModeMenu";
 import { CondensedPlayer, PagePlayer } from "../components/quran/PagePlayer";
 import { loadReciterPictures } from "../recitation/reciterPictures";
 import { ReciterSheet } from "../components/quran/ReciterSheet";
@@ -69,6 +70,7 @@ import { useTheme } from "../design/theme";
 import { PAGE_PALETTES, useDisplaySettings, type Display, type PagePalette } from "../quran/display";
 import { ReaderSettings } from "../components/quran/ReaderSettings";
 import { PageColourPrompt } from "../components/quran/PageColourPrompt";
+import { ReciteSpotlight, type MicSpot } from "../components/quran/ReciteSpotlight";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import {
   Bookmark,
@@ -100,7 +102,7 @@ import { RangeTestSheet } from "../components/quran/RangeTestSheet";
 import { RangeTestSession } from "../components/quran/RangeTestSession";
 import type { TestRange } from "../quran/ranges";
 import { useEvent } from "../hooks/useEvent";
-import { colors, control, palette, radius, space, TOUCH_TARGET } from '../theme/theme';
+import { colors, control, fade, motion, palette, radius, space, TOUCH_TARGET } from '../theme/theme';
 
 const LAST_PAGE_KEY = "athannow.quran.lastpage.v1";
 const LAST_COLOR_KEY = "athannow.quran.lastcolor.v1";
@@ -138,6 +140,9 @@ function Reader({ display }: { display: Display }) {
   const [displayOpen, setDisplayOpen] = useState(false);
   // Pinched into flowing text (the page layout only; the others always flow).
   const [zoomed, setZoomed] = useState(false);
+  // How far up the foot (the player and the row over it) reaches: the zoomed text's fade is solid to
+  // there, as a list's is to the tab bar.
+  const [footHeight, setFootHeight] = useState(0);
   const zoomedRef = useRef(false);
   zoomedRef.current = zoomed;
   const t = useTheme();
@@ -184,23 +189,27 @@ function Reader({ display }: { display: Display }) {
   // A test opened from elsewhere (Explore) can be set before this tab has focus: kept for its focus.
   const testingRef = useRef(false);
   readingRef.current = reading;
-  // The first time the mushaf opens, its page colour and tajweed colours are offered once, a moment
-  // after it is up (tajweed alone for readers who chose their page colour before it was asked).
+  // The first time the mushaf opens, its page colour is offered once, a moment after it is up.
   const [askColour, setAskColour] = useState(false);
-  const [askingColour, setAskingColour] = useState(false);
   useEffect(() => {
-    if (!reading || !display.ready || (display.pageColorAsked && display.tajweedAsked)) return;
-    const id = setTimeout(() => {
-      // What's asked is fixed as it opens, so choosing doesn't change the sheet under the finger.
-      setAskingColour(!display.pageColorAsked);
-      setAskColour(true);
-    }, 700);
+    if (!reading || !display.ready || display.pageColorAsked) return;
+    const id = setTimeout(() => setAskColour(true), 700);
     return () => clearTimeout(id);
-  }, [reading, display.ready, display.pageColorAsked, display.tajweedAsked]);
+  }, [reading, display.ready, display.pageColorAsked]);
+  // Closing: the spotlight on the mic waits until the sheet has gone.
+  const [colourClosing, setColourClosing] = useState(false);
   const doneAskingColour = useCallback(() => {
     setAskColour(false);
-    display.set({ pageColorAsked: true, tajweedAsked: true });
+    setColourClosing(true);
+    display.set({ pageColorAsked: true });
   }, [display.set]); // eslint-disable-line react-hooks/exhaustive-deps
+  const colourClosed = useCallback(() => setColourClosing(false), []);
+  useEffect(() => {
+    if (!colourClosing) return;
+    // Should the sheet never say it has gone.
+    const id = setTimeout(() => setColourClosing(false), 1500);
+    return () => clearTimeout(id);
+  }, [colourClosing]);
   const { width, height: screenHeight } = useWindowDimensions();
   const landscape = width > screenHeight;
   // 0 with the reader on screen, 1 with it faded out.
@@ -251,6 +260,32 @@ function Reader({ display }: { display: Display }) {
   useEffect(() => {
     if (hidden || !reading) setRowOpen(null);
   }, [hidden, reading]);
+  // Once, after the page colour (or on the next open for those who chose it before): the mic in a
+  // spotlight, saying the tests hear with AI. The bars are brought back first, then the mic measured.
+  const micRow = useRef<View>(null);
+  const [micSpot, setMicSpot] = useState<MicSpot | null>(null);
+  const spotWanted = RECITATION_ENABLED && canFollow && reading && display.ready && display.pageColorAsked && !display.aiNoteSeen && !askColour && !colourClosing && !listening && !testing;
+  useEffect(() => {
+    if (!spotWanted || micSpot) return;
+    let measure: ReturnType<typeof setTimeout> | undefined;
+    const id = setTimeout(() => {
+      setHidden(false);
+      setRowOpen(null);
+      measure = setTimeout(() => {
+        micRow.current?.measureInWindow((x, y, w, h) => {
+          if (w > 0 && h > 0) setMicSpot({ x: x + w - control.roundLarge / 2, y: y + h / 2, size: control.roundLarge });
+        });
+      }, motion.duration.emphasis);
+    }, 700);
+    return () => {
+      clearTimeout(id);
+      if (measure) clearTimeout(measure);
+    };
+  }, [spotWanted, micSpot]);
+  const doneMicSpot = useCallback(() => {
+    setMicSpot(null);
+    display.set({ aiNoteSeen: true });
+  }, [display.set]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (fadingIn.current) return;
     Animated.timing(chrome, {
@@ -665,6 +700,8 @@ function Reader({ display }: { display: Display }) {
   // The printed page draws its own running head and number (they turn with it), and so do the scrolling
   // layouts; builds before drawsFlowHead have those drawn here.
   const pageDrawsOwn = drawsFlowHead || (display.view === "mushaf" && !zoomed);
+  // The foot's height once laid out (it changes with the player), until then about the condensed one.
+  const footSolid = footHeight > 0 ? footHeight : insets.bottom + 128;
 
   const pageMenu = (
     <>
@@ -906,15 +943,17 @@ function Reader({ display }: { display: Display }) {
                     {/* In landscape the page's own head and number scroll with it: a soft fade at each edge.
                         With the bars hidden, the running head and the page number sit on solid page colour,
                         so the text never shows through behind them. */}
-                    {/* Deep behind the bars, shallow without them: one fades into the other with the bars. */}
+                    {/* Deep behind the bars, shallow without them: one fades into the other with the bars.
+                        Each as the Quran tab's and Settings' ScrollFade: the page's ground solid over
+                        what sits at the edge (the bar, the player), then clearing over fade.edge. */}
                     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: barsOpacity }]}>
-                      <EdgeFade edge="top" color={pageBg} height={insets.top + TOP_BAR + 36} solid={insets.top + TOP_BAR - 4} />
-                      <EdgeFade edge="bottom" color={pageBg} height={insets.bottom + 170} solid={insets.bottom + 128} />
+                      <EdgeFade edge="top" color={pageBg} height={insets.top + TOP_BAR + fade.edge} solid={insets.top + TOP_BAR} />
+                      <EdgeFade edge="bottom" color={pageBg} height={footSolid + fade.edge} solid={footSolid} />
                     </Animated.View>
                     {pageDrawsOwn ? null : (
                       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: chrome }]}>
-                        <EdgeFade edge="top" color={pageBg} height={landscape ? 44 : topInset + 40} solid={landscape ? 4 : topInset + 4} />
-                        <EdgeFade edge="bottom" color={pageBg} height={landscape ? insets.bottom + 44 : bottomInset + 40} solid={landscape ? insets.bottom + 4 : bottomInset + 4} />
+                        <EdgeFade edge="top" color={pageBg} height={topInset + fade.edge} solid={topInset} />
+                        <EdgeFade edge="bottom" color={pageBg} height={bottomInset + fade.edge} solid={bottomInset} />
                       </Animated.View>
                     )}
                   </>
@@ -1009,7 +1048,28 @@ function Reader({ display }: { display: Display }) {
                     </NativeMenu>
                     </GlassFade>
                   </Glass>
-                  {/* Reading settings at the top right, as wide as back, so the title sits in the middle. */}
+                  {/* The reading mode in one tap: the system's menu from a round glass button, as the
+                      contents are from the title. The rest stays in Reading settings, at the top right. */}
+                  <Glass interactive style={{ width: control.round, height: control.round, borderRadius: radius.pill, overflow: "hidden" }}>
+                    <GlassFade>
+                    <NativeMenu
+                      width={control.round}
+                      height={control.round}
+                      colorScheme={pagePalette.dark ? "dark" : "light"}
+                      items={<ReadingModeItems display={display} />}
+                    >
+                      <View
+                        style={{ width: control.round, height: control.round, alignItems: "center", justifyContent: "center" }}
+                        accessible
+                        accessibilityRole="button"
+                        accessibilityLabel="Reading mode"
+                        accessibilityValue={{ text: LAYOUTS.find((l) => l.id === display.view)?.name }}
+                      >
+                        <SymbolView name="character.book.closed" size={space.lg + space.xxs} weight="semibold" tintColor={pagePalette.text} style={{ width: space.xxl, height: space.xxl }} />
+                      </View>
+                    </NativeMenu>
+                    </GlassFade>
+                  </Glass>
                   <GlassButton onPress={() => setDisplayOpen(true)} label="Reading settings" style={{ width: control.round, height: control.round, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
                     <SymbolView name="gearshape.fill" size={space.lg + space.xxs} weight="semibold" tintColor={pagePalette.text} style={{ width: space.xxl, height: space.xxl }} />
                   </GlassButton>
@@ -1030,6 +1090,10 @@ function Reader({ display }: { display: Display }) {
                     pointerEvents={hidden ? "none" : "box-none"}
                     accessibilityElementsHidden={hidden}
                     importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
+                    onLayout={(e) => {
+                      const h = Math.round(e.nativeEvent.layout.height);
+                      setFootHeight((prev) => (prev === h ? prev : h));
+                    }}
                     style={{
                       position: "absolute",
                       left: 0,
@@ -1043,7 +1107,7 @@ function Reader({ display }: { display: Display }) {
                     {rowOpen ? <Pressable onPressIn={() => setRowOpen(null)} accessible={false} style={[StyleSheet.absoluteFill, { zIndex: 1 }]} /> : null}
                     {/* Above the player, one row: the page's settings and search, round, at either end;
                         between them, away from the page being recited, the way back to it. */}
-                    <View pointerEvents="box-none" style={{ zIndex: 2, flexDirection: "row", alignItems: "center", gap: t.spacing.sm }}>
+                    <View ref={micRow} collapsable={false} pointerEvents="box-none" style={{ zIndex: 2, flexDirection: "row", alignItems: "center", gap: t.spacing.sm }}>
                       {/* While listening: the glass capsule, stop at its start, the note over colour that
                           moves with the voice. Otherwise the mic, balancing the search button. */}
                       {RECITATION_ENABLED && listening && hasListeningOrb ? (
@@ -1153,7 +1217,7 @@ ${follow.debug.heard || "(nothing yet)"}`}
                     ) : null}
                     {/* The full player while a recitation is on. */}
                     {!playerAway && r.surahId ? (
-                      <Glass style={{ borderRadius: t.radii.feature, borderCurve: "continuous", paddingHorizontal: t.spacing.md, paddingTop: t.spacing.sm, paddingBottom: t.spacing.xs }}>
+                      <Glass style={{ borderRadius: t.radii.feature, borderCurve: "continuous", paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: t.spacing.sm }}>
                         <GlassFade><PagePlayer flush onPlayPage={playPage} onChooseReciter={openReciters} /></GlassFade>
                       </Glass>
                     ) : null}
@@ -1211,7 +1275,8 @@ ${follow.debug.heard || "(nothing yet)"}`}
         onBookmarks={displayToBookmarks}
         onClosed={displayClosed}
       />
-      <PageColourPrompt visible={askColour} askColour={askingColour} display={display} page={page} colors={readerColors} dark={pagePalette.dark} onDone={doneAskingColour} />
+      <PageColourPrompt visible={askColour} display={display} onDone={doneAskingColour} onClosed={colourClosed} />
+      <ReciteSpotlight spot={micSpot} ink={pagePalette.text} onDone={doneMicSpot} />
       <RangeTestSheet
         visible={rangeOpen}
         onClose={closeRange}
