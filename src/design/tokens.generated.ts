@@ -134,9 +134,11 @@ export const colorTokens = {
 
 export const spacingTokens = {"xxs":2,"xs":4,"sm":8,"md":12,"lg":16,"xl":20,"xxl":24,"xxxl":32,"huge":48,"giant":64} as const;
 export const radiiTokens = {"xs":4,"sm":8,"control":12,"lg":16,"card":20,"feature":24,"sheet":32,"pill":999} as const;
-export const controlTokens = {"touch":44,"round":48,"roundLarge":52,"field":48,"bar":56,"swatch":52} as const;
+export const controlTokens = {"touch":44,"round":48,"roundLarge":52,"field":48,"bar":56,"swatch":52,"button":50} as const;
 /** The scroll edge fade: how far the page's ground takes to clear, past what it covers. */
 export const fadeTokens = {"edge":24} as const;
+/** SF Symbol sizes outside the type scale (an empty state's glyph, a play glyph), and a small ring's stroke. */
+export const glyphTokens = {"small":18,"state":28,"play":44,"ringStroke":3} as const;
 export const typeTokens = {
   "families": {
     "display": "System",
@@ -362,6 +364,11 @@ export const paletteTokens = {
     "endLight": "#A33F3F",
     "endDark": "#E08A8A",
     "markerLabel": "#F6EFDC",
+    "ink": {
+      "$comment": "The reader's quieter text, as a share of the page's ink over its page: secondary for the page number and the capsule's subtitle, tertiary for the running head and other small notes. Checked to read at 4.5 on every page colour the app sends (and the reader's own pages in their standard ink). High contrast draws them in full ink.",
+      "secondary": 0.72,
+      "tertiary": 0.66
+    },
     "ayahMarkerDark": {
       "$comment": "The ayah end marker on a dark page, drawn as light pages draw it (the page font's palette 0: a pale disc in an ink frame, a small crown and jewel, the number in ink) but recoloured for a dark grey page: a medallion clearly lighter than every dark page (night, charcoal, system) so the ink frame and number stand out, and the crown and jewel in the light page's rose and teal, softened toward grey so they sit quietly beside the text. Page font palette entries 12 (fill), 11 (crown) and 10 (jewel). Light pages keep the font's own palette 0, the printed mushaf's colours.",
       "fill": "#34363C",
@@ -450,15 +457,6 @@ export const paletteTokens = {
       "light": "#888888",
       "dark": "#9D9999"
     }
-  },
-  "voiceOrb": {
-    "$comment": "Retired: the listening capsule now draws one ring in the page's ink and reads none of these. Kept, in the accent family, only because src/screens/MushafScreen.tsx still passes them as the native view's orb prop; delete once it stops.",
-    "deep": "#121316",
-    "violet": "#C9C0F7",
-    "blue": "#C9C0F7",
-    "cyan": "#C9C0F7",
-    "pink": "#C9C0F7",
-    "core": "#F3EEE2"
   },
   "sky": {
     "cardOnDark": "#FFFFFF6B",

@@ -1,16 +1,15 @@
-import { SymbolView } from 'expo-symbols';
 import React from 'react';
-import { Alert, ScrollView, type StyleProp, View, type ViewStyle } from 'react-native';
+import { Alert, ScrollView, type StyleProp, type ViewStyle } from 'react-native';
 
 import { getSurah } from '../data/surahs';
+import { EmptyState } from '../design/EmptyState';
 import { SwipeList } from '../design/SwipeList';
-import { Text } from '../design/Text';
 import { useTheme } from '../design/theme';
+import { glyph } from '../design/tokens';
 import { Bookmark, bookmarkColor, savedWhen } from '../hooks/useBookmarks';
 import { Palette } from '../theme/colors';
-import { space } from '../theme/theme';
 import { juzForPage } from '../utils/mushaf';
-import { Sheet } from './Sheet';
+import { Sheet, SHEET_GUTTER } from './Sheet';
 import { ScrollFade, useScrollFadeRoom } from '../design/ScrollFade';
 
 interface BookmarkSheetProps {
@@ -84,20 +83,11 @@ export function BookmarkList({ bookmarks, onOpen, onRemove, onRename }: { bookma
 }
 
 /** The glyph an empty list shows over its words: one size, one quiet colour, everywhere. */
-export const EMPTY_GLYPH_SIZE = space.xxl + space.xs;
+export const EMPTY_GLYPH_SIZE = glyph.state;
 
 /** No bookmarks yet: the ribbon, and how to save one. */
 export function NoBookmarks({ style }: { style?: StyleProp<ViewStyle> }) {
-  const t = useTheme();
-  return (
-    <View style={[{ alignItems: 'center', gap: t.spacing.sm }, style]}>
-      <SymbolView name="bookmark.fill" size={EMPTY_GLYPH_SIZE} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
-      <Text variant="headline">No bookmarks yet</Text>
-      <Text variant="subhead" color="textSecondary" style={{ textAlign: 'center' }}>
-        Tap the bookmark on a page to save your place.
-      </Text>
-    </View>
-  );
+  return <EmptyState glyph="bookmark.fill" title="No bookmarks yet" line="Tap the bookmark on a page to save your place." style={style} />;
 }
 
 /** Your bookmarks, most recent first, each opening its page. */
@@ -110,7 +100,7 @@ function BookmarkSheetBody({ visible, onClose, bookmarks, onSelect, onRemove, on
         <NoBookmarks style={{ paddingTop: t.spacing.xxxl, paddingHorizontal: t.spacing.xxxl }} />
       ) : (
         <>
-        <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: fadeRoom }}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingBottom: fadeRoom }}>
           <BookmarkList
             bookmarks={bookmarks}
             onOpen={(b) => {

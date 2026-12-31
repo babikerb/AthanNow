@@ -22,6 +22,9 @@ struct WidgetData: Codable {
   /// The weather outside as Home has it (clouds, rain, snow, fog), when it was read. Missing from an
   /// older app, then the sky has the scene's own few clouds, as Home's does without the weather.
   let weather: SkyWeather?
+  /// The place's IANA time zone ("Europe/London"), so clock times read as the app shows them. Missing
+  /// from an older app, then the device's zone.
+  let tz: String?
 }
 
 /// The weather to draw at `now`: only while it's fresh (a few hours from when it was read), so a week
@@ -488,7 +491,8 @@ struct AthanWidgetView: View {
 struct AccessoryOpenAppView: View {
   var body: some View {
     Text("Open MyDeen")
-      .font(DTFont.text(12, weight: .medium))
+      .font(DTFont.text(DTFont.Size.caption, weight: .medium))
+      .minimumScaleFactor(0.8)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .accessoryContainer()
   }
@@ -499,35 +503,73 @@ struct OpenAppView: View {
   @Environment(\.skyInk) private var ink
   var body: some View {
     Text("Open MyDeen to load prayer times.")
-      .font(DTFont.text(12))
+      .font(DTFont.text(DTFont.Size.caption))
+      .minimumScaleFactor(0.8)
       .foregroundColor(ink.secondary)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
       .sceneBackground(period: "night", zone: SkyZone.small, open: SkyOpen.prompt, clouds: SkyClouds.prompt)
   }
 }
 
-private func timeString(_ date: Date, _ use24Hour: Bool) -> String {
-  let f = DateFormatter()
-  f.dateFormat = use24Hour ? "HH:mm" : "h:mm a"
-  return f.string(from: date)
+/// One formatter per format and time zone, made once: a widget lays out dozens of times per timeline.
+private final class ClockFormatters: @unchecked Sendable {
+  static let shared = ClockFormatters()
+  private let lock = NSLock()
+  private var cache: [String: DateFormatter] = [:]
+
+  func formatter(_ format: String, _ tz: String?) -> DateFormatter {
+    let key = format + "|" + (tz ?? "")
+    lock.lock()
+    defer { lock.unlock() }
+    if let f = cache[key] { return f }
+    let f = DateFormatter()
+    f.dateFormat = format
+    // In the place's zone, as the app writes its times; the device's when the app sent none.
+    if let id = tz, let zone = TimeZone(identifier: id) { f.timeZone = zone }
+    cache[key] = f
+    return f
+  }
+}
+
+private func timeString(_ date: Date, _ use24Hour: Bool, _ tz: String?) -> String {
+  ClockFormatters.shared.formatter(use24Hour ? "HH:mm" : "h:mm a", tz).string(from: date)
+}
+
+/// A prayer's clock time as the widget shows it: the user's format, the place's zone.
+private func timeString(_ date: Date, _ data: WidgetData) -> String {
+  timeString(date, data.use24Hour ?? false, data.tz)
 }
 
 // Compact time without the AM/PM suffix, for tight multi-column lists.
-private func shortTime(_ date: Date, _ use24Hour: Bool) -> String {
-  let f = DateFormatter()
-  f.dateFormat = use24Hour ? "HH:mm" : "h:mm"
-  return f.string(from: date)
+private func shortTime(_ date: Date, _ data: WidgetData) -> String {
+  ClockFormatters.shared.formatter((data.use24Hour ?? false) ? "HH:mm" : "h:mm", data.tz).string(from: date)
+}
+
+/// How long until a time, said in full for VoiceOver: "1 hour 5 minutes" (counted as `countdownText` does).
+func spokenCountdown(_ now: Date, _ at: Date) -> String {
+  let mins = max(1, Int(((at.timeIntervalSince(now) - 0.5) / 60).rounded(.up)))
+  let h = mins / 60, m = mins % 60
+  let hours = h == 1 ? "1 hour" : "\(h) hours"
+  let minutes = m == 1 ? "1 minute" : "\(m) minutes"
+  if h > 0 { return m > 0 ? "\(hours) \(minutes)" : hours }
+  return minutes
+}
+
+/// The next prayer as VoiceOver reads it: "Maghrib in 1 hour 5 minutes, at 5:02 PM".
+private func heroLabel(_ n: (name: String, date: Date), _ data: WidgetData, now: Date) -> String {
+  "\(displayName(n.name, n.date)) in \(spokenCountdown(now, n.date)), at \(timeString(n.date, data))"
 }
 
 private struct CityLabel: View {
   @Environment(\.skyInk) private var ink
   let city: String
-  var size: CGFloat = 11
+  var size: CGFloat = DTFont.Size.caption2
   var body: some View {
     Text(city)
       .font(DTFont.text(size, weight: .medium))
       .foregroundColor(ink.text)
       .lineLimit(1)
+      .minimumScaleFactor(0.8)
   }
 }
 
@@ -540,9 +582,19 @@ private struct PrayerRow: View {
   let isNext: Bool
   var current = false
   let isPast: Bool
-  let use24Hour: Bool
+  let data: WidgetData
   let size: CGFloat
   var arabic = false
+  var arabicSize: CGFloat = DTFont.Size.caption2
+
+  /// VoiceOver's one line for the row: "Asr, 3:40 PM, next prayer".
+  private var spoken: String {
+    let base = "\(displayName(p)), \(timeString(Date(timeIntervalSince1970: p.time), data))"
+    if current { return base + ", current prayer" }
+    if isNext { return base + ", next prayer" }
+    if isPast { return base + ", passed" }
+    return base
+  }
 
   var body: some View {
     // As Home sets them: the current and coming prayers in full ink, only passed ones step down to the
@@ -555,13 +607,13 @@ private struct PrayerRow: View {
         .minimumScaleFactor(0.85)
       if arabic, let ar = ARABIC_NAMES[p.name.lowercased()] {
         Text(ar)
-          .font(DTFont.text(size - 1))
+          .font(DTFont.text(arabicSize))
           .foregroundColor(ink.tertiary)
           .lineLimit(1)
       }
       Spacer(minLength: DTSpacing.xs)
       // The time is never cut short: it keeps its width and the name gives way first.
-      Text(timeString(Date(timeIntervalSince1970: p.time), use24Hour))
+      Text(timeString(Date(timeIntervalSince1970: p.time), data))
         .font(DTFont.text(size, weight: .medium))
         .monospacedDigit()
         .lineLimit(1)
@@ -575,6 +627,8 @@ private struct PrayerRow: View {
       RoundedRectangle(cornerRadius: DTRadius.control, style: .continuous)
         .fill(current ? ink.wash : Color.clear)
     )
+    .accessibilityElement(children: .combine)
+    .accessibilityLabel(spoken)
   }
 }
 
@@ -584,6 +638,7 @@ private struct PrayerList: View {
   let now: Date
   let size: CGFloat
   var arabic = false
+  var arabicSize: CGFloat = DTFont.Size.caption2
 
   var body: some View {
     let next = nextPrayer(data, now: now)
@@ -595,9 +650,10 @@ private struct PrayerList: View {
           isNext: isNext,
           current: isCurrent(p, data, now: now),
           isPast: p.time <= now.timeIntervalSince1970 && !isNext,
-          use24Hour: data.use24Hour ?? false,
+          data: data,
           size: size,
-          arabic: arabic
+          arabic: arabic,
+          arabicSize: arabicSize
         )
       }
     }
@@ -612,26 +668,32 @@ struct SmallView: View {
   var body: some View {
     let next = nextPrayer(data, now: now)
     VStack(alignment: .leading, spacing: 0) {
-      CityLabel(city: data.city, size: 12)
+      CityLabel(city: data.city, size: DTFont.Size.caption)
       Spacer(minLength: 0)
       if let n = next {
         // As Home leads: the prayer's name large, how long until it, then its time.
-        Text(displayName(n.name, n.date))
-          .font(DTFont.display(26))
-          .foregroundColor(ink.text)
-          .lineLimit(1)
-          .minimumScaleFactor(0.7)
-        (Text("in ").foregroundColor(ink.secondary) + countdown(now, n.date).foregroundColor(ink.text))
-          .font(DTFont.text(14, weight: .semibold))
-          .monospacedDigit()
-          .lineLimit(1)
-          .widgetAccentable()
-        Text(timeString(n.date, data.use24Hour ?? false))
-          .font(DTFont.text(13, weight: .medium))
-          .monospacedDigit()
-          .foregroundColor(ink.secondary)
-          .lineLimit(1)
-          .padding(.top, DTSpacing.xxs)
+        VStack(alignment: .leading, spacing: 0) {
+          Text(displayName(n.name, n.date))
+            .font(DTFont.display(DTFont.Size.title2))
+            .foregroundColor(ink.text)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+          (Text("in ").foregroundColor(ink.secondary) + countdown(now, n.date).foregroundColor(ink.text))
+            .font(DTFont.text(DTFont.Size.subhead, weight: .semibold))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .widgetAccentable()
+          Text(timeString(n.date, data))
+            .font(DTFont.text(DTFont.Size.footnote, weight: .medium))
+            .monospacedDigit()
+            .foregroundColor(ink.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.top, DTSpacing.xxs)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(heroLabel(n, data, now: now))
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -650,25 +712,29 @@ struct MediumView: View {
     let next = nextPrayer(data, now: now)
     HStack(alignment: .top, spacing: DTSpacing.lg) {
       VStack(alignment: .leading, spacing: DTSpacing.xxs) {
-        CityLabel(city: data.city, size: 12)
+        CityLabel(city: data.city, size: DTFont.Size.caption)
         Spacer(minLength: 0)
         if let n = next {
-          Text(displayName(n.name, n.date))
-            .font(DTFont.display(26))
-            .foregroundColor(ink.text)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-          (Text("in ").foregroundColor(ink.secondary) + countdown(now, n.date).foregroundColor(ink.text))
-            .font(DTFont.text(14, weight: .semibold))
-            .monospacedDigit()
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .widgetAccentable()
+          VStack(alignment: .leading, spacing: DTSpacing.xxs) {
+            Text(displayName(n.name, n.date))
+              .font(DTFont.display(DTFont.Size.title2))
+              .foregroundColor(ink.text)
+              .lineLimit(1)
+              .minimumScaleFactor(0.7)
+            (Text("in ").foregroundColor(ink.secondary) + countdown(now, n.date).foregroundColor(ink.text))
+              .font(DTFont.text(DTFont.Size.subhead, weight: .semibold))
+              .monospacedDigit()
+              .lineLimit(1)
+              .minimumScaleFactor(0.8)
+              .widgetAccentable()
+          }
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(heroLabel(n, data, now: now))
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
       // The rows' wash reaches past the text, as Home's box does, so the names line up with the margin.
-      PrayerList(data: data, now: now, size: 12)
+      PrayerList(data: data, now: now, size: DTFont.Size.caption)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.horizontal, -DTSpacing.sm)
     }
@@ -687,26 +753,34 @@ struct LargeView: View {
     let next = nextPrayer(data, now: now)
     VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .firstTextBaseline, spacing: DTSpacing.sm) {
-        CityLabel(city: data.city, size: 13)
+        CityLabel(city: data.city, size: DTFont.Size.footnote)
         Spacer(minLength: 0)
         Text(hijriString(now, maghrib: maghribToday(data, now: now)))
-          .font(DTFont.text(12, weight: .medium))
+          .font(DTFont.text(DTFont.Size.caption, weight: .medium))
           .foregroundColor(ink.text)
           .lineLimit(1)
+          .minimumScaleFactor(0.8)
       }
       Spacer(minLength: DTSpacing.sm)
       if let n = next {
-        Text(displayName(n.name, n.date))
-          .font(DTFont.display(30))
-          .foregroundColor(ink.text)
-        (Text("in ").foregroundColor(ink.secondary) + countdown(now, n.date).foregroundColor(ink.text))
-          .font(DTFont.text(15, weight: .semibold))
-          .monospacedDigit()
-          .lineLimit(1)
-          .widgetAccentable()
+        VStack(alignment: .leading, spacing: 0) {
+          Text(displayName(n.name, n.date))
+            .font(DTFont.display(DTFont.Size.title1))
+            .foregroundColor(ink.text)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+          (Text("in ").foregroundColor(ink.secondary) + countdown(now, n.date).foregroundColor(ink.text))
+            .font(DTFont.text(DTFont.Size.subhead, weight: .semibold))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .widgetAccentable()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(heroLabel(n, data, now: now))
       }
       // As Home lists them: the English name, the Arabic beside it, the time; no glyphs.
-      PrayerList(data: data, now: now, size: 14, arabic: true)
+      PrayerList(data: data, now: now, size: DTFont.Size.subhead, arabic: true, arabicSize: DTFont.Size.footnote)
         .frame(height: 150)
         .padding(.top, DTSpacing.md)
         .padding(.horizontal, -DTSpacing.sm)
@@ -728,15 +802,19 @@ private struct NightFooter: View {
     if let m = nightMarks(data, now: now) {
       HStack(alignment: .firstTextBaseline) {
         Text("Last third of the night")
-          .font(DTFont.text(14, weight: .medium))
+          .font(DTFont.text(DTFont.Size.subhead, weight: .medium))
           .foregroundColor(ink.secondary)
           .lineLimit(1)
+          .minimumScaleFactor(0.8)
         Spacer(minLength: DTSpacing.sm)
-        Text(timeString(m.lastThird, data.use24Hour ?? false))
-          .font(DTFont.text(14, weight: .medium))
+        Text(timeString(m.lastThird, data))
+          .font(DTFont.text(DTFont.Size.subhead, weight: .medium))
           .monospacedDigit()
           .foregroundColor(ink.text)
+          .lineLimit(1)
+          .fixedSize()
       }
+      .accessibilityElement(children: .combine)
     }
   }
 }
@@ -763,21 +841,27 @@ struct TimeLeftView: View {
       if let n = next {
         VStack(spacing: DTSpacing.xxs) {
           countdown(now, n.date)
-            .font(DTFont.display(20))
+            .font(DTFont.display(DTFont.Size.title3))
             .monospacedDigit()
             .foregroundColor(ink.text)
             .multilineTextAlignment(.center)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
           Text(displayName(n.name, n.date))
-            .font(DTFont.text(12, weight: .semibold))
+            .font(DTFont.text(DTFont.Size.caption, weight: .semibold))
             .foregroundColor(ink.text)
-          Text(timeString(n.date, data.use24Hour ?? false))
-            .font(DTFont.text(11, weight: .medium))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+          Text(timeString(n.date, data))
+            .font(DTFont.text(DTFont.Size.caption2, weight: .medium))
             .monospacedDigit()
             .foregroundColor(ink.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
         }
         .padding(.horizontal, DTSpacing.lg)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(heroLabel(n, data, now: now))
       }
     }
     .padding(DTSpacing.xxs)
@@ -815,17 +899,19 @@ struct CircularView: View {
     VStack(spacing: 0) {
       if let n = next {
         Text(displayName(n.name, n.date))
-          .font(DTFont.text(12, weight: .semibold))
+          .font(DTFont.text(DTFont.Size.caption, weight: .semibold))
           .lineLimit(1)
           .minimumScaleFactor(0.7)
           .widgetAccentable()
-        Text(shortTime(n.date, data.use24Hour ?? false))
-          .font(DTFont.text(17, weight: .bold))
+        Text(shortTime(n.date, data))
+          .font(DTFont.text(DTFont.Size.headline, weight: .semibold))
           .monospacedDigit()
           .lineLimit(1)
           .minimumScaleFactor(0.7)
       }
     }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(next.map { "\(displayName($0.name, $0.date)), at \(timeString($0.date, data))" } ?? "")
     .padding(DTSpacing.xxs)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .accessoryContainer()
@@ -841,20 +927,25 @@ struct RectangularView: View {
     VStack(alignment: .leading, spacing: 0) {
       if let n = next {
         Text(displayName(n.name, n.date))
-          .font(DTFont.text(17, weight: .bold))
+          .font(DTFont.text(DTFont.Size.headline, weight: .semibold))
           .lineLimit(1)
+          .minimumScaleFactor(0.8)
           .widgetAccentable()
         (Text("in ") + countdown(now, n.date))
-          .font(DTFont.text(15, weight: .semibold))
+          .font(DTFont.text(DTFont.Size.subhead, weight: .semibold))
           .monospacedDigit()
           .lineLimit(1)
-        Text(timeString(n.date, data.use24Hour ?? false))
-          .font(DTFont.text(13, weight: .medium))
+          .minimumScaleFactor(0.8)
+        Text(timeString(n.date, data))
+          .font(DTFont.text(DTFont.Size.footnote, weight: .medium))
           .monospacedDigit()
           .foregroundStyle(.secondary)
           .lineLimit(1)
+          .minimumScaleFactor(0.8)
       }
     }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(next.map { heroLabel($0, data, now: now) } ?? "")
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     .accessoryContainer()
   }
@@ -914,11 +1005,11 @@ struct PrayerGroupRectangularView: View {
         let lit = isCurrent(p, data, now: now)
         VStack(spacing: DTSpacing.xxs) {
           Text(displayName(p))
-            .font(DTFont.text(11, weight: lit ? .semibold : .medium))
+            .font(DTFont.text(DTFont.Size.caption2, weight: lit ? .semibold : .medium))
             .lineLimit(1)
             .minimumScaleFactor(0.8)
-          Text(shortTime(Date(timeIntervalSince1970: p.time), data.use24Hour ?? false))
-            .font(DTFont.text(14, weight: lit ? .bold : .medium))
+          Text(shortTime(Date(timeIntervalSince1970: p.time), data))
+            .font(DTFont.text(DTFont.Size.footnote, weight: lit ? .bold : .medium))
             .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(0.8)
@@ -926,6 +1017,8 @@ struct PrayerGroupRectangularView: View {
         .frame(maxWidth: .infinity)
         .foregroundStyle(lit ? HierarchicalShapeStyle.primary : HierarchicalShapeStyle.secondary)
         .widgetAccentable(lit)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(displayName(p)), \(timeString(Date(timeIntervalSince1970: p.time), data))" + (lit ? ", current prayer" : ""))
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1061,7 +1154,8 @@ private let SAMPLE = WidgetData(
   use24Hour: false,
   lat: nil,
   lon: nil,
-  weather: nil
+  weather: nil,
+  tz: nil
 )
 
 struct AthanWidget_Previews: PreviewProvider {

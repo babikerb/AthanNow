@@ -150,7 +150,7 @@ export default function QiblaScreen() {
   const accuracy = native ? native.accuracy : qibla.headingAccuracy;
   const stalled = native ? native.stalled : qibla.stalled;
   const tryAgain = () => (hasNativeCompass ? setRestartNonce((n) => n + 1) : qibla.restart());
-  // Only while the times are still Mecca's stand-in (no real place yet): its bearing must never pass
+  // Only while the times are still Makkah's stand-in (no real place yet): its bearing must never pass
   // as the user's. A saved city, or a last fix, still gets the compass if a fresh fix fails.
   const error = isDefault;
   // Only native code can tell that a device has no magnetometer at all (a Wi-Fi iPad).
@@ -260,6 +260,17 @@ export default function QiblaScreen() {
   const lastHead = useRef<HeadKey>('way');
   if (freshHead) lastHead.current = freshHead;
   const head = freshHead ?? lastHead.current;
+  // VoiceOver hears the headline once it has settled (iOS has no live regions): not the turns, which
+  // the spoken guidance says, nor facing it, which is announced as it locks.
+  const spokenHead = useRef<HeadKey>(head);
+  useEffect(() => {
+    if (!focused || head === spokenHead.current) return;
+    const timer = setTimeout(() => {
+      spokenHead.current = head;
+      if (head !== 'left' && head !== 'right' && head !== 'facing') AccessibilityInfo.announceForAccessibility(HEADS[head]);
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [head, focused]);
 
   // Which note is at the foot, if any.
   const note = error ? null : compassUnavailable ? 'none' : stalled ? 'stalled' : slow && settling ? 'settling' : slow && calibrating ? 'calibrating' : slow && lowAccuracy ? 'unsure' : null;
@@ -385,7 +396,6 @@ export default function QiblaScreen() {
         accessible
         accessibilityRole="header"
         accessibilityLabel={`${HEADS[head]} ${lines[line]}`}
-        accessibilityLiveRegion="polite"
         onLayout={onHeroLayout}
       >
         <QiblaWords lines={HEADS} current={head} color={ink.text} variant={headVariant} maxFontSizeMultiplier={HEAD_MAX_SCALE} />

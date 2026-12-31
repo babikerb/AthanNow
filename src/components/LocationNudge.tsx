@@ -10,7 +10,7 @@ import { space } from '../theme/theme';
 import { LocationSheet } from './LocationSheet';
 
 /**
- * Until a real place is set, every time in the app is Mecca's. Wherever times are shown this says so,
+ * Until a real place is set, every time in the app is Makkah's. Wherever times are shown this says so,
  * with the two ways out: share your location, or type your city. It goes away once either is done.
  */
 export function LocationNudge({ style }: { style?: StyleProp<ViewStyle> }) {
@@ -23,7 +23,7 @@ export function LocationNudge({ style }: { style?: StyleProp<ViewStyle> }) {
     <>
       <Card style={[{ gap: t.spacing.md }, style]} accessibilityRole="summary">
         <View style={{ gap: t.spacing.xs }}>
-          <Text variant="headline">Times are for Mecca</Text>
+          <Text variant="headline">Times are for Makkah for now.</Text>
           <Text variant="subhead" color="textSecondary">
             Set where you are so your prayer times and reminders are right.
           </Text>

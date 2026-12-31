@@ -14,13 +14,16 @@ import { Text } from '../design/Text';
 import { useTheme } from '../design/theme';
 import { textStyle } from '../design/tokens';
 import type { Palette } from '../theme/colors';
-import { control, radius, TOUCH_TARGET } from '../theme/theme';
+import { control, radius, space, TOUCH_TARGET } from '../theme/theme';
 
 /**
  * Every sheet in the app looks the same: a grabber, the title at the left (with an optional line
  * under it), any actions, then a round close button at the right. The parts are exported for the
  * sheets that host their own container (the Meaning sheet's half-height native sheet).
  */
+
+/** A sheet's side margin: its header's title, its search field and its content all start here. */
+export const SHEET_GUTTER = space.xl;
 
 // The round icon button is the app's, not only the sheets'.
 export { RoundIcon, IconButton as SheetIconButton } from '../design/IconButton';
@@ -48,7 +51,7 @@ export function SheetHeader({
 }) {
   const t = useTheme();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm, paddingHorizontal: t.spacing.xl, paddingTop: top ?? t.spacing.md, paddingBottom: t.spacing.md, minHeight: TOUCH_TARGET + t.spacing.sm }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm, paddingHorizontal: SHEET_GUTTER, paddingTop: top ?? t.spacing.md, paddingBottom: t.spacing.md, minHeight: TOUCH_TARGET + t.spacing.sm }}>
       {onBack ? <SheetIconButton name="chevron.backward" label={backLabel} onPress={onBack} /> : null}
       <View style={{ flex: 1 }}>
         {typeof title === 'string' ? (
@@ -57,7 +60,7 @@ export function SheetHeader({
           title
         )}
         {typeof subtitle === 'string' ? (
-          <Text variant="footnote" color="textSecondary" numberOfLines={1}>
+          <Text variant="footnote" color="textSecondary" numberOfLines={2}>
             {subtitle}
           </Text>
         ) : (
@@ -87,7 +90,7 @@ export function SheetSearchField(props: TextInputProps) {
   const t = useTheme();
   const [focused, setFocused] = useState(false);
   return (
-    <View style={{ paddingHorizontal: t.spacing.xl, paddingBottom: t.spacing.md }}>
+    <View style={{ paddingHorizontal: SHEET_GUTTER, paddingBottom: t.spacing.md }}>
       <Glass
         interactive
         style={{

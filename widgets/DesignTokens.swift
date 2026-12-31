@@ -116,6 +116,21 @@ enum DTRadius {
 }
 
 enum DTFont {
+  /// The type scale's sizes (design/tokens.json type.scale): every widget text sits on one of these.
+  enum Size {
+    static let caption2: CGFloat = 11
+    static let caption: CGFloat = 12
+    static let footnote: CGFloat = 13
+    static let subhead: CGFloat = 15
+    static let body: CGFloat = 17
+    static let bodyEmph: CGFloat = 17
+    static let headline: CGFloat = 17
+    static let title3: CGFloat = 20
+    static let title2: CGFloat = 24
+    static let title1: CGFloat = 34
+    static let display: CGFloat = 40
+    static let hero: CGFloat = 64
+  }
   /// Display numerals: the system face, as everywhere in the app (one English family throughout).
   static func display(_ size: CGFloat) -> Font {
     .system(size: size, weight: .semibold)

@@ -42,14 +42,14 @@ export interface SwipeRow {
 /**
  * A group of rows that swipe left to delete, as Reminders and Mail do: the system's own list rows,
  * so the swipe works inside a sheet (a swipe made in JavaScript loses to the sheet's own drag). Looks
- * as ListGroup: the raised surface, 12 pt corners, hairlines between rows. A full swipe deletes.
+ * as ListGroup: the raised surface, 20 pt corners, hairlines between rows. A full swipe deletes.
  */
 const MAX_SCALE = 1.6;
 /** A row's height at the standard text size: one line, or a title with a line under it. */
 const ROW_ONE_LINE = space.huge;
 const ROW_TWO_LINES = space.huge + space.md;
 
-export function SwipeList({ rows, onDelete, deleteLabel = 'Delete', corner = radius.control }: { rows: SwipeRow[]; onDelete: (key: string) => void; deleteLabel?: string; /** The group's corners, if not the list's 12 pt. */ corner?: number }) {
+export function SwipeList({ rows, onDelete, deleteLabel = 'Delete', corner = radius.card }: { rows: SwipeRow[]; onDelete: (key: string) => void; deleteLabel?: string; /** The group's corners, if not the list's 20 pt. */ corner?: number }) {
   const t = useTheme();
   // SwiftUI's fixed sizes don't follow Dynamic Type on their own: they grow with it here, held at
   // 1.6x so the rows still fit a sheet. The rows' heights grow with them.

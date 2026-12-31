@@ -213,7 +213,7 @@ function SheetBody({
               </MenuSection>
             }
           >
-            <View style={{ flex: 1, justifyContent: 'center' }} accessibilityLabel={`Commentary, ${sourceName}`} accessibilityHint="Choose another commentary">
+            <View style={{ flex: 1, justifyContent: 'center' }} accessible accessibilityRole="button" accessibilityLabel={`Commentary, ${sourceName}`} accessibilityHint="Choose another commentary">
               <SheetTitle>Meaning</SheetTitle>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
                 <Text variant="footnote" color="textSecondary" numberOfLines={1}>

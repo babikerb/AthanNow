@@ -40,12 +40,14 @@ export async function updateWidgetData(
   city: string,
   times: WidgetPrayer[],
   use24Hour: boolean,
-  where?: { latitude: number; longitude: number },
+  where?: { latitude: number; longitude: number; timezone?: string },
 ): Promise<void> {
   // Where, to a hundredth of a degree (about a kilometre): for the real sun and moon in the widget's sky.
   const lat = where ? Math.round(where.latitude * 100) / 100 : undefined;
   const lon = where ? Math.round(where.longitude * 100) / 100 : undefined;
-  last = { city, times, use24Hour, lat, lon };
+  // The place's IANA time zone, so the widget writes its clock times as the app does (not in the device's zone).
+  const tz = where?.timezone || undefined;
+  last = { city, times, use24Hour, lat, lon, tz };
   await write();
 }
 
@@ -59,7 +61,7 @@ type WidgetWeather = {
 };
 
 /** The last times written, so the weather can be added to them without the caller passing them again. */
-let last: { city: string; times: WidgetPrayer[]; use24Hour: boolean; lat?: number; lon?: number } | null = null;
+let last: { city: string; times: WidgetPrayer[]; use24Hour: boolean; lat?: number; lon?: number; tz?: string } | null = null;
 /** Home's live weather, stamped with when it was read (the widget lets it go after a few hours). */
 let weather: (WidgetWeather & { at: number }) | null = null;
 

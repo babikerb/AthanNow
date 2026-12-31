@@ -20,10 +20,11 @@ import { requestTest } from '../../navigation/openAyah';
 import { pauseRecitation } from '../../recitation/RecitationProvider';
 import { getReciter } from '../../recitation/reciters';
 import { ayahIndexAt, loadSurahAudio, wordAt, type SurahAudio } from '../../recitation/surahAudio';
+import { glyph } from '../../design/tokens';
 import { arabicStyle, control } from '../../theme/theme';
 import { ReciterPicture } from '../quran/ReciterPicture';
-import { Sheet } from '../Sheet';
-import { CARD_BUTTON, CardState, Progress, RAIL_H, RAIL_W, type CardProps } from './shared';
+import { Sheet, SHEET_GUTTER } from '../Sheet';
+import { CARD_BUTTON, CardState, RAIL_H, RAIL_W, type CardProps } from './shared';
 
 type RecitationCardT = Extract<Card, { kind: 'recitation' }>;
 
@@ -203,16 +204,15 @@ export function RecitationCard({ card, active, near, height, top, bottom, muted,
               />
             </View>
           </View>
-          <Progress fraction={at.fraction} />
         </View>
       </Pressable>
       {near ? (
         <Sheet visible={meaningOpen} onClose={() => setMeaningOpen(false)} title={surah?.transliteration ?? 'Meaning'} size="large">
-          <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: t.spacing.huge, gap: t.spacing.lg }}>
+          <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingBottom: t.spacing.huge, gap: t.spacing.lg }}>
             {meaningOpen
               ? tafsirFor(passage.surah, passage.from, passage.to).map((p) => (
                   <View key={p.ayahs} style={{ gap: t.spacing.xs }}>
-                    <Text variant="footnote" color="accentText">
+                    <Text variant="footnote" color="textSecondary">
                       {p.ayahs}
                     </Text>
                     <Text variant="body">{p.text}</Text>
@@ -227,7 +227,7 @@ export function RecitationCard({ card, active, near, height, top, bottom, muted,
       ) : null}
       {paused && (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
-          <SymbolView name="play.fill" size={44} tintColor={t.c.text} style={{ width: control.roundLarge, height: control.roundLarge }} />
+          <SymbolView name="play.fill" size={glyph.play} tintColor={t.c.text} style={{ width: control.roundLarge, height: control.roundLarge }} />
         </View>
       )}
     </View>

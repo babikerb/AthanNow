@@ -13,7 +13,7 @@ enum AyahShare {
   static func text(surah: Int, ayah: Int, title: String) -> String {
     let arabic = MushafStore.shared.ayahText[surah * 1000 + ayah] ?? ""
     let meaning = MushafStore.shared.translation(surah, ayah)
-    return "\(reference(surah: surah, ayah: ayah, title: title))\n\n\(arabic)\n\n\u{201C}\(meaning)\u{201D}\n\nShared from MyDeen\nGet it for free on the App Store"
+    return "\(reference(surah: surah, ayah: ayah, title: title))\n\n\(arabic)\n\n\u{201C}\(meaning)\u{201D}\n\nShared from MyDeen on the App Store"
   }
 
   static func text(_ word: MushafWord, title: String) -> String {
@@ -71,28 +71,30 @@ struct ShareCard: View {
     VStack(spacing: 0) {
       Text(AyahShare.reference(surah: surah, ayah: ayah, to: to, title: title))
         .font(.system(size: Theme.Size.subhead, weight: .semibold))
-        .foregroundColor(theme.ink.opacity(0.8))
+        .foregroundColor(theme.secondary)
 
       Text(arabic)
-        .font(.custom(MushafFont.name, size: arabic.count > 600 ? 18 : arabic.count > 220 ? 22 : arabic.count > 120 ? 26 : 30))
+        // Smaller as the passage grows, on the app's Arabic sizes.
+        .font(.custom(MushafFont.name, size: arabic.count > 600 ? Theme.Arabic.small.size : arabic.count > 220 ? Theme.Arabic.name.size : arabic.count > 120 ? Theme.Arabic.ayah.size : Theme.Arabic.ayahLarge.size))
         .foregroundColor(theme.ink)
         .multilineTextAlignment(.center)
-        .lineSpacing(10)
+        .lineSpacing(Theme.Space.sm + Theme.Space.xxs)
         .environment(\.layoutDirection, .rightToLeft)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.top, Theme.Space.xxl)
 
       if !meaning.isEmpty {
         Text(meaning)
-          .font(.system(size: meaning.count > 900 ? 12 : meaning.count > 400 ? 13 : 15))
-          .foregroundColor(theme.ink.opacity(0.8))
+          .font(.system(size: meaning.count > 900 ? Theme.Size.caption : meaning.count > 400 ? Theme.Size.footnote : Theme.Size.subhead))
+          .foregroundColor(theme.secondary)
           .multilineTextAlignment(.center)
-          .lineSpacing(3)
+          .lineSpacing(Theme.Space.xxs)
           .fixedSize(horizontal: false, vertical: true)
           .padding(.top, Theme.Space.xl)
       }
 
-      Rectangle().fill(theme.ink.opacity(0.12)).frame(height: 1).padding(.top, Theme.Space.xxl)
+      // A hairline: one pixel of the card as rendered (at 3x).
+      Rectangle().fill(theme.ink.opacity(0.12)).frame(height: 1.0 / 3.0).padding(.top, Theme.Space.xxl)
 
       HStack(spacing: Theme.Space.md) {
         if let icon = AyahShare.icon {
@@ -105,9 +107,9 @@ struct ShareCard: View {
           Text("MyDeen")
             .font(.system(size: Theme.Size.footnote, weight: .bold))
             .foregroundColor(theme.ink)
-          Text("Get it free on the App Store")
+          Text("On the App Store")
             .font(.system(size: Theme.Size.caption2))
-            .foregroundColor(theme.ink.opacity(0.6))
+            .foregroundColor(theme.tertiary)
         }
         Spacer(minLength: 0)
       }

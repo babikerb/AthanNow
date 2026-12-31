@@ -20,7 +20,7 @@ import { SCENES, SKY_TONES, SKY_TONES_STRONG } from '../components/sky/palettes'
 import { useLocation } from '../context/LocationContext';
 import { useOnboarding } from '../context/OnboardingContext';
 import { useSettings } from '../context/SettingsContext';
-import { haptic, withTap } from '../design/haptics';
+import { withTap } from '../design/haptics';
 import { Text } from '../design/Text';
 import { Skeleton, SkeletonGroup } from '../design/Skeleton';
 import { SchemeOverride, useTheme } from '../design/theme';
@@ -60,6 +60,8 @@ function countdownText(now: Date, at: Date): string {
 // Home is one fixed screen while text is up to this factor; past it (the accessibility sizes) the page
 // scrolls instead, and text grows up to LARGE_MAX_SCALE.
 export const FIXED_MAX_SCALE = 1.35;
+/** From this text size up, Home's two dates stack. */
+const DATE_STACK_SCALE = 1.15;
 
 /** The sky's glass capsules (Home's city and month, Qibla's city): their words and glyph, shared so they never drift. */
 export const SKY_PILL_TEXT: TextStyle = { fontWeight: '600', flexShrink: 1 };
@@ -129,8 +131,8 @@ export default function AthanScreen() {
   // done and starts fading away to it.
   const skyHidden = !settings.onboardingComplete;
 
-  // Gate on `hasRestored`: `location` is seeded with Mecca, and scheduling off that seed before the
-  // saved city is read back would book a week of Mecca athans. Held while the setup is up, then
+  // Gate on `hasRestored`: `location` is seeded with Makkah, and scheduling off that seed before the
+  // saved city is read back would book a week of Makkah athans. Held while the setup is up, then
   // booked once with what was chosen there (and the permission it may have granted).
   useNotificationScheduler(hasRestored && !setupUp ? location : null, settings);
 
@@ -183,7 +185,7 @@ export default function AthanScreen() {
   );
 
   // Write a week of times to the widget only when the city or the day's times change, and never
-  // from the Mecca seed before the saved city is restored.
+  // from the Makkah seed before the saved city is restored.
   const widgetKey = prayerData && location ? `${cityName}|${prayerData.listRows[0]?.time.getTime()}|${use24Hour}|${calcMethod}|${asrMadhab}` : '';
   useEffect(() => {
     if (!prayerData || !location || !hasRestored) return;
@@ -240,8 +242,8 @@ export default function AthanScreen() {
   }, [toneName, t.highContrast, blend, period]);
   useFocusedStatusBar(toneName === 'dark' ? 'dark' : 'light');
 
-  // A prayer coming in while Home is open: a light tap, birds off the hills by day, the box gliding on
-  // to it (below), and VoiceOver hears it.
+  // A prayer coming in while Home is open: birds off the hills by day, the box gliding on to it
+  // (below), and VoiceOver hears it. No buzz: nothing was touched (the athan itself is the alert).
   const [arrival, setArrival] = useState(0);
   const spokenPeriod = useRef(livePeriod);
   useEffect(() => {
@@ -252,7 +254,6 @@ export default function AthanScreen() {
     if (row && Math.abs(now.getTime() - row.time.getTime()) < 60000) {
       const name = prayerLabel(row.id, row.time, tz);
       AccessibilityInfo.announceForAccessibility(row.id === 'sunrise' ? 'Sunrise. Fajr time has ended.' : `It is time for ${name}.`);
-      if (row.id !== 'sunrise') haptic.success();
       // By day a flock lifts off the hills; Fajr's and Isha's skies are too dark to see one.
       if (row.id === 'dhuhr' || row.id === 'asr' || row.id === 'maghrib') setArrival((n) => n + 1);
     }
@@ -311,6 +312,9 @@ export default function AthanScreen() {
   // down to its floor), worked out from type sizes at the current text size so the
   // list never ends up under the tab bar. The Arabic names always stay.
   const large = fontScale > FIXED_MAX_SCALE;
+  // The day and the Hijri date one under the other, rather than either cut short, on a narrow phone
+  // or from a little above the standard text size.
+  const stackDates = large || fontScale > DATE_STACK_SCALE || winW <= 375;
   const maxScale = large ? LARGE_MAX_SCALE : FIXED_MAX_SCALE;
   const fs = Math.min(fontScale, maxScale);
   // The glass capsules are a fixed 44 pt tall: their words grow only so far.
@@ -421,7 +425,7 @@ export default function AthanScreen() {
   const quiet = !isNow && !t.highContrast && nextPrayerTime.getTime() - now.getTime() <= QUIET_MS;
 
 
-  // Unresolved states never pass Mecca off as the user's city.
+  // Unresolved states never pass Makkah off as the user's city.
   const unresolved = !!location && !location.isManual && hasRestored;
   type Notice = { text: string; actions: { label: string; onPress: () => void }[] };
   const stateNotice: Notice | null = !unresolved
@@ -541,7 +545,7 @@ export default function AthanScreen() {
             </SchemeOverride>
           </View>
           {/* Side by side; one under the other at the accessibility sizes. */}
-          <View style={[large ? styles.dateStack : styles.dateLine, quiet && !t.highContrast && styles.quiet]} accessible accessibilityLabel={`${dayLine}, ${hijri}`}>
+          <View style={[stackDates ? styles.dateStack : styles.dateLine, quiet && !t.highContrast && styles.quiet]} accessible accessibilityLabel={`${dayLine}, ${hijri}`}>
             <Text variant="footnote" numberOfLines={1} maxFontSizeMultiplier={maxScale} style={[ink, styles.flexShrink]}>
               {dayLine}
             </Text>
@@ -588,7 +592,8 @@ export default function AthanScreen() {
             <Text variant="hero" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={ink}>
               {heroName}
             </Text>
-            <Text maxFontSizeMultiplier={maxScale} variant="title2" style={ink}>
+            {/* No heavier than the name above it, and its figures a fixed width so it doesn't jiggle as it counts. */}
+            <Text maxFontSizeMultiplier={maxScale} variant="title2" style={[ink, styles.countdown]}>
               {isNow ? 'Now' : `in ${countdownText(now, nextPrayerTime)}`}
             </Text>
           </View>
@@ -606,6 +611,9 @@ export default function AthanScreen() {
               const isPast = row.time <= now;
               const time = formatClock(row.time, use24Hour, tz);
               const isCurrent = row.id === currentPrayer && !overnight;
+              // The box draws its own edge: no hairline under it, nor under the row just above it.
+              const boxedIdx = boxedId ? rows.findIndex((r) => r.id === boxedId) : -1;
+              const besideBox = boxedIdx >= 0 && (i === boxedIdx || i === boxedIdx - 1);
               const name = prayerLabel(row.id, row.time, tz);
               const strength = isCurrent ? ink : isPast ? ink3 : quiet && !isNext ? ink2 : ink;
               return (
@@ -616,12 +624,12 @@ export default function AthanScreen() {
                     setRowSpots((m) => (m[row.id] && Math.abs(m[row.id].y - y) < 0.5 && Math.abs(m[row.id].h - h) < 0.5 ? m : { ...m, [row.id]: { id: row.id, y, h } }));
                   }}
                   accessible
-                  accessibilityLabel={`${name}, ${time}${isNext ? ', next prayer' : ''}${isCurrent ? ', current prayer' : ''}${isPast ? ', passed' : ''}`}
+                  accessibilityLabel={`${name}, ${time}${isNext ? ', next prayer' : ''}${isCurrent ? ', current prayer' : ''}${isPast && !isCurrent ? ', passed' : ''}`}
                   style={[
                     styles.row,
                     { minHeight: rowMin },
                     // A hairline under every row (the box's too), and under Isha when the last third follows.
-                    (i < rows.length - 1 || (thirds && showThirds)) && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: tone.hairline },
+                    !besideBox && (i < rows.length - 1 || (thirds && showThirds)) && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: tone.hairline },
                   ]}
                 >
                   <View style={styles.rowLabel}>
@@ -673,9 +681,15 @@ export default function AthanScreen() {
           >
           <View style={[styles.ayahTeaser, quiet && !t.highContrast && styles.quiet]}>
             <View style={[styles.flex, { gap: space.xxs }]}>
-              <Text variant="caption" numberOfLines={1} style={[ink2, { fontWeight: '600', fontVariant: ['tabular-nums'] }]}>
-                {`Ayah of the day: ${ayahToday.title} ${ayahToday.ref}`}
-              </Text>
+              {/* The reference is never cut short: it goes under the label when there isn't room beside it. */}
+              <View style={styles.ayahLabel}>
+                <Text variant="caption" numberOfLines={1} style={[ink2, styles.ayahLabelText]}>
+                  Ayah of the day:
+                </Text>
+                <Text variant="caption" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[ink2, styles.ayahLabelText]}>
+                  {`${ayahToday.title} ${ayahToday.ref}`}
+                </Text>
+              </View>
               {/* The start of its meaning, to draw a tap. */}
               <Text variant="footnote" numberOfLines={2} style={ink}>
                 {/* The translator's added words read without their brackets in a preview. */}
@@ -906,6 +920,9 @@ const styles = StyleSheet.create({
   thirds: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.md },
   dateLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: space.md },
   dateStack: { gap: space.xxs },
+  countdown: { fontWeight: '600', fontVariant: ['tabular-nums'] },
+  ayahLabel: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xs },
+  ayahLabelText: { fontWeight: '600', fontVariant: ['tabular-nums'] },
   chrome: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: space.md },
   skyButton: { height: TOUCH_TARGET, paddingHorizontal: space.lg, borderRadius: radius.pill },
   quiet: { opacity: 0.72 },

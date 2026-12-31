@@ -25,14 +25,25 @@ export type HeaderAction = {
  * buttons, the same Liquid Glass as the tab bar (round for a symbol, a capsule for a word). A hairline
  * comes in under it once the content scrolls beneath (pass `scrolled` from useHeaderScroll).
  */
-export function ScreenHeader({ title, actions = [], scrolled }: { title: string; actions?: HeaderAction[]; scrolled?: Animated.AnimatedInterpolation<number> }) {
+export function ScreenHeader({
+  title,
+  actions = [],
+  scrolled,
+  floating,
+}: {
+  title: string;
+  actions?: HeaderAction[];
+  scrolled?: Animated.AnimatedInterpolation<number>;
+  /** Over full-screen content (Explore's cards): no ground of its own, so what's under it shows. */
+  floating?: boolean;
+}) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const gutter = width <= 375 ? t.spacing.lg : t.spacing.xl;
   return (
-    <View style={{ paddingTop: insets.top + t.spacing.xs, paddingBottom: t.spacing.sm, paddingHorizontal: gutter, backgroundColor: t.c.bg, zIndex: 2 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.md, minHeight: TOUCH_TARGET }}>
+    <View style={{ paddingTop: insets.top + t.spacing.xs, paddingBottom: t.spacing.sm, paddingHorizontal: gutter, backgroundColor: floating ? undefined : t.c.bg, zIndex: 2 }} pointerEvents={floating ? 'box-none' : 'auto'}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.md, minHeight: TOUCH_TARGET }} pointerEvents={floating ? 'box-none' : 'auto'}>
         <Text variant="title1" header maxFontSizeMultiplier={1.3} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ flex: 1 }}>
           {title}
         </Text>

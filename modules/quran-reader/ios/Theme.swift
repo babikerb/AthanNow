@@ -38,6 +38,17 @@ enum Theme {
     static let edge: CGFloat = 24
   }
 
+  /// Control sizes, as the app's (src/theme/theme.ts control): round buttons, fields and bars.
+  enum Control {
+    static let touch: CGFloat = 44
+    static let round: CGFloat = 48
+    static let roundLarge: CGFloat = 52
+    static let field: CGFloat = 48
+    static let bar: CGFloat = 56
+    static let swatch: CGFloat = 52
+    static let button: CGFloat = 50
+  }
+
   /// Type sizes, as the app's scale.
   enum Size {
     static let caption2: CGFloat = 11
@@ -79,6 +90,10 @@ enum Theme {
     static let endLight = Theme.color(0xA33F3FFF)
     static let endDark = Theme.color(0xE08A8AFF)
     static let markerLabel = Theme.color(0xF6EFDCFF)
+    /// The reader's quieter text, as a share of the page's ink: secondary (page numbers, subtitles) and
+    /// tertiary (running heads, small notes). Checked to read on every page; high contrast uses full ink.
+    static let secondary: Double = 0.72
+    static let tertiary: Double = 0.66
     /// The ayah end marker on a dark page, drawn as light pages draw it: its disc, crown and jewel (the
     /// page font's palette entries 12, 11 and 10). Light pages keep the font's own colours.
     static let ayahMarkerFillDark = Theme.color(0x34363CFF)

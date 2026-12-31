@@ -94,6 +94,10 @@ struct ReaderTheme {
   /// The highlight on the word being recited; the recited colour unless set.
   var highlightColor: Color? = nil
   var highlight: Color { highlightColor ?? recited }
+  /// Quieter text in the page's ink (page numbers, notes, a meaning under its word): the share of ink
+  /// design/tokens.json checks on every page (palette.reader.ink). Full ink with Increase Contrast.
+  var secondary: Color { UIAccessibility.isDarkerSystemColorsEnabled ? ink : ink.opacity(Theme.Reader.secondary) }
+  var tertiary: Color { UIAccessibility.isDarkerSystemColorsEnabled ? ink : ink.opacity(Theme.Reader.tertiary) }
 
   static func make(dark: Bool) -> ReaderTheme {
     make(color: dark ? "night" : "paper", tone: "standard")
@@ -251,7 +255,7 @@ extension View {
   /// and on what's under them in the other layouts (a word's meaning, the ayah's translation).
   func holdsAyah(_ word: MushafWord, page: Int, ctx: ReaderContext) -> some View {
     onLongPressGesture(minimumDuration: 0.45, maximumDistance: 12, perform: {
-      UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+      UIImpactFeedbackGenerator(style: .light).impactOccurred()
       ctx.hold(word, page)
     }, onPressingChanged: { pressing in
       // Boxed only once the finger has stayed a moment (a hold), never on a tap.
@@ -263,6 +267,30 @@ extension View {
         ctx.press(0)
       }
     })
+  }
+}
+
+extension View {
+  /// VoiceOver on a printed line: the words' own Arabic text (never the page font's glyphs), then where
+  /// they are ("Surah Al-Baqarah, ayah 2"), and the held ayah's options as an action, as a long press.
+  func readsAsLine(_ words: [MushafWord], page: Int, ctx: ReaderContext) -> some View {
+    let spoken = words.filter { $0.word > 0 }
+    let text = spoken.map { $0.text }.joined(separator: " ")
+    let held = spoken.first ?? words.first
+    var place = ""
+    if let first = words.first, let last = words.last {
+      let name = MushafStore.shared.name(first.surah)
+      place = first.ayahKey == last.ayahKey || first.surah != last.surah
+        ? "Surah \(name), ayah \(first.ayah)"
+        : "Surah \(name), ayahs \(first.ayah) to \(last.ayah)"
+    }
+    let label = text.isEmpty ? place : (place.isEmpty ? text : "\(text). \(place)")
+    return self
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(label)
+      .accessibilityAction(named: "Ayah options") {
+        if ctx.interactive, let w = held { ctx.hold(w, page) }
+      }
   }
 }
 
@@ -303,6 +331,8 @@ struct WordView: View {
     let mark = ctx.markColor(word)
     return Text(useGlyph ? word.glyph : word.text)
       .font(wordFont)
+      // VoiceOver reads the word's own Arabic, never the page font's glyph; an end marker, its number.
+      .accessibilityLabel(word.word > 0 ? word.text : "Ayah \(word.ayah)")
       // The page stays in its own ink while it's recited, what's to come too: only the highlight moves.
       .foregroundColor(mark ?? ctx.theme.ink)
       .opacity(ctx.isHidden(word) ? 0 : 1)
@@ -525,7 +555,7 @@ struct PageView: View {
           }
         }
         .frame(width: width)
-        .accessibilityElement(children: .combine)
+        .readsAsLine(words, page: page.number, ctx: ctx)
       } else {
         let gap = size * 0.25
         let natural = CGFloat(em) * size + gap * CGFloat(max(0, words.count - 1))
@@ -536,7 +566,7 @@ struct PageView: View {
           }
         }
         .frame(width: width)
-        .accessibilityElement(children: .combine)
+        .readsAsLine(words, page: page.number, ctx: ctx)
       }
     }
   }
@@ -662,6 +692,7 @@ struct TranslationPage: View {
               }
               .frame(width: width)
               .environment(\.markerPlace, MarkerPlace(pitch: qcfSize * 1.75))
+              .readsAsLine(words, page: page.number, ctx: ctx)
             } else {
               FlowingLines(gap: size * 0.3, lineHeight: size * 2.05) {
                 ForEach(words, id: \.order) { word in
@@ -675,7 +706,7 @@ struct TranslationPage: View {
             Text(MushafStore.shared.translation(key / 1000, key % 1000))
               .font(.system(size: meaningSize))
               .lineSpacing(Theme.Space.xs)
-              .foregroundColor(ctx.theme.ink.opacity(0.82))
+              .foregroundColor(ctx.theme.secondary)
               .fixedSize(horizontal: false, vertical: true)
               .frame(width: width, alignment: .leading)
               .contentShape(Rectangle())
@@ -687,7 +718,8 @@ struct TranslationPage: View {
                 ctx.act("meaning", first, page.number)
               } label: {
                 Text("Meaning")
-                  .font(.system(size: Theme.Size.footnote, weight: .semibold))
+                  .font(.footnote.weight(.semibold))
+                  .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                   .foregroundColor(ctx.theme.recited)
                   // Larger to touch than it looks.
                   .contentShape(Rectangle().inset(by: -Theme.Space.lg))
@@ -780,7 +812,7 @@ struct WordsPage: View {
                 if word.word > 0 {
                   Text(word.meaning)
                     .font(.system(size: gloss))
-                    .foregroundColor(ctx.theme.ink.opacity(0.75))
+                    .foregroundColor(ctx.theme.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: max(glyphSize * 3.2, 90))
                     .fixedSize(horizontal: false, vertical: true)
@@ -789,7 +821,7 @@ struct WordsPage: View {
                   if translit {
                     Text(word.translit)
                       .font(.system(size: gloss * 0.92).italic())
-                      .foregroundColor(ctx.theme.ink.opacity(0.6))
+                      .foregroundColor(ctx.theme.tertiary)
                       .lineLimit(1)
                       .opacity(ctx.isHidden(word) ? 0 : 1)
                       .modifier(HoldsFirst(words: [word], page: page.number, ctx: ctx))
@@ -811,6 +843,8 @@ struct WordsPage: View {
 struct QuranReaderView: ExpoSwiftUI.View {
   @ObservedObject var props: QuranReaderProps
   @Namespace private var ns
+  /// Reduce Motion: page jumps, following the recitation and pinching land at once, without a spring.
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var ready = MushafStore.shared.loaded
   @State private var page = 1
   @State private var zoom: CGFloat = 1
@@ -921,7 +955,7 @@ struct QuranReaderView: ExpoSwiftUI.View {
         close: { held = nil }
       )
     }
-    .animation(.spring(response: 0.32, dampingFraction: 0.86), value: currentOrder)
+    .animation(moving(.spring(response: 0.32, dampingFraction: 0.86)), value: currentOrder)
     .onAppear {
       page = clampPage(props.page)
       if props.flashNonce > 0 { flash() }
@@ -958,7 +992,7 @@ struct QuranReaderView: ExpoSwiftUI.View {
         page = target
       } else if abs(target - page) <= 2 {
         // The next page or so (the recitation moving on): turned gently, like a page.
-        withAnimation(.easeInOut(duration: 0.55)) { page = target }
+        withAnimation(moving(.easeInOut(duration: 0.55))) { page = target }
       } else {
         page = target
       }
@@ -1115,11 +1149,14 @@ struct QuranReaderView: ExpoSwiftUI.View {
       }
       .frame(maxWidth: .infinity)
     }
-    .padding(.top, 10)
+    .padding(.top, Theme.Space.sm + Theme.Space.xxs)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .clipped()
     .allowsHitTesting(false)
   }
+
+  /// An animation, or none under Reduce Motion.
+  private func moving(_ animation: Animation) -> Animation? { reduceMotion ? nil : animation }
 
   // MARK: Page by page
 
@@ -1135,8 +1172,10 @@ struct QuranReaderView: ExpoSwiftUI.View {
       Spacer(minLength: Theme.Space.md)
       Text("Juz \(QuranReaderView.juz(p.number))")
     }
-    .font(.system(size: Theme.Size.footnote, weight: .medium))
-    .foregroundColor(ctx.theme.ink.opacity(0.55))
+    .font(.footnote.weight(.medium))
+    // Grows with Dynamic Type as far as the running head's band (26 points) holds it.
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    .foregroundColor(ctx.theme.tertiary)
     .environment(\.layoutDirection, .leftToRight)
     .frame(height: 26)
     .padding(.horizontal, sidePadding)
@@ -1235,11 +1274,12 @@ struct QuranReaderView: ExpoSwiftUI.View {
                 HStack {
                   Text(runningHead(p, ctx: ctx))
                     .lineLimit(1)
-                  Spacer(minLength: 12)
+                  Spacer(minLength: Theme.Space.md)
                   Text("Juz \(QuranReaderView.juz(p.number))")
                 }
-                .font(.system(size: Theme.Size.footnote, weight: .medium))
-                .foregroundColor(theme.ink.opacity(0.5))
+                .font(.footnote.weight(.medium))
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                .foregroundColor(theme.tertiary)
                 .environment(\.layoutDirection, .leftToRight)
                 PageView(page: p, size: pageSize, width: area.width, lineHeight: lineHeight, ctx: ctx, qcf: fonts.metrics(p.number),
                          waiting: !fonts.failed.contains(p.number))
@@ -1259,7 +1299,7 @@ struct QuranReaderView: ExpoSwiftUI.View {
             }
             .onChange(of: recitedWord) { word in
               guard props.follow, p.number == recitedPage, word > 0 else { return }
-              withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) { proxy.scrollTo(word, anchor: .center) }
+              withAnimation(moving(.spring(response: 0.45, dampingFraction: 0.9))) { proxy.scrollTo(word, anchor: .center) }
             }
             }
           } else {
@@ -1451,14 +1491,14 @@ struct QuranReaderView: ExpoSwiftUI.View {
       .onChange(of: recitedWord) { word in
         // Every view follows the recitation word by word, as the zoomed page does.
         guard props.follow, word > 0 else { return }
-        withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) {
+        withAnimation(moving(.spring(response: 0.45, dampingFraction: 0.9))) {
           proxy.scrollTo(word, anchor: .center)
         }
       }
       .onChange(of: recitedAyahStart) { word in
         guard props.follow, word > 0, props.view != "mushaf", recitedWord <= 0 else { return }
         // The new ayah near the top, its meaning below it in view.
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) {
+        withAnimation(moving(.spring(response: 0.5, dampingFraction: 0.9))) {
           proxy.scrollTo(word, anchor: UnitPoint(x: 0.5, y: 0.22))
         }
       }
@@ -1469,7 +1509,7 @@ struct QuranReaderView: ExpoSwiftUI.View {
         if recited < flowFirst { flowFirst = max(1, recited - 2) }
         proxy.scrollTo(recited, anchor: .top)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-          withAnimation(.spring(response: 0.45, dampingFraction: 0.9)) {
+          withAnimation(moving(.spring(response: 0.45, dampingFraction: 0.9))) {
             proxy.scrollTo(recitedWord, anchor: .center)
           }
         }
@@ -1495,7 +1535,7 @@ struct QuranReaderView: ExpoSwiftUI.View {
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
       flashTarget = 0
       guard recitedPage == nil, let on = MushafStore.shared.ayahPage[key], on >= flowFirst, on <= flowLast else { return }
-      withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) {
+      withAnimation(moving(.spring(response: 0.5, dampingFraction: 0.9))) {
         proxy.scrollTo(MushafWord.order(key / 1000, key % 1000, 1), anchor: UnitPoint(x: 0.5, y: 0.22))
       }
     }
@@ -1519,7 +1559,7 @@ struct QuranReaderView: ExpoSwiftUI.View {
       .onEnded { value in
         if props.view != "mushaf" {
           let scale = min(max(CGFloat(props.textScale) * value, 1), maxZoom)
-          withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) { pinch = 1 }
+          withAnimation(moving(.spring(response: 0.35, dampingFraction: 0.9))) { pinch = 1 }
           props.onTextScale(["scale": Double(scale)])
           return
         }
@@ -1527,7 +1567,7 @@ struct QuranReaderView: ExpoSwiftUI.View {
         let wasZoomed = zoom > 1.001
         // Zooming in during a recitation opens on the page being recited.
         if !wasZoomed && next >= 1.12 { openFlow(at: recitedPage ?? page) }
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) {
+        withAnimation(moving(.spring(response: 0.35, dampingFraction: 0.9))) {
           zoom = next < 1.12 ? 1 : next
           pinch = 1
         }
@@ -1599,8 +1639,10 @@ struct PageNumber: View {
 
   private var mark: some View {
     Text("\(number)")
-      .font(.system(size: Theme.Size.footnote, weight: .semibold).monospacedDigit())
-      .foregroundColor(theme.ink.opacity(0.7))
+      .font(.footnote.weight(.semibold).monospacedDigit())
+      // Grows with Dynamic Type as far as the foot (34 points) holds it.
+      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+      .foregroundColor(theme.secondary)
       .lineLimit(1)
       .fixedSize()
       .accessibilityLabel("Page \(number)")
@@ -1669,7 +1711,7 @@ struct TajweedCard: View {
             .frame(width: 76, alignment: .leading)
           Text(rule.meaning)
             .font(.system(size: Theme.Size.footnote))
-            .foregroundColor(theme.ink.opacity(0.7))
+            .foregroundColor(theme.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         // One size for every row: each meaning is short enough for the narrowest screen.

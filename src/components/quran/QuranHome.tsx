@@ -6,6 +6,7 @@ import { Animated, Image, Text as RNText, useWindowDimensions, View } from "reac
 import { getSurah, SURAHS, type Surah } from "../../data/surahs";
 import { surahForPage } from "../../data/surahPages";
 import { Caption, Card } from "../../design/Card";
+import { EmptyState } from "../../design/EmptyState";
 import { ListGroup, ListRow } from "../../design/List";
 import { PressableScale } from "../../design/PressableScale";
 import { ScreenHeader, useHeaderScroll, type HeaderAction } from "../../design/ScreenHeader";
@@ -13,6 +14,7 @@ import { SegmentedControl } from "../../design/SegmentedControl";
 import { Text } from "../../design/Text";
 import { FadeIn, Skeleton, SkeletonGroup } from "../../design/Skeleton";
 import { useTheme } from "../../design/theme";
+import { glyph } from "../../design/tokens";
 import { type Bookmark } from "../../hooks/useBookmarks";
 import { BookmarkList, bookmarkTitle, NoBookmarks } from "../BookmarkSheet";
 import { useTabBarClearance } from "../../hooks/useTabBarHeight";
@@ -104,7 +106,7 @@ function QuranHomeBody({
           ...(hasSearchBar ? [] : [{ icon: "magnifyingglass", label: "Search the Quran", onPress: () => onSearch("") } as HeaderAction]),
           goal
             ? {
-                content: <GoalRings progress={[progress.fraction]} size={space.xl + space.xxs} stroke={3} dark={dark} />,
+                content: <GoalRings progress={[progress.fraction]} size={space.xl + space.xxs} stroke={glyph.ringStroke} dark={dark} />,
                 label: "Goal",
                 hint: `${progress.done ? "Done today" : `${progress.readToday} of ${goal.pages} pages today`}. Opens your goal`,
                 onPress: onOpenGoals,
@@ -227,16 +229,12 @@ function juzMatches(j: (typeof JUZ)[number], query: string): boolean {
 function NoMatch({ what, query }: { what: string; query: string }) {
   const t = useTheme();
   return (
-    <View style={{ alignItems: "center", gap: t.spacing.sm, paddingVertical: t.spacing.xxl, paddingHorizontal: t.spacing.xl }}>
-      <Text variant="headline" style={{ textAlign: "center" }}>
-        No {what} called “{query}”
-      </Text>
-      {what !== "bookmark" ? (
-        <Text variant="subhead" color="textSecondary" style={{ textAlign: "center" }}>
-          Search every ayah for it above.
-        </Text>
-      ) : null}
-    </View>
+    <EmptyState
+      glyph="magnifyingglass"
+      title={`No ${what} called “${query}”`}
+      line={what !== "bookmark" ? "Search every ayah for it above." : undefined}
+      style={{ paddingVertical: t.spacing.xxl }}
+    />
   );
 }
 

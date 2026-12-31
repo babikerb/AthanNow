@@ -11,7 +11,7 @@
 import { useIsFocused } from '@react-navigation/native';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, FlatList, StyleSheet, Image, Modal, Pressable, ScrollView, Text as RNText, View, useWindowDimensions, type ViewToken } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, AppState, FlatList, StyleSheet, Image, Modal, Pressable, ScrollView, Text as RNText, View, useWindowDimensions, type ViewToken } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TabBarScroll } from 'tab-bar-scroll';
 import { onVolumeButtons } from 'volume-buttons';
@@ -20,11 +20,12 @@ import { HadithCard } from '../components/explore/HadithCard';
 import { RecitationCard } from '../components/explore/RecitationCard';
 import { SideRail, type CardProps } from '../components/explore/shared';
 import { VideoCard } from '../components/explore/VideoCard';
-import { Sheet } from '../components/Sheet';
+import { Sheet, SheetHeader, SHEET_GUTTER } from '../components/Sheet';
 import { Button } from '../design/Button';
+import { EmptyState } from '../design/EmptyState';
 import { Glass, GLASS_FORM_MS } from '../design/Glass';
 import { haptic } from '../design/haptics';
-import { IconButton } from '../design/IconButton';
+import { ScreenHeader } from '../design/ScreenHeader';
 import { Text } from '../design/Text';
 import { SchemeOverride, useTheme } from '../design/theme';
 import { getSurah } from '../data/surahs';
@@ -35,7 +36,8 @@ import { useFeed } from '../explore/useFeed';
 import { useFocusedStatusBar } from '../hooks/useStatusBar';
 import { useRecitation } from '../recitation/RecitationProvider';
 import { getReciter } from '../recitation/reciters';
-import { arabicStyle, control, radius, space } from '../theme/theme';
+import { glyph } from '../design/tokens';
+import { arabicStyle, control, radius, space, type } from '../theme/theme';
 import { ScrollFade } from '../design/ScrollFade';
 
 /** What a card is, in a few words: for VoiceOver on the saved grid. */
@@ -285,11 +287,8 @@ function Explore() {
       ) : null}
 
       {/* The header, over the cards. */}
-      <View pointerEvents="box-none" style={{ position: 'absolute', top: insets.top, left: 0, right: 0, height: control.bar, paddingHorizontal: t.spacing.lg, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Text variant="title2" header>
-          Explore
-        </Text>
-        <Button label="Saved" variant="secondary" compact icon="bookmark.fill" onPress={() => setGridOpen(true)} />
+      <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0 }}>
+        <ScreenHeader floating title="Explore" actions={[{ text: 'Saved', icon: 'bookmark.fill', label: 'Saved', hint: 'Shows what you saved', onPress: () => setGridOpen(true) }]} />
       </View>
 
       <SavedNote count={note} top={top} onView={() => setGridOpen(true)} />
@@ -309,12 +308,15 @@ function Explore() {
           {viewing ? (
             <View style={{ flex: 1, backgroundColor: t.c.bg }}>
               <Pager cards={viewing.cards} start={viewing.start} live={appActive} top={top} bottom={insets.bottom + t.spacing.lg} muted={muted} onMute={onMute} />
-              <View pointerEvents="box-none" style={{ position: 'absolute', top: insets.top, left: 0, right: 0, height: control.bar, paddingHorizontal: t.spacing.lg, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md }}>
-                <IconButton name="chevron.left" label="Back to Saved" onPress={() => {
-                  setViewing(null);
-                  setTimeout(() => setGridOpen(true), 380);
-                }} />
-                <Text variant="headline">Saved</Text>
+              <View pointerEvents="box-none" style={{ position: 'absolute', top: insets.top, left: 0, right: 0 }}>
+                <SheetHeader
+                  title="Saved"
+                  backLabel="Back to Saved"
+                  onBack={() => {
+                    setViewing(null);
+                    setTimeout(() => setGridOpen(true), 380);
+                  }}
+                />
               </View>
             </View>
           ) : null}
@@ -333,9 +335,12 @@ function SavedNote({ count, top, onView }: { count: number; top: number; onView:
     if (!count) return;
     setShown(true);
     requestAnimationFrame(() => setFormed(true));
+    // VoiceOver hears it once, however quickly cards are saved (live regions are Android's alone).
+    const say = setTimeout(() => AccessibilityInfo.announceForAccessibility('Saved'), 400);
     const away = setTimeout(() => setFormed(false), 2600);
     const gone = setTimeout(() => setShown(false), 2600 + GLASS_FORM_MS + 60);
     return () => {
+      clearTimeout(say);
       clearTimeout(away);
       clearTimeout(gone);
     };
@@ -344,8 +349,8 @@ function SavedNote({ count, top, onView }: { count: number; top: number; onView:
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', top, left: t.spacing.lg, right: t.spacing.lg }}>
       <Glass shown={formed} style={{ borderRadius: radius.card, borderCurve: 'continuous', paddingLeft: t.spacing.lg, paddingRight: t.spacing.xs, minHeight: control.touch + t.spacing.sm, flexDirection: 'row', alignItems: 'center', gap: t.spacing.md }}>
-        <SymbolView name="bookmark.fill" size={18} tintColor={t.c.text} style={{ width: space.xl, height: space.xl }} />
-        <Text variant="subhead" style={{ flex: 1, fontWeight: '600', opacity: formed ? 1 : 0 }} accessibilityLiveRegion="polite">
+        <SymbolView name="bookmark.fill" size={glyph.small} tintColor={t.c.text} style={{ width: space.xl, height: space.xl }} />
+        <Text variant="subhead" style={{ flex: 1, fontWeight: '600', opacity: formed ? 1 : 0 }}>
           Saved
         </Text>
         <Button label="View" variant="ghost" compact shown={formed} onPress={() => {
@@ -369,20 +374,12 @@ function SavedGrid({ onOpen }: { onOpen: (cards: Card[], start: number) => void 
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const gap = space.xxs;
-  const tile = Math.floor((width - 2 * t.spacing.lg - (COLUMNS - 1) * gap) / COLUMNS);
+  const tile = Math.floor((width - 2 * SHEET_GUTTER - (COLUMNS - 1) * gap) / COLUMNS);
   if (!saved.length)
-    return (
-      <View style={{ alignItems: 'center', gap: t.spacing.sm, paddingTop: t.spacing.huge, paddingHorizontal: t.spacing.xxl }}>
-        <SymbolView name="bookmark.fill" size={32} tintColor={t.c.textTertiary} style={{ width: space.xxxl + space.xs, height: space.xxxl + space.xs }} />
-        <Text variant="headline">Nothing saved yet</Text>
-        <Text variant="body" color="textSecondary" style={{ textAlign: 'center' }}>
-          Tap Save on a talk, a recitation or a hadith to keep it here.
-        </Text>
-      </View>
-    );
+    return <EmptyState glyph="bookmark.fill" title="Nothing saved yet" line="Tap Save on a talk, a recitation or a hadith to keep it here." style={{ paddingTop: t.spacing.huge }} />;
   return (
     <>
-    <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: insets.bottom + t.spacing.huge, flexDirection: 'row', flexWrap: 'wrap', gap }}>
+    <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingBottom: insets.bottom + t.spacing.huge, flexDirection: 'row', flexWrap: 'wrap', gap }}>
       {saved.map((c, i) => (
         <Cover key={c.id} card={c} width={tile} onPress={() => onOpen(saved, i)} />
       ))}
@@ -396,7 +393,7 @@ function Cover({ card, width, onPress }: { card: Card; width: number; onPress: (
   const t = useTheme();
   const height = Math.round((width * 4) / 3);
   const { title, subtitle } = cardTitle(card);
-  const glyph: SFSymbol = card.kind === 'video' ? 'play.fill' : card.kind === 'recitation' ? 'waveform' : 'text.quote';
+  const kindGlyph: SFSymbol = card.kind === 'video' ? 'play.fill' : card.kind === 'recitation' ? 'waveform' : 'text.quote';
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}, ${subtitle}`} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
       <View style={{ width, height, borderRadius: radius.sm, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: t.c.surface2, justifyContent: 'center' }}>
@@ -416,9 +413,7 @@ function Cover({ card, width, onPress }: { card: Card; width: number; onPress: (
             {card.label ?? 'Hadith'}
           </Text>
         ) : null}
-        <View style={{ position: 'absolute', left: space.xs, bottom: space.xs, width: space.xl, height: space.xl, borderRadius: radius.pill, backgroundColor: t.c.scrim, alignItems: 'center', justifyContent: 'center' }}>
-          <SymbolView name={glyph} size={10} tintColor={t.c.text} style={{ width: space.md, height: space.md }} />
-        </View>
+        <SymbolView name={kindGlyph} size={type.scale.caption.size} tintColor={t.c.text} style={{ position: 'absolute', left: space.sm, bottom: space.sm, width: space.md, height: space.md }} />
       </View>
     </Pressable>
   );

@@ -238,6 +238,8 @@ export const radiiTokens = ${JSON.stringify(tokens.radii)} as const;
 export const controlTokens = ${JSON.stringify(Object.fromEntries(Object.entries(tokens.control).filter(([k]) => !k.startsWith('$'))))} as const;
 /** The scroll edge fade: how far the page's ground takes to clear, past what it covers. */
 export const fadeTokens = ${JSON.stringify(Object.fromEntries(Object.entries(tokens.fade).filter(([k]) => !k.startsWith('$'))))} as const;
+/** SF Symbol sizes outside the type scale (an empty state's glyph, a play glyph), and a small ring's stroke. */
+export const glyphTokens = ${JSON.stringify(Object.fromEntries(Object.entries(tokens.glyph).filter(([k]) => !k.startsWith('$'))))} as const;
 export const typeTokens = ${JSON.stringify(tokens.type, null, 2)} as const;
 export const motionTokens = ${JSON.stringify(tokens.motion, null, 2)} as const;
 /** Fixed colours outside the light/dark theme: bookmarks, goal rings, Quran page colours, reader chrome. */
@@ -317,6 +319,10 @@ ${Object.entries(tokens.radii).map(([k, v]) => `  static let ${k}: CGFloat = ${v
 }
 
 enum DTFont {
+  /// The type scale's sizes (design/tokens.json type.scale): every widget text sits on one of these.
+  enum Size {
+${Object.entries(tokens.type.scale).map(([k, v]) => `    static let ${k}: CGFloat = ${v.size}`).join('\n')}
+  }
   /// Display numerals: the system face, as everywhere in the app (one English family throughout).
   static func display(_ size: CGFloat) -> Font {
     .system(size: size, weight: .semibold)
@@ -357,6 +363,22 @@ for (const [pageName, v] of readerPages.filter(([, v]) => v.dark)) {
     if (r < 3) { console.error(`ayah marker on ${pageName}: ${part} on bg = ${r.toFixed(2)} (<3)`); process.exit(1); }
   }
 }
+// The reader's quieter text (a share of the page ink): reads at 4.5 on every page the app sends (its page
+// colours, its own grey and light pages) and on the reader's own pages in their standard ink.
+const blend = (fgHex, bgHex, a) => { const f = parseHex(fgHex), b = parseHex(bgHex); return `#${toHex(f.r * a + b.r * (1 - a))}${toHex(f.g * a + b.g * (1 - a))}${toHex(f.b * a + b.b * (1 - a))}`; };
+{
+  const inkPages = [
+    ...Object.entries(P.page).map(([k, v]) => [k, v.text, v.bg]),
+    ...readerPages.map(([k, v]) => [`reader ${k}`, v.ink.standard, v.bg]),
+    ["system light", C.light.text, C.light.bg],
+    ["system dark", C.dark.text, P.reader.dark.bg],
+  ];
+  for (const level of ["secondary", "tertiary"])
+    for (const [name, ink, bg] of inkPages) {
+      const ratio = contrast(blend(ink, bg, P.reader.ink[level]), bg);
+      if (ratio < 4.5) { console.error(`reader ${level} ink on ${name} = ${ratio.toFixed(2)} (<4.5)`); process.exit(1); }
+    }
+}
 const readerPageSwift = readerPages.map(([k, v]) => `    static let ${k} = ReaderPage(background: Theme.color(${swiftHex(v.bg)}), standard: Theme.color(${swiftHex(v.ink.standard)}), soft: Theme.color(${swiftHex(v.ink.soft)}), warm: Theme.color(${swiftHex(v.ink.warm)}), quiet: Theme.color(${swiftHex(v.quiet)}), recited: Theme.color(${swiftHex(v.recited)}), frame: Theme.color(${swiftHex(v.frame)}), band: Theme.color(${swiftHex(v.band)}), ornament: Theme.color(${swiftHex(v.ornament)}), dark: ${v.dark})`).join('\n');
 const swiftConst = (name, hex) => `  static let ${name} = Theme.color(${swiftHex(hex)})`;
 const pageSwift = Object.entries(P.page).map(([k, v]) => `    static let ${k} = PagePalette(background: Theme.color(${swiftHex(v.bg)}), ink: Theme.color(${swiftHex(v.text)}), accent: Theme.color(${swiftHex(v.accent)}), recited: Theme.color(${swiftHex(v.recited)}), dark: ${v.dark})`).join('\n');
@@ -385,6 +407,11 @@ ${Object.entries(tokens.radii).map(([k, v]) => `    static let ${k}: CGFloat = $
 ${Object.entries(tokens.fade).filter(([k]) => !k.startsWith('$')).map(([k, v]) => `    static let ${k}: CGFloat = ${v}`).join('\n')}
   }
 
+  /// Control sizes, as the app's (src/theme/theme.ts control): round buttons, fields and bars.
+  enum Control {
+${Object.entries(tokens.control).filter(([k]) => !k.startsWith('$')).map(([k, v]) => `    static let ${k}: CGFloat = ${v}`).join('\n')}
+  }
+
   /// Type sizes, as the app's scale.
   enum Size {
 ${Object.entries(tokens.type.scale).map(([k, v]) => `    static let ${k}: CGFloat = ${v.size}`).join('\n')}
@@ -411,6 +438,10 @@ ${swiftConst('startDark', P.reader.startDark).replace('  static', '    static')}
 ${swiftConst('endLight', P.reader.endLight).replace('  static', '    static')}
 ${swiftConst('endDark', P.reader.endDark).replace('  static', '    static')}
 ${swiftConst('markerLabel', P.reader.markerLabel).replace('  static', '    static')}
+    /// The reader's quieter text, as a share of the page's ink: secondary (page numbers, subtitles) and
+    /// tertiary (running heads, small notes). Checked to read on every page; high contrast uses full ink.
+    static let secondary: Double = ${P.reader.ink.secondary}
+    static let tertiary: Double = ${P.reader.ink.tertiary}
     /// The ayah end marker on a dark page, drawn as light pages draw it: its disc, crown and jewel (the
     /// page font's palette entries 12, 11 and 10). Light pages keep the font's own colours.
 ${swiftConst('ayahMarkerFillDark', P.reader.ayahMarkerDark.fill).replace('  static', '    static')}

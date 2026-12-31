@@ -762,8 +762,8 @@ export function Onboarding() {
       head = notif === 'granted' ? 'on' : 'ask';
       headlineLabel = head === 'on' ? 'Notifications are on.' : 'Turn on notifications.';
       lines = {
-        ask: 'Hear the athan at every prayer, even when the app is closed.',
-        on: "You'll hear the athan at every prayer.",
+        ask: 'For the athan at each prayer, your Quran goal and the ayah of the day.',
+        on: "You'll hear the athan at each prayer, with reminders for your Quran goal and the ayah of the day.",
         off: "They're off for now. You can turn them on in Settings.",
       };
       line = notif === 'denied' ? 'off' : notif === 'granted' ? 'on' : 'ask';

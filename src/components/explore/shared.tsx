@@ -1,11 +1,9 @@
 /** What every Explore card has: its place on screen, whether it plays, and how it's being watched. */
-import { SymbolView } from 'expo-symbols';
 import React from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
-import { Button } from '../../design/Button';
+import { ErrorState } from '../../design/EmptyState';
 import { IconButton, TOUCH_TARGET } from '../../design/IconButton';
-import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
 import { control, space } from '../../theme/theme';
 import type { Card } from '../../explore/cards';
@@ -54,27 +52,9 @@ export function SideRail({ bottom, saved, onSave, muted, onMute, sound }: { bott
   );
 }
 
-/** How far through the card: a hairline across its foot. */
-export function Progress({ fraction }: { fraction: number }) {
-  const t = useTheme();
-  return (
-    <View accessibilityElementsHidden importantForAccessibility="no" style={{ height: space.xxs, borderRadius: space.xxs, backgroundColor: t.c.surface3, overflow: 'hidden' }}>
-      <View style={{ width: `${Math.max(0, Math.min(1, fraction)) * 100}%`, height: '100%', backgroundColor: t.c.text }} />
-    </View>
-  );
-}
-
 /** Loading, or what went wrong with a way to try again, in the card's middle. */
 export function CardState({ error, onRetry }: { error?: string | null; onRetry?: () => void }) {
   const t = useTheme();
   if (!error) return <ActivityIndicator color={t.c.textSecondary} accessibilityLabel="Loading" />;
-  return (
-    <View style={{ alignItems: 'center', gap: t.spacing.md, paddingHorizontal: t.spacing.xxl }}>
-      <SymbolView name="wifi.slash" size={28} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
-      <Text variant="body" color="textSecondary" style={{ textAlign: 'center' }}>
-        {error}
-      </Text>
-      {onRetry && <Button label="Try again" variant="secondary" compact onPress={onRetry} />}
-    </View>
-  );
+  return <ErrorState glyph="wifi.slash" line={error} onRetry={onRetry} />;
 }

@@ -7,7 +7,7 @@ import { useTheme } from '../../design/theme';
 import { radius } from '../../theme/theme';
 import { lerp, smooth, type SkyBlend } from './blend';
 import { FOG_ALPHA, INK, SCENES, ScenePeriod, SPARKLE_PATH, WEATHER } from './palettes';
-import { bodyReach, bodyVeil, Cloud, cloudBlend, cloudLook, cloudSet, cloudWidth, FRONT, GROUND_DROP, placeBodies, RIDGE_MID, RIDGE_NEAR, starLook, starPoints, type CloudLook, type DrawnBody } from './SkyIllustration';
+import { bodyReach, bodyVeil, Cloud, cloudBlend, skyGaps, cloudLook, cloudSet, cloudWidth, FRONT, GROUND_DROP, placeBodies, RIDGE_MID, RIDGE_NEAR, starLook, starPoints, type CloudLook, type DrawnBody } from './SkyIllustration';
 import type { SkyLights } from './skyStage';
 import type { SkyWeather } from './weather';
 
@@ -63,7 +63,8 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, window
   const starCount = Math.max(scene.stars, next.stars);
   const stars = useMemo(() => starPoints(starCount, width, height, clearTop, groundLift), [starCount, width, height, clearTop, groundLift]);
   // Cloud and fog hide the stars as they would.
-  const clearSky = weather ? Math.max(0, 1 - weather.cloud * 1.1 - weather.fog) : 1;
+  const clearSky = skyGaps(weather);
+  const openSky = weather ? Math.max(0, 1 - weather.cloud * 1.1 - weather.fog) : 1;
   const starLevel = (i: number) => lerp(i < scene.stars ? scene.starOpacity : 0, i < next.stars ? next.starOpacity : 0, k) * clearSky;
   // The half of the fade that owns the things that can't be part-present.
   const lead = k < 0.5 ? period : blend!.to;
@@ -104,7 +105,7 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, window
             <Star index={i} x={st.x} y={st.y} r={st.r} s={s} opacity={st.o} still={still} />
           </View>
         ))}
-      {showSky && zone && clearSky > 0.4 && (lead === 'isha' || lead === 'night') && <ShootingStar width={width} top={clearTop} bottom={zone.bottom} still={still} />}
+      {showSky && zone && openSky > 0.4 && (lead === 'isha' || lead === 'night') && <ShootingStar width={width} top={clearTop} bottom={zone.bottom} still={still} />}
       {/* Rain and snow come down out of the clouds (behind them) through the open sky, and are gone
           before the text under it. */}
       {showSky && zone && weather && weather.fall !== 'none' && (

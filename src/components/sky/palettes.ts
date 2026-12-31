@@ -103,26 +103,26 @@ export const SCENES: Record<ScenePeriod, ScenePalette> = {
     full: { sky: [['#2C2156', 0], ['#3A2761', 0.28], ['#4D2D68', 0.5], ['#6C3462', 0.68], ['#823A58', 0.8], ['#C55B66', 0.88], ['#EE8A68', 0.95], ['#FBB070', 1]], tone: 'light' },
   },
   isha: {
-    sky: ['#14285B', '#203C7B', '#33559E'],
-    ridges: ['#25417F', '#1A316A', '#132451'],
+    sky: ['#0D1531', '#141C40', '#1C244D'],
+    ridges: ['#1C2348', '#131A3A', '#0B1029'],
     body: { kind: 'crescent', x: 306, y: 78, r: 18, color: '#FAE9C2' },
     stars: 18,
     starOpacity: 0.85,
     clouds: false,
     plane: false,
     statusBar: 'light',
-    full: { sky: [['#112050', 0], ['#14285B', 0.3], ['#19316A', 0.6], ['#203C7B', 0.8], ['#2A4A8F', 0.92], ['#33559E', 1]], tone: 'light' },
+    full: { sky: [['#0A1128', 0], ['#0D1531', 0.35], ['#111A3B', 0.65], ['#161F45', 0.85], ['#1C244D', 1]], tone: 'light' },
   },
   night: {
-    sky: ['#0F1F4C', '#15295C', '#1C3570'],
-    ridges: ['#1E3874', '#152B60', '#0F1E49'],
+    sky: ['#090F25', '#0D142E', '#111938'],
+    ridges: ['#151B3B', '#0E142F', '#080C20'],
     body: { kind: 'crescent', x: 84, y: 66, r: 15, color: '#FAE9C2' },
     stars: 28,
     starOpacity: 0.9,
     clouds: false,
     plane: false,
     statusBar: 'light',
-    full: { sky: [['#0B173F', 0], ['#0F1F4C', 0.4], ['#15295C', 0.75], ['#1C3570', 1]], tone: 'light' },
+    full: { sky: [['#070C1E', 0], ['#090F25', 0.4], ['#0D142E', 0.75], ['#111938', 1]], tone: 'light' },
   },
 };
 
@@ -136,11 +136,11 @@ export const WEATHER = {
   /** What heavy skies pull every cloud toward by day: a grey deck. */
   cloudShade: '#5B6478',
   /** And by night: slate navy, never a grey-brown. */
-  cloudShadeNight: '#34497A',
+  cloudShadeNight: '#283049',
   /** Fog: long flat bands in two tones (laid at FOG_ALPHA), pale by day, slate at night. */
-  fog: { day: '#E4E7EC', night: '#8A9CCB' },
+  fog: { day: '#E4E7EC', night: '#5A6488' },
   /** Rain: short slanted streaks in two tones, the near and the far; darker than a pale day sky, paler than the dark. */
-  rain: { day: { near: '#5D6F8E', far: '#7F8FA8' }, night: { near: '#5E80CA', far: '#4766AD' } },
+  rain: { day: { near: '#5D6F8E', far: '#7F8FA8' }, night: { near: '#5A6C9E', far: '#434F7C' } },
   /** Snow: dots, and a few six-point flakes. */
   snow: '#FFFFFF',
   snowDot: '#DCE2F6',
@@ -214,8 +214,8 @@ export const CLOUDS: Record<ScenePeriod, { shade: string; body: string; lit: str
   dhuhr: { shade: '#98B3D8', body: '#D5DDEA', lit: '#FAF4EB', alpha: 0.96 },
   asr: { shade: '#9BABD0', body: '#D9D4DC', lit: '#FBEAD2', alpha: 0.96 },
   maghrib: { shade: '#B36D94', body: '#F89073', lit: '#FDC26E', alpha: 0.94 },
-  isha: { shade: '#33528C', body: '#6684BA', lit: '#ADBDDA', alpha: 0.9 },
-  night: { shade: '#33528C', body: '#6684BA', lit: '#ADBDDA', alpha: 0.86 },
+  isha: { shade: '#252D4A', body: '#3A4366', lit: '#566083', alpha: 0.9 },
+  night: { shade: '#1F2642', body: '#323A5B', lit: '#4B5476', alpha: 0.86 },
 };
 
 // Deterministic star field (same sky every launch), kept above the ridges and off the chrome strip.

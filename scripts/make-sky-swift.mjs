@@ -938,9 +938,11 @@ struct SkyFullView: View {
       // Cloud and fog drain the colour from the sky without making it lighter or darker, hide the
       // stars, and veil the sun and moon (SkyIllustration.tsx, SkyLife.tsx).
       let grey = skyDrain(period, fade, weather)
-      let clear = weather.map { max(0, 1 - $0.cloud * 1.1 - $0.fog) } ?? 1
-      let veil = weather.map { max(0.7, 1 - 0.3 * smooth(0.55, 1, $0.cloud) - 0.25 * $0.fog) } ?? 1
-      let milky = milkyLevel(scene.starOpacity + ((next ?? scene).starOpacity - scene.starOpacity) * k) * clear
+      let open = weather.map { max(0, 1 - $0.cloud * 1.1 - $0.fog) } ?? 1
+      // A few stars show in the gaps under all but total cover; the moon glows through thin cover.
+      let clear = weather.map { max(1 - $0.cloud * 1.1 - $0.fog, 0.3 * (1 - smooth(0.8, 1, $0.cloud)) * (1 - $0.fog)) } ?? 1
+      let veil = weather.map { max(0.7, 1 - 0.3 * smooth(0.55, 1, $0.cloud) - 0.25 * $0.fog) * (1 - 0.6 * smooth(0.9, 1, $0.cloud)) } ?? 1
+      let milky = milkyLevel(scene.starOpacity + ((next ?? scene).starOpacity - scene.starOpacity) * k) * open
       let places = zone.map { bodyPlaces($0, w, h) } ?? []
       ZStack {
         LinearGradient(stops: scene.full, startPoint: .top, endPoint: .bottom)

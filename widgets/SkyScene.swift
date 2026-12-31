@@ -215,22 +215,22 @@ let SKY_SCENES: [String: SkyScenePalette] = [
       clouds: false
     ),
     "isha": SkyScenePalette(
-      sky: [Color(dtHex: 0x14285B), Color(dtHex: 0x203C7B), Color(dtHex: 0x33559E)],
-      full: [.init(color: Color(dtHex: 0x112050), location: 0), .init(color: Color(dtHex: 0x14285B), location: 0.3), .init(color: Color(dtHex: 0x19316A), location: 0.6), .init(color: Color(dtHex: 0x203C7B), location: 0.8), .init(color: Color(dtHex: 0x2A4A8F), location: 0.92), .init(color: Color(dtHex: 0x33559E), location: 1)],
-      fullGrey: [.init(color: Color(dtHex: 0x242424), location: 0), .init(color: Color(dtHex: 0x2B2B2B), location: 0.3), .init(color: Color(dtHex: 0x343434), location: 0.6), .init(color: Color(dtHex: 0x3F3F3F), location: 0.8), .init(color: Color(dtHex: 0x4D4D4D), location: 0.92), .init(color: Color(dtHex: 0x585858), location: 1)],
+      sky: [Color(dtHex: 0x0D1531), Color(dtHex: 0x141C40), Color(dtHex: 0x1C244D)],
+      full: [.init(color: Color(dtHex: 0x0A1128), location: 0), .init(color: Color(dtHex: 0x0D1531), location: 0.35), .init(color: Color(dtHex: 0x111A3B), location: 0.65), .init(color: Color(dtHex: 0x161F45), location: 0.85), .init(color: Color(dtHex: 0x1C244D), location: 1)],
+      fullGrey: [.init(color: Color(dtHex: 0x121212), location: 0), .init(color: Color(dtHex: 0x171717), location: 0.35), .init(color: Color(dtHex: 0x1C1C1C), location: 0.65), .init(color: Color(dtHex: 0x222222), location: 0.85), .init(color: Color(dtHex: 0x272727), location: 1)],
       tone: "light",
-      ridges: [Color(dtHex: 0x25417F), Color(dtHex: 0x1A316A), Color(dtHex: 0x132451)],
+      ridges: [Color(dtHex: 0x1C2348), Color(dtHex: 0x131A3A), Color(dtHex: 0x0B1029)],
       body: .crescent(x: 306, y: 78, r: 18, color: Color(dtHex: 0xFAE9C2), waning: false),
       stars: 18,
       starOpacity: 0.85,
       clouds: false
     ),
     "night": SkyScenePalette(
-      sky: [Color(dtHex: 0x0F1F4C), Color(dtHex: 0x15295C), Color(dtHex: 0x1C3570)],
-      full: [.init(color: Color(dtHex: 0x0B173F), location: 0), .init(color: Color(dtHex: 0x0F1F4C), location: 0.4), .init(color: Color(dtHex: 0x15295C), location: 0.75), .init(color: Color(dtHex: 0x1C3570), location: 1)],
-      fullGrey: [.init(color: Color(dtHex: 0x1A1A1A), location: 0), .init(color: Color(dtHex: 0x222222), location: 0.4), .init(color: Color(dtHex: 0x2C2C2C), location: 0.75), .init(color: Color(dtHex: 0x383838), location: 1)],
+      sky: [Color(dtHex: 0x090F25), Color(dtHex: 0x0D142E), Color(dtHex: 0x111938)],
+      full: [.init(color: Color(dtHex: 0x070C1E), location: 0), .init(color: Color(dtHex: 0x090F25), location: 0.4), .init(color: Color(dtHex: 0x0D142E), location: 0.75), .init(color: Color(dtHex: 0x111938), location: 1)],
+      fullGrey: [.init(color: Color(dtHex: 0x0D0D0D), location: 0), .init(color: Color(dtHex: 0x101010), location: 0.4), .init(color: Color(dtHex: 0x161616), location: 0.75), .init(color: Color(dtHex: 0x1B1B1B), location: 1)],
       tone: "light",
-      ridges: [Color(dtHex: 0x1E3874), Color(dtHex: 0x152B60), Color(dtHex: 0x0F1E49)],
+      ridges: [Color(dtHex: 0x151B3B), Color(dtHex: 0x0E142F), Color(dtHex: 0x080C20)],
       body: .crescent(x: 84, y: 66, r: 15, color: Color(dtHex: 0xFAE9C2), waning: false),
       stars: 28,
       starOpacity: 0.9,
@@ -537,17 +537,17 @@ struct SkyWeather: Codable {
 /// Sunlit cloud tops, the shade pulled in under a cloud, fog by day and night, rain, snow, stars (WEATHER).
 let SKY_CLOUD_LIGHT = SkyRGB(0xFFFFFF)
 let SKY_CLOUD_SHADE = SkyRGB(0x5B6478)
-let SKY_CLOUD_SHADE_NIGHT = SkyRGB(0x34497A)
+let SKY_CLOUD_SHADE_NIGHT = SkyRGB(0x283049)
 let SKY_FOG_DAY = Color(dtHex: 0xE4E7EC)
-let SKY_FOG_NIGHT = Color(dtHex: 0x8A9CCB)
+let SKY_FOG_NIGHT = Color(dtHex: 0x5A6488)
 /// Fog's two tones: its long faint bands and the brighter ones over them (FOG_ALPHA).
 let SKY_FOG_LOW: Double = 0.24
 let SKY_FOG_HIGH: Double = 0.42
 /// Rain in two tones, the near streaks and the far.
 let SKY_RAIN_DAY = Color(dtHex: 0x5D6F8E)
 let SKY_RAIN_DAY_FAR = Color(dtHex: 0x7F8FA8)
-let SKY_RAIN_NIGHT = Color(dtHex: 0x5E80CA)
-let SKY_RAIN_NIGHT_FAR = Color(dtHex: 0x4766AD)
+let SKY_RAIN_NIGHT = Color(dtHex: 0x5A6C9E)
+let SKY_RAIN_NIGHT_FAR = Color(dtHex: 0x434F7C)
 let SKY_SNOW = Color(dtHex: 0xFFFFFF)
 let SKY_SNOW_DOT = Color(dtHex: 0xDCE2F6)
 let SKY_STAR = Color(dtHex: 0xF8E5BF)
@@ -562,8 +562,8 @@ private let CLOUD_TONES: [String: (shade: SkyRGB, body: SkyRGB, lit: SkyRGB, alp
   "dhuhr": (shade: SkyRGB(0x98B3D8), body: SkyRGB(0xD5DDEA), lit: SkyRGB(0xFAF4EB), alpha: 0.96),
   "asr": (shade: SkyRGB(0x9BABD0), body: SkyRGB(0xD9D4DC), lit: SkyRGB(0xFBEAD2), alpha: 0.96),
   "maghrib": (shade: SkyRGB(0xB36D94), body: SkyRGB(0xF89073), lit: SkyRGB(0xFDC26E), alpha: 0.94),
-  "isha": (shade: SkyRGB(0x33528C), body: SkyRGB(0x6684BA), lit: SkyRGB(0xADBDDA), alpha: 0.9),
-  "night": (shade: SkyRGB(0x33528C), body: SkyRGB(0x6684BA), lit: SkyRGB(0xADBDDA), alpha: 0.86),
+  "isha": (shade: SkyRGB(0x252D4A), body: SkyRGB(0x3A4366), lit: SkyRGB(0x566083), alpha: 0.9),
+  "night": (shade: SkyRGB(0x1F2642), body: SkyRGB(0x323A5B), lit: SkyRGB(0x4B5476), alpha: 0.86),
 ]
 
 /// The cloud shapes (src/components/sky/cloudShapes.ts, traced from the design): each tone one SVG path
@@ -1056,9 +1056,11 @@ struct SkyFullView: View {
       // Cloud and fog drain the colour from the sky without making it lighter or darker, hide the
       // stars, and veil the sun and moon (SkyIllustration.tsx, SkyLife.tsx).
       let grey = skyDrain(period, fade, weather)
-      let clear = weather.map { max(0, 1 - $0.cloud * 1.1 - $0.fog) } ?? 1
-      let veil = weather.map { max(0.7, 1 - 0.3 * smooth(0.55, 1, $0.cloud) - 0.25 * $0.fog) } ?? 1
-      let milky = milkyLevel(scene.starOpacity + ((next ?? scene).starOpacity - scene.starOpacity) * k) * clear
+      let open = weather.map { max(0, 1 - $0.cloud * 1.1 - $0.fog) } ?? 1
+      // A few stars show in the gaps under all but total cover; the moon glows through thin cover.
+      let clear = weather.map { max(1 - $0.cloud * 1.1 - $0.fog, 0.3 * (1 - smooth(0.8, 1, $0.cloud)) * (1 - $0.fog)) } ?? 1
+      let veil = weather.map { max(0.7, 1 - 0.3 * smooth(0.55, 1, $0.cloud) - 0.25 * $0.fog) * (1 - 0.6 * smooth(0.9, 1, $0.cloud)) } ?? 1
+      let milky = milkyLevel(scene.starOpacity + ((next ?? scene).starOpacity - scene.starOpacity) * k) * open
       let places = zone.map { bodyPlaces($0, w, h) } ?? []
       ZStack {
         LinearGradient(stops: scene.full, startPoint: .top, endPoint: .bottom)

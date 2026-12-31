@@ -6,10 +6,10 @@ import { Glass, GLASS_FORM_MS, GlassFade } from '../../design/Glass';
 import { haptic } from '../../design/haptics';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
-import { radius, space } from '../../theme/theme';
+import { control, radius, space } from '../../theme/theme';
 
 /** The round button's size. */
-const SIZE = 52;
+const SIZE = control.roundLarge;
 /** How far the choices reach into the close button's own margin, so the gap beside its cross looks the
  *  same as the others. */
 const TUCK = space.md;

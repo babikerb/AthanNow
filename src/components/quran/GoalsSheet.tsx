@@ -8,12 +8,12 @@ import { Text } from '../../design/Text';
 import { Toggle } from '../../design/Toggle';
 import { haptic } from '../../design/haptics';
 import { useTheme } from '../../design/theme';
+import { glyph } from '../../design/tokens';
 import { dayKey, GOAL_CHOICES, khatmLabel, pagesLabel, withPages } from '../../quran/goals';
 import type { QuranProgress } from '../../quran/useQuranProgress';
 import { space, TOUCH_TARGET } from '../../theme/theme';
 import { getNotificationPermissionState, requestNotificationPermissionState } from '../../utils/notifications';
-import { EMPTY_GLYPH_SIZE } from '../BookmarkSheet';
-import { Sheet } from '../Sheet';
+import { Sheet, SHEET_GUTTER } from '../Sheet';
 import { GoalRings } from './GoalRings';
 import { ScrollFade, useScrollFadeRoom } from '../../design/ScrollFade';
 
@@ -67,14 +67,14 @@ function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean
 
   return (
     <Sheet visible={visible} onClose={onClose} title="Goal" size="large">
-      <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: fadeRoom }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingBottom: fadeRoom }}>
         <View style={{ alignItems: 'center', gap: t.spacing.sm, paddingTop: t.spacing.md, paddingBottom: t.spacing.lg }}>
           {goal ? (
             <GoalRings progress={[fraction]} size={space.giant * 2} dark={dark} />
           ) : (
-            <SymbolView name="book.pages.fill" size={EMPTY_GLYPH_SIZE} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
+            <SymbolView name="book.pages.fill" size={glyph.state} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
           )}
-          <Text variant="title2" header style={{ textAlign: 'center', marginTop: t.spacing.sm }}>
+          <Text variant="title3" header style={{ textAlign: 'center', marginTop: t.spacing.sm }}>
             {headline}
           </Text>
           <Text variant="subhead" color="textSecondary" style={{ textAlign: 'center' }}>
@@ -125,7 +125,6 @@ function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean
               subtitle={khatmLabel(p)}
               selected={goal?.pages === p}
               onPress={() => choose(p)}
-              accessory={<View />}
             />
           ))}
         </ListGroup>

@@ -55,7 +55,6 @@ import { LAYOUTS, ReadingModeItems } from "../components/quran/ReadingModeMenu";
 import { CondensedPlayer, PagePlayer } from "../components/quran/PagePlayer";
 import { loadReciterPictures } from "../recitation/reciterPictures";
 import { ReciterSheet } from "../components/quran/ReciterSheet";
-import { PageScroller } from "../components/quran/PageScroller";
 import { TapTarget } from "../components/recitation/TapTarget";
 import { IconButton } from "../design/IconButton";
 import { Glass, GLASS_FORM_MS, GlassButton, GlassFade, GlassPresence } from '../design/Glass';
@@ -121,8 +120,8 @@ const PAGE_GAP = space.xs;
 /** The listening capsule's height (ListeningOrbView frames itself 52 points tall, as the round buttons
  *  beside it): set on its view too, so it centres in the row instead of hanging from the top. */
 const ORB_HEIGHT = control.roundLarge;
-/** The orb's deep glass, its lights, and its core, as it draws them. */
-const ORB_COLORS = [palette.voiceOrb.deep, palette.voiceOrb.violet, palette.voiceOrb.blue, palette.voiceOrb.cyan, palette.voiceOrb.pink, palette.voiceOrb.core];
+/** The capsule draws one ring in the page's ink: it takes no colours of its own. */
+const ORB_COLORS: string[] = [];
 /** A row narrower than this (a small phone, or Display Zoom) has its longest choice in fewer words. */
 const NARROW_ROW = 330;
 
@@ -159,6 +158,11 @@ function Reader({ display }: { display: Display }) {
   // red for a light or dark page, with the glyph colour made to be read on it.
   const { danger: micRed, onDanger: onMicRed } = colors[pagePalette.dark ? "dark" : "light"];
   const pageBg = pagePalette.bg;
+  // The reader's quieter text (the running head, the page number, the capsule's subtitle): a share of
+  // the page's ink, checked to read on every page (design/tokens.json palette.reader.ink); full ink in
+  // high contrast.
+  const inkSecondary = t.highContrast ? 1 : palette.reader.ink.secondary;
+  const inkTertiary = t.highContrast ? 1 : palette.reader.ink.tertiary;
   const r = useRecitation();
   // Following the reader's own recitation from the microphone.
   const follow = useFollowAlong({ vibrateOnMistakes: display.mistakeHaptics });
@@ -981,10 +985,10 @@ function Reader({ display }: { display: Display }) {
                     accessible
                     accessibilityLabel={`${runningHead}, Juz ${juz}, page ${page}`}
                   >
-                    <Text variant="footnote" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ flexShrink: 1, fontWeight: "500", color: pagePalette.text, opacity: 0.55 }}>
+                    <Text variant="footnote" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ flexShrink: 1, fontWeight: "500", color: pagePalette.text, opacity: inkTertiary }}>
                       {runningHead}
                     </Text>
-                    <Text variant="footnote" maxFontSizeMultiplier={1.2} style={{ fontWeight: "500", color: pagePalette.text, opacity: 0.55 }}>
+                    <Text variant="footnote" maxFontSizeMultiplier={1.2} style={{ fontWeight: "500", color: pagePalette.text, opacity: inkTertiary }}>
                       Juz {juz}
                     </Text>
                   </Animated.View>
@@ -1000,7 +1004,7 @@ function Reader({ display }: { display: Display }) {
                 <ReaderTheme scheme={pagePalette.dark ? "dark" : "light"}>
                 {/* The head, as the foot: glass floating over the page. A round button back, the surahs
                     on the page with their juz and page on a glass capsule (tap for the contents), and a
-                    round button for search. */}
+                    round button for Reading settings. */}
                 <View
                   pointerEvents="box-none"
                   style={{
@@ -1016,7 +1020,7 @@ function Reader({ display }: { display: Display }) {
                   }}
                 >
                   <View>
-                  <GlassButton onPress={closeReader} label={"Quran home"} style={{ width: control.round, height: control.round, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+                  <GlassButton onPress={closeReader} label={"Quran home"} style={{ width: control.roundLarge, height: control.roundLarge, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
                       <SymbolView name="chevron.backward" size={space.lg + space.xxs} weight="semibold" tintColor={pagePalette.text} style={{ width: space.xxl, height: space.xxl }} />
                   </GlassButton>
                   </View>
@@ -1024,7 +1028,7 @@ function Reader({ display }: { display: Display }) {
                   <Glass interactive style={{ flex: 1, height: control.roundLarge, borderRadius: radius.pill, overflow: "hidden" }}>
                     <GlassFade>
                     <NativeMenu
-                      height={52}
+                      height={control.roundLarge}
                       colorScheme={pagePalette.dark ? "dark" : "light"}
                       items={
                         <ContentsItems
@@ -1037,40 +1041,18 @@ function Reader({ display }: { display: Display }) {
                         />
                       }
                     >
-                      <View style={{ flex: 1, height: control.roundLarge, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }} accessibilityLabel={`${pageTitle}, Juz ${juz}, page ${page}`} accessibilityHint="Opens the contents">
+                      <View style={{ flex: 1, height: control.roundLarge, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }} accessible accessibilityRole="button" accessibilityLabel={`${pageTitle}, Juz ${juz}, page ${page}`} accessibilityHint="Opens the contents">
                         <Text variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3}>
                           {pageTitle}
                         </Text>
-                        <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"], color: pagePalette.text, opacity: 0.7 }}>
+                        <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"], color: pagePalette.text, opacity: inkSecondary }}>
                           Juz {juz}, page {page}
                         </Text>
                       </View>
                     </NativeMenu>
                     </GlassFade>
                   </Glass>
-                  {/* The reading mode in one tap: the system's menu from a round glass button, as the
-                      contents are from the title. The rest stays in Reading settings, at the top right. */}
-                  <Glass interactive style={{ width: control.round, height: control.round, borderRadius: radius.pill, overflow: "hidden" }}>
-                    <GlassFade>
-                    <NativeMenu
-                      width={control.round}
-                      height={control.round}
-                      colorScheme={pagePalette.dark ? "dark" : "light"}
-                      items={<ReadingModeItems display={display} />}
-                    >
-                      <View
-                        style={{ width: control.round, height: control.round, alignItems: "center", justifyContent: "center" }}
-                        accessible
-                        accessibilityRole="button"
-                        accessibilityLabel="Reading mode"
-                        accessibilityValue={{ text: LAYOUTS.find((l) => l.id === display.view)?.name }}
-                      >
-                        <SymbolView name="character.book.closed" size={space.lg + space.xxs} weight="semibold" tintColor={pagePalette.text} style={{ width: space.xxl, height: space.xxl }} />
-                      </View>
-                    </NativeMenu>
-                    </GlassFade>
-                  </Glass>
-                  <GlassButton onPress={() => setDisplayOpen(true)} label="Reading settings" style={{ width: control.round, height: control.round, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+                  <GlassButton onPress={() => setDisplayOpen(true)} label="Reading settings" style={{ width: control.roundLarge, height: control.roundLarge, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
                     <SymbolView name="gearshape.fill" size={space.lg + space.xxs} weight="semibold" tintColor={pagePalette.text} style={{ width: space.xxl, height: space.xxl }} />
                   </GlassButton>
                 </View>
@@ -1137,6 +1119,33 @@ function Reader({ display }: { display: Display }) {
                               { label: "All bookmarks", hint: "Opens all your bookmarks", onPress: () => setBookmarksOpen(true) },
                             ]}
                           />
+                        </GlassPresence>
+                      )}
+                      {/* Beside it, the reading mode in one tap: the system's menu from a round glass
+                          button, the same size as the bookmark. It goes while either end is open. */}
+                      {RECITATION_ENABLED && listening && hasListeningOrb ? null : (
+                        <GlassPresence value={betweenPresence}>
+                          <Glass interactive style={{ width: control.roundLarge, height: control.roundLarge, borderRadius: radius.pill, overflow: "hidden" }}>
+                            <GlassFade>
+                            <NativeMenu
+                              width={control.roundLarge}
+                              height={control.roundLarge}
+                              colorScheme={pagePalette.dark ? "dark" : "light"}
+                              items={<ReadingModeItems display={display} />}
+                            >
+                              <View
+                                pointerEvents={rowOpen ? "none" : "auto"}
+                                style={{ width: control.roundLarge, height: control.roundLarge, alignItems: "center", justifyContent: "center" }}
+                                accessible
+                                accessibilityRole="button"
+                                accessibilityLabel="Reading mode"
+                                accessibilityValue={{ text: LAYOUTS.find((l) => l.id === display.view)?.name }}
+                              >
+                                <SymbolView name="character.book.closed" size={space.lg + space.xxs} weight="semibold" tintColor={pagePalette.text} style={{ width: space.xxl, height: space.xxl }} />
+                              </View>
+                            </NativeMenu>
+                            </GlassFade>
+                          </Glass>
                         </GlassPresence>
                       )}
                       <GlassPresence value={betweenPresence}>
@@ -1218,7 +1227,7 @@ ${follow.debug.heard || "(nothing yet)"}`}
                     {/* The full player while a recitation is on. */}
                     {!playerAway && r.surahId ? (
                       <Glass style={{ borderRadius: t.radii.feature, borderCurve: "continuous", paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: t.spacing.sm }}>
-                        <GlassFade><PagePlayer flush onPlayPage={playPage} onChooseReciter={openReciters} /></GlassFade>
+                        <GlassFade><PagePlayer onPlayPage={playPage} onChooseReciter={openReciters} /></GlassFade>
                       </Glass>
                     ) : null}
                 </View>
@@ -1244,7 +1253,7 @@ ${follow.debug.heard || "(nothing yet)"}`}
                     }}
                   >
                     {/* Plain, as the printed page draws its own number. */}
-                    <Text variant="footnote" maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontWeight: "600", fontVariant: ["tabular-nums"], color: pagePalette.text, opacity: 0.7 }}>
+                    <Text variant="footnote" maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontWeight: "600", fontVariant: ["tabular-nums"], color: pagePalette.text, opacity: inkSecondary }}>
                       {page}
                     </Text>
                   </Animated.View>
@@ -1276,7 +1285,7 @@ ${follow.debug.heard || "(nothing yet)"}`}
         onClosed={displayClosed}
       />
       <PageColourPrompt visible={askColour} display={display} onDone={doneAskingColour} onClosed={colourClosed} />
-      <ReciteSpotlight spot={micSpot} ink={pagePalette.text} onDone={doneMicSpot} />
+      <ReciteSpotlight spot={micSpot} ink={pagePalette.text} dark={pagePalette.dark} onDone={doneMicSpot} />
       <RangeTestSheet
         visible={rangeOpen}
         onClose={closeRange}

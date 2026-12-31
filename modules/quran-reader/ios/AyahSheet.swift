@@ -32,7 +32,7 @@ struct SheetLook {
       return SheetLook(dark: white < 0.5, background: hex[0], surface: hex[1], pressed: hex[2], text: hex[3], secondary: hex[4], glyph: hex[5], hairline: hex[6])
     }
     return SheetLook(dark: page.dark, background: page.background, surface: page.ink.opacity(0.05), pressed: page.ink.opacity(0.1),
-                     text: page.ink, secondary: page.ink.opacity(0.62), glyph: page.ink.opacity(0.4), hairline: page.ink.opacity(0.12))
+                     text: page.ink, secondary: page.ink.opacity(Theme.Reader.secondary), glyph: page.ink.opacity(0.4), hairline: page.ink.opacity(0.12))
   }
 }
 

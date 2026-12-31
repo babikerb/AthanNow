@@ -2,7 +2,7 @@ import { DatePicker, Host } from '@expo/ui/swift-ui';
 import { labelsHidden } from '@expo/ui/swift-ui/modifiers';
 import { SymbolView } from 'expo-symbols';
 import React from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, useWindowDimensions, View } from 'react-native';
 import type { SFSymbol } from 'sf-symbols-typescript';
 
 import { Divider } from './Divider';
@@ -37,7 +37,7 @@ export function SectionHeader({ title, action, onAction }: { title: string; acti
   );
 }
 
-/** iOS inset-grouped container: surface1, 12pt corners, no outline, hairline separators between rows. */
+/** iOS inset-grouped container: surface1, the card's 20 pt corners (as every grouped surface in the app), no outline, hairline separators between rows. */
 export function ListGroup({ children, footer, dividerInset }: { children: React.ReactNode; footer?: string; dividerInset?: number }) {
   const t = useTheme();
   const items = React.Children.toArray(children).filter(Boolean);
@@ -46,7 +46,7 @@ export function ListGroup({ children, footer, dividerInset }: { children: React.
       <View
         style={{
           backgroundColor: t.c.surface1,
-          borderRadius: t.radii.control,
+          borderRadius: t.radii.card,
           borderCurve: 'continuous',
           overflow: 'hidden',
         }}
@@ -83,17 +83,24 @@ export interface ListRowProps {
   accessory?: React.ReactNode;
   onPress?: () => void;
   destructive?: boolean;
-  /** Selection state for picker rows: the chosen row's title in the accent, semibold (no check). */
+  /** Selection state for picker rows: the chosen row's title in the accent, semibold (no check). A
+   *  picker row (selected given, true or false) chooses in place, so it has no chevron. */
   selected?: boolean;
+  /** Working on it (finding the current location): a spinner at the end, and VoiceOver hears busy. */
+  busy?: boolean;
   /** Disclosure state for rows that expand in place. */
   expanded?: boolean;
   accessibilityHint?: string;
+  /** VoiceOver's actions on the row (swipe up or down), for a control inside it it can't reach alone. */
+  accessibilityActions?: { name: string; label: string }[];
+  onAccessibilityAction?: (name: string) => void;
 }
 
 /** 44pt minimum row: optional leading SF Symbol, title/subtitle, value and chevron. */
-export function ListRow({ title, subtitle, detail, icon, tile, leading, value, accessory, onPress, destructive, selected, expanded, accessibilityHint }: ListRowProps) {
+export function ListRow({ title, subtitle, detail, icon, tile, leading, value, accessory: given, onPress, destructive, selected, expanded, busy, accessibilityHint, accessibilityActions, onAccessibilityAction }: ListRowProps) {
   const t = useTheme();
   const { fontScale } = useWindowDimensions();
+  const accessory = busy ? <ActivityIndicator color={t.c.textTertiary} /> : given;
   // At the largest text sizes the value sits under the title, left-aligned and wrapping.
   const stack = !!value && !accessory && fontScale >= STACK_FONT_SCALE;
   // A switch at the end: VoiceOver reads the row as the switch alone, its title as the switch's label
@@ -151,7 +158,7 @@ export function ListRow({ title, subtitle, detail, icon, tile, leading, value, a
               {value}
             </Text>
           ) : null}
-          {onPress ? <SymbolView name="chevron.right" size={type.scale.footnote.size} weight="semibold" tintColor={t.c.glyphQuiet} /> : null}
+          {onPress && selected === undefined ? <SymbolView name="chevron.right" size={type.scale.footnote.size} weight="semibold" tintColor={t.c.glyphQuiet} /> : null}
         </>
       )}
     </View>
@@ -166,7 +173,9 @@ export function ListRow({ title, subtitle, detail, icon, tile, leading, value, a
       accessibilityRole="button"
       accessibilityLabel={[title, subtitle, value].filter(Boolean).join(', ')}
       accessibilityHint={accessibilityHint}
-      accessibilityState={{ selected, expanded }}
+      accessibilityState={{ selected, expanded, busy }}
+      accessibilityActions={accessibilityActions}
+      onAccessibilityAction={onAccessibilityAction ? (e) => onAccessibilityAction(e.nativeEvent.actionName) : undefined}
     >
       {({ pressed }) => body(pressed)}
     </PressableScale>

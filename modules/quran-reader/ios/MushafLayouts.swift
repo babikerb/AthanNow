@@ -348,13 +348,15 @@ private struct HighlightLozenge: View {
   let rect: CGRect
   let radius: CGFloat
   let color: Color
+  /// Reduce Motion: the lozenge steps from word to word instead of springing.
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     RoundedRectangle(cornerRadius: radius, style: .continuous)
       .fill(color)
       .frame(width: rect.width, height: rect.height)
       .position(x: rect.midX, y: rect.midY)
-      .animation(.interpolatingSpring(mass: 1, stiffness: 260, damping: 27), value: rect)
+      .animation(reduceMotion ? nil : Animation.interpolatingSpring(mass: 1, stiffness: 260, damping: 27), value: rect)
   }
 }
 

@@ -1,18 +1,17 @@
-import { SymbolView } from 'expo-symbols';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ActivityIndicator, Linking, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useLocation } from '../context/LocationContext';
-import { Button } from '../design/Button';
+import { EmptyState, ErrorState } from '../design/EmptyState';
 import { haptic } from '../design/haptics';
+import { ListGroup, ListRow, SectionHeader } from '../design/List';
 import { smooth } from '../design/motion';
 import { SwipeList } from '../design/SwipeList';
 import { Text } from '../design/Text';
 import { useTheme } from '../design/theme';
 import { AppLocation, PlaceSuggestion, searchPlaces } from '../hooks/useLocation';
-import { Sheet, SheetSearchField } from './Sheet';
-import { space, radius, TOUCH_TARGET } from '../theme/theme';
+import { Sheet, SHEET_GUTTER, SheetSearchField } from './Sheet';
+import { space } from '../theme/theme';
 import { ScrollFade, useScrollFadeRoom } from '../design/ScrollFade';
 
 type Search = { state: 'idle' } | { state: 'searching' } | { state: 'done'; places: PlaceSuggestion[] } | { state: 'offline' };
@@ -27,7 +26,6 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState<Search>({ state: 'idle' });
   const [attempt, setAttempt] = useState(0);
-  const insets = useSafeAreaInsets();
   const fadeRoom = useScrollFadeRoom();
   // Set when Current location is tapped: once the fix comes in, the sheet closes, as picking a city does.
   const askedForGps = useRef(false);
@@ -45,6 +43,7 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
       if (controller.signal.aborted) return;
       // The places come in smoothly, not with a jump.
       smooth();
+      if (!res.ok) haptic.warning();
       setSearch(res.ok ? { state: 'done', places: res.places } : { state: 'offline' });
     }, 300);
     return () => {
@@ -72,7 +71,6 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
       Linking.openSettings().catch(() => {});
       return;
     }
-    haptic.light();
     askedForGps.current = true;
     await refreshLocation();
   };
@@ -108,9 +106,6 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
                 : location.city
               : 'Use where you are now';
 
-  const groupStyle = [styles.group, { backgroundColor: t.c.surface1 }];
-  const divider = { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.c.hairline };
-
   return (
     <Sheet visible={visible} onClose={close} title="Location" size="large">
       <SheetSearchField
@@ -126,41 +121,39 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
       <ScrollView contentContainerStyle={[styles.body, { paddingBottom: fadeRoom }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
         {q.length >= 2 ? (
           search.state === 'searching' || search.state === 'idle' ? (
-            <View style={styles.state}>
+            <View style={[styles.state, styles.searching]} accessible accessibilityLabel="Searching">
               <ActivityIndicator color={t.c.textTertiary} />
+              <Text variant="subhead" color="textSecondary">
+                Searching
+              </Text>
             </View>
           ) : search.state === 'offline' ? (
-            <View style={styles.state}>
-              <Text variant="subhead" color="textSecondary" style={styles.center}>
-                {recents.length > 0
-                  ? "Couldn't search just now. Check your connection and try again. Your recent cities still work."
-                  : "Couldn't search just now. Check your connection and try again."}
-              </Text>
-              <Button variant="secondary" label="Try again" onPress={() => setAttempt((a) => a + 1)} style={{ alignSelf: 'center' }} />
-            </View>
+            <ErrorState
+              glyph="wifi.slash"
+              title="Couldn't search just now"
+              line={recents.length > 0 ? 'Check your connection and try again. Your recent cities still work.' : 'Check your connection and try again.'}
+              onRetry={() => setAttempt((a) => a + 1)}
+              style={styles.state}
+            />
           ) : search.places.length === 0 ? (
-            <View style={styles.state}>
-              <Text variant="subhead" color="textSecondary" style={styles.center}>
-                No places called “{q}”. Try a nearby city.
-              </Text>
-            </View>
+            <EmptyState glyph="magnifyingglass" title={`No places called “${q}”`} line="Try a nearby city." style={styles.state} />
           ) : (
-            <View style={groupStyle}>
-              {search.places.map((p, i) => (
-                <Row key={p.id} title={p.name} subtitle={[p.admin1, p.country].filter(Boolean).join(', ')} onPress={() => pickPlace(p)} style={i > 0 && divider} />
+            <ListGroup>
+              {search.places.map((p) => (
+                <ListRow key={p.id} title={p.name} subtitle={[p.admin1, p.country].filter(Boolean).join(', ') || undefined} onPress={() => pickPlace(p)} />
               ))}
-            </View>
+            </ListGroup>
           )
         ) : (
           <>
-            <View style={groupStyle}>
-              <Row
+            <ListGroup>
+              <ListRow
                 title="Current location"
                 subtitle={gpsSubtitle}
                 selected={usingGps}
                 busy={status === 'loading' && !location.isManual}
                 onPress={useCurrent}
-                trailing={
+                accessory={
                   permission === 'denied' ? (
                     <Text variant="subhead" color="accentText">
                       Turn on
@@ -168,17 +161,12 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
                   ) : undefined
                 }
               />
-            </View>
+            </ListGroup>
 
             {recents.length > 0 && (
               <>
-                <View style={styles.sectionHeader}>
-                  <Text variant="footnote" color="textSecondary" header>
-                    Recent
-                  </Text>
-                </View>
+                <SectionHeader title="Recent" />
                 <SwipeList
-                  corner={radius.card}
                   deleteLabel="Remove"
                   rows={recents.map((r) => ({
                     key: `${r.latitude},${r.longitude}`,
@@ -202,57 +190,9 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
   );
 }
 
-function Row({
-  icon,
-  title,
-  subtitle,
-  selected,
-  busy,
-  trailing,
-  onPress,
-  style,
-}: {
-  icon?: 'location.fill';
-  title: string;
-  subtitle?: string;
-  selected?: boolean;
-  busy?: boolean;
-  trailing?: React.ReactNode;
-  onPress: () => void;
-  style?: any;
-}) {
-  const t = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={subtitle ? `${title}, ${subtitle}` : title}
-      accessibilityState={{ selected: !!selected, busy: !!busy }}
-      style={({ pressed }) => [styles.row, style, pressed && { backgroundColor: t.c.surface3 }]}
-    >
-      {icon && <SymbolView name={icon} size={space.lg} tintColor={t.c.textSecondary} />}
-      <View style={styles.rowText}>
-        <Text variant="body" numberOfLines={1} color={selected ? 'accentText' : 'text'} style={selected ? { fontWeight: '600' } : undefined}>
-          {title}
-        </Text>
-        {!!subtitle && (
-          <Text variant="footnote" color="textSecondary" numberOfLines={1}>
-            {subtitle}
-          </Text>
-        )}
-      </View>
-      {busy ? <ActivityIndicator color={t.c.textTertiary} /> : trailing ?? null}
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   // The same margin as the header's title and the search field above.
-  body: { paddingHorizontal: space.xl, paddingTop: space.sm },
-  group: { borderRadius: radius.card, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: TOUCH_TARGET + space.md, paddingHorizontal: space.lg, paddingVertical: space.sm },
-  rowText: { flex: 1 },
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: space.lg, paddingTop: space.xxl, paddingBottom: space.sm },
-  state: { alignItems: 'center', paddingTop: space.huge, paddingHorizontal: space.xxl, gap: space.sm },
-  center: { textAlign: 'center' },
+  body: { paddingHorizontal: SHEET_GUTTER, paddingTop: space.sm },
+  state: { paddingTop: space.huge },
+  searching: { alignItems: 'center', gap: space.sm },
 });

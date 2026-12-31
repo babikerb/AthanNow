@@ -419,7 +419,11 @@ export function skyDrain(period: ScenePeriod, blend: SkyBlend | null | undefined
 }
 
 /** How much the sun and moon are veiled by the weather: a little, never lost. */
-export const bodyVeil = (weather: SkyWeather) => Math.max(0.7, 1 - 0.3 * smooth(0.55, 1, weather.cloud) - 0.25 * weather.fog);
+export const bodyVeil = (weather: SkyWeather) => Math.max(0.7, 1 - 0.3 * smooth(0.55, 1, weather.cloud) - 0.25 * weather.fog) * (1 - 0.6 * smooth(0.9, 1, weather.cloud));
+
+/** How much of the starry sky shows through the weather: a few stars in the gaps under all but total cover. */
+export const skyGaps = (weather: SkyWeather | null | undefined) =>
+  weather ? Math.max(1 - weather.cloud * 1.1 - weather.fog, 0.3 * (1 - smooth(0.8, 1, weather.cloud)) * (1 - weather.fog)) : 1;
 
 function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'band', zone, arc, groundLift = 0, blend, moon, lights, weather, part = 'all', bodies: withBodies = true, bleed = 0 }: Props) {
   const scene = SCENES[period];
@@ -458,8 +462,7 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
   const phase = moon ?? { fraction: 0.18, litRight: !(scene.body.kind === 'crescent' && scene.body.waning) };
   // The night's milky way, as starry as the sky is, hidden by cloud and fog as the stars are.
   const starOp = lerp(scene.starOpacity, next ? next.starOpacity : scene.starOpacity, k);
-  const clearSky = weather ? Math.max(0, 1 - weather.cloud * 1.1 - weather.fog) : 1;
-  const milky = full ? milkyLevel(starOp) * clearSky : 0;
+  const milky = full ? milkyLevel(starOp) * (weather ? Math.max(0, 1 - weather.cloud * 1.1 - weather.fog) : 1) : 0;
   const starTop = clearTop / s;
   const starBottom = shift + HORIZON + GROUND_DROP - 30;
 

@@ -79,7 +79,7 @@ export function Button({ label, onPress, variant = 'primary', icon, leading, loa
       interactive={!inactive}
       tint={variant === 'primary' && !inactive ? t.c.accent : undefined}
       style={[
-        { minHeight: variant === 'primary' ? 50 : controlTokens.touch, borderRadius: radius.pill, borderCurve: 'continuous', overflow: 'hidden', alignSelf: fullWidth ? 'stretch' : 'flex-start' },
+        { minHeight: variant === 'primary' ? controlTokens.button : controlTokens.touch, borderRadius: radius.pill, borderCurve: 'continuous', overflow: 'hidden', alignSelf: fullWidth ? 'stretch' : 'flex-start' },
         style,
       ]}
     >
@@ -93,7 +93,7 @@ export function Button({ label, onPress, variant = 'primary', icon, leading, loa
         accessibilityLabel={label}
         accessibilityHint={accessibilityHint}
         accessibilityState={{ disabled: !!inactive, busy: !!loading }}
-        style={[inner, { flex: 1, minHeight: variant === 'primary' ? 50 : controlTokens.touch }]}
+        style={[inner, { flex: 1, minHeight: variant === 'primary' ? controlTokens.button : controlTokens.touch }]}
       >
         {content}
       </Pressable>

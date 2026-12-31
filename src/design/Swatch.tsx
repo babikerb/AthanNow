@@ -1,5 +1,5 @@
 import React from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { PressableScale } from './PressableScale';
 import { Text } from './Text';
@@ -31,11 +31,17 @@ export function Swatch({
 }) {
   const t = useTheme();
   const size = control.swatch;
-  const inner = chosen ? size - 8 : size - 3;
+  // The ring is the choice: the chosen disc alone is ringed in the accent. The others sit bare, the
+  // same size, with a hairline edge only where the disc is the ground's own colour and would vanish.
+  const ring = t.spacing.xs;
+  const inner = size - ring * 2;
+  const vanishes = !on && !split && fill.toLowerCase() === t.c.bg.toLowerCase();
+  const edge = !chosen && vanishes ? inner + StyleSheet.hairlineWidth * 2 : inner;
   return (
     <PressableScale haptic="select" onPress={onChoose} accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ selected: chosen }} style={{ flex: 1, alignItems: 'center' }}>
       <View style={{ alignItems: 'center', gap: t.spacing.sm }}>
-        <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: chosen ? (on?.accent ?? t.c.accent) : (on?.hairline ?? t.c.hairline), alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: chosen ? (on?.accent ?? t.c.accent) : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ width: edge, height: edge, borderRadius: edge / 2, backgroundColor: !chosen && vanishes ? t.c.hairline : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
           <View style={{ width: inner, height: inner, borderRadius: inner / 2, overflow: 'hidden', flexDirection: 'row' }}>
             <View style={{ flex: 1, backgroundColor: fill, alignItems: split ? 'flex-end' : 'center', justifyContent: 'center' }}>
               <Text variant="subhead" maxFontSizeMultiplier={1.2} style={{ fontWeight: '600', color: ink }}>
@@ -49,6 +55,7 @@ export function Swatch({
                 </Text>
               </View>
             ) : null}
+          </View>
           </View>
         </View>
         <Text variant="footnote" style={[{ fontWeight: chosen ? '600' : '400' }, on ? { color: chosen ? on.text : on.secondary } : null]} color={chosen ? 'text' : 'textSecondary'}>

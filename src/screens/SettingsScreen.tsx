@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import { SymbolView } from 'expo-symbols';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { smooth } from '../design/motion';
-import { Alert, AppState, Linking, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Alert, AppState, Linking, Pressable, ScrollView, Share, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Swatch } from '../design/Swatch';
@@ -11,7 +11,7 @@ import { useOnboarding } from '../context/OnboardingContext';
 import { Appearance, AsrMadhab, PrayerKey, useSettings } from '../context/SettingsContext';
 import { LocationNudge } from '../components/LocationNudge';
 import { LocationSheet } from '../components/LocationSheet';
-import { Sheet } from '../components/Sheet';
+import { Sheet, SHEET_GUTTER } from '../components/Sheet';
 import { haptic, withTap } from '../design/haptics';
 import { ListGroup, ListRow, SectionHeader } from '../design/List';
 import { ScreenContainer } from '../design/ScreenContainer';
@@ -135,11 +135,11 @@ function NotificationStatus() {
       />
     );
   }
+  // Not asked yet: nothing is blocked, so it says what tapping does.
   return (
     <ListRow
-      title="iOS is blocking MyDeen"
-      subtitle="Athans won't sound until you allow them."
-      value="Allow"
+      title="Turn on athan notifications"
+      subtitle="MyDeen will ask iOS first."
       accessibilityHint="Shows the iOS permission prompt"
       onPress={async () => {
         const p = await requestNotificationPermissionState().catch(() => null);
@@ -170,7 +170,7 @@ export default function SettingsScreen() {
   const [accessibilityOpen, setAccessibilityOpen] = useState(false);
 
   const confirmReset = () => {
-    Alert.alert('Reset all data', 'This erases everything MyDeen has saved: settings, location, bookmarks, goals and reading progress, downloads, and scheduled athans. The app then starts over as if newly installed. This cannot be undone.', [
+    Alert.alert('Reset all data', "Erases your settings, bookmarks, goals, downloads and scheduled athans. This can't be undone.", [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Erase everything',
@@ -205,7 +205,6 @@ export default function SettingsScreen() {
     <ListRow
       key={m.key}
       title={m.label}
-      accessory={<></>}
       selected={m.key === settings.calcMethod}
       onPress={() => {
         settings.update({ calcMethod: m.key });
@@ -276,7 +275,7 @@ export default function SettingsScreen() {
 
       <LocationSheet visible={locationSheetOpen} onClose={() => setLocationSheetOpen(false)} />
       <Sheet visible={notificationsOpen} onClose={() => setNotificationsOpen(false)} title="Notifications" size="large">
-        <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.xl, paddingBottom: sheetBottom }}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingBottom: sheetBottom }}>
             <SectionHeader title="Prayers" />
             <ListGroup>
               <NotificationStatus />
@@ -284,7 +283,7 @@ export default function SettingsScreen() {
                 title="Prayer notifications"
                 accessory={<Toggle label="Prayer notifications" value={allOn} onValueChange={setAll} />}
               />
-              <ListRow title="Reminder" value={minutesLabel(settings.notifications.reminderMinutesBefore)} onPress={() => setReminderSheetOpen(true)} />
+              <ListRow title="Before each prayer" value={minutesLabel(settings.notifications.reminderMinutesBefore)} onPress={() => setReminderSheetOpen(true)} />
               <ListRow
                 title="Athan sound"
                 value={settings.notifications.athanSound ? athanVoice(settings.notifications.athanVoice).name : 'Silent'}
@@ -299,14 +298,14 @@ export default function SettingsScreen() {
                 accessory={<Toggle label="Sunrise" value={athanEnabled.sunrise} onValueChange={(v) => settings.updateNotifications({ athanEnabled: { ...athanEnabled, sunrise: v } })} />}
               />
               <ListRow
-                title="Tahajjud reminder"
+                title="Tahajjud"
                 subtitle="When the last third of the night begins"
-                accessory={<Toggle label="Tahajjud reminder" value={settings.notifications.tahajjudEnabled} onValueChange={(v) => settings.updateNotifications({ tahajjudEnabled: v })} />}
+                accessory={<Toggle label="Tahajjud" value={settings.notifications.tahajjudEnabled} onValueChange={(v) => settings.updateNotifications({ tahajjudEnabled: v })} />}
               />
               <ListRow
                 title="Ayah of the day"
                 subtitle="Half an hour after Fajr"
-                accessory={<Toggle label="Ayah of the day notification" value={settings.notifications.ayahEnabled} onValueChange={(v) => settings.updateNotifications({ ayahEnabled: v })} />}
+                accessory={<Toggle label="Ayah of the day" value={settings.notifications.ayahEnabled} onValueChange={(v) => settings.updateNotifications({ ayahEnabled: v })} />}
               />
             </ListGroup>
         </ScrollView>
@@ -315,7 +314,7 @@ export default function SettingsScreen() {
         <PickerSheet
           visible={reminderSheetOpen}
           onClose={() => setReminderSheetOpen(false)}
-          title="Reminder"
+          title="Before each prayer"
           options={MINUTE_OPTIONS.map((m) => ({ value: m, label: minutesLabel(m) }))}
           value={settings.notifications.reminderMinutesBefore}
           onChange={(v) => settings.updateNotifications({ reminderMinutesBefore: v })}
@@ -324,12 +323,12 @@ export default function SettingsScreen() {
         <AthanSoundSheet visible={soundSheetOpen} onClose={() => setSoundSheetOpen(false)} />
       </Sheet>
       <Sheet visible={accessibilityOpen} onClose={() => setAccessibilityOpen(false)} title="Accessibility" size="large">
-        <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.xl, paddingBottom: sheetBottom }}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingBottom: sheetBottom }}>
             <ListGroup>
               <ListRow
-                title="Still sky"
-                subtitle="Clouds and stars hold still"
-                accessory={<Toggle label="Still sky" value={settings.accessibility.calmSky} onValueChange={(v) => settings.updateAccessibility({ calmSky: v })} />}
+                title="Less motion"
+                subtitle="The sky holds still and screens move less"
+                accessory={<Toggle label="Less motion" value={settings.accessibility.calmSky} onValueChange={(v) => settings.updateAccessibility({ calmSky: v })} />}
               />
               <ListRow
                 title="Weather in the sky"
@@ -357,7 +356,7 @@ export default function SettingsScreen() {
       </Sheet>
 
       <Sheet visible={methodSheetOpen} onClose={() => setMethodSheetOpen(false)} title="Calculation method" size="large">
-        <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.xl, paddingBottom: sheetBottom }}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingBottom: sheetBottom }}>
           <SectionHeader title="Recommended for your region" />
           <ListGroup>{methodRow(recommendedMethod)}</ListGroup>
           <SectionHeader title="All methods" />
@@ -380,7 +379,7 @@ export default function SettingsScreen() {
 
 
       <Sheet visible={creditsOpen} onClose={() => setCreditsOpen(false)} title="Credits">
-        <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.xl, paddingBottom: sheetBottom }}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingBottom: sheetBottom }}>
           <SectionHeader title="Athan recordings" />
           <ListGroup>
             {ATHAN_VOICES.map((v) => (
@@ -507,14 +506,13 @@ function PickerSheet<T extends string | number>({
   const insets = useSafeAreaInsets();
   return (
     <Sheet visible={visible} onClose={onClose} title={title} size={size}>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.xl, paddingTop: dt.spacing.md, paddingBottom: insets.bottom + dt.spacing.xxl + dt.spacing.lg }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingTop: dt.spacing.md, paddingBottom: insets.bottom + dt.spacing.xxl + dt.spacing.lg }}>
         <ListGroup>
           {options.map((o) => (
             <ListRow
               key={String(o.value)}
               title={o.label}
               subtitle={o.subtitle}
-              accessory={<></>}
               selected={o.value === value}
               onPress={() => {
                 onChange(o.value);
@@ -536,7 +534,7 @@ function AppearanceSheet({ visible, onClose, value, onChange }: { visible: boole
   const dark = colorTokens.dark;
   return (
     <Sheet visible={visible} onClose={onClose} title="Appearance" size="fit">
-      <View style={{ flexDirection: 'row', paddingHorizontal: dt.spacing.xl, paddingTop: dt.spacing.lg, paddingBottom: dt.spacing.xl }}>
+      <View style={{ flexDirection: 'row', paddingHorizontal: SHEET_GUTTER, paddingTop: dt.spacing.lg, paddingBottom: dt.spacing.xl }}>
         <Swatch name="System" fill={light.bg} ink={light.text} split={{ fill: dark.bg, ink: dark.text }} chosen={value === 'system'} onChoose={() => onChange('system')} />
         <Swatch name="Light" fill={light.bg} ink={light.text} chosen={value === 'light'} onChoose={() => onChange('light')} />
         <Swatch name="Dark" fill={dark.bg} ink={dark.text} chosen={value === 'dark'} onChoose={() => onChange('dark')} />
@@ -579,7 +577,6 @@ function AthanSoundSheet({ visible, onClose }: { visible: boolean; onClose: () =
     setPlaying(ok ? v.id : null);
   };
   const choose = (v: AthanVoice) => {
-    haptic.select();
     settings.updateNotifications({ athanSound: true, athanVoice: v.id });
     toggle(v);
   };
@@ -591,11 +588,10 @@ function AthanSoundSheet({ visible, onClose }: { visible: boolean; onClose: () =
 
   return (
     <Sheet visible={visible} onClose={close} title="Athan sound">
-      <ScrollView contentContainerStyle={{ paddingHorizontal: dt.spacing.xl, paddingTop: dt.spacing.md, paddingBottom: insets.bottom + dt.spacing.xxl + dt.spacing.lg }}>
+      <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingTop: dt.spacing.md, paddingBottom: insets.bottom + dt.spacing.xxl + dt.spacing.lg }}>
         <ListGroup>
           <ListRow
             title="Silent"
-            accessory={<></>}
             selected={selected === 'silent'}
             onPress={() => {
               stopAthanPreview();
@@ -606,40 +602,24 @@ function AthanSoundSheet({ visible, onClose }: { visible: boolean; onClose: () =
           {ATHAN_VOICES.map((v, i) => {
             const isPlaying = playing === v.id;
             const isDefault = i === 0;
-            const label = [v.name, v.region, isDefault ? 'default' : null].filter(Boolean).join(', ');
+            const preview = isPlaying ? 'Stop preview' : 'Play preview';
             return (
-              <Pressable
+              <ListRow
                 key={v.id}
+                title={v.name}
+                subtitle={[v.region, isDefault ? 'Default' : null].filter(Boolean).join(', ') || undefined}
+                selected={selected === v.id}
                 onPress={() => choose(v)}
-                accessibilityRole="button"
-                accessibilityLabel={label}
                 accessibilityHint={isPlaying ? 'Stops the preview' : 'Selects it and plays a preview'}
-                accessibilityState={{ selected: selected === v.id }}
-                style={({ pressed }) => [styles.soundRow, pressed && { backgroundColor: dt.c.surface2 }]}
-              >
-                <Pressable onPress={withTap(() => toggle(v))} hitSlop={10} accessibilityRole="button" accessibilityLabel={isPlaying ? `Stop ${v.name}` : `Play ${v.name}`}>
-                  <SymbolView name={isPlaying ? 'stop.circle.fill' : 'play.circle.fill'} size={space.xxl - space.xxs} tintColor={isPlaying ? dt.c.accent : dt.c.textSecondary} style={{ width: space.xxl, height: space.xxl }} />
-                </Pressable>
-                <View style={{ flex: 1 }}>
-                  <Text variant="body" color={selected === v.id ? 'accentText' : 'text'} style={selected === v.id ? { fontWeight: '600' } : undefined}>
-                    {v.name}
-                  </Text>
-                  {v.region || isDefault ? (
-                    <View style={styles.voiceMeta}>
-                      {v.region ? (
-                        <Text variant="footnote" color="textSecondary">
-                          {v.region}
-                        </Text>
-                      ) : null}
-                      {isDefault ? (
-                        <Text variant="footnote" color="textTertiary">
-                          Default
-                        </Text>
-                      ) : null}
-                    </View>
-                  ) : null}
-                </View>
-              </Pressable>
+                // The play control is reached by VoiceOver as the row's action (swipe up or down).
+                accessibilityActions={[{ name: 'preview', label: preview }]}
+                onAccessibilityAction={() => toggle(v)}
+                leading={
+                  <Pressable onPress={withTap(() => toggle(v))} hitSlop={space.md} accessibilityLabel={preview}>
+                    <SymbolView name={isPlaying ? 'stop.circle.fill' : 'play.circle.fill'} size={space.xxl - space.xxs} tintColor={isPlaying ? dt.c.accent : dt.c.textSecondary} style={{ width: space.xxl, height: space.xxl }} />
+                  </Pressable>
+                }
+              />
             );
           })}
         </ListGroup>
@@ -653,8 +633,3 @@ function AthanSoundSheet({ visible, onClose }: { visible: boolean; onClose: () =
     </Sheet>
   );
 }
-
-const styles = StyleSheet.create({
-  soundRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingHorizontal: space.lg, paddingVertical: space.sm },
-  voiceMeta: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },
-});

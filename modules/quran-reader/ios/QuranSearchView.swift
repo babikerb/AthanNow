@@ -152,7 +152,7 @@ private struct SearchSheet: View {
   @FocusState private var focused: Bool
 
   /// The least a control is to tap (the app's TOUCH_TARGET).
-  private let target: CGFloat = 44
+  private let target: CGFloat = Theme.Control.touch
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -203,14 +203,16 @@ private struct SearchSheet: View {
       }
       .padding(.leading, Theme.Space.md)
       .padding(.trailing, text.isEmpty ? Theme.Space.md : 0)
-      .frame(height: target)
+      // As tall as the app's search fields (control.field).
+      .frame(height: Theme.Control.field)
       .modifier(GlassCapsule(interactive: true))
       .contentShape(Capsule())
       .onTapGesture { focused = true }
       .padding(.top, Theme.Space.md)
       .padding(.bottom, Theme.Space.sm)
       }
-      .padding(.horizontal, Theme.Space.lg)
+      // The gutter every sheet's header keeps (SHEET_GUTTER in the app).
+      .padding(.horizontal, Theme.Space.xl)
 
       SearchList(content: content, colors: colors, rowBackground: colors.background, onSelect: { props.onSelect(["id": $0]) }, onClear: { props.onClear() })
         .overlay {
@@ -218,6 +220,8 @@ private struct SearchSheet: View {
         }
     }
     .background(colors.background.ignoresSafeArea())
+    // The VoiceOver escape (two fingers, a Z) closes it, as its close button does.
+    .accessibilityAction(.escape) { if props.closable { props.onClose() } }
     .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { focused = true } }
     .onChange(of: props.queryNonce) { _ in focused = true }
   }
@@ -449,11 +453,14 @@ private struct SearchOverlay: View {
   @State private var keyboard: CGFloat = 0
   @State private var leaving = false
   @FocusState private var focused: Bool
+  /// Reduce Motion: the button becomes the field at the top in one step, without the springs.
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  private let field: CGFloat = 52
-  private let close: CGFloat = 48
+  /// The field, and the round close beside it: the reader's round controls' size (control.roundLarge).
+  private let field: CGFloat = Theme.Control.roundLarge
+  private let close: CGFloat = Theme.Control.roundLarge
   /// The least a control is to tap (the app's TOUCH_TARGET).
-  private let target: CGFloat = 44
+  private let target: CGFloat = Theme.Control.touch
 
   private var hasResults: Bool {
     !content.sections.isEmpty || content.empty != nil || content.busy == true
@@ -514,6 +521,8 @@ private struct SearchOverlay: View {
     .ignoresSafeArea()
     .tint(colors.accent)
     .environment(\.colorScheme, props.dark ? .dark : .light)
+    // The VoiceOver escape (two fingers, a Z) closes search, as a tap off it does.
+    .accessibilityAction(.escape) { dismiss() }
     .onAppear(perform: open)
     .onChange(of: text) { props.onQuery(["text": $0]) }
     .onChange(of: props.queryNonce) { _ in text = props.query }
@@ -562,6 +571,11 @@ private struct SearchOverlay: View {
 
   /// Across the row, then up to the top with the keyboard.
   private func open() {
+    if reduceMotion {
+      withAnimation(.easeOut(duration: 0.15)) { stage = 2 }
+      focused = true
+      return
+    }
     withAnimation(.spring(response: 0.22, dampingFraction: 0.9)) { stage = 1 }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
       guard !leaving else { return }
@@ -576,7 +590,7 @@ private struct SearchOverlay: View {
     leaving = true
     focused = false
     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-    withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { stage = 0 }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) { props.onClose() }
+    withAnimation(reduceMotion ? Animation.easeOut(duration: 0.15) : Animation.spring(response: 0.3, dampingFraction: 0.9)) { stage = 0 }
+    DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.15 : 0.26)) { props.onClose() }
   }
 }

@@ -2,6 +2,7 @@ import type { TextStyle } from 'react-native';
 
 import {
   colorTokens,
+  glyphTokens,
   motionTokens,
   radiiTokens,
   skyShiftMinutes,
@@ -21,6 +22,9 @@ export type TypeVariant = keyof typeof typeTokens.scale;
 export const spacing = spacingTokens;
 export const radii = radiiTokens;
 export const motion = motionTokens;
+/** SF Symbol sizes outside the type scale: small 18 (a card button), state 28 (over an empty or error
+ *  state's words), play 44 (over a paused video), and ringStroke 3 (a small goal ring). */
+export const glyph = glyphTokens;
 
 /** Resolve one palette for a scheme + Increase Contrast state. */
 export function resolvePalette(scheme: ColorScheme, highContrast: boolean): Palette {

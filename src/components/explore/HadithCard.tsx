@@ -12,8 +12,8 @@ import { useTheme } from '../../design/theme';
 import type { Card, Hadith } from '../../explore/cards';
 import { loadHadith } from '../../explore/hadith';
 import { arabicStyle } from '../../theme/theme';
-import { Sheet } from '../Sheet';
-import { CARD_BUTTON, CardState, Progress, RAIL_H, RAIL_W, type CardProps } from './shared';
+import { Sheet, SHEET_GUTTER } from '../Sheet';
+import { CARD_BUTTON, CardState, RAIL_H, RAIL_W, type CardProps } from './shared';
 
 type HadithCardT = Extract<Card, { kind: 'hadith' }>;
 
@@ -28,7 +28,6 @@ export function HadithCard({ card, active, near, height, top, bottom, saved, onS
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState(false);
-  const [fraction, setFraction] = useState(0);
 
   useEffect(() => {
     if (!near || hadith) return;
@@ -50,7 +49,6 @@ export function HadithCard({ card, active, near, height, top, bottom, saved, onS
     const id = setInterval(() => {
       shownFor.current += 500;
       const f = Math.min(1, shownFor.current / need);
-      setFraction(f);
       onProgress(f);
     }, 500);
     return () => clearInterval(id);
@@ -91,11 +89,10 @@ export function HadithCard({ card, active, near, height, top, bottom, saved, onS
             </Text>
           </View>
         </View>
-        <Progress fraction={fraction} />
       </View>
       {hadith && near && (
         <Sheet visible={open} onClose={() => setOpen(false)} title="What it teaches" size="large">
-          <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: t.spacing.huge, gap: t.spacing.lg }}>
+          <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingBottom: t.spacing.huge, gap: t.spacing.lg }}>
             {long ? <Text variant="body">{hadith.text}</Text> : null}
             {hadith.explanation ? <Text variant="body" color="textSecondary">{hadith.explanation}</Text> : null}
             {hadith.lessons.map((l, i) => (

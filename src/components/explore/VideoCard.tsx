@@ -14,8 +14,9 @@ import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
 import type { Card } from '../../explore/cards';
 import { pauseRecitation } from '../../recitation/RecitationProvider';
+import { glyph } from '../../design/tokens';
 import { control, space } from '../../theme/theme';
-import { CARD_BUTTON, CardState, Progress, RAIL_H, RAIL_W, type CardProps } from './shared';
+import { CARD_BUTTON, CardState, RAIL_H, RAIL_W, type CardProps } from './shared';
 
 type VideoCardT = Extract<Card, { kind: 'video' }>;
 
@@ -62,7 +63,6 @@ function Clip({ card, active, bottom, muted, onProgress, onReplay }: CardProps<V
   });
   const { status } = useEvent(player, 'statusChange', { status: player.status });
   const [paused, setPaused] = useState(false);
-  const [fraction, setFraction] = useState(0);
   const [duration, setDuration] = useState(0);
   const [whole, setWhole] = useState(false);
   const view = useRef<VideoView>(null);
@@ -119,7 +119,6 @@ function Clip({ card, active, bottom, muted, onProgress, onReplay }: CardProps<V
     }
     const f = part ? (currentTime - part.from) / PART_S : currentTime / d;
     last.current = f;
-    setFraction(f);
     onProgress(f);
   });
 
@@ -150,7 +149,7 @@ function Clip({ card, active, bottom, muted, onProgress, onReplay }: CardProps<V
         )}
         {paused && status === 'readyToPlay' && (
           <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
-            <SymbolView name="play.fill" size={44} tintColor={t.c.text} style={{ width: control.roundLarge, height: control.roundLarge }} />
+            <SymbolView name="play.fill" size={glyph.play} tintColor={t.c.text} style={{ width: control.roundLarge, height: control.roundLarge }} />
           </View>
         )}
       </Pressable>
@@ -185,7 +184,6 @@ function Clip({ card, active, bottom, muted, onProgress, onReplay }: CardProps<V
             ) : null}
           </View>
         </View>
-        <Progress fraction={fraction} />
       </View>
     </>
   );

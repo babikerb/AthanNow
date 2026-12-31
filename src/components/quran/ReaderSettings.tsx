@@ -1,6 +1,6 @@
 import { QuranReader } from 'quran-reader';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ListGroup, ListRow, SectionHeader } from '../../design/List';
@@ -67,9 +67,8 @@ function ReaderSettingsBody({
   };
   const insets = useSafeAreaInsets();
   const fadeRoom = useScrollFadeRoom();
-  const { width } = useWindowDimensions();
-  // The Settings screen's gutters: 16 on the narrowest phones, 20 otherwise.
-  const gutter = width <= 375 ? t.spacing.lg : t.spacing.xl;
+  // The gutter every sheet's header keeps (SHEET_GUTTER, 20), so the rows line up under its title.
+  const gutter = t.spacing.xl;
   const header = useHeaderScroll();
   const [layoutOpen, setLayoutOpen] = useState(false);
   const layout = LAYOUTS.find((l) => l.id === display.view) ?? LAYOUTS[0];
@@ -161,8 +160,8 @@ function ReaderSettingsBody({
             <ListRow icon="textformat.abc" title="Transliteration" accessory={<Toggle label="Transliteration" value={display.translit} onValueChange={(v) => display.set({ translit: v })} />} />
           ) : null}
           <ListRow icon="paintpalette.fill" title="Tajweed colours" accessory={<Toggle label="Tajweed colours" value={display.tajweed} onValueChange={(v) => set({ tajweed: v })} />} />
-          <ListRow icon="sun.max.fill" title="Keep screen on" accessory={<Toggle label="Keep the screen on while reading" value={display.keepAwake} onValueChange={(v) => display.set({ keepAwake: v })} />} />
-          <ListRow icon="iphone.radiowaves.left.and.right" title="Mistake vibration" accessory={<Toggle label="Vibrate on mistakes" value={display.mistakeHaptics} onValueChange={(v) => display.set({ mistakeHaptics: v })} />} />
+          <ListRow icon="lock.open.display" title="Keep screen on" accessory={<Toggle label="Keep screen on" hint="While you read" value={display.keepAwake} onValueChange={(v) => display.set({ keepAwake: v })} />} />
+          <ListRow icon="iphone.radiowaves.left.and.right" title="Mistake vibration" accessory={<Toggle label="Mistake vibration" hint="A buzz when a word is missed while you recite" value={display.mistakeHaptics} onValueChange={(v) => display.set({ mistakeHaptics: v })} />} />
         </ListGroup>
 
         {/* With the colours on, what each means, in a few words. */}
@@ -203,7 +202,7 @@ function ReaderSettingsBody({
       <ScrollFade />
       {/* The layouts, as Settings makes a choice: in a sheet, the chosen one in the accent; it closes on a choice. */}
       <Sheet visible={layoutOpen} onClose={() => setLayoutOpen(false)} title="Layout" size="fit">
-        <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: insets.bottom + t.spacing.xl }}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingTop: t.spacing.md, paddingBottom: insets.bottom + t.spacing.xl }}>
           <ListGroup dividerInset={inset}>
             {LAYOUTS.map((l) => {
               const chosen = display.view === l.id;

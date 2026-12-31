@@ -2,7 +2,7 @@ import { SymbolView } from 'expo-symbols';
 import { AirPlayButton } from 'quran-reader';
 import type { SFSymbol } from 'sf-symbols-typescript';
 import React from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 
 import { getSurah } from '../../data/surahs';
 import { Text } from '../../design/Text';
@@ -14,13 +14,16 @@ import { ReciterChooser } from './ReciterSheet';
 import { Button } from '../../design/Button';
 import { IconButton } from '../../design/IconButton';
 import { TapTarget } from '../recitation/TapTarget';
-import { control, radius, space, TOUCH_TARGET } from '../../theme/theme';
+import { control, space, TOUCH_TARGET } from '../../theme/theme';
+
+/** What play says before anything plays, in both players: it starts at the top of the page. */
+const LISTEN_LABEL = 'Listen from this page';
 
 /** A plain control: the glyph alone, in a 44 point target. */
 function Control({ name, label, onPress, size = space.xxl - space.xxs, target = TOUCH_TARGET, active, disabled }: { name: SFSymbol; label: string; onPress: () => void; size?: number; /** The square tapped, at least 44. */ target?: number; active?: boolean; disabled?: boolean }) {
   const t = useTheme();
   return (
-    <TapTarget size={target} haptic="select" onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, selected: active }}>
+    <TapTarget size={target} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, selected: active }}>
       <SymbolView name={name} size={size} tintColor={disabled ? t.c.glyphQuiet : active ? t.c.accent : t.c.text} style={{ width: size + space.sm, height: size + space.sm }} />
     </TapTarget>
   );
@@ -30,9 +33,9 @@ function Control({ name, label, onPress, size = space.xxl - space.xxs, target = 
  * The player over the page, one card: the reciter (tap to choose another), the surah and ayah under
  * their name, and stop along the top; then repeat, previous, play, next and
  * AirPlay. Away from the page being recited, a way back to it. Before anything plays, play starts at
- * the top of the page.
+ * the top of the page. It sits in the reader's glass card, so it draws no card of its own.
  */
-function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation, flush }: { onPlayPage: () => void; /** Opens the list of reciters, in a build without the reciter menu. */ onChooseReciter?: () => void; /** Shown when the reader is away from the page being recited. */ onBackToRecitation?: () => void; /** Laid into a bar: no card of its own. */ flush?: boolean; }) {
+function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation }: { onPlayPage: () => void; /** Opens the list of reciters, in a build without the reciter menu. */ onChooseReciter?: () => void; /** Shown when the reader is away from the page being recited. */ onBackToRecitation?: () => void }) {
   const t = useTheme();
   const r = useRecitation();
   const { buffering } = useRecitationWord();
@@ -40,22 +43,7 @@ function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation, flush
   const repeatLabel = r.repeat === 'off' ? 'Repeat off' : r.repeat === 'ayah' ? 'Repeating this ayah' : 'Repeating this surah';
 
   return (
-    <View
-      style={
-        flush
-          ? { paddingTop: t.spacing.xs }
-          : {
-              borderRadius: radius.feature,
-              borderCurve: 'continuous',
-              backgroundColor: t.c.surface1,
-              borderWidth: StyleSheet.hairlineWidth,
-              borderColor: t.c.hairline,
-              paddingHorizontal: t.spacing.lg,
-              paddingTop: t.spacing.md,
-              paddingBottom: t.spacing.sm,
-            }
-      }
-    >
+    <View style={{ paddingTop: t.spacing.xs }}>
       {/* The reciter, with the whole row to their name, and stop. The longest shrinks a little to fit. */}
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <ReciterChooser onFallback={onChooseReciter} style={{ flex: 1 }}>
@@ -66,7 +54,7 @@ function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation, flush
                 {r.reciter.name}
               </Text>
               <Text variant="subhead" color="textSecondary" numberOfLines={1} maxFontSizeMultiplier={1.3}>
-                {surah ? `${surah.transliteration}: ${r.ayahIndex + 1}` : 'Listen from this page'}
+                {surah ? `${surah.transliteration}: ${r.ayahIndex + 1}` : LISTEN_LABEL}
               </Text>
             </View>
           </View>
@@ -77,9 +65,12 @@ function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation, flush
       </View>
 
       {r.error ? (
-        <Text variant="footnote" color="danger" style={{ textAlign: 'center', marginTop: t.spacing.xs }}>
-          {r.error}
-        </Text>
+        <View style={{ alignItems: 'center', marginTop: t.spacing.xs }}>
+          <Text variant="footnote" color="danger" style={{ textAlign: 'center' }}>
+            {r.error}
+          </Text>
+          <Button variant="ghost" compact label="Try again" onPress={() => (r.surahId ? r.togglePlay() : onPlayPage())} />
+        </View>
       ) : null}
 
       {/* Repeat, the controls, AirPlay: spaced out as in the system's Now Playing. */}
@@ -89,10 +80,10 @@ function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation, flush
           <Control name="backward.fill" size={space.xxxl} target={control.roundLarge} label="Previous ayah" onPress={r.previous} disabled={!surah || r.ayahIndex === 0} />
           <TapTarget
             size={space.giant + space.sm}
-            haptic="light"
             onPress={() => (r.surahId ? r.togglePlay() : onPlayPage())}
             accessibilityRole="button"
-            accessibilityLabel={r.isPlaying ? 'Pause' : r.surahId ? 'Play' : 'Play from the top of this page'}
+            accessibilityLabel={r.isPlaying ? 'Pause' : r.surahId ? 'Play' : LISTEN_LABEL}
+            accessibilityState={{ busy: r.isPlaying && buffering }}
           >
             {r.isPlaying && buffering ? (
               <ActivityIndicator color={t.c.text} />
@@ -133,11 +124,11 @@ function CondensedPlayerBody({ onPlayPage, onChooseReciter }: { onPlayPage: () =
           </Text>
         </View>
       </ReciterChooser>
-      <TapTarget size={56} haptic="light" onPress={onPlayPage} accessibilityRole="button" accessibilityLabel="Listen from this page">
+      <TapTarget size={control.bar} onPress={onPlayPage} accessibilityRole="button" accessibilityLabel={LISTEN_LABEL} accessibilityState={{ busy: r.loading }}>
         {r.loading ? (
           <ActivityIndicator color={t.c.text} />
         ) : (
-          <SymbolView name="play.fill" size={24} tintColor={t.c.text} style={{ width: space.xxl + space.xs, height: space.xxl + space.xs, marginLeft: space.xxs }} />
+          <SymbolView name="play.fill" size={space.xxl} tintColor={t.c.text} style={{ width: space.xxl + space.xs, height: space.xxl + space.xs, marginLeft: space.xxs }} />
         )}
       </TapTarget>
     </View>
