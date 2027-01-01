@@ -144,6 +144,13 @@ async function mushafWords(start: AyahRef, end: AyahRef): Promise<CardWord[]> {
  * to write on (the next word's a little stronger). Nothing moves as words come. The test's page, and
  * "Listen" on the results.
  */
+/**
+ * The mushaf's word glyphs reach past the width iOS measures for them (the last letter's tail, the
+ * marks over it), and a text view clips at its frame: room on both sides, a fraction of the size, given
+ * back by the margin so the words keep their spacing.
+ */
+const GLYPH_BLEED = 0.25;
+
 function PassageLines({ list, isShown, next, size, colorOf, fades, onBox, onRow }: { list: CardWord[]; isShown: boolean[]; next: number; size: number; colorOf: (k: number) => string; fades: (k: number) => boolean; onBox?: (y: number) => void; onRow?: (at: number, y: number) => void }) {
   const t = useTheme();
   return (
@@ -161,7 +168,7 @@ function PassageLines({ list, isShown, next, size, colorOf, fades, onBox, onRow 
                 <View key={k} accessibilityElementsHidden={!shown} style={{ paddingHorizontal: t.spacing.xs }}>
                   {shown ? null : <View style={{ position: 'absolute', left: 0, right: 0, bottom: size * RULE_AT, height: space.xxs, borderRadius: radius.pill, backgroundColor: k === next ? t.c.textTertiary : t.c.surface3 }} />}
                   <FadeIn when={shown} duration={fades(k) ? 320 : 0}>
-                    <RNText allowFontScaling={false} style={{ fontFamily: w.font, fontSize: size, lineHeight: size * 1.9, color: shown ? colorOf(k) : 'transparent' }}>
+                    <RNText allowFontScaling={false} style={{ fontFamily: w.font, fontSize: size, lineHeight: size * 1.9, paddingHorizontal: size * GLYPH_BLEED, marginHorizontal: -size * GLYPH_BLEED, color: shown ? colorOf(k) : 'transparent' }}>
                       {w.glyph}
                     </RNText>
                   </FadeIn>

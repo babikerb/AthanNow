@@ -302,11 +302,11 @@ test('a preview of every kind of notification, each at its real time', () => {
   const s = notificationSamples({ now: d(19), prayers, fajr: prayers[0].time, maghrib: prayers[3].time, minutesBefore: 0, ayah: 'With hardship comes ease.', clock });
   assert.deepEqual(s.map((x) => x.kind), ['athan', 'before', 'ayah', 'tahajjud']);
   // After Isha the next is Fajr (the first of the day), and the reminder is for the one after it.
-  assert.equal(s[0].title, 'Fajr');
-  assert.equal(s[0].body, 'الفجر');
+  assert.equal(s[0].title, 'Fajr at 6:25');
+  assert.equal(s[0].body, "It's time to pray Fajr");
   // Off, the reminder shows what turning it on gives: ten minutes.
-  assert.equal(s[1].title, 'Dhuhr in 10 min');
-  assert.equal(s[1].body, '12:08');
+  assert.equal(s[1].title, 'Dhuhr at 12:08');
+  assert.equal(s[1].body, 'Dhuhr is in 10 mins');
   assert.equal(s[1].when, '11:58');
   assert.equal(s[2].when, '6:55');
   // The night from 16:04 to 06:25 the next day: its last third from 01:38.

@@ -498,11 +498,11 @@ export function notificationSamples(o: {
   const mins = o.minutesBefore > 0 ? o.minutesBefore : DEFAULT_MINUTES_BEFORE;
   const out: NotificationSample[] = [];
   const name = next?.label ?? 'Asr';
-  out.push({ kind: 'athan', title: name, body: next?.arabic ?? '', when: 'now' });
+  out.push({ kind: 'athan', title: next ? `${name} at ${o.clock(next.time)}` : name, body: `It's time to pray ${name}`, when: 'now' });
   if (after) {
     // Tomorrow's, if today's has gone.
     const time = after.time.getTime() > o.now.getTime() ? after.time : new Date(after.time.getTime() + DAY_MS);
-    out.push({ kind: 'before', title: `${after.label} in ${mins} min`, body: o.clock(time), when: o.clock(new Date(time.getTime() - mins * 60_000)) });
+    out.push({ kind: 'before', title: `${after.label} at ${o.clock(time)}`, body: `${after.label} is in ${mins} ${mins === 1 ? 'min' : 'mins'}`, when: o.clock(new Date(time.getTime() - mins * 60_000)) });
   }
   out.push({ kind: 'ayah', title: 'Ayah of the day', body: o.ayah, when: o.fajr ? o.clock(new Date(o.fajr.getTime() + 30 * 60_000)) : 'today' });
   if (o.fajr && o.maghrib) {
