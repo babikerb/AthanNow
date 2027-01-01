@@ -870,7 +870,7 @@ struct SkyCanopy: View {
 
   var body: some View {
     ZStack {
-      ForEach([2, 1, 0], id: \.self) { i in
+      ForEach([2, 1, 0], id: \\.self) { i in
         if levels[i] > 0 {
           layer(i).fill(tones[i].color).opacity(levels[i] * max(alpha, 0.94))
         }
