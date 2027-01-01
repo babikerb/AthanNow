@@ -1,3 +1,4 @@
+import { Host } from '@expo/ui/swift-ui';
 import { requireNativeView } from 'expo';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import React from 'react';
@@ -37,5 +38,12 @@ const Native: React.ComponentType<NativeProps> | null = nativeOnboardingAvailabl
 /** The first-run setup in SwiftUI, over whatever the app draws under it. Nothing in a build without it. */
 export function OnboardingView({ state, onAction, ...rest }: NativeOnboardingProps) {
   if (!Native) return null;
-  return <Native state={state} onAction={(e) => onAction(e.nativeEvent.type, e.nativeEvent.value)} {...rest} />;
+  // A SwiftUI view can't sit straight inside a React Native view (Expo throws on mount, which is what
+  // crashed build 127 at launch): it goes in a Host, which gets the layout style.
+  const { style, ...other } = rest;
+  return (
+    <Host style={style} ignoreSafeArea="all" {...other}>
+      <Native state={state} onAction={(e) => onAction(e.nativeEvent.type, e.nativeEvent.value)} />
+    </Host>
+  );
 }
