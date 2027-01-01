@@ -55,6 +55,8 @@ type Notif = 'unknown' | 'undetermined' | 'asking' | 'granted' | 'denied';
 
 // Leaving: the whole setup fades away over Home.
 const LEAVE_MS = 500;
+// On a first run Home is built only as the setup ends: the fade waits for its sky, this long at most.
+const HOME_WAIT_MS = 900;
 // Coming in: the sky draws first, as at any launch, and the words fade in over it just after.
 const CONTENT_IN_MS = 280;
 // The sky's own crossfade, where a screen's sky changes at all (the lists, which take its band).
@@ -83,7 +85,12 @@ export function NativeOnboarding() {
   const { width, height } = useWindowDimensions();
   const settings = useSettings();
   const { location, status, permission, hasRestored, refreshLocation, isDefault } = useLocation();
-  const homeSky = useHomeSky();
+  // Home's sky as it is, held while the setup hands over so its own sky doesn't shift as it fades.
+  const liveSky = useHomeSky();
+  const [handing, setHanding] = useState(false);
+  const heldSky = useRef(liveSky);
+  if (!handing) heldSky.current = liveSky;
+  const homeSky = heldSky.current;
 
   const [step, setStep] = useState<Step>('welcome');
   const [run, setRun] = useState(0);
@@ -302,15 +309,44 @@ export function NativeOnboarding() {
     if (leaving.current) return;
     leaving.current = true;
     stopAll();
+    // On a first run this is what builds Home, under the setup: the fade below waits for it.
     if (complete) settings.update({ onboardingComplete: true });
+    setHanding(true);
+  };
+
+  // The hand-over: once Home has drawn its sky (at once when it was already up), two frames for it
+  // to reach the screen, then the setup fades away over it.
+  const [homeWaited, setHomeWaited] = useState(false);
+  useEffect(() => {
+    if (!handing) return;
+    const id = setTimeout(() => setHomeWaited(true), HOME_WAIT_MS);
+    return () => clearTimeout(id);
+  }, [handing]);
+  const homeUp = liveSky != null || homeWaited;
+  useEffect(() => {
+    if (!handing || !homeUp) return;
     const close = () => {
       finish();
       leaving.current = false;
       leave.setValue(1);
+      setHanding(false);
+      setHomeWaited(false);
     };
-    if (t.reduceMotion) return close();
-    Animated.timing(leave, { toValue: 0, duration: LEAVE_MS, easing: Easing.inOut(Easing.quad), useNativeDriver: true }).start(close);
-  };
+    let second = 0;
+    let fade: Animated.CompositeAnimation | null = null;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        if (t.reduceMotion) return close();
+        fade = Animated.timing(leave, { toValue: 0, duration: LEAVE_MS, easing: Easing.inOut(Easing.quad), useNativeDriver: true });
+        fade.start(({ finished }) => finished && close());
+      });
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handing, homeUp]);
 
   const onAction = (type: OnboardingActionType, value: string) => {
     switch (type) {

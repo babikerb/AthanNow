@@ -59,6 +59,8 @@ export interface TableSizes {
   /** The weekday beside the day's number and the Hijri line under it (caption2), and its letter spacing. */
   small: number;
   smallTracking: number;
+  /** The gap between the weekday and the day's number, laid out side by side on one baseline. */
+  dateGap?: number;
 }
 
 export interface TableLayout {
@@ -136,10 +138,10 @@ function measureTable(k: number, base: TableSizes, labels: readonly string[], co
   const small = base.small * k;
   const smallTracking = base.smallTracking * k;
   const pad = TABLE_COLUMN_PAD;
-  // The top line: the widest weekday (small, with its space) beside the day's number (semibold, as on
-  // every row). Under it the Hijri line, left-aligned: the column is the wider of the two.
-  const weekday = Math.max(...WEEKDAY_SHORT.map((d) => estimateTextWidth(`${d} `, small, false, smallTracking)));
-  const top = weekday + estimateTextWidth('28', value, true);
+  // The top line: the widest weekday (small), the gap, then the day's number (semibold, as on every
+  // row), each its own text on one baseline. Under it the Hijri line, left-aligned: the column is the wider of the two.
+  const weekday = Math.max(...WEEKDAY_SHORT.map((d) => estimateTextWidth(d, small, false, smallTracking)));
+  const top = weekday + (base.dateGap ?? 0) + estimateTextWidth('28', value, true);
   const lines = full ? (content.hijriLines ?? ANY_HIJRI_FULL) : (content.hijriShortLines ?? ANY_HIJRI_SHORT);
   const line = Math.max(0, ...lines.map((l) => estimateTextWidth(l, small, true, smallTracking)));
   const date = Math.max(top, line, estimateTextWidth('Date', head)) + pad / 2;

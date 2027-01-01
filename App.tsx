@@ -5,7 +5,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Appearance, DynamicColorIOS, View } from 'react-native';
+import { Appearance, DynamicColorIOS, InteractionManager, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 // Keep the native splash (icon on its exact background color, see
@@ -144,6 +144,16 @@ function MainTabs({ launched }: { launched: boolean }) {
   const { active: onboardingActive } = useOnboarding();
   const { onboardingComplete } = useSettings();
   const ahead = useTabsAhead(launched && !onboardingActive && onboardingComplete);
+  // Work that can wait for the app to be open: on a first run that's once the setup is done.
+  useEffect(() => {
+    const task = InteractionManager.runAfterInteractions(() => {
+      // Registers the periodic background refresh (idempotent).
+      registerBackgroundRefresh();
+      // Counts the day for the rating prompt, which only comes after steady use (utils/review).
+      noteAppOpened().catch(() => {});
+    });
+    return () => task.cancel();
+  }, []);
   return (
     // The app's ground behind the tabs, so one still being built is never black.
     <View style={{ flex: 1, backgroundColor: c.bg }}>
@@ -234,13 +244,12 @@ function MainTabs({ launched }: { launched: boolean }) {
           onSelectPage={(page) => openInQuran({ page })}
         />
       ) : null}
-      <OnboardingHost />
     </View>
   );
 }
 
 function Root() {
-  const { ready } = useSettings();
+  const { ready, onboardingComplete } = useSettings();
   const [launched, setLaunched] = useState(false);
   const [fontsLoaded] = useFonts({
     // Display face (BRAND.md): static SemiBold, family name matches design/tokens.json.
@@ -248,14 +257,23 @@ function Root() {
   });
 
   const appReady = ready && fontsLoaded;
+  // A first run draws only the setup, over its own sky: Home and the tabs are built once it's done
+  // (the moment Begin is tapped, behind the setup's fade). Once built they stay, so a replay or a
+  // reset plays over them.
+  const [tabsUp, setTabsUp] = useState(false);
+  const showTabs = tabsUp || (appReady && onboardingComplete);
+  useEffect(() => {
+    if (showTabs && !tabsUp) setTabsUp(true);
+  }, [showTabs, tabsUp]);
 
   // The native launch screen stays up until settings and fonts load. Then the app renders under an
   // identical overlay (LaunchSplash), which hides the native screen and animates into the app.
   if (!appReady) return <View style={{ flex: 1, backgroundColor: SPLASH_BG }} />;
-  // Onboarding renders inside MainTabs, over the tabs, so choices made there reach every screen at once.
+  // The setup renders over the tabs when they're up (a replay), alone on a first run.
   return (
-    <View style={{ flex: 1 }}>
-      <MainTabs launched={launched} />
+    <View style={{ flex: 1, backgroundColor: SPLASH_BG }}>
+      {showTabs && <MainTabs launched={launched} />}
+      <OnboardingHost />
       <LaunchSplash onDone={() => setLaunched(true)} />
     </View>
   );
@@ -280,13 +298,6 @@ function MaybeRecitation({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
-  // Register the periodic background refresh once at startup (idempotent).
-  useEffect(() => {
-    registerBackgroundRefresh();
-    // Counts the day for the rating prompt, which only comes after steady use (utils/review).
-    noteAppOpened().catch(() => {});
-  }, []);
-
   return (
     <SafeAreaProvider>
       <SettingsProvider>

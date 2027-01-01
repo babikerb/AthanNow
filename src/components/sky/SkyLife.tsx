@@ -46,6 +46,8 @@ interface Props {
   /** Where the sun and moon are (as the illustration's): the clouds keep clear of them. */
   arc?: number;
   lights?: SkyLights;
+  /** A calm sky behind words (onboarding): no drifting clouds. */
+  calm?: boolean;
 }
 
 /**
@@ -60,7 +62,7 @@ interface Props {
  * on (and go off) one by one. Every animation runs on the native driver. With Reduce Motion they hold still (lights and mist
  * still show), and nothing moves while Home is off screen.
  */
-function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepClear, canopyTo, windowsLit, blend, weather, layer = 'all', arrival = 0, still: hold = false, paused = false, arc, lights }: Props) {
+function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepClear, canopyTo, windowsLit, blend, weather, layer = 'all', arrival = 0, still: hold = false, paused = false, arc, lights, calm = false }: Props) {
   const scene = SCENES[period];
   const next = blend ? SCENES[blend.to] : scene;
   const k = blend ? blend.k : 0;
@@ -81,9 +83,11 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepCl
   // The half of the fade that owns the things that can't be part-present.
   const lead = k < 0.5 ? period : blend!.to;
   // With the weather known, the clouds are the real ones, by day or night; without it, the scenes' own.
-  const clouds = weather ? 1 : weight(scene.clouds, next.clouds, colorK);
-  // More clouds, and nearer ones, as the sky fills; overcast is a full sky of them.
-  const cloudCount = weather ? (weather.cloud < 0.12 ? 0 : weather.cloud < 0.35 ? 2 : weather.cloud < 0.6 ? 4 : weather.cloud < 0.85 ? 5 : 7) : 3;
+  // A calm sky (onboarding) has none drifting.
+  const clouds = calm ? 0 : weather ? 1 : weight(scene.clouds, next.clouds, colorK);
+  // A few soft clouds in a fair or partly cloudy sky, never a crowd: past that the bank overhead (or
+  // the grey deck) is the weather.
+  const cloudCount = weather ? (weather.cloud < 0.12 ? 0 : weather.cloud < 0.4 ? 2 : 3) : 3;
   const overcast = weather ? smooth(0.5, 1, weather.cloud) : 0;
   // Downwind, and quicker in a stronger wind (sways further each way).
   const windDrift = weather ? (0.6 + Math.min(weather.wind, 12) / 8) * (weather.windEast < -0.2 ? -1 : 1) : 1;
@@ -125,8 +129,8 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepCl
   // and low in contrast in the sky's own colour, never fair weather white.
   const storm = weather ? stormLevel(weather.cloud, weather.fall) : 0;
   const driftTones = weather ? stormTones(cloudLook(period, cloudBlend(period, blend, lights?.sun.h), Math.max(overcast, storm)), skyTop, storm) : cloudLook(scene.clouds ? period : lead, scene.clouds ? blend : null);
-  // Under the bank, only a couple of lower clouds drift; without it, the overcast deck closes in as before.
-  const drifting = canopy > 0 ? Math.min(cloudCount, 2) : cloudCount;
+  // Under the bank nothing drifts (the bank is the weather); without it, the overcast deck closes in as before.
+  const drifting = canopy > 0 ? 0 : cloudCount;
   const deck = weather && canopy === 0 ? smooth(0.7, 1, weather.cloud) : 0;
   const bodies = useMemo(
     () => (layer === 'ground' || !zone ? [] : placeBodies({ period, width, height, clearTop, layout: 'full', zone, arc, lights, groundLift, blend }).map((b) => ({ ...b, opacity: b.opacity * (weather ? bodyVeil(weather) : 1) }))),

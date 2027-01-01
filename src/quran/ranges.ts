@@ -241,3 +241,12 @@ export async function loadLast(): Promise<TestRange | null> {
 export async function storeLast(r: TestRange): Promise<void> {
   await AsyncStorage.setItem(LAST_KEY, JSON.stringify(r)).catch(() => {});
 }
+
+/** The surah a page opens in. */
+export const surahOfPage = (p: number): number => STARTS[Math.min(TOTAL_PAGES, Math.max(1, p)) - 1][0];
+
+/** The surah a juz opens in. */
+export const surahOfJuz = (j: number): number => surahOfPage(juzPages(j)[0]);
+
+/** How many ayahs the range holds. */
+export const ayahCount = (r: TestRange): number => ayahsOf(r).length;

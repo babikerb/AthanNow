@@ -187,6 +187,10 @@ function Reader({ display }: { display: Display }) {
   // tab bar hidden until the reader goes back.
   const [reading, setReading] = useState(false);
   const [testing, setTesting] = useState<TestRange | null>(null);
+  // A test on a range (surahs, juz or pages): first what to be tested on, a screen of its own.
+  const [rangeOpen, setRangeOpen] = useState(false);
+  // The range picker or the test up, over the reader.
+  const testScreen = !!testing || rangeOpen;
   // Opened to point out an ayah: the page and its bars, without the player, until it's used.
   const [playerAway, setPlayerAway] = useState(false);
   // The foot bar's height, for what floats above it.
@@ -270,7 +274,7 @@ function Reader({ display }: { display: Display }) {
   // spotlight, saying the tests hear with AI. The bars are brought back first, then the mic measured.
   const micRow = useRef<View>(null);
   const [micSpot, setMicSpot] = useState<MicSpot | null>(null);
-  const spotWanted = RECITATION_ENABLED && canFollow && reading && display.ready && display.pageColorAsked && !display.aiNoteSeen && !askColour && !colourClosing && !listening && !testing;
+  const spotWanted = RECITATION_ENABLED && canFollow && reading && display.ready && display.pageColorAsked && !display.aiNoteSeen && !askColour && !colourClosing && !listening && !testScreen;
   /** The mic's centre in the window: the row's right end (the mic is its last round button). */
   const measureMic = useCallback(() => {
     micRow.current?.measureInWindow((x, y, w, h) => {
@@ -465,7 +469,7 @@ function Reader({ display }: { display: Display }) {
   // own close is the way out.
   // Under the native large title (NATIVE_LARGE_TITLES) the stack's bar, its title and search, goes while
   // either is open, so nothing stands over the page. With the flag off the bar is always hidden.
-  const overlaid = reading || !!testing;
+  const overlaid = reading || testScreen;
   useLayoutEffect(() => {
     if (!NATIVE_LARGE_TITLES) return;
     navigation.setOptions({ headerShown: !overlaid } as object);
@@ -493,8 +497,8 @@ function Reader({ display }: { display: Display }) {
   // In the reader the status bar sits over the page itself (its head floats as glass), so its text
   // follows the page colour; on the Quran home, the app's light or dark.
   useEffect(() => {
-    if (focused) applyStatusBarStyle((reading && !testing && !displayOpen ? pagePalette.dark : appDark) ? "light" : "dark");
-  }, [focused, appDark, reading, pagePalette.dark, testing, displayOpen]);
+    if (focused) applyStatusBarStyle((reading && !testScreen && !displayOpen ? pagePalette.dark : appDark) ? "light" : "dark");
+  }, [focused, appDark, reading, pagePalette.dark, testScreen, displayOpen]);
   // Only the open mushaf turns to landscape; everywhere else stays upright.
   useEffect(() => {
     if (!Orientation) return;
@@ -503,8 +507,8 @@ function Reader({ display }: { display: Display }) {
   }, [focused, reading]);
   // With the page alone, the status bar goes too, as on a printed page.
   useEffect(() => {
-    setStatusBarHidden(focused && reading && hidden && !testing && !displayOpen, "fade");
-  }, [focused, reading, hidden, testing, displayOpen]);
+    setStatusBarHidden(focused && reading && hidden && !testScreen && !displayOpen, "fade");
+  }, [focused, reading, hidden, testScreen, displayOpen]);
 
   // ---- Playback on the page ----
   const playingPage = r.surahId
@@ -600,8 +604,6 @@ function Reader({ display }: { display: Display }) {
     void follow.stop();
   };
   const followNote = followLabel(follow.phase, follow.view);
-  // A test on a range (surahs, juz or pages), a round at a time.
-  const [rangeOpen, setRangeOpen] = useState(false);
   const openRangeTest = () => {
     if (r.isPlaying) r.pause();
     void follow.stop();
@@ -827,28 +829,21 @@ function Reader({ display }: { display: Display }) {
     afterDisplay.current = false;
     setBookmarksOpen(true);
   });
-  const testNext = useRef<TestRange | null>(null);
   const closeRange = useEvent(() => setRangeOpen(false));
+  // Start: the test takes the picker's place at once.
   const startRange = useEvent((range: TestRange) => {
-    testNext.current = range;
+    setTesting(range);
     setRangeOpen(false);
-    // Should word of the sheet's going never come (a build whose sheets don't say), it starts anyway.
-    setTimeout(rangeClosed, 1200);
-  });
-  const rangeClosed = useEvent(() => {
-    const range = testNext.current;
-    testNext.current = null;
-    if (range) setTesting(range);
   });
   const closeTest = useEvent(() => setTesting(null));
   // The test is a screen of its own over the tab, as the reader is: the tab bar goes while it's open,
   // and comes back after it unless the reader is open under it.
   useEffect(() => {
-    testingRef.current = !!testing;
+    testingRef.current = testScreen;
     if (!focused) return;
-    setImmersive(!!testing || readingRef.current);
-    if (testing) setStatusBarHidden(false, "fade");
-  }, [testing, focused]);
+    setImmersive(testScreen || readingRef.current);
+    if (testScreen) setStatusBarHidden(false, "fade");
+  }, [testScreen, focused]);
 
   const sheets = (
     <>
@@ -1321,7 +1316,6 @@ ${follow.debug.heard || "(nothing yet)"}`}
         visible={rangeOpen}
         onClose={closeRange}
         onStart={startRange}
-        onClosed={rangeClosed}
         currentSurah={surah?.id}
       />
       <RangeTestSession range={testing} onClose={closeTest} />

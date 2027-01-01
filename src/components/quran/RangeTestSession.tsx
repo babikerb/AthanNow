@@ -132,12 +132,16 @@ async function mushafWords(start: AyahRef, end: AyahRef): Promise<CardWord[]> {
  * back by the margin so the words keep their spacing.
  */
 const GLYPH_BLEED = 0.25;
+/** Where a hidden word's line runs: just under where its letters sit, as a part of the text's size. */
+const RULE_AT = 0.45;
 
 /**
  * A passage laid out as the mushaf prints it, whole from the start, right to left, every word in its
- * place: the words that show, and the rest held in their places unseen, so nothing moves when they come.
+ * place: the words that show, each ayah's end marker always, and each word still hidden a line the
+ * width of the word where it will sit (the next one to say a little stronger). Revealed, the lines
+ * give way to the words, and nothing moves.
  */
-function PassageLines({ list, isShown, size, colorOf }: { list: CardWord[]; isShown: boolean[]; size: number; colorOf: (k: number) => string }) {
+function PassageLines({ list, isShown, next, size, colorOf }: { list: CardWord[]; isShown: boolean[]; next: number; size: number; colorOf: (k: number) => string }) {
   const t = useTheme();
   return (
     <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', rowGap: t.spacing.sm }}>
@@ -152,6 +156,7 @@ function PassageLines({ list, isShown, size, colorOf }: { list: CardWord[]; isSh
               const shown = isShown[k];
               return (
                 <View key={k} accessibilityElementsHidden={!shown} style={{ paddingHorizontal: t.spacing.xs }}>
+                  {shown ? null : <View style={{ position: 'absolute', left: t.spacing.xs, right: t.spacing.xs, bottom: size * RULE_AT, height: space.xxs, borderRadius: radius.pill, backgroundColor: k === next ? t.c.textTertiary : t.c.surface3 }} />}
                   <FadeIn when={shown}>
                     <RNText allowFontScaling={false} style={{ fontFamily: w.font, fontSize: size, lineHeight: size * 1.9, paddingHorizontal: size * GLYPH_BLEED, marginHorizontal: -size * GLYPH_BLEED, color: shown ? colorOf(k) : 'transparent' }}>
                       {w.glyph}
@@ -413,7 +418,9 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     const slip = new Set(words.filter((_, j) => marked[j]).map((w) => w.k));
     // How far it has got: the words before the one the reciter has reached.
     const reached = card ? reachedOf(words, card.shown - 1) : 0;
-    return { result, slip, reached, total: words.length };
+    // The word to say next, its line a little stronger.
+    const next = words[reached]?.k ?? -1;
+    return { result, slip, reached, next, total: words.length };
   }, [list, given, indexOf, card]);
 
   // The rounds over: the microphone off, and the score kept for the range (the missed rounds again
@@ -452,7 +459,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   };
   // Nothing heard to score the round from: the reciter says how it went.
   const mark = (got: boolean) => {
-    diag(`round ${n}: marked ${got ? 'clean' : 'slipped'}`);
+    diag(`round ${n}: marked ${got ? 'got it' : "didn't get it"}`);
     (got ? haptic.success : haptic.light)();
     dispatch({ type: 'next', result: got ? SELF_CLEAN : SELF_SLIPPED });
   };
@@ -529,9 +536,9 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   const weak = rounds.filter((_, i) => test.results[i] && test.results[i].kind !== 'clean').map((r) => r.start);
   const clean = test.results.filter((r) => r.kind === 'clean').length;
   const nothingHeard = revealed && scored.result.kind === 'skipped';
-  // The opening shows while reciting (its ayah's end marker with it, if the whole ayah is given);
+  // The opening and every ayah's end marker show while reciting, the words to say a line each;
   // revealed, every word.
-  const isShown = list.map((w, k) => revealed || !!given[k] || (w.end && k > 0 && !!given[k - 1]));
+  const isShown = list.map((w, k) => revealed || w.end || !!given[k]);
   const micTrouble = !revealed && canFollow && (follow.phase.kind === 'denied' || follow.phase.kind === 'error');
   const sum = summary && summary.id === test.id ? summary : null;
   const best = sum?.before && (sum.before.bestTotal ? sum.before.bestClean / sum.before.bestTotal : 0) >= clean / Math.max(1, test.total) ? `${sum.before.bestClean}/${sum.before.bestTotal}` : `${clean}/${test.total}`;
@@ -623,7 +630,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
             </>
           ) : null}
           <View style={{ gap: t.spacing.sm, paddingTop: t.spacing.xxl }}>
-            {weak.length ? <Button label={weak.length === 1 ? 'Retry the missed round' : `Retry ${weak.length} missed rounds`} solid fullWidth onPress={() => retry(weak)} /> : null}
+            {weak.length ? <Button label={weak.length === 1 ? 'Try the missed round again' : `Try ${weak.length} missed rounds again`} solid fullWidth onPress={() => retry(weak)} /> : null}
             <Button label="Done" variant="secondary" solid fullWidth onPress={leave} />
           </View>
         </ScrollView>
@@ -644,7 +651,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
               <ErrorState glyph="wifi.slash" title="Couldn't get this page" line="Needs the internet the first time" onRetry={again} />
             ) : round && round.words.length ? (
               <Animated.View style={{ opacity: enter }}>
-                <PassageLines key={roundKey} list={list} isShown={isShown} size={size} colorOf={(k) => (revealed && scored.slip.has(k) ? t.c.danger : t.c.text)} />
+                <PassageLines key={roundKey} list={list} isShown={isShown} next={revealed ? -1 : scored.next} size={size} colorOf={(k) => (revealed && scored.slip.has(k) ? t.c.danger : t.c.text)} />
               </Animated.View>
             ) : (
               <SkeletonGroup label="Getting the page ready">
@@ -698,7 +705,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
             {revealed ? (
               nothingHeard ? (
                 <>
-                  <Button label="I slipped" variant="secondary" solid onPress={() => mark(false)} disabled={!can.next} style={{ flex: 1 }} />
+                  <Button label="I didn't get it" variant="secondary" solid onPress={() => mark(false)} disabled={!can.next} style={{ flex: 1 }} />
                   <Button label="I got it" solid onPress={() => mark(true)} disabled={!can.next} style={{ flex: 1 }} />
                 </>
               ) : (

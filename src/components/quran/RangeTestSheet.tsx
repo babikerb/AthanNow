@@ -1,20 +1,20 @@
-import { Host, Picker, Text as SwiftText } from '@expo/ui/swift-ui';
-import { pickerStyle, tag } from '@expo/ui/swift-ui/modifiers';
-import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, ScrollView, StyleSheet, Text as RNText, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { SFSymbol } from 'sf-symbols-typescript';
 import { getSurah } from '../../data/surahs';
 import { Button } from '../../design/Button';
-import { ListGroup, ListRow, SectionHeader } from '../../design/List';
+import { haptic } from '../../design/haptics';
+import { PressableScale } from '../../design/PressableScale';
 import { SegmentedControl } from '../../design/SegmentedControl';
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
-import { space } from '../../theme/theme';
+import { arabicStyle, radius, space, TOUCH_TARGET, type as typeScale } from '../../theme/theme';
 import { EMPTY_BOOK, rangeKey, streakOf, whenLabel, type TestBook } from '../../quran/rangeTest';
-import { countOf, EMPTY_RANGE, loadLast, partLabel, partsOf, rangeLabel, roundsFor, storeLast, withPart, type RangeKind, type RangePart, type TestRange } from '../../quran/ranges';
+import { ayahCount, countOf, EMPTY_RANGE, loadLast, partsOf, rangeLabel, roundsFor, storeLast, surahOfJuz, surahOfPage, withPart, type RangeKind, type RangePart, type TestRange } from '../../quran/ranges';
 import { loadBook, recentRanges } from '../../quran/testBook';
-import { Sheet } from '../Sheet';
+import { JUZ_START } from '../../utils/mushaf';
+import { SheetHeader } from '../Sheet';
 
 const KINDS: { value: RangeKind; label: string }[] = [
   { value: 'surah', label: 'Surah' },
@@ -22,70 +22,256 @@ const KINDS: { value: RangeKind; label: string }[] = [
   { value: 'page', label: 'Page' },
 ];
 
-/** Each wheel's height: three rows of it in view. */
-const WHEEL = 132;
-
-const itemLabel = (kind: RangeKind, n: number) => (kind === 'surah' ? `${n}. ${getSurah(n)?.transliteration ?? ''}` : kind === 'juz' ? `Juz ${n}` : `Page ${n}`);
-const ITEMS: Record<RangeKind, number[]> = {
-  surah: Array.from({ length: countOf('surah') }, (_, i) => i + 1),
-  juz: Array.from({ length: countOf('juz') }, (_, i) => i + 1),
-  page: Array.from({ length: countOf('page') }, (_, i) => i + 1),
-};
-// Where the wheels start for each kind: the end of the Quran, where most begin memorizing.
+// Where each kind starts: the end of the Quran, where most begin memorizing.
 const START: Record<RangeKind, RangePart> = {
   surah: { kind: 'surah', from: 78, to: 114 },
   juz: { kind: 'juz', from: 30, to: 30 },
   page: { kind: 'page', from: 582, to: 604 },
 };
 const JUZ_AMMA: TestRange = { surahs: [], juz: [30], pages: [] };
-const CUSTOM = 'custom';
 const rangeOfPart = (p: RangePart) => withPart(EMPTY_RANGE, p);
+const NOUN: Record<RangeKind, [string, string]> = { surah: ['surah', 'surahs'], juz: ['juz', 'juz'], page: ['page', 'pages'] };
 
-function Wheel({ kind, value, onChange }: { kind: RangeKind; value: number; onChange: (n: number) => void }) {
+// ---- The dial ----
+
+/** The room each mark takes on the dial: a surah's, a juz's, a page's. */
+const STEP: Record<RangeKind, number> = { surah: space.md, juz: space.xxxl, page: space.sm };
+/** The dial's height, its marks standing up from the bottom of it. */
+const TRACK = space.huge + space.md;
+const MARK = space.xxs;
+const LONGEST = 286;
+const JUZ_PAGE = new Set(JUZ_START);
+
+/**
+ * How tall a mark stands. A surah's by how long it is (Al-Baqarah tallest, the short surahs at the
+ * end of the Quran low), so the dial reads as the shape of the Quran; a juz every fifth taller; a page
+ * taller where a juz starts, and every tenth.
+ */
+function markHeight(kind: RangeKind, n: number): number {
+  if (kind === 'surah') return space.md + (TRACK - space.lg - space.md) * Math.sqrt((getSurah(n)?.totalVerses ?? 1) / LONGEST);
+  if (kind === 'juz') return n % 5 === 0 ? space.huge : space.xxxl;
+  return JUZ_PAGE.has(n) ? space.huge : n % 10 === 0 ? space.xxl : space.md;
+}
+
+/** The marks, drawn once for a kind: they never change while the dial turns. */
+const Marks = React.memo(function Marks({ kind, color }: { kind: RangeKind; color: string }) {
+  const step = STEP[kind];
+  const items = useMemo(() => Array.from({ length: countOf(kind) }, (_, i) => i + 1), [kind]);
   return (
-    <Host style={{ height: WHEEL }}>
-      <Picker selection={value} onSelectionChange={(n: number) => onChange(n)} modifiers={[pickerStyle('wheel')]}>
-        {ITEMS[kind].map((n) => (
-          <SwiftText key={n} modifiers={[tag(n)]}>
-            {itemLabel(kind, n)}
-          </SwiftText>
-        ))}
-      </Picker>
-    </Host>
+    <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: TRACK }}>
+      {items.map((n) => (
+        <View key={n} style={{ width: MARK, marginHorizontal: (step - MARK) / 2, height: markHeight(kind, n), borderRadius: radius.pill, backgroundColor: color }} />
+      ))}
+    </View>
+  );
+});
+
+/** What a number on the dial is called, for VoiceOver and the ends. */
+const nameOf = (kind: RangeKind, n: number) => (kind === 'surah' ? getSurah(n)?.transliteration ?? `Surah ${n}` : kind === 'juz' ? `Juz ${n}` : `Page ${n}`);
+
+/**
+ * A dial of every surah (or juz, or page), turned sideways with the finger under a fixed needle, a
+ * tick felt at each one it passes, settling on one. The span chosen is a band on it between its two
+ * ends, each end a handle; the dial moves the end being set. VoiceOver: swipe up or down to step.
+ */
+function Dial({ kind, span, end, onChange, dimmed }: { kind: RangeKind; span: RangePart; end: 'from' | 'to'; onChange: (n: number) => void; dimmed: boolean }) {
+  const t = useTheme();
+  const step = STEP[kind];
+  const count = countOf(kind);
+  const value = span[end];
+  const [width, setWidth] = useState(0);
+  const pad = width / 2 - step / 2;
+  const list = useRef<ScrollView>(null);
+  // The number under the needle, as last seen turning.
+  const under = useRef(value);
+  // Turned to a number from outside (the other end chosen, a quick pick): the numbers passed on
+  // the way there aren't choices.
+  const driving = useRef<number | null>(null);
+  const lastTick = useRef(0);
+  // Where the dial opens (for each kind, as it's drawn again): given once, never while it turns.
+  const opening = useMemo(() => ({ x: (value - 1) * step, y: 0 }), [kind, width]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const clear = useCallback(() => {
+    driving.current = null;
+  }, []);
+  useEffect(() => {
+    if (!width || value === under.current) return;
+    driving.current = value;
+    under.current = value;
+    list.current?.scrollTo({ x: (value - 1) * step, animated: !t.reduceMotion });
+    const done = setTimeout(clear, 700);
+    return () => clearTimeout(done);
+  }, [value, width]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const n = Math.min(count, Math.max(1, Math.round(e.nativeEvent.contentOffset.x / step) + 1));
+    if (driving.current != null) {
+      if (n === driving.current) driving.current = null;
+      return;
+    }
+    if (n === under.current) return;
+    under.current = n;
+    const now = Date.now();
+    if (now - lastTick.current > 24) {
+      lastTick.current = now;
+      haptic.select();
+    }
+    onChange(n);
+  };
+
+  const by = (d: number) => {
+    const n = Math.min(count, Math.max(1, value + d));
+    if (n === value) return;
+    haptic.select();
+    onChange(n);
+  };
+
+  const at = (n: number) => (n - 1) * step;
+  return (
+    <View
+      accessible
+      accessibilityRole="adjustable"
+      accessibilityLabel={end === 'from' ? 'From' : 'To'}
+      accessibilityValue={{ text: nameOf(kind, value) }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={(e) => by(e.nativeEvent.actionName === 'increment' ? 1 : -1)}
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      style={{ height: TRACK + space.xl, opacity: dimmed ? 0.4 : 1 }}
+    >
+      {width ? (
+        <ScrollView
+          key={kind}
+          ref={list}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          snapToInterval={step}
+          decelerationRate="fast"
+          scrollEventThrottle={16}
+          onScroll={onScroll}
+          onScrollBeginDrag={clear}
+          onMomentumScrollEnd={clear}
+          contentOffset={opening}
+          contentContainerStyle={{ paddingHorizontal: pad, paddingTop: space.xl }}
+        >
+          <View>
+            {/* The span: a band from its first to its last, a handle at each end. */}
+            <View style={{ position: 'absolute', top: 0, bottom: 0, left: at(span.from), width: (span.to - span.from + 1) * step, borderRadius: radius.sm, backgroundColor: t.c.accentSoft }} />
+            <Marks kind={kind} color={t.c.glyphQuiet} />
+            {[span.from, span.to].map((n, i) => (
+              <View key={i} style={{ position: 'absolute', bottom: 0, height: TRACK, left: at(n) + step / 2 - MARK, width: MARK * 2, borderRadius: radius.pill, backgroundColor: t.c.accent }} />
+            ))}
+          </View>
+        </ScrollView>
+      ) : null}
+      {/* The needle: fixed at the middle, the dial turning under it. */}
+      <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: width / 2 - MARK, width: MARK * 2, alignItems: 'center' }}>
+        <SymbolView name="arrowtriangle.down.fill" size={space.md} tintColor={t.c.text} style={{ width: space.md, height: space.md, marginTop: space.xxs }} />
+        <View style={{ flex: 1, width: MARK, marginTop: space.xxs, borderRadius: radius.pill, backgroundColor: t.c.text }} />
+      </View>
+    </View>
   );
 }
 
-type Option = { key: string; range: TestRange; icon: SFSymbol; hint?: string };
+// ---- The ends ----
+
+/** One end of the span: what it is (a surah's Arabic name, a juz or a page, and where it is), and
+ *  touched, it's the end the dial sets. */
+function End({ kind, n, label, active, onPress }: { kind: RangeKind; n: number; label: string; active: boolean; onPress: () => void }) {
+  const t = useTheme();
+  const surah = kind === 'surah' ? n : kind === 'juz' ? surahOfJuz(n) : surahOfPage(n);
+  const s = getSurah(surah);
+  const line = arabicStyle('name').lineHeight as number;
+  return (
+    <PressableScale
+      onPress={onPress}
+      haptic={active ? 'none' : 'select'}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      accessibilityLabel={`${label}, ${nameOf(kind, n)}`}
+      accessibilityHint={active ? 'Turn the dial to change it' : 'Sets this end with the dial'}
+      style={{ flex: 1, borderRadius: radius.card, backgroundColor: active ? t.c.surface2 : t.c.surface1 }}
+    >
+      <View style={{ alignItems: 'center', paddingVertical: t.spacing.md, paddingHorizontal: t.spacing.md, gap: t.spacing.xxs }}>
+        <Text variant="footnote" color={active ? 'accentText' : 'textSecondary'} maxFontSizeMultiplier={1.4}>
+          {label}
+        </Text>
+        <View style={{ height: line, justifyContent: 'center' }}>
+          {kind === 'surah' ? (
+            <RNText allowFontScaling={false} numberOfLines={1} style={[arabicStyle('name'), { color: t.c.text }]}>
+              {s?.arabicName ?? ''}
+            </RNText>
+          ) : (
+            <Text variant="title2" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontVariant: ['tabular-nums'] }}>
+              {nameOf(kind, n)}
+            </Text>
+          )}
+        </View>
+        <Text variant="subhead" color="textSecondary" numberOfLines={1} maxFontSizeMultiplier={1.4} style={{ fontVariant: ['tabular-nums'] }}>
+          {kind === 'surah' ? `${n} ${s?.transliteration ?? ''}` : s?.transliteration ?? ''}
+        </Text>
+      </View>
+    </PressableScale>
+  );
+}
+
+/** A figure and what it counts. */
+function Figure({ value, label }: { value: string; label: string }) {
+  return (
+    <View style={{ flex: 1, alignItems: 'center' }}>
+      <Text variant="title2" maxFontSizeMultiplier={1.3} style={{ fontVariant: ['tabular-nums'] }}>
+        {value}
+      </Text>
+      <Text variant="footnote" color="textSecondary" maxFontSizeMultiplier={1.4}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+type Pick = { key: string; label: string; range: TestRange };
 
 /**
- * What to be tested on, quick to start: the surah being read, the last range, Juz Amma and the ranges
- * tested lately, each with its last score and when; or a custom run of surahs, juz or pages on two
- * wheels. The choice is remembered. One Start.
+ * What to be tested on, a screen of its own over the reader: Surah, Juz or Page, then the span on a
+ * dial, its two ends above it, what it holds as figures (how many, ayahs, rounds) and how it went
+ * last time, a few quick picks (the surah being read, the last range, Juz Amma), one Start. Nothing
+ * scrolls at the usual text sizes. The choice is remembered.
  */
 function RangeTestSheetBody({
   visible,
   onClose,
   onStart,
-  onClosed,
   currentSurah,
 }: {
   visible: boolean;
   onClose: () => void;
   onStart: (range: TestRange) => void;
-  onClosed?: () => void;
   /** The surah the reader is on, offered first. */
   currentSurah?: number;
 }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const [kind, setKind] = useState<RangeKind>('surah');
-  const [span, setSpan] = useState<RangePart>(START.surah);
+  const [spans, setSpans] = useState<Record<RangeKind, RangePart>>(START);
+  const [end, setEnd] = useState<'from' | 'to'>('from');
+  // A quick pick of more than one run (a last range of surahs and pages): it stands until the dial is touched.
+  const [pick, setPick] = useState<TestRange | null>(null);
   const [book, setBook] = useState<TestBook | null>(null);
   const [last, setLast] = useState<TestRange | null>(null);
-  const [choice, setChoice] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const span = spans[kind];
 
-  // Opened: what's been tested, and the last choice (chosen again, the wheels set to it if it was one run).
+  /** A range put on the dial: one run of it sets its kind and ends; more than one stands as it is. */
+  const show = useCallback((r: TestRange) => {
+    const parts = partsOf(r);
+    if (parts.length === 1) {
+      setKind(parts[0].kind);
+      setSpans((s) => ({ ...s, [parts[0].kind]: parts[0] }));
+      setPick(null);
+    } else setPick(r);
+    setEnd('from');
+  }, []);
+
+  // Opened: what's been tested, and the last choice, on the dial again.
   useEffect(() => {
     if (!visible) return;
     let live = true;
@@ -94,73 +280,68 @@ function RangeTestSheetBody({
       if (!live) return;
       setBook(b);
       setLast(l);
-      setChoice((c) => {
-        if (c) return c;
-        if (!l) return currentSurah ? rangeKey({ surahs: [currentSurah], juz: [], pages: [] }) : rangeKey(JUZ_AMMA);
-        return rangeKey(l);
-      });
-      const parts = l ? partsOf(l) : [];
-      if (parts.length === 1) {
-        setKind(parts[0].kind);
-        setSpan(parts[0]);
-      }
+      if (l) show(l);
+      else if (currentSurah) show({ surahs: [currentSurah], juz: [], pages: [] });
     });
     return () => {
       live = false;
     };
   }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const options = useMemo(() => {
-    const out: Option[] = [];
-    const add = (range: TestRange, icon: SFSymbol, hint?: string) => {
+  // The screen coming up: a cover fades from over it.
+  const cover = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (!visible) return;
+    cover.setValue(1);
+    Animated.timing(cover, { toValue: 0, duration: t.reduceMotion ? 0 : 220, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+  }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const picks = useMemo(() => {
+    const out: Pick[] = [];
+    const add = (range: TestRange, label: string) => {
       const key = rangeKey(range);
-      if (!out.some((o) => o.key === key)) out.push({ key, range, icon, hint });
+      if (out.length < 3 && !out.some((o) => o.key === key)) out.push({ key, label, range });
     };
-    if (currentSurah) add({ surahs: [currentSurah], juz: [], pages: [] }, 'book', 'The surah you are reading');
-    if (last) add(last, 'clock.arrow.circlepath', 'The last range you chose');
-    add(JUZ_AMMA, 'moon.stars', 'An-Naba to An-Nas');
-    for (const r of recentRanges(book ?? EMPTY_BOOK, 3)) if (out.length < 5) add(r, 'clock');
+    if (currentSurah) add({ surahs: [currentSurah], juz: [], pages: [] }, 'Reading');
+    if (last) add(last, 'Last');
+    add(JUZ_AMMA, 'Juz Amma');
+    for (const r of recentRanges(book ?? EMPTY_BOOK, 3)) add(r, 'Recent');
     return out;
   }, [currentSurah, last, book]);
 
   const chooseKind = (k: RangeKind) => {
     setKind(k);
-    setSpan(START[k]);
-    setChoice(CUSTOM);
+    setPick(null);
   };
   // From never past To, and To never before From.
-  const setFrom = (n: number) => {
-    setSpan((s) => ({ ...s, from: n, to: Math.max(n, s.to) }));
-    setChoice(CUSTOM);
+  const turn = (n: number) => {
+    setPick(null);
+    setSpans((s) => {
+      const p = s[kind];
+      const next = end === 'from' ? { ...p, from: n, to: Math.max(n, p.to) } : { ...p, to: n, from: Math.min(n, p.from) };
+      return { ...s, [kind]: next };
+    });
   };
-  const setTo = (n: number) => {
-    setSpan((s) => ({ ...s, to: n, from: Math.min(n, s.from) }));
-    setChoice(CUSTOM);
+  const chooseEnd = (e: 'from' | 'to') => {
+    setEnd(e);
+    setPick(null);
   };
 
-  const custom = useMemo(() => rangeOfPart(span), [span]);
-  // The choice, or (gone from the list) the first there is.
-  const selected = choice === CUSTOM || options.some((o) => o.key === choice) ? choice : options[0]?.key ?? CUSTOM;
-  const chosen = selected === CUSTOM ? custom : options.find((o) => o.key === selected)?.range ?? custom;
+  const chosen = useMemo(() => pick ?? rangeOfPart(span), [pick, span]);
+  const key = rangeKey(chosen);
+  const figures = useMemo(() => ({ ayahs: ayahCount(chosen), rounds: roundsFor(chosen) }), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rec = book?.ranges[key];
   const streak = book ? streakOf(book.days, now) : 0;
+  const many = span.to - span.from + 1;
 
-  /** A range's row: its name, how many rounds, and when it was last tested and how it went. */
-  const row = (key: string, range: TestRange, icon: SFSymbol, onPress: () => void, hint?: string, title = rangeLabel(range)) => {
-    const rec = book?.ranges[rangeKey(range)];
-    const rounds = roundsFor(range);
-    return (
-      <ListRow
-        key={key}
-        icon={icon}
-        title={title}
-        subtitle={rounds === 1 ? '1 round' : `${rounds} rounds`}
-        detail={rec ? `Last tested ${whenLabel(rec.at, now)}` : undefined}
-        value={rec ? `${rec.clean}/${rec.total}` : undefined}
-        selected={key === selected}
-        onPress={onPress}
-        accessibilityHint={hint}
-      />
-    );
+  // At large text sizes only, the page scrolls.
+  const [tall, setTall] = useState(false);
+  const room = useRef({ view: 0, content: 0 });
+  const measure = (view?: number, content?: number) => {
+    if (view != null) room.current.view = view;
+    if (content != null) room.current.content = content;
+    const { view: v, content: c } = room.current;
+    setTall(v > 0 && c > v + 1);
   };
 
   const start = () => {
@@ -169,35 +350,85 @@ function RangeTestSheetBody({
     onStart(chosen);
   };
 
+  if (!visible) return null;
   return (
-    <Sheet visible={visible} onClose={onClose} onClosed={onClosed} title="Test a range" subtitle={streak > 1 ? `${streak} day streak` : undefined} size="large">
-      <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: space.giant + space.huge + insets.bottom }}>
-        <ListGroup>{options.map((o) => row(o.key, o.range, o.icon, () => setChoice(o.key), o.hint))}</ListGroup>
+    <View style={[StyleSheet.absoluteFill, { zIndex: 30, backgroundColor: t.c.bg }]}>
+      <SheetHeader title="Test a range" subtitle={streak > 1 ? `${streak} day streak` : undefined} onClose={onClose} top={insets.top + t.spacing.sm} />
+      <ScrollView
+        scrollEnabled={tall}
+        onLayout={(e) => measure(e.nativeEvent.layout.height)}
+        onContentSizeChange={(_, h) => measure(undefined, h)}
+        showsVerticalScrollIndicator={tall}
+        contentContainerStyle={{ flexGrow: 1, paddingHorizontal: t.spacing.xl, paddingBottom: insets.bottom + t.spacing.md, gap: t.spacing.lg }}
+      >
+        <SegmentedControl options={KINDS} value={kind} onChange={chooseKind} />
 
-        <SectionHeader title="Custom" />
-        <View style={{ gap: t.spacing.md }}>
-          <ListGroup>{row(CUSTOM, custom, 'slider.horizontal.3', () => setChoice(CUSTOM), undefined, partLabel(span))}</ListGroup>
-          <SegmentedControl options={KINDS} value={kind} onChange={chooseKind} />
-          {/* From, then To, each a wheel the width of the sheet, so a surah's whole name shows. */}
-          <View style={{ gap: t.spacing.xs }}>
-            <Text variant="footnote" color="textSecondary" style={{ paddingHorizontal: t.spacing.xs }}>
-              From
-            </Text>
-            <Wheel kind={kind} value={span.from} onChange={setFrom} />
+        <View style={{ flex: 1, justifyContent: 'center', gap: t.spacing.lg }}>
+          {/* The two ends, From and To: the one touched is set by the dial. */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm, opacity: pick ? 0.4 : 1 }}>
+            <End kind={kind} n={span.from} label="From" active={!pick && end === 'from'} onPress={() => chooseEnd('from')} />
+            <SymbolView name="arrow.right" size={typeScale.scale.footnote.size} tintColor={t.c.glyphQuiet} style={{ width: space.lg, height: space.lg }} />
+            <End kind={kind} n={span.to} label="To" active={!pick && end === 'to'} onPress={() => chooseEnd('to')} />
           </View>
-          <View style={{ gap: t.spacing.xs }}>
-            <Text variant="footnote" color="textSecondary" style={{ paddingHorizontal: t.spacing.xs }}>
-              To
-            </Text>
-            <Wheel kind={kind} value={span.to} onChange={setTo} />
+
+          <View style={{ marginHorizontal: -t.spacing.xl }}>
+            <Dial kind={kind} span={span} end={end} onChange={turn} dimmed={!!pick} />
+          </View>
+
+          {/* What the span holds, and how it went last time. */}
+          <View style={{ gap: t.spacing.sm }}>
+            <View accessible accessibilityLabel={`${pick ? rangeLabel(chosen) : `${many} ${NOUN[kind][many === 1 ? 0 : 1]}`}, ${figures.ayahs} ayahs, ${figures.rounds} rounds`} style={{ flexDirection: 'row' }}>
+              {pick ? null : <Figure value={String(many)} label={NOUN[kind][many === 1 ? 0 : 1]} />}
+              <Figure value={String(figures.ayahs)} label="ayahs" />
+              <Figure value={String(figures.rounds)} label={figures.rounds === 1 ? 'round' : 'rounds'} />
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'center', gap: t.spacing.lg, minHeight: typeScale.scale.footnote.line }}>
+              {pick ? (
+                <Text variant="footnote" color="textSecondary" numberOfLines={1}>
+                  {rangeLabel(chosen)}
+                </Text>
+              ) : null}
+              {rec ? (
+                <>
+                  <Text variant="footnote" color="textSecondary" style={{ fontVariant: ['tabular-nums'] }}>{`Last ${rec.clean}/${rec.total}, ${whenLabel(rec.at, now)}`}</Text>
+                  {rec.times > 1 ? <Text variant="footnote" color="textSecondary" style={{ fontVariant: ['tabular-nums'] }}>{`Best ${rec.bestClean}/${rec.bestTotal}`}</Text> : null}
+                </>
+              ) : null}
+            </View>
           </View>
         </View>
-      </ScrollView>
 
-      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, gap: t.spacing.xs, paddingHorizontal: t.spacing.xl, paddingTop: t.spacing.md, paddingBottom: insets.bottom + t.spacing.sm, backgroundColor: t.c.bg }}>
-        <Button label="Start" solid fullWidth onPress={start} accessibilityHint={rangeLabel(chosen)} />
-      </View>
-    </Sheet>
+        {/* Quick picks, side by side. */}
+        <View style={{ flexDirection: 'row', gap: t.spacing.sm }}>
+          {picks.map((p) => {
+            const on = p.key === key;
+            return (
+              <PressableScale
+                key={p.key}
+                haptic="select"
+                onPress={() => show(p.range)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={`${p.label}, ${rangeLabel(p.range)}`}
+                style={{ flex: 1, minHeight: TOUCH_TARGET + t.spacing.md, borderRadius: radius.control, backgroundColor: on ? t.c.accentSoft : t.c.surface1 }}
+              >
+                <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: t.spacing.sm, paddingVertical: t.spacing.sm }}>
+                  <Text variant="caption" color={on ? 'accentText' : 'textSecondary'} numberOfLines={1} maxFontSizeMultiplier={1.4}>
+                    {p.label}
+                  </Text>
+                  <Text variant="subhead" color={on ? 'accentText' : 'text'} numberOfLines={1} maxFontSizeMultiplier={1.4}>
+                    {rangeLabel(p.range)}
+                  </Text>
+                </View>
+              </PressableScale>
+            );
+          })}
+        </View>
+
+        <Button label="Start" solid fullWidth haptic="light" onPress={start} accessibilityHint={rangeLabel(chosen)} />
+      </ScrollView>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: t.c.bg, opacity: cover }]} />
+    </View>
   );
 }
 

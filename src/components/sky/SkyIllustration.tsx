@@ -147,15 +147,16 @@ const CLOUD_SPOTS = [
 export const cloudWidth = (v: number, h: number) => h * CLOUD_SHAPES[v % CLOUD_SHAPES.length].aspect;
 
 /**
- * Full-layout clouds (scene units), shared by the drifting layer. They keep to the upper part of the
- * open sky, never down where the next prayer is written.
+ * Full-layout clouds (scene units), shared by the drifting layer. They keep to the middle of the open
+ * sky: a margin under the words above it (the dates), and well above the next prayer written below.
  */
 export function cloudSet(zTop: number, zH: number) {
-  const band = zH * 0.62;
+  const margin = zH * 0.14;
+  const band = zH * 0.5;
   return CLOUD_SPOTS.map((c) => {
     const t = DEPTHS[c.z];
     const h = Math.max(6, Math.min(t.h, zH * t.k) * c.s);
-    const top = zTop + h;
+    const top = zTop + margin + h;
     return { x: c.x, y: top + c.f * Math.max(0, band - h), w: cloudWidth(c.v, h), h, a: t.a, drift: t.drift * c.d, period: t.period, z: c.z, v: c.v };
   });
 }

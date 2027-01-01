@@ -89,8 +89,8 @@ test('the table fits 320 to 430 points wide, times at one shared size the header
           assert.ok(g.columns[i] >= estimateTextWidth(content.times?.[i] ?? '00:00', g.value), `${at} ${p.id} time`);
           assert.ok(g.columns[i] >= estimateTextWidth(g.labels[i], g.head), `${at} ${g.labels[i]}`);
         });
-        // The date column holds the widest weekday beside "28", over the month's widest Hijri line.
-        for (const d of WEEKDAY_SHORT) assert.ok(g.date >= estimateTextWidth(`${d} `, g.small, false, g.smallTracking) + estimateTextWidth('28', g.value, true), `${at} ${d}`);
+        // The date column holds the widest weekday, the gap, then "28", over the month's widest Hijri line.
+        for (const d of WEEKDAY_SHORT) assert.ok(g.date >= estimateTextWidth(d, g.small, false, g.smallTracking) + estimateTextWidth('28', g.value, true), `${at} ${d}`);
         const hijri = g.hijriFull ? (content.hijriLines ?? anyLines.hijriLines) : (content.hijriShortLines ?? anyLines.hijriShortLines);
         for (const l of hijri) assert.ok(g.date >= estimateTextWidth(l, g.small, true, g.smallTracking), `${at} ${l}`);
         assert.ok(g.date >= estimateTextWidth('Date', g.head), at);

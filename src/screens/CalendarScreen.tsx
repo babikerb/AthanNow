@@ -24,6 +24,10 @@ import { LocationSheet } from '../components/LocationSheet';
 
 /** A row is never shorter than this, so the month reads with air; the table scrolls when it must. */
 const MIN_ROW = space.xxxl;
+/** The air a row gives its two-line date, top and bottom together: a row is about 56 points at the default size. */
+const ROW_AIR = space.xl;
+/** Between the weekday and the day's number ("Fri 1"). */
+const DATE_GAP = space.xs;
 /** Below this height the header drops its small print and sets the Hijri months on one line. */
 const COMPACT_HEIGHT = 700;
 /** Dynamic Type in the table stops here, so a month still fits. */
@@ -113,7 +117,7 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
     const layout = layoutMonthTable(
       width,
       gutter,
-      { value: value.fontSize! * scale, head: head.fontSize! * scale, small: small.fontSize! * scale, smallTracking: Number(small.letterSpacing ?? 0) * scale },
+      { value: value.fontSize! * scale, head: head.fontSize! * scale, small: small.fontSize! * scale, smallTracking: Number(small.letterSpacing ?? 0) * scale, dateGap: DATE_GAP },
       rows.length ? { times, hijriLines, hijriShortLines } : {},
     );
     const lineOf = (size: number, v: typeof value) => (size * v.lineHeight!) / v.fontSize!;
@@ -137,7 +141,7 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
     const n = Math.max(rows.length, 1);
     const per = tableH > 0 ? (tableH - footerH - bottomPad) / n : 0;
     // The rows share the height down to a floor that holds the stacked date with air, and scroll below it.
-    const floor = Math.max(MIN_ROW, grid.valueText.lineHeight + grid.smallText.lineHeight + space.sm);
+    const floor = Math.max(MIN_ROW, grid.valueText.lineHeight + grid.smallText.lineHeight + ROW_AIR);
     if (per >= floor) return { rowH: Math.min(per, Math.max(floor, TOUCH_TARGET)), scrolls: false };
     return { rowH: floor, scrolls: true };
   }, [rows.length, tableH, footerH, bottomPad, grid]);
@@ -225,16 +229,19 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
       >
         {/* The week's hairline drawn over the row's top edge, not as a border, so it never nudges the row's content. */}
         {weekStart ? <View style={[styles.weekLine, { backgroundColor: c.hairline }]} /> : null}
-        {/* The weekday, small and quiet, beside the day's number ("Fri 1"); under it the Hijri date
-            with its month ("Rajab 23"), a new Hijri month's first in the accent. Both left-aligned, the
-            pair centred on the row like the times. */}
+        {/* The weekday, small and quiet, beside the day's number ("Fri 1"), each its own text on one
+            baseline so the number keeps its own line height and is never cut at the top; under them the
+            Hijri date with its month ("Rajab 23"), a new Hijri month's first in the accent. Left-aligned,
+            the pair centred on the row like the times. */}
         <View style={[styles.cell, styles.dateCell, { width: grid.date }]}>
-          <Text variant="body" color={ink} {...cellText} style={[grid.valueText, styles.tabular, styles.dateNumber]}>
-            <Text variant="caption2" color={quiet} style={[grid.smallText, styles.tabular, styles.weekday]}>
-              {`${r.weekday} `}
+          <View style={[styles.dateTop, { gap: DATE_GAP }]}>
+            <Text variant="caption2" color={quiet} {...cellText} style={[grid.smallText, styles.tabular, styles.weekday]}>
+              {r.weekday}
             </Text>
-            {r.day}
-          </Text>
+            <Text variant="body" color={ink} {...cellText} style={[grid.valueText, styles.tabular, styles.dateNumber]}>
+              {r.day}
+            </Text>
+          </View>
           <Text variant="caption2" color={r.hijriMonthStart || r.isToday ? 'accentText' : 'textTertiary'} {...cellText} style={[grid.smallText, styles.tabular]}>
             {grid.hijriFull ? r.hijriLine : r.hijriLineShort}
           </Text>
@@ -486,6 +493,7 @@ const styles = StyleSheet.create({
   headRow: { paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth },
   cell: { minWidth: 0 },
   dateCell: { flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center' },
+  dateTop: { flexDirection: 'row', alignItems: 'baseline' },
   dateNumber: { fontWeight: '600' },
   weekday: { fontWeight: '400' },
   timeCell: { alignSelf: 'stretch', alignItems: 'stretch', justifyContent: 'center' },

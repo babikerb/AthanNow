@@ -77,11 +77,12 @@ export function scoreRound(words: HeardWord[]): { result: Result; marked: boolea
   return { result: { kind: wrong ? 'wrong' : missed ? 'missed' : 'clean', slips, missed, wrong, at }, marked: kinds.map(Boolean) };
 }
 
-/** A round's end in a word or two: "Clean", "2 missed", "2 missed, 1 wrong", "Skipped", "Slipped". */
+/** A round's end in a word or two: "Clean", "2 missed", "2 missed, 1 wrong", "Skipped", "Didn't get it"
+ *  (marked so by the reciter, nothing heard). */
 export function resultLabel(r: Result): string {
   if (r.kind === 'skipped') return 'Skipped';
   if (r.kind === 'clean') return 'Clean';
-  return [r.missed ? `${r.missed} missed` : '', r.wrong ? `${r.wrong} wrong` : ''].filter(Boolean).join(', ') || 'Slipped';
+  return [r.missed ? `${r.missed} missed` : '', r.wrong ? `${r.wrong} wrong` : ''].filter(Boolean).join(', ') || "Didn't get it";
 }
 
 /** How far into a round's words to recite the reciter has got: the words after the opening up to the

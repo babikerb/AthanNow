@@ -80,7 +80,7 @@ const [veilFloor, veilCloud, veilFrom, veilTo, veilFog, goneFrom, goneTo] = grab
 const DECK = constValue(life, 'DECK');
 const [DECK_H] = grab(life, /const DECK_H = ([\d.]+);/, 'DECK_H');
 const [DECK_W] = grab(life, /const DECK_W = ([\d.]+);/, 'DECK_W');
-const [cloudsUnder] = grab(life, /const drifting = canopy > 0 \? Math\.min\(cloudCount, (\d+)\) : cloudCount;/, 'drifting');
+const [cloudsUnder] = grab(life, /const drifting = canopy > 0 \? (\d+) : cloudCount;/, 'drifting');
 const [fallingCover] = grab(canopySrc, /falling \? Math\.max\(cover, ([\d.]+)\) : cover/, 'canopyCover');
 const [fallInto] = grab(life, /return \(l\.base \+ \(l\.bottom - l\.base\) \* ([\d.]+)\) \* s;/, 'fallTop');
 // cloudLook: how overcast pulls the tones (toward the deck's grey, then out of colour).
@@ -699,7 +699,7 @@ func cloudLook(_ period: String, _ fade: SkyFade?, overcast: Double) -> SkyCloud
 
 /// How many clouds for this much cover (SkyLife.tsx): more, and nearer ones, as the sky fills.
 func cloudCount(_ cover: Double) -> Int {
-  cover < 0.12 ? 0 : cover < 0.35 ? 2 : cover < 0.6 ? 4 : cover < 0.85 ? 5 : 7
+  cover < 0.12 ? 0 : cover < 0.4 ? 2 : 3
 }
 
 /// The cover the bank overhead is drawn for (canopy.ts canopyCover): rain or snow out of any sky hangs
@@ -791,13 +791,14 @@ struct SkyCloudPlace {
 }
 
 /// The clouds for an open sky from \`zTop\`, \`zH\` tall (SkyIllustration.tsx cloudSet): kept to its
-/// upper part, never down where the words are.
+/// middle, clear of the words above and below it.
 func cloudSet(_ zTop: CGFloat, _ zH: CGFloat) -> [SkyCloudPlace] {
-  let band = zH * 0.62
+  let margin = zH * 0.14
+  let band = zH * 0.5
   return CLOUD_SPOTS.map { c -> SkyCloudPlace in
     let t = CLOUD_DEPTHS[c.z]
     let h = max(6, min(t.h, zH * t.k) * c.s)
-    let top = zTop + h
+    let top = zTop + margin + h
     return SkyCloudPlace(x: c.x, y: top + c.f * max(0, band - h), w: cloudWidth(c.v, h), h: h, a: t.a, z: c.z, v: c.v)
   }
 }
@@ -1234,7 +1235,7 @@ struct SkyFullView: View {
   @ViewBuilder
   private func clouds(_ scene: SkyScenePalette, _ next: SkyScenePalette?, _ k: Double, _ area: CGRect, _ w: CGFloat, _ avoid: [(x: CGFloat, y: CGFloat, reach: CGFloat, shown: Double)]) -> some View {
     let shown: Double = weather != nil ? 1 : (scene.clouds ? 1 - k : 0) + ((next ?? scene).clouds ? k : 0)
-    // Under the bank only a couple of lower clouds drift (SkyLife.tsx).
+    // Under the bank nothing drifts: the bank is the weather (SkyLife.tsx).
     let banked = canopyOn(weather)
     let count = weather.map { banked ? min(cloudCount($0.cloud), ${cloudsUnder}) : cloudCount($0.cloud) } ?? 3
     if shown > 0, count > 0, area.width > 0, area.height > 0 {
