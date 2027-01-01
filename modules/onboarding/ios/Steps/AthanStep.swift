@@ -9,8 +9,8 @@ struct AthanStep: View {
 
   var body: some View {
     let s = model.state
-    let line = (s.previewsOff ?? false) ? "Previews aren't available right now. More voices in Settings." : "Tap one to hear it. More voices in Settings."
-    StepScaffold(title: "Choose your athan.", line: line, palette: palette, compact: compact) { room in
+    let line: String? = (s.previewsOff ?? false) ? "Previews unavailable" : nil
+    StepScaffold(title: "Choose your athan", line: line, palette: palette, compact: compact) { room in
       let gap = Theme.Space.sm
       let minRow = Theme.Control.touch + Theme.Space.md
       let toggleH = Theme.Control.touch + Theme.Space.md
@@ -74,11 +74,16 @@ struct AthanStep: View {
     let s = model.state
     let minutes = s.reminderMinutes ?? 10
     return Toggle(isOn: Binding(get: { s.reminderBefore ?? true }, set: { model.send("reminderBefore", $0 ? "on" : "off") })) {
-      Text("A reminder \(minutes) min before")
-        .tokenFont(Theme.Size.body, .body)
-        .foregroundColor(palette.text)
-        .lineLimit(2)
-        .minimumScaleFactor(0.85)
+      HStack(alignment: .firstTextBaseline, spacing: Theme.Space.sm) {
+        Text("Reminder")
+          .tokenFont(Theme.Size.body, .body)
+          .foregroundColor(palette.text)
+        Text("\(minutes) min before")
+          .tokenFont(Theme.Size.subhead, .subheadline, digits: true)
+          .foregroundColor(palette.secondary)
+      }
+      .lineLimit(1)
+      .minimumScaleFactor(0.85)
     }
     .tint(palette.accent)
     .padding(.horizontal, Theme.Space.lg)

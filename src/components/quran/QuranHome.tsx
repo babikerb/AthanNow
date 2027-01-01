@@ -210,7 +210,7 @@ function QuranHomeBody({
         <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.sm, gap: t.spacing.xl }}>
           {query && tab !== "bookmarks" ? (
             <ListGroup>
-              <ListRow icon="text.magnifyingglass" title={`Search every ayah for “${query}”`} onPress={() => searchAyahs()} />
+              <ListRow icon="text.magnifyingglass" title={`Search ayahs for “${query}”`} onPress={() => searchAyahs()} />
             </ListGroup>
           ) : null}
           {/* All three lists stay built, the one chosen shown: switching is instant, with nothing to
@@ -317,8 +317,7 @@ function NoMatch({ what, query }: { what: string; query: string }) {
   return (
     <EmptyState
       glyph="magnifyingglass"
-      title={count ? (what === "surah" ? "There are 114 surahs." : "There are 30 juz.") : `No ${what} called “${query}”`}
-      line={what !== "bookmark" && !count ? "Search every ayah for it above." : undefined}
+      title={count ? (what === "surah" ? "Surahs go up to 114" : "Juz go up to 30") : `No ${what} called “${query}”`}
       style={{ paddingVertical: t.spacing.xxl }}
     />
   );
@@ -399,9 +398,8 @@ function ContinueRow({ pageColors, lastPage, started, ready, onContinue, onOpenP
   }, [ready, page, pageW, pageH, pageColors.bg, pageColors.text, pageColors.dark, t.c.accent]);
 
   const caption = listening ? "Listening now" : fresh ? "Start reading" : "Continue reading";
-  // Under the name, one line: where in the surah, and the page (the juz is for VoiceOver only).
-  const line = fresh ? `The Opening, page ${page}` : `Ayah ${ayah}, page ${page}`;
-  const detail = `${line}, juz ${juz}`;
+  // Under the name, one line: the ayah and the page as two short labels (the juz is for VoiceOver only).
+  const detail = `${fresh ? "" : `Ayah ${ayah}, `}Page ${page}, Juz ${juz}`;
 
   return (
     <PressableScale scaleTo={0.99} haptic="none" onPress={go} accessibilityRole="button" accessibilityLabel={`${caption}. ${names}. ${detail}`}>
@@ -429,9 +427,16 @@ function ContinueRow({ pageColors, lastPage, started, ready, onContinue, onOpenP
             <Text variant="title3" style={listening ? { marginTop: t.spacing.xs } : undefined}>
               {names}
             </Text>
-            <Text variant="subhead" color="textSecondary" style={{ marginTop: t.spacing.xxs, fontVariant: ["tabular-nums"] }}>
-              {line}
-            </Text>
+            <View style={{ flexDirection: "row", gap: t.spacing.md, marginTop: t.spacing.xxs }}>
+              {fresh ? null : (
+                <Text variant="subhead" color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
+                  Ayah {ayah}
+                </Text>
+              )}
+              <Text variant="subhead" color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
+                Page {page}
+              </Text>
+            </View>
           </FadeIn>
         ) : (
           <SkeletonGroup style={{ flex: 1, gap: t.spacing.sm }}>

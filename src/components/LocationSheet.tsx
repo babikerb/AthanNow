@@ -112,14 +112,14 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
       : status === 'loading' && !location.isManual
         ? 'Finding your city'
         : status === 'error' && !location.isManual
-          ? "Couldn't find you. Tap to try again."
+          ? "Couldn't find you"
           : permission === 'undetermined'
             ? 'Allow access to find your city'
             : usingGps
               ? approximate
-                ? `${location.city}, approximate. Fine for prayer times.`
+                ? `Near ${location.city}`
                 : location.city
-              : 'Use where you are now';
+              : undefined;
 
   return (
     <Sheet visible={visible} onClose={close} title="Location" size="large">
@@ -146,13 +146,13 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
           ) : search.state === 'offline' ? (
             <ErrorState
               glyph="wifi.slash"
-              title="Couldn't search just now"
-              line={recents.length > 0 ? 'Check your connection and try again. Your recent cities still work.' : 'Check your connection and try again.'}
+              title="Couldn't search"
+              line="Check your connection"
               onRetry={() => setAttempt((a) => a + 1)}
               style={styles.state}
             />
           ) : search.places.length === 0 ? (
-            <EmptyState glyph="magnifyingglass" title={`No places called “${q}”`} line="Try a nearby city." style={styles.state} />
+            <EmptyState glyph="magnifyingglass" title={`No places called “${q}”`} line="Try a nearby city" style={styles.state} />
           ) : (
             <ListGroup>
               {search.places.map((p) => (
@@ -170,9 +170,9 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
                 busy={status === 'loading' && !location.isManual}
                 onPress={useCurrent}
                 accessory={
-                  permission === 'denied' ? (
+                  permission === 'denied' || (status === 'error' && !location.isManual) ? (
                     <Text variant="subhead" color="accentText">
-                      Turn on
+                      {permission === 'denied' ? 'Turn on' : 'Try again'}
                     </Text>
                   ) : undefined
                 }

@@ -20,7 +20,7 @@
         "CFBundleDisplayName": "MyDeen",
         "CADisableMinimumFrameDurationOnPhone": true,
         "ITSAppUsesNonExemptEncryption": false,
-        "NSLocationWhenInUseUsageDescription": "MyDeen uses your location to calculate prayer times and the Qibla direction. You can search for a city instead."
+        "NSLocationWhenInUseUsageDescription": "Your location sets prayer times and the Qibla direction. You can search for a city instead."
       },
       "entitlements": {
         "com.apple.developer.usernotifications.time-sensitive": true,

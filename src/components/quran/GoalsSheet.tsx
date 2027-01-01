@@ -1,5 +1,4 @@
 import { Host, Stepper } from '@expo/ui/swift-ui';
-import { SymbolView } from 'expo-symbols';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Linking, ScrollView, View } from 'react-native';
 
@@ -8,7 +7,6 @@ import { Text } from '../../design/Text';
 import { Toggle } from '../../design/Toggle';
 import { haptic } from '../../design/haptics';
 import { useTheme } from '../../design/theme';
-import { glyph } from '../../design/tokens';
 import { dayKey, GOAL_CHOICES, khatmLabel, pagesLabel, withPages } from '../../quran/goals';
 import type { QuranProgress } from '../../quran/useQuranProgress';
 import { space, TOUCH_TARGET } from '../../theme/theme';
@@ -18,7 +16,7 @@ import { GoalRings } from './GoalRings';
 import { ScrollFade, useScrollFadeRoom } from '../../design/ScrollFade';
 
 /**
- * The goal, simply: how many pages a day, with today's ring beside the count, and a reminder if wanted.
+ * The goal, simply: how many pages a day, with today's ring beside what's left, and a reminder if wanted.
  * Pages count when ticked off here: all of today's at once, or a page at a time. The reminders bring
  * the reader back to tick them off.
  */
@@ -60,28 +58,30 @@ function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean
     return d;
   }, [goal?.reminder?.hour, goal?.reminder?.minute]);
 
-  const headline = !goal ? 'Read a little every day' : done ? 'Done for today' : `${Math.max(0, goal.pages - readToday)} ${goal.pages - readToday === 1 ? 'page' : 'pages'} to go`;
-  const detail = !goal
-    ? 'Pick how much.'
-    : `${Math.min(readToday, goal.pages)} of ${goal.pages} ${goal.pages === 1 ? 'page' : 'pages'} today`;
+  const left = goal ? Math.max(0, goal.pages - readToday) : 0;
+  const unit = left === 1 ? 'page left' : 'pages left';
 
   return (
     <Sheet visible={visible} onClose={onClose} title="Goal" size="large">
       <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingBottom: fadeRoom }}>
-        {/* Today at a glance: the ring beside the count, as a line of the sheet rather than a scoreboard. */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: t.spacing.sm }}>
-          {goal ? (
+        {/* Today at a glance: the ring beside what's left, the number large and its unit small. */}
+        {goal ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: t.spacing.sm }}>
             <GoalRings progress={[fraction]} size={space.huge} dark={dark} />
-          ) : (
-            <SymbolView name="book.pages" size={glyph.state} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
-          )}
-          <View style={{ flex: 1 }} accessible accessibilityRole="header" accessibilityLabel={`${headline}. ${detail}`}>
-            <Text variant="title3">{headline}</Text>
-            <Text variant="subhead" color="textSecondary" style={{ marginTop: t.spacing.xxs }}>
-              {detail}
-            </Text>
+            <View style={{ flex: 1 }} accessible accessibilityRole="header" accessibilityLabel={done ? 'Done for today' : `${left} ${unit}`}>
+              {done ? (
+                <Text variant="title3">Done for today</Text>
+              ) : (
+                <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: t.spacing.xs }}>
+                  <Text variant="title1">{left}</Text>
+                  <Text variant="subhead" color="textSecondary">
+                    {unit}
+                  </Text>
+                </View>
+              )}
+            </View>
           </View>
-        </View>
+        ) : null}
 
         {goal ? (
           <>
@@ -150,7 +150,7 @@ function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean
 
             <View style={{ marginTop: t.spacing.xxl }}>
               <ListGroup>
-                <ListRow title="Turn off the goal" destructive onPress={confirmTurnOff} />
+                <ListRow title="Turn off goal" destructive onPress={confirmTurnOff} />
               </ListGroup>
             </View>
           </>

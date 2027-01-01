@@ -307,15 +307,15 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
           <SkeletonLines lines={8} />
         </View>
       ) : !result ? (
-        <Notice gutter={gutter} text="Choose a place to see its prayer times for the month." action={<Button label="Choose city" variant="secondary" onPress={() => setSheet(true)} />} />
+        <Notice gutter={gutter} text="No city set" action={<Button label="Choose city" variant="secondary" onPress={() => setSheet(true)} />} />
       ) : !table ? (
-        <Notice gutter={gutter} text="Couldn't work out this month's times." action={<Button label="Try again" variant="secondary" onPress={() => setRetry((n) => n + 1)} />} />
+        <Notice gutter={gutter} text="Couldn't load this month" action={<Button label="Try again" variant="secondary" onPress={() => setRetry((n) => n + 1)} />} />
       ) : asList ? (
         // At the accessibility sizes: a day to a row, in full words, nothing capped.
         <View style={styles.flex}>
           <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: t.spacing.md, paddingBottom: bottomPad }}>
             {rows.map((r) => {
-              const { day, times } = rowParts(r, use24Hour, tz);
+              const muted: TextColor = r.isPast ? 'textTertiary' : 'textSecondary';
               return (
                 <View
                   key={r.day}
@@ -332,12 +332,27 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
                     r.day > 1 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.hairline } : null,
                   ]}
                 >
+                  {/* The date, its Hijri day under it, then each prayer as a name and its time. */}
                   <Text variant="headline" color={r.isToday ? 'accentText' : r.isPast ? 'textTertiary' : 'text'}>
-                    {r.isToday ? `Today, ${day}` : day}
+                    {`${r.weekdayLong} ${r.day} ${r.date.toLocaleDateString('en-US', { month: 'long' })}`}
                   </Text>
-                  <Text variant="body" color={r.isPast ? 'textTertiary' : 'textSecondary'} style={styles.tabular}>
-                    {times}
+                  <Text variant="subhead" color={muted}>
+                    {`${r.hijriDay} ${r.hijriMonth}`}
+                    {r.occasion ? <Text variant="subhead" color={r.isPast ? 'textTertiary' : 'accentText'}>{`  ${r.occasion}`}</Text> : null}
                   </Text>
+                  {TABLE_PRAYERS.map((p) => {
+                    const time = r.times[p.id];
+                    return (
+                      <View key={p.id} style={styles.listTime}>
+                        <Text variant="body" color={muted}>
+                          {p.label}
+                        </Text>
+                        <Text variant="body" color={r.isPast ? 'textTertiary' : 'text'} style={styles.tabular}>
+                          {time ? formatClock(time, use24Hour, tz) : ''}
+                        </Text>
+                      </View>
+                    );
+                  })}
                 </View>
               );
             })}
@@ -472,6 +487,7 @@ const styles = StyleSheet.create({
   timeCell: { alignItems: 'stretch', justifyContent: 'center' },
   center: { textAlign: 'center' },
   tabular: { fontVariant: ['tabular-nums'] },
+  listTime: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: space.md },
   semibold: { fontWeight: '600' },
   bold: { fontWeight: '700' },
   // Today's prayer in its time, in a quiet box.

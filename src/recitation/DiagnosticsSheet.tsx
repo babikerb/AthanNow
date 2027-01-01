@@ -47,7 +47,7 @@ export function DiagnosticsSheet({ visible, onClose }: { visible: boolean; onClo
           ))
         ) : (
           <Text variant="body" color="textSecondary">
-            Nothing yet. Run a test, then come back here.
+            Nothing logged yet
           </Text>
         )}
       </ScrollView>

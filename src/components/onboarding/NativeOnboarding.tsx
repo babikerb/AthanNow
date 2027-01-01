@@ -20,7 +20,7 @@ import { control, palette, space, TOUCH_TARGET } from '../../theme/theme';
 import { playAthanPreview, stopAthanPreview } from '../../utils/athanPreview';
 import { calcMethodForCountry } from '../../utils/calcMethodDefaults';
 import { getNotificationPermissionState, requestNotificationPermissionState } from '../../utils/notifications';
-import { getPrayerTimes } from '../../utils/prayerEngine';
+import { getCelestialConfig, getPrayerTimes } from '../../utils/prayerEngine';
 import { formatClock, localDayAnchor } from '../../utils/time';
 import { formatDistance } from '../../utils/units';
 import { LocationSheet } from '../LocationSheet';
@@ -42,9 +42,9 @@ void HAFS_FONT;
  * layer shows the screens and sends each choice back here, where it's written to the same settings,
  * location and recitation stores the React Native setup (Onboarding.tsx) writes.
  *
- * The flow: Welcome (السلام عليكم written out), Where do you pray (location, a city, or Mecca), Your
- * prayer times (with when Asr begins), Hear the athan (notifications, asked on tap), Choose your athan
- * (only with notifications on), Whose recitation (with the Quran tab), Bismillah.
+ * The flow: Welcome (السلام عليكم written out), Where do you pray (location, a city, or Mecca), Prayer
+ * times (with when Asr begins), Hear the athan (notifications, asked on tap), Choose your athan (only
+ * with notifications on), Choose a reciter (with the Quran tab), Bismillah.
  *
  * The sky is one composed scene for the whole flow: Home's sky for the time of day, its sun or moon
  * low in a band of open sky over the hills, just above the buttons, with the words and content kept
@@ -342,18 +342,18 @@ export function NativeOnboarding() {
   // ---- What the native side shows ----
   const samples = notificationSamples({
     now,
-    prayers: (times?.listRows ?? []).filter((r) => r.id !== 'sunrise'),
+    prayers: (times?.listRows ?? []).filter((r) => r.id !== 'sunrise').map((r) => ({ ...r, arabic: getCelestialConfig(r.id).arabicName })),
     fajr: rowTime('fajr'),
     maghrib,
     minutesBefore: n.reminderMinutesBefore,
     ayah: PREVIEW_AYAH,
     clock,
   });
-  const readyLine = isDefault
-    ? 'Times are for Mecca until you set your city.'
-    : times
-      ? `Next salah is ${times.nextPrayer}, at ${clock(times.nextPrayerTime)}.`
-      : 'MyDeen is ready for you.';
+  // The distance to Mecca as a figure and its unit ("8,353", "mi").
+  const distance = formatDistance(km, location.countryCode);
+  const unitAt = distance.lastIndexOf(' ');
+  const distanceValue = unitAt > 0 ? distance.slice(0, unitAt) : distance;
+  const distanceUnit = unitAt > 0 ? distance.slice(unitAt + 1) : undefined;
   const state = JSON.stringify({
     mode,
     insetTop: insets.top,
@@ -367,13 +367,15 @@ export function NativeOnboarding() {
       located,
       byKaaba: located && nearKaaba(km),
       city: location.city,
-      distance: formatDistance(km, location.countryCode),
+      distance,
+      distanceValue,
+      distanceUnit,
     },
     times: (times?.listRows ?? []).filter((r) => r.id !== 'sunrise').map((r) => ({ id: r.id, label: r.label, time: clock(r.time) })),
     asrStandard: asrTimes.Standard ? clock(asrTimes.Standard) : undefined,
     asrHanafi: asrTimes.Hanafi ? clock(asrTimes.Hanafi) : undefined,
     asr: settings.asrMadhab,
-    timesLine: isDefault ? 'For Mecca, until you set your city. Choose when Asr begins.' : nearKaaba(km) ? `For ${location.city}, by the Kaaba. Choose when Asr begins.` : `For ${location.city}, ${formatDistance(km, location.countryCode)} from Mecca. Choose when Asr begins.`,
+    timesLine: isDefault ? 'Mecca' : location.city,
     notif,
     samples: samples.map(({ title, body: text, when }) => ({ title, body: text, when })),
     voices: ATHAN_VOICES.filter((v) => v.file && v.region).map((v) => ({ id: v.id, name: v.name, region: v.region })),
@@ -388,7 +390,9 @@ export function NativeOnboarding() {
     hearing: hearing?.id,
     hearingState: hearing?.state,
     fatihahOff,
-    readyLine,
+    readyPrayer: times?.nextPrayer,
+    readyTime: times ? clock(times.nextPrayerTime) : undefined,
+    readyLabel: isDefault ? 'Next prayer in Mecca' : 'Next prayer',
   });
 
   if (!active) return null;

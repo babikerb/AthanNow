@@ -451,16 +451,16 @@ export default function AthanScreen() {
   type Trust = { kind: 'place' | 'athans'; text: string; glyph: 'location.slash' | 'bell.slash'; hint: string; onPress: () => void };
   const trust: Trust | null =
     hasRestored && (isDefault || (unresolved && status === 'denied'))
-      ? { kind: 'place', text: `Times for ${cityName}, set your city`, glyph: 'location.slash', hint: 'Opens the city picker', onPress: openLocation }
+      ? { kind: 'place', text: 'Set your city', glyph: 'location.slash', hint: 'Opens the city picker', onPress: openLocation }
       : athansBlocked
         ? { kind: 'athans', text: 'Athans are off in iOS', glyph: 'bell.slash', hint: 'Opens Settings to turn on notifications', onPress: () => Linking.openSettings().catch(() => {}) }
         : null;
-  type Notice = { text: string; actions: { label: string; onPress: () => void }[] };
+  type Notice = HomeNotice;
   // The place's own states are the trust line's to say when it shows one.
   const stateNotice: Notice | null = trust?.kind === 'place' ? null : !unresolved
     ? travelMismatch
       ? {
-          text: `Your phone is on ${travelMismatch} time, but times are for ${cityName}.`,
+          text: `Phone is on ${travelMismatch} time`,
           actions: [
             { label: 'Use my location', onPress: () => refreshLocation() },
             { label: `Keep ${cityName}`, onPress: dismissTravel },
@@ -469,7 +469,7 @@ export default function AthanScreen() {
       : null
     : status === 'denied'
       ? {
-          text: `Location is off, so times are for ${cityName}.`,
+          text: 'Location is off',
           actions: [
             { label: 'Choose city', onPress: openLocation },
             { label: 'Turn on location', onPress: () => Linking.openSettings().catch(() => {}) },
@@ -477,7 +477,7 @@ export default function AthanScreen() {
         }
       : status === 'error'
         ? {
-            text: `Couldn't find you, so times are for ${cityName}.`,
+            text: "Couldn't find you",
             actions: [
               { label: 'Try again', onPress: () => refreshLocation() },
               { label: 'Choose city', onPress: openLocation },
@@ -485,7 +485,7 @@ export default function AthanScreen() {
           }
         : status === 'idle'
           ? {
-              text: `Times are for ${cityName} for now.`,
+              text: 'Location not set',
               actions: [
                 { label: 'Use my location', onPress: () => refreshLocation() },
                 { label: 'Choose city', onPress: openLocation },
@@ -493,7 +493,7 @@ export default function AthanScreen() {
             }
           : null;
   const notice: Notice | null = movedTo
-    ? { text: `Times are now for ${movedTo}.`, actions: [] }
+    ? { text: movedTo, glyph: 'location.fill', a11y: `Times now for ${movedTo}`, actions: [] }
     : stateNotice;
 
   const monthName = now.toLocaleDateString('en-US', { month: 'long', timeZone: tz });
@@ -644,11 +644,12 @@ export default function AthanScreen() {
             >
               {heroName}
             </Text>
-            {/* One calm line, never wrapped: its clock time (and "tomorrow" when it's tomorrow's, as after
-                Isha, while the list below is still today's), then how long. Fixed-width figures, so it
-                doesn't jiggle as it counts. */}
+            {/* One line, never wrapped: its clock time (and "tomorrow" when it's tomorrow's, as after
+                Isha, while the list below is still today's), then how long in the quieter ink. Fixed-width
+                figures, so it doesn't jiggle as it counts. */}
             <Text maxFontSizeMultiplier={maxScale} variant="title3" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[ink, styles.countdown]}>
-              {isNow ? 'Now' : `${formatClock(nextPrayerTime, use24Hour, tz)}${heroTomorrow ? ' tomorrow' : ''}, in ${countdownText(now, nextPrayerTime)}`}
+              {isNow ? 'Now' : `${formatClock(nextPrayerTime, use24Hour, tz)}${heroTomorrow ? ' tomorrow' : ''}`}
+              {isNow ? null : <Text variant="title3" maxFontSizeMultiplier={maxScale} style={[ink2, styles.countdown]}>{`  in ${countdownText(now, nextPrayerTime)}`}</Text>}
             </Text>
           </View>
           {ramadan && <RamadanRing status={ramadan} text={tone.text} secondary={tone.secondary} track={tone.track} accent={tone.text} />}
@@ -788,7 +789,8 @@ export default function AthanScreen() {
   );
 }
 
-type HomeNotice = { text: string; actions: { label: string; onPress: () => void }[] };
+/** `glyph` sets a bare value (a city) off with a symbol, `a11y` says it in words. */
+type HomeNotice = { text: string; glyph?: 'location.fill'; a11y?: string; actions: { label: string; onPress: () => void }[] };
 
 /**
  * A notice as a toast: glass over the top of the page for a few seconds, each notice once a launch.
@@ -841,7 +843,7 @@ function HomeToast({ notice, top, gutter, scheme, onGone }: { notice: HomeNotice
       setFormed(true);
       settle(true);
     });
-    AccessibilityInfo.announceForAccessibility(notice.text);
+    AccessibilityInfo.announceForAccessibility(notice.a11y ?? notice.text);
     // Long enough to read it and reach an action.
     // Under VoiceOver it stays until put away: there's no telling how long reaching an action takes.
     const shownKey = key;
@@ -857,9 +859,12 @@ function HomeToast({ notice, top, gutter, scheme, onGone }: { notice: HomeNotice
     <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { paddingTop: top, paddingHorizontal: gutter }]}>
       <SchemeOverride scheme={scheme}>
         <Glass shown={formed} style={{ borderRadius: radius.card, borderCurve: 'continuous', paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.md, gap: t.spacing.md }}>
-          <Pressable onPress={away} accessibilityRole="button" accessibilityLabel={shown.text} accessibilityHint="Dismisses">
-            <Animated.View style={{ opacity: words, transform: [{ translateY: rise }] }}>
-              <Text variant="subhead" style={{ fontWeight: '600' }}>
+          <Pressable onPress={away} accessibilityRole="button" accessibilityLabel={shown.a11y ?? shown.text} accessibilityHint="Dismisses">
+            <Animated.View style={{ opacity: words, transform: [{ translateY: rise }], flexDirection: 'row', alignItems: 'center', gap: t.spacing.sm }}>
+              {shown.glyph ? (
+                <SymbolView name={shown.glyph} size={typeScale.scale.subhead.size} weight="semibold" tintColor={t.c.text} style={{ width: typeScale.scale.subhead.size, height: typeScale.scale.subhead.size }} />
+              ) : null}
+              <Text variant="subhead" style={{ fontWeight: '600', flexShrink: 1 }}>
                 {shown.text}
               </Text>
             </Animated.View>

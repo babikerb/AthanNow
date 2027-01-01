@@ -43,6 +43,9 @@ struct OnboardingLocation: Decodable {
   var city: String?
   /// "4,790 km", in the user's units.
   var distance: String?
+  /// The same, as its figure and its unit ("4,790", "km").
+  var distanceValue: String?
+  var distanceUnit: String?
 }
 
 struct OnboardingTime: Decodable, Identifiable {
@@ -88,6 +91,7 @@ struct OnboardingState: Decodable {
   var asrStandard: String?
   var asrHanafi: String?
   var asr: String?
+  /// The place the times are for ("Lawndale", or "Mecca" until a city is set).
   var timesLine: String?
   /// "unknown", "undetermined", "asking", "granted", "denied"
   var notif: String?
@@ -108,6 +112,10 @@ struct OnboardingState: Decodable {
   var hearingState: String?
   var fatihahOff: Bool?
   var readyLine: String?
+  /// The next prayer where the user is, its time, and the label over them ("Next prayer").
+  var readyPrayer: String?
+  var readyTime: String?
+  var readyLabel: String?
 }
 
 // MARK: - The model

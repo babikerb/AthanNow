@@ -62,12 +62,12 @@ export function BookmarkList({ bookmarks, onOpen, onRemove, onRename }: { bookma
     <SwipeList
       deleteLabel="Remove"
       rows={bookmarks.map((b) => {
-        const when = savedWhen(b);
-        const saved = when === 'Today' || when === 'Yesterday' ? when.toLowerCase() : when;
         return {
           key: bookmarkKey(b),
           title: bookmarkTitle(b),
-          subtitle: `${bookmarkWhere(b)}, saved ${saved}`,
+          subtitle: bookmarkWhere(b),
+          // When it was saved, at the row's end as a value.
+          value: savedWhen(b),
           icon: 'bookmark.fill' as const,
           iconColor: bookmarkColor(b),
           onPress: () => onOpen(b),
@@ -87,7 +87,7 @@ export const EMPTY_GLYPH_SIZE = glyph.state;
 
 /** No bookmarks yet: the ribbon, and how to save one. */
 export function NoBookmarks({ style }: { style?: StyleProp<ViewStyle> }) {
-  return <EmptyState glyph="bookmark.fill" title="No bookmarks yet" line="Tap the bookmark on a page to save your place." style={style} />;
+  return <EmptyState glyph="bookmark.fill" title="No bookmarks yet" line="Tap the bookmark on any page" style={style} />;
 }
 
 /** Your bookmarks, most recent first, each opening its page. */

@@ -10,24 +10,30 @@ struct TimesStep: View {
 
   var body: some View {
     let s = model.state
-    StepScaffold(title: "Your prayer times.", line: s.timesLine, palette: palette, compact: compact) { room in
+    StepScaffold(title: "Prayer times", line: s.timesLine, palette: palette, compact: compact) { room in
       let times = s.times ?? []
       let picker = Theme.Control.touch
       let gap = compact ? Theme.Space.md : Theme.Space.lg
       // The rows share what's left, never taller than a list row nor shorter than a line of text.
       let rowH = times.isEmpty ? Theme.Control.touch : min(Theme.Control.touch + Theme.Space.xs, max(Theme.Space.xxxl, (room.height - picker - gap) / CGFloat(times.count)))
       VStack(alignment: .leading, spacing: gap) {
-        Picker("Asr", selection: Binding(get: { model.asr }, set: { v in
-          model.asr = v
-          model.send("asr", v)
-        })) {
-          Text("Standard").tag("Standard")
-          Text("Hanafi").tag("Hanafi")
+        HStack(spacing: Theme.Space.md) {
+          Text("Asr")
+            .tokenFont(Theme.Size.body, .body, weight: .semibold)
+            .foregroundColor(palette.text)
+            .accessibilityHidden(true)
+          Picker("Asr", selection: Binding(get: { model.asr }, set: { v in
+            model.asr = v
+            model.send("asr", v)
+          })) {
+            Text("Standard").tag("Standard")
+            Text("Hanafi").tag("Hanafi")
+          }
+          .pickerStyle(.segmented)
+          .accessibilityLabel("When Asr begins")
+          .accessibilityHint("Standard is Shafi'i, Maliki and Hanbali. Hanafi is later.")
         }
-        .pickerStyle(.segmented)
         .frame(minHeight: picker)
-        .accessibilityLabel("When Asr begins")
-        .accessibilityHint("Standard is Shafi'i, Maliki and Hanbali. Hanafi is later.")
         .selectionTick(model.asr)
 
         VStack(spacing: 0) {

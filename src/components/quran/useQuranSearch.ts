@@ -14,7 +14,7 @@ const RECENT_MAX = 8;
 // More than this many ayahs and the list says so; the words are better narrowed.
 const AYAH_LIMIT = 100;
 
-type Jump = { key: string; icon: SFSymbol; title: string; subtitle: string; go: () => void };
+type Jump = { key: string; icon: SFSymbol; title: string; subtitle?: string; go: () => void };
 
 /** Folds a name for matching: no case, accents, hyphens, apostrophes or a leading "al". */
 function fold(s: string): string {
@@ -159,7 +159,7 @@ export function useQuranSearch({ active, initialQuery, onClose, currentSurahId, 
     }
     const s = surahId ? getSurah(surahId) : undefined;
     if (ref && s && ayah >= 1 && ayah <= s.totalVerses && onSelectVerse) {
-      out.push({ key: 'verse', icon: 'text.book.closed.fill', title: `${s.transliteration} ${s.id}:${ayah}`, subtitle: 'Go to this ayah', go: () => close(() => onSelectVerse(`${s.id}:${ayah}`)) });
+      out.push({ key: 'verse', icon: 'text.book.closed.fill', title: `${s.transliteration} ${s.id}:${ayah}`, go: () => close(() => onSelectVerse(`${s.id}:${ayah}`)) });
     }
     const labelled = lower.match(/^(?:page|pg|p)\s*(\d{1,3})$/);
     // A number alone is a page, a surah and a juz at once, each offered.
@@ -167,12 +167,12 @@ export function useQuranSearch({ active, initialQuery, onClose, currentSurahId, 
     const page = labelled ? Number(labelled[1]) : plain;
     if (page >= 1 && page <= TOTAL_PAGES && onSelectPage) {
       const on = getSurah(firstAyahOnPage(page)?.surah ?? 0);
-      out.push({ key: 'page', icon: 'book.pages.fill', title: `Page ${page}`, subtitle: on ? on.transliteration : 'Go to this page', go: () => close(() => onSelectPage(page)) });
+      out.push({ key: 'page', icon: 'book.pages.fill', title: `Page ${page}`, subtitle: on?.transliteration, go: () => close(() => onSelectPage(page)) });
     }
     const juz = lower.match(/^(?:juz|juzz|jz|j|para)\s*(\d{1,2})$/);
     const j = juz ? Number(juz[1]) : plain;
     if (j >= 1 && j <= 30 && onSelectPage) {
-      out.push({ key: 'juz', icon: 'square.stack.fill', title: `Juz ${j}`, subtitle: `From page ${JUZ_START[j - 1]}`, go: () => close(() => onSelectPage(JUZ_START[j - 1])) });
+      out.push({ key: 'juz', icon: 'square.stack.fill', title: `Juz ${j}`, subtitle: `Page ${JUZ_START[j - 1]}`, go: () => close(() => onSelectPage(JUZ_START[j - 1])) });
     }
     return out;
   }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -256,8 +256,8 @@ export function useQuranSearch({ active, initialQuery, onClose, currentSurahId, 
       sections.length || searching
         ? null
         : failed
-          ? { title: 'Ayah search needs the internet once', symbol: 'wifi.slash', message: "It downloads the Quran's text one time, then works offline. Surah names, pages and 2:255 work now." }
-          : { title: `No surah or ayah matches “${q}”`, symbol: 'magnifyingglass', message: 'Try a surah name, a reference like 2:255, a page, or another word.' };
+          ? { title: 'Ayah search needs the internet once', symbol: 'wifi.slash', message: 'Surahs, pages and references like 2:255 still work' }
+          : { title: `No results for “${q}”`, symbol: 'magnifyingglass', message: 'Try a surah name, 2:255 or a page number' };
     // One heading, "Results", over the first group; no counts, and none over the rest.
     const titled = sections.map((x, i) => ({ ...x, title: i === 0 ? 'Results' : '' }));
     return { sections: titled, busy: searching, empty };

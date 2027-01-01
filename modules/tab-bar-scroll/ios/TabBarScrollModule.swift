@@ -85,6 +85,13 @@ public class TabBarScrollView: ExpoView {
     if let glyph = field?.leftView, glyph.tintColor != .secondaryLabel {
       glyph.tintColor = .secondaryLabel
     }
+    // Its placeholder too: UIKit's own is a dim tertiary grey on the app's fill, too faint to read.
+    if let f = field, let text = f.placeholder, !text.isEmpty {
+      let now = f.attributedPlaceholder?.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor
+      if now != .secondaryLabel {
+        f.attributedPlaceholder = NSAttributedString(string: text, attributes: [.foregroundColor: UIColor.secondaryLabel])
+      }
+    }
   }
 
   /// The native stack's screen this view is in, if it is in one.

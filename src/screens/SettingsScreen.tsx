@@ -46,7 +46,7 @@ const PRIVACY_URL = 'https://mydeen.bbabiker.com/privacy';
 const MINUTE_OPTIONS = [0, 5, 10, 15, 20, 30];
 
 function minutesLabel(m: number): string {
-  return m === 0 ? 'Off' : `${m} minutes before`;
+  return m === 0 ? 'Off' : `${m} min`;
 }
 
 const PRAYER_LABELS: { key: PrayerKey; label: string }[] = [
@@ -128,7 +128,7 @@ function NotificationStatus() {
   if (perm === 'denied-permanent') {
     return (
       <ListRow
-        title="Notifications are off for MyDeen."
+        title="Notifications blocked"
         value="Open Settings"
         onPress={() => Linking.openSettings().catch(() => {})}
         accessibilityHint="Opens the iOS Settings app"
@@ -172,10 +172,10 @@ export default function SettingsScreen() {
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
 
   const confirmReset = () => {
-    Alert.alert('Reset all data', "Erases your settings, bookmarks, goals, downloads and scheduled athans. This can't be undone.", [
+    Alert.alert('Reset all data', "Erases settings, bookmarks, goals, downloads and athans. This can't be undone.", [
       { text: 'Cancel', style: 'cancel' },
       {
-        text: 'Erase everything',
+        text: 'Erase',
         style: 'destructive',
         onPress: () => {
           haptic.warning();
@@ -295,7 +295,7 @@ export default function SettingsScreen() {
                 title="Prayer notifications"
                 accessory={<Toggle label="Prayer notifications" value={allOn} onValueChange={setAll} />}
               />
-              <ListRow title="Athan" value={allOn ? 'All prayers' : anyOn ? `${onCount} of ${prayers.length}` : 'Off'} onPress={() => setAthanOpen(true)} />
+              <ListRow title="Athan" value={allOn ? 'All' : anyOn ? `${onCount} of ${prayers.length}` : 'Off'} onPress={() => setAthanOpen(true)} />
               <ListRow title="Before each prayer" value={minutesLabel(settings.notifications.reminderMinutesBefore)} onPress={() => setReminderSheetOpen(true)} />
               <ListRow
                 title="Athan sound"
@@ -307,17 +307,17 @@ export default function SettingsScreen() {
             <ListGroup>
               <ListRow
                 title="Sunrise"
-                subtitle="When Fajr time ends"
+                subtitle="End of Fajr"
                 accessory={<Toggle label="Sunrise" value={athanEnabled.sunrise} onValueChange={(v) => settings.updateNotifications({ athanEnabled: { ...athanEnabled, sunrise: v } })} />}
               />
               <ListRow
                 title="Tahajjud"
-                subtitle="When the last third of the night begins"
+                subtitle="Last third of the night"
                 accessory={<Toggle label="Tahajjud" value={settings.notifications.tahajjudEnabled} onValueChange={(v) => settings.updateNotifications({ tahajjudEnabled: v })} />}
               />
               <ListRow
                 title="Ayah of the day"
-                subtitle="Half an hour after Fajr"
+                subtitle="30 min after Fajr"
                 accessory={<Toggle label="Ayah of the day" value={settings.notifications.ayahEnabled} onValueChange={(v) => settings.updateNotifications({ ayahEnabled: v })} />}
               />
             </ListGroup>
@@ -353,39 +353,36 @@ export default function SettingsScreen() {
       <Sheet visible={accessibilityOpen} onClose={() => setAccessibilityOpen(false)} title="Accessibility" size="large">
         <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingBottom: sheetBottom }}>
             {/* Three short groups under their headers, as the system's Accessibility settings, not one long run of switches. */}
-            <SectionHeader title="Motion and sky" first />
+            <SectionHeader title="Sky" first />
             <ListGroup>
               <ListRow
                 title="Less motion"
-                subtitle="Adds to Reduce Motion in iOS"
                 accessory={<Toggle label="Less motion" value={settings.accessibility.calmSky} onValueChange={(v) => settings.updateAccessibility({ calmSky: v })} />}
               />
               <ListRow
-                title="Weather in the sky"
+                title="Weather"
                 accessory={<Toggle label="Weather in the sky" value={settings.accessibility.skyWeather} onValueChange={(v) => settings.updateAccessibility({ skyWeather: v })} />}
               />
             </ListGroup>
-            <SectionHeader title="Text and contrast" />
+            <SectionHeader title="Display" />
             <ListGroup>
               <ListRow
                 title="Stronger contrast"
-                subtitle="Adds to Increase Contrast in iOS"
                 accessory={<Toggle label="Stronger contrast" value={settings.accessibility.strongContrast} onValueChange={(v) => settings.updateAccessibility({ strongContrast: v })} />}
               />
               <ListRow
                 title="Bolder text"
-                subtitle="Adds to Bold Text in iOS"
                 accessory={<Toggle label="Bolder text" value={settings.accessibility.boldText} onValueChange={(v) => settings.updateAccessibility({ boldText: v })} />}
               />
             </ListGroup>
             <SectionHeader title="Qibla" />
             <ListGroup>
               <ListRow
-                title="Qibla vibration"
+                title="Vibration"
                 accessory={<Toggle label="Qibla vibration" value={settings.accessibility.qiblaVibration} onValueChange={(v) => settings.updateAccessibility({ qiblaVibration: v })} />}
               />
               <ListRow
-                title="Spoken Qibla directions"
+                title="Spoken directions"
                 accessory={<Toggle label="Spoken Qibla directions" value={settings.accessibility.qiblaSpoken} onValueChange={(v) => settings.updateAccessibility({ qiblaSpoken: v })} />}
               />
             </ListGroup>
@@ -395,7 +392,7 @@ export default function SettingsScreen() {
 
       <Sheet visible={methodSheetOpen} onClose={() => setMethodSheetOpen(false)} title="Calculation method" size="large">
         <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingBottom: sheetBottom }}>
-          <SectionHeader title="Recommended for your region" first />
+          <SectionHeader title="Recommended" first />
           <ListGroup>{methodRow(recommendedMethod)}</ListGroup>
           <SectionHeader title="All methods" />
           <ListGroup>{otherMethods.map(methodRow)}</ListGroup>
@@ -424,17 +421,17 @@ export default function SettingsScreen() {
               <ListRow
                 key={v.id}
                 title={v.name}
-                subtitle={v.credit ? `${v.credit.author}, ${v.credit.license}.` : v.region ? `Athan from ${v.region}.` : undefined}
+                subtitle={v.credit ? `${v.credit.author}, ${v.credit.license}` : v.region}
                 accessibilityHint={v.credit ? 'Opens the original recording and its license' : undefined}
                 onPress={v.credit ? () => Linking.openURL(v.credit!.sourceUrl).catch(() => {}) : undefined}
               />
             ))}
           </ListGroup>
-          <SectionHeader title="Recitations and reciters" />
+          <SectionHeader title="Recitations" />
           <ListGroup>
             <ListRow
               title="Quran Foundation"
-              subtitle="Recitations and reciter pictures."
+              subtitle="Recitations and reciter pictures"
               accessibilityHint="Opens Quran.com"
               onPress={() => Linking.openURL('https://quran.com').catch(() => {})}
             />
@@ -442,7 +439,7 @@ export default function SettingsScreen() {
               <ListRow
                 key={r.id}
                 title={`Picture of ${r.name}`}
-                subtitle={`${r.picture!.author}, ${r.picture!.license}.`}
+                subtitle={`${r.picture!.author}, ${r.picture!.license}`}
                 accessibilityHint="Opens the picture and its license"
                 onPress={() => Linking.openURL(r.picture!.page).catch(() => {})}
               />
@@ -452,40 +449,40 @@ export default function SettingsScreen() {
           {EXPLORE_ENABLED ? <ListGroup>
             <ListRow
               title="IslamHouse.com"
-              subtitle="Talks and reminders."
+              subtitle="Talks"
               accessibilityHint="Opens IslamHouse.com"
               onPress={() => Linking.openURL('https://islamhouse.com').catch(() => {})}
             />
             <ListRow
               title="HadeethEnc.com"
-              subtitle="Hadiths and their explanations."
+              subtitle="Hadiths and explanations"
               accessibilityHint="Opens HadeethEnc.com"
               onPress={() => Linking.openURL('https://hadeethenc.com').catch(() => {})}
             />
             <ListRow
               title="Al-Mukhtasar"
-              subtitle="Tafsir Center for Quranic Studies, QuranEnc.com."
+              subtitle="Tafsir Center for Quranic Studies, QuranEnc.com"
               accessibilityHint="Opens its source and terms"
               onPress={() => Linking.openURL('https://qul.tarteel.ai/resources/tafsir/english-al-mukhtasar?tab=licence').catch(() => {})}
             />
             <ListRow
               title="Quranic Universal Library"
-              subtitle="Tarteel, CC BY 4.0."
+              subtitle="Tarteel, CC BY 4.0"
               accessibilityHint="Opens the library"
               onPress={() => Linking.openURL('https://qul.tarteel.ai').catch(() => {})}
             />
           </ListGroup> : null}
-          <SectionHeader title="Following a recitation" />
+          <SectionHeader title="Speech recognition" />
           <ListGroup>
             <ListRow
               title="quran-asr-tiny"
-              subtitle="Abdou, MIT License."
+              subtitle="Abdou, MIT License"
               accessibilityHint="Opens the model and its license"
               onPress={() => Linking.openURL('https://huggingface.co/Abdou/quran-asr-tiny').catch(() => {})}
             />
             <ListRow
               title="Tarteel tlog"
-              subtitle="Tarteel AI, CC BY 4.0."
+              subtitle="Tarteel AI, CC BY 4.0"
               accessibilityHint="Opens the dataset and its license"
               onPress={() => Linking.openURL('https://huggingface.co/datasets/tarteel-ai/tlog').catch(() => {})}
             />
@@ -494,22 +491,22 @@ export default function SettingsScreen() {
           <ListGroup>
             <ListRow
               title="Open-Meteo"
-              subtitle="GeoNames, CC BY 4.0."
+              subtitle="GeoNames, CC BY 4.0"
               accessibilityHint="Opens the service and its terms"
               onPress={() => Linking.openURL('https://open-meteo.com/en/license').catch(() => {})}
             />
             <ListRow
               title="Photon and OpenStreetMap"
-              subtitle="© OpenStreetMap contributors, ODbL."
+              subtitle="© OpenStreetMap contributors, ODbL"
               accessibilityHint="Opens the map data's copyright"
               onPress={() => Linking.openURL('https://www.openstreetmap.org/copyright').catch(() => {})}
             />
           </ListGroup>
-          <SectionHeader title="The sky" />
+          <SectionHeader title="Weather" />
           <ListGroup>
             <ListRow
               title="MET Norway"
-              subtitle="Weather forecasts, CC BY 4.0."
+              subtitle="CC BY 4.0"
               accessibilityHint="Opens the weather service and its terms"
               onPress={() => Linking.openURL('https://api.met.no/doc/License').catch(() => {})}
             />
@@ -662,7 +659,7 @@ function AthanSoundSheet({ visible, onClose }: { visible: boolean; onClose: () =
         </ListGroup>
         {previewsUnavailable && (
           <Text variant="footnote" color="textSecondary" style={{ paddingHorizontal: dt.spacing.lg, paddingTop: dt.spacing.sm }}>
-            Update MyDeen from the App Store to hear previews.
+            Update MyDeen to hear previews
           </Text>
         )}
       </ScrollView>

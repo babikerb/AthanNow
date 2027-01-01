@@ -22,12 +22,7 @@ export function LocationNudge({ style }: { style?: StyleProp<ViewStyle> }) {
   return (
     <>
       <Card style={[{ gap: t.spacing.md }, style]} accessibilityRole="summary">
-        <View style={{ gap: t.spacing.xs }}>
-          <Text variant="headline">Times are for Mecca for now.</Text>
-          <Text variant="subhead" color="textSecondary">
-            Set where you are so your prayer times and reminders are right.
-          </Text>
-        </View>
+        <Text variant="headline">Using Mecca's times</Text>
         <View style={styles.actions}>
           <Button
             label={off ? 'Turn on location' : 'Use my location'}

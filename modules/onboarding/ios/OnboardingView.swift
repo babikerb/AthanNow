@@ -140,7 +140,7 @@ struct OnboardingContainer: View {
     case .location:
       let loc = s.location
       if loc?.located ?? false {
-        return (next, Action(label: "Choose a different city") { m.send("openCity", "") })
+        return (next, Action(label: "Change city") { m.send("openCity", "") })
       }
       if loc?.off ?? false {
         return (Action(label: "Choose a city") { m.send("openCity", "") }, nil)

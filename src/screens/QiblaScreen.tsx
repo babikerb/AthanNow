@@ -64,13 +64,13 @@ const DIAL_REACH_Y = (144 * 2) / 324;
 
 /** The headline's sentences, as the onboarding's Qibla step. */
 const HEADS = {
-  right: 'Turn right.',
-  left: 'Turn left.',
-  facing: 'Facing the Qibla.',
+  right: 'Turn right',
+  left: 'Turn left',
+  facing: 'Facing the Qibla',
   // Without a compass, the way in words (see heads below).
-  way: 'Mecca is that way.',
-  find: 'Find the Qibla.',
-  near: "You're by the Kaaba.",
+  way: 'Qibla',
+  find: 'Find the Qibla',
+  near: 'At the Kaaba',
 };
 type HeadKey = keyof typeof HEADS;
 
@@ -246,7 +246,7 @@ export default function QiblaScreen() {
   const { width, height, fontScale } = useWindowDimensions();
 
   // The words, as the onboarding's Qibla step: a headline (which way to turn, or that you're facing
-  // it) and a line under it (from where, how far). While the compass picks up again (each time the tab
+  // it) and a line under it (how far). While the compass picks up again (each time the tab
   // opens) the last headline stays, so nothing blinks.
   const located = !error && qibla.hasLocation;
   const byKaaba = located && qibla.toleranceDeg >= 30;
@@ -264,7 +264,7 @@ export default function QiblaScreen() {
               ? 'right'
               : 'left';
   // Without a working compass the headline gives the way in words.
-  const heads: Record<HeadKey, string> = located ? { ...HEADS, way: `Mecca is to the ${cardinalWord(qibla.qiblaBearing)}.` } : HEADS;
+  const heads: Record<HeadKey, string> = located ? { ...HEADS, way: `Face ${cardinalWord(qibla.qiblaBearing)}` } : HEADS;
   const lastHead = useRef<HeadKey>('way');
   if (freshHead) lastHead.current = freshHead;
   const head = freshHead ?? lastHead.current;
@@ -352,8 +352,9 @@ export default function QiblaScreen() {
   const cityLabel = error || !cityName ? 'Choose city' : cityName;
   const miles = located ? formatDistance(qibla.distanceKm, location?.countryCode) : '';
   const lines = {
-    from: byKaaba ? `${cityName ?? 'Here'}. Every way faces it.` : cityName ? `From ${cityName}, ${miles}.` : `${miles} to Mecca.`,
-    none: error ? "Set your city and we'll point the way." : 'Finding where you are.',
+    // The city is on its button above: the line is the distance alone.
+    from: byKaaba ? 'Any direction faces it' : `${miles} to Mecca`,
+    none: error ? 'No city set' : 'Finding your location',
   };
   const line: keyof typeof lines = located ? 'from' : 'none';
 
@@ -410,12 +411,12 @@ export default function QiblaScreen() {
       <View style={{ height: heroTop - topH }} />
 
       {/* The words, as the onboarding's Qibla step: which way to turn (or that you're facing it), then
-          from where and how far. Calm type, crossfading in place. */}
+          how far. Calm type, crossfading in place. */}
       <View
         style={{ paddingHorizontal: gutter }}
         accessible
         accessibilityRole="header"
-        accessibilityLabel={`${heads[head]} ${lines[line]}`}
+        accessibilityLabel={`${heads[head]}. ${lines[line]}`}
         onLayout={onHeroLayout}
       >
         <QiblaWords lines={heads} current={head} color={ink.text} variant={headVariant} maxFontSizeMultiplier={HEAD_MAX_SCALE} />
@@ -457,30 +458,45 @@ export default function QiblaScreen() {
       <View style={[styles.foot, { bottom: clearance, paddingHorizontal: gutter }]}>
         <View style={[styles.noteAnchor, { left: gutter, right: gutter }]}>
           <NoteCard note={note} scheme={glassScheme}>
+            {/* What's wrong in the strong ink, what to do under it in the quiet one. */}
             {note === 'none' ? (
-              <Text variant="footnote" maxFontSizeMultiplier={FIXED_MAX_SCALE}>
-                {qibla.toleranceDeg >= 30
-                  ? 'This device has no compass, and every way faces the Kaaba from here.'
-                  : `This device has no compass. Use the sun or a known landmark to find ${cardinalWord(qibla.qiblaBearing)}.`}
-              </Text>
+              <NoteText title="No compass" line={qibla.toleranceDeg >= 30 ? undefined : 'Use the sun or a landmark'} />
             ) : note === 'stalled' ? (
               <View style={styles.noteRow}>
-                <Text variant="footnote" maxFontSizeMultiplier={FIXED_MAX_SCALE} style={styles.flex}>
-                  The compass isn’t answering. Use the sun or a known landmark for now, or try again.
-                </Text>
+                <View style={styles.flex}>
+                  <NoteText title="Compass not responding" />
+                </View>
                 <Button label="Try again" variant="secondary" compact onPress={tryAgain} />
               </View>
             ) : note === 'settling' ? (
-              <Text variant="footnote" maxFontSizeMultiplier={FIXED_MAX_SCALE}>Hold your phone flat, away from magnets and metal.</Text>
+              <NoteText line="Hold your phone flat, away from metal" />
             ) : note === 'calibrating' ? (
-              <Text variant="footnote" maxFontSizeMultiplier={FIXED_MAX_SCALE}>Move your phone in a figure 8 a few times to calibrate it. Keep away from magnets and metal.</Text>
+              <NoteText title="Calibrating" line="Move your phone in a figure 8" />
             ) : note === 'unsure' ? (
-              <Text variant="footnote" maxFontSizeMultiplier={FIXED_MAX_SCALE}>The compass is a little unsure. Move your phone in a figure 8 to sharpen it.</Text>
+              <NoteText title="Low accuracy" line="Move your phone in a figure 8" />
             ) : null}
           </NoteCard>
         </View>
       </View>
       <LocationSheet visible={locationSheetOpen} onClose={() => setLocationSheetOpen(false)} />
+    </View>
+  );
+}
+
+/** A note's words: what's wrong, then what to do about it. */
+function NoteText({ title, line }: { title?: string; line?: string }) {
+  return (
+    <View style={{ gap: space.xxs }}>
+      {title ? (
+        <Text variant="footnote" maxFontSizeMultiplier={FIXED_MAX_SCALE} style={styles.noteTitle}>
+          {title}
+        </Text>
+      ) : null}
+      {line ? (
+        <Text variant="footnote" color={title ? 'textSecondary' : 'text'} maxFontSizeMultiplier={FIXED_MAX_SCALE}>
+          {line}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -511,6 +527,7 @@ const styles = StyleSheet.create({
   noteAnchor: { position: 'absolute', bottom: 0 },
   note: { borderCurve: 'continuous' },
   noteRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  noteTitle: { fontWeight: '600' },
   errorState: { alignItems: 'center', justifyContent: 'center', gap: space.lg },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.md },
 });

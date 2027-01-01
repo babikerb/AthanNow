@@ -66,12 +66,11 @@ test('the table fits 320 to 430 points wide, times at one shared size the header
         // One factor for the whole table: times, headers and lead columns step down together.
         assert.ok(g.fit > 0 && g.fit <= 1, at);
         assert.equal(g.value, base.value * g.fit, at);
-        assert.equal(g.head, base.head * g.fit, at);
+        assert.ok(g.head <= base.head * g.fit + 1e-9, at);
         assert.ok(g.head < g.value, at);
         assert.equal(g.small, base.small * g.fit, at);
-        // Short names only once the times would drop below the floor with the full ones.
-        if (g.short) assert.deepEqual(g.labels, TABLE_PRAYERS.map((p) => p.short), at);
-        else assert.ok(g.value >= MIN_TIME_SIZE - 1e-9, `${at}: ${g.value}`);
+        // The prayers' full names, always.
+        assert.deepEqual(g.labels, TABLE_PRAYERS.map((p) => p.label), at);
         // The columns fill the row exactly, and never spill past it.
         const total = g.date + g.hijri + g.columns.reduce((a, b) => a + b, 0);
         assert.ok(Math.abs(total - (width - 2 * gutter)) < 0.01, `${at}: ${total}`);
@@ -96,10 +95,12 @@ test('the table fits 320 to 430 points wide, times at one shared size the header
   const typical = { value: 15, head: 12, small: 11, smallTracking: 0.2 };
   const at393 = layoutMonthTable(393, 20, typical, months[0].content);
   const at375 = layoutMonthTable(375, 16, typical, months[0].content);
-  assert.ok(at393.value >= 15 - 1e-9 && !at393.short, `393: ${at393.value}`);
-  assert.ok(at375.value >= 14 - 1e-9 && !at375.short, `375: ${at375.value}`);
+  assert.ok(at393.value >= 15 - 1e-9, `393: ${at393.value}`);
+  assert.ok(at375.value >= 14 - 1e-9, `375: ${at375.value}`);
   assert.equal(at375.labels[1], 'Sunrise');
-  // At 320 the short names come in before the times drop under the floor.
+  // At 320 the headers give way first, keeping their full names, so the times stay up.
   const at320 = layoutMonthTable(320, 16, typical, months[0].content);
-  assert.ok(at320.short && at320.value >= MIN_TIME_SIZE - 1e-9, `320: ${at320.value}`);
+  assert.equal(at320.labels[4], 'Maghrib');
+  // 320 is narrower than any iPhone that runs the app (375 is the least): the times may dip a little.
+  assert.ok(at320.value >= 12 - 1e-9, `320: ${at320.value}`);
 });

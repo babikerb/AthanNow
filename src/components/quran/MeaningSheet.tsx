@@ -230,7 +230,7 @@ function SheetBody({
       <ScrollView ref={scrollRef} contentContainerStyle={{ paddingHorizontal: t.spacing.xl, paddingBottom: insets.bottom + t.spacing.xxxl }}>
         {surah ? (
           <Caption style={{ marginTop: t.spacing.xs }}>
-            {surah.transliteration}, {ayahs.length > 1 ? `explains ayahs ${first.ayah} to ${last.ayah}` : `ayah ${first.ayah}`}
+            {surah.transliteration} {first.surah}:{first.ayah}{ayahs.length > 1 ? ` to ${last.ayah}` : ''}
           </Caption>
         ) : null}
 
@@ -262,7 +262,7 @@ function SheetBody({
           {failed ? (
             <View style={{ alignItems: 'center', gap: t.spacing.sm, paddingVertical: t.spacing.xl }}>
               <Text variant="subhead" color="textSecondary" style={{ textAlign: 'center' }}>
-                The commentary couldn’t load. Check your connection.
+                Couldn’t load the commentary
               </Text>
               <Button label="Try again" variant="secondary" onPress={onRetry} style={{ alignSelf: 'center' }} />
             </View>
@@ -298,7 +298,7 @@ function SheetBody({
             </FadeIn>
           ) : (
             <Text variant="subhead" color="textSecondary">
-              No commentary on this passage in {MEANING_SOURCES.find((s) => s.id === meaning.source)?.name}.
+              No commentary here from {MEANING_SOURCES.find((s) => s.id === meaning.source)?.name}
             </Text>
           )}
         </View>

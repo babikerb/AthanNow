@@ -502,7 +502,7 @@ struct AccessoryOpenAppView: View {
 struct OpenAppView: View {
   @Environment(\.skyInk) private var ink
   var body: some View {
-    Text("Open MyDeen to load prayer times.")
+    Text("Open MyDeen")
       .font(DTFont.text(DTFont.Size.caption))
       .minimumScaleFactor(0.8)
       .foregroundColor(ink.secondary)
@@ -1069,7 +1069,7 @@ struct AthanWidget: Widget {
       AthanWidgetView(entry: entry)
     }
     .configurationDisplayName("Prayer Times")
-    .description("Your next prayer at a glance.")
+    .description("The next prayer and today's times")
     .supportedFamilies([
       .systemSmall, .systemMedium, .systemLarge,
       .accessoryCircular, .accessoryRectangular, .accessoryInline,
@@ -1083,7 +1083,7 @@ struct AthanTimeLeftWidget: Widget {
       TimeLeftWidgetView(entry: entry)
     }
     .configurationDisplayName("Time Left")
-    .description("How far through the time to the next prayer.")
+    .description("Time until the next prayer")
     .supportedFamilies([.systemSmall])
   }
 }
@@ -1094,7 +1094,7 @@ struct AthanHijriWidget: Widget {
       HijriInlineView(now: entry.date, data: entry.data)
     }
     .configurationDisplayName("Hijri Date")
-    .description("Today's Hijri date beside the date on your Lock Screen.")
+    .description("Today's Hijri date")
     .supportedFamilies([.accessoryInline])
   }
 }
@@ -1105,7 +1105,7 @@ struct AthanMorningWidget: Widget {
       AthanGroupWidgetView(entry: entry, ids: MORNING_IDS)
     }
     .configurationDisplayName("Morning prayers")
-    .description("Fajr, Sunrise and Dhuhr. Add Evening prayers beside it for the whole day.")
+    .description("Fajr, Sunrise and Dhuhr")
     .supportedFamilies([.accessoryRectangular])
     .fullWidth()
   }
@@ -1117,7 +1117,7 @@ struct AthanEveningWidget: Widget {
       AthanGroupWidgetView(entry: entry, ids: EVENING_IDS)
     }
     .configurationDisplayName("Evening prayers")
-    .description("Asr, Maghrib and Isha. Add Morning prayers beside it for the whole day.")
+    .description("Asr, Maghrib and Isha")
     .supportedFamilies([.accessoryRectangular])
     .fullWidth()
   }

@@ -167,7 +167,7 @@ function ReaderSettingsBody({
         {/* With the colours on, what each means, in a few words. */}
         {display.tajweed ? (
           <>
-            <SectionHeader title="What the colours mean" />
+            <SectionHeader title="Colour key" />
             <ListGroup dividerInset={t.spacing.lg + space.md + t.spacing.md}>
               {TAJWEED_RULES.map((r) => (
                 <ListRow

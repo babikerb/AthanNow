@@ -24,7 +24,7 @@ import { control, palette, space, TOUCH_TARGET, type as typeScale, type TypeVari
 import { playAthanPreview, stopAthanPreview } from '../utils/athanPreview';
 import { calcMethodForCountry } from '../utils/calcMethodDefaults';
 import { getNotificationPermissionState, requestNotificationPermissionState } from '../utils/notifications';
-import { getPrayerTimes } from '../utils/prayerEngine';
+import { getCelestialConfig, getPrayerTimes } from '../utils/prayerEngine';
 import { formatClock, localDayAnchor } from '../utils/time';
 import { formatDistance } from '../utils/units';
 import { LocationSheet } from './LocationSheet';
@@ -744,7 +744,7 @@ export function Onboarding() {
   // at the time it would really come today.
   const samples = notificationSamples({
     now,
-    prayers: (times?.listRows ?? []).filter((r) => r.id !== 'sunrise'),
+    prayers: (times?.listRows ?? []).filter((r) => r.id !== 'sunrise').map((r) => ({ ...r, arabic: getCelestialConfig(r.id).arabicName })),
     fajr: rowTime('fajr'),
     maghrib,
     minutesBefore: settings.notifications.reminderMinutesBefore,
@@ -781,10 +781,10 @@ export function Onboarding() {
           <View ref={live ? headRef : undefined} accessible accessibilityRole="header" accessibilityLabel={headlineLabel}>
             <Greeting width={width - 2 * gutter} color={tone.text} progress={pen} />
             <Text variant={compact ? 'title3' : 'title2'} maxFontSizeMultiplier={SCALE.headline} style={{ color: tone.text, marginTop: compact ? space.lg : space.xxl }}>
-              As Salamu Alaykum.
+              As Salamu Alaykum
             </Text>
             <Text variant={lineVariant} maxFontSizeMultiplier={SCALE.body} style={{ color: tone.secondary, marginTop: space.xxs }}>
-              Welcome to MyDeen.
+              Welcome to MyDeen
             </Text>
           </View>
         );
@@ -794,22 +794,22 @@ export function Onboarding() {
       }
 
       case 'qibla': {
-        heads = { find: 'Where are you?', found: 'Mecca is that way.', near: "You're by the Kaaba." };
+        heads = { find: 'Where are you?', found: 'Mecca is that way', near: "You're by the Kaaba" };
         head = byKaaba ? 'near' : located ? 'found' : 'find';
         headlineLabel = heads[head];
         // Every sentence the step can show, so the words hold one size as the place is found.
         lines = {
-          ask: 'Your prayer times, and the Qibla from where you stand.',
-          off: 'Location is off. Pick your city instead.',
-          error: "We couldn't find you just now. Try again, or choose a city.",
-          from: `From ${location.city}, ${formatDistance(km, location.countryCode)}.`,
-          facing: "You're facing the Qibla.",
-          near: `${location.city}. Every way faces it.`,
+          ask: 'Used for prayer times and the Qibla',
+          off: 'Location is off',
+          error: "Couldn't find you",
+          from: formatDistance(km, location.countryCode),
+          facing: "You're facing the Qibla",
+          near: location.city,
         };
         line = byKaaba ? 'near' : located ? (facing ? 'facing' : 'from') : locationOff ? 'off' : status === 'error' ? 'error' : 'ask';
         tabular = located && !byKaaba;
         if (located) {
-          secondary = { label: 'Choose a different city', onPress: openCity };
+          secondary = { label: 'Change city', onPress: openCity };
         } else if (locationOff) {
           primary = { label: 'Choose a city', onPress: openCity };
           // Never a dead end (no location and no network for the city search): carry on, and Home asks again.
@@ -825,8 +825,8 @@ export function Onboarding() {
       }
 
       case 'asr': {
-        heads = { only: 'Your Asr time.' };
-        headlineLabel = 'Your Asr time.';
+        heads = { only: 'Asr time' };
+        headlineLabel = 'Asr time';
         lines = null;
         const option = (m: AsrMadhab, title: string, detail: string) => (
           <ChoiceRow
@@ -852,15 +852,10 @@ export function Onboarding() {
       }
 
       case 'athan': {
-        heads = { ask: 'Turn on notifications.', on: 'Notifications are on.' };
-        head = notif === 'granted' ? 'on' : 'ask';
-        headlineLabel = head === 'on' ? 'Notifications are on.' : 'Turn on notifications.';
-        lines = {
-          ask: 'For the athan at each prayer, and the reminders you choose.',
-          on: 'Next, choose the reminders you want.',
-          off: "They're off for now. You can turn them on in Settings.",
-        };
-        line = notif === 'denied' ? 'off' : notif === 'granted' ? 'on' : 'ask';
+        heads = { ask: 'Turn on notifications', on: 'Notifications are on', off: 'Notifications are off' };
+        head = notif === 'denied' ? 'off' : notif === 'granted' ? 'on' : 'ask';
+        headlineLabel = heads[head];
+        lines = null;
         // What they'll get: one banner fading through every kind, each at the time it comes.
         object = previewOf(live);
         if (notif === 'granted') {
@@ -877,8 +872,8 @@ export function Onboarding() {
       }
 
       case 'reminders': {
-        heads = { only: 'Which reminders?' };
-        headlineLabel = 'Which reminders?';
+        heads = { only: 'Reminders' };
+        headlineLabel = 'Reminders';
         lines = null;
         // On the sky's own scheme, so the group reads as the Settings app's on it. One short line each;
         // the group may stand over the hills, and only scrolls (fading, never cut) where even that's
@@ -915,10 +910,10 @@ export function Onboarding() {
       }
 
       case 'sound': {
-        heads = { only: 'Choose your athan.' };
-        headlineLabel = 'Choose your athan.';
-        // There are more athans in Settings: said on the line, so the rows keep their room.
-        lines = { tap: 'Tap one to hear it. More in Settings.', off: "Previews aren't available right now. More in Settings." };
+        heads = { only: 'Choose your athan' };
+        headlineLabel = 'Choose your athan';
+        // Only a failed preview is said: the rows keep their room.
+        lines = { tap: '', off: 'Previews unavailable' };
         line = previewsOff ? 'off' : 'tap';
         const glyph = typeScale.scale.title2.size;
         const play = (id: string, name: string) => {
@@ -981,10 +976,10 @@ export function Onboarding() {
       }
 
       case 'reciter': {
-        heads = { only: 'Whose recitation?' };
-        headlineLabel = 'Whose recitation?';
-        // The line asks for a tap, then is the chosen voice, full name, changing as a face is tapped.
-        lines = { tap: 'Tap one to hear Al-Fatihah.', off: "Previews aren't available right now.", ...Object.fromEntries(RECITERS.map((r) => [r.id, fullName(r)])) };
+        heads = { only: 'Choose a reciter' };
+        headlineLabel = 'Choose a reciter';
+        // The line is empty until a face is tapped, then the chosen voice's full name.
+        lines = { tap: '', off: 'Previews unavailable', ...Object.fromEntries(RECITERS.map((r) => [r.id, fullName(r)])) };
         const chosen = reciter ? getReciter(reciter.id).id : RECITERS[0].id;
         line = fatihahOff ? 'off' : fatihah || tappedReciter.current ? chosen : 'tap';
         // A tap chooses them and plays their Al-Fatihah; the one playing, tapped again, stops.
@@ -1050,10 +1045,11 @@ export function Onboarding() {
       }
 
       case 'ready':
-        heads = { only: 'Bismillah.' };
-        headlineLabel = 'Bismillah.';
-        // Something real to go on with: the next prayer, at its time where they are.
-        lines = { only: isDefault ? 'Times are for Mecca until you set your city.' : times ? `Next salah is ${times.nextPrayer}, at ${clock(times.nextPrayerTime)}.` : 'MyDeen is ready for you.' };
+        heads = { only: 'Bismillah' };
+        headlineLabel = 'Bismillah';
+        // Something real to go on with: the next prayer and its time, as a value.
+        lines = times ? { only: `${times.nextPrayer} ${clock(times.nextPrayerTime)}${isDefault ? ' (Mecca)' : ''}` } : null;
+        tabular = true;
         primary = { label: 'Begin', onPress: () => end(true) };
         break;
     }

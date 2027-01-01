@@ -47,7 +47,7 @@ export function prevIndex(index: number, flow: Flow): number {
 /**
  * How each step is laid out. Statement: the words low, the sky above them as the stage. Instrument:
  * the title at the top, one object in the open sky. Choice: the title at the top, rows, tiles or faces
- * low, with open sky kept between them. The last word ("Bismillah.") is a statement; the welcome is
+ * low, with open sky kept between them. The last word ("Bismillah") is a statement; the welcome is
  * laid out as a choice, its greeting written out in the middle of the screen (see welcomeGrid).
  */
 export type Layout = 'statement' | 'instrument' | 'choice';
@@ -483,8 +483,8 @@ export const DEFAULT_MINUTES_BEFORE = 10;
  */
 export function notificationSamples(o: {
   now: Date;
-  /** Today's five prayers, in order. */
-  prayers: { label: string; time: Date }[];
+  /** Today's five prayers, in order, each with its name in Arabic (the athan's body). */
+  prayers: { label: string; time: Date; arabic?: string }[];
   fajr?: Date;
   maghrib?: Date;
   minutesBefore: number;
@@ -498,17 +498,17 @@ export function notificationSamples(o: {
   const mins = o.minutesBefore > 0 ? o.minutesBefore : DEFAULT_MINUTES_BEFORE;
   const out: NotificationSample[] = [];
   const name = next?.label ?? 'Asr';
-  out.push({ kind: 'athan', title: name, body: `It's time for ${name}.`, when: 'now' });
+  out.push({ kind: 'athan', title: name, body: next?.arabic ?? '', when: 'now' });
   if (after) {
     // Tomorrow's, if today's has gone.
     const time = after.time.getTime() > o.now.getTime() ? after.time : new Date(after.time.getTime() + DAY_MS);
-    out.push({ kind: 'before', title: `${after.label} in ${mins} min`, body: `${after.label} is at ${o.clock(time)}.`, when: o.clock(new Date(time.getTime() - mins * 60_000)) });
+    out.push({ kind: 'before', title: `${after.label} in ${mins} min`, body: o.clock(time), when: o.clock(new Date(time.getTime() - mins * 60_000)) });
   }
   out.push({ kind: 'ayah', title: 'Ayah of the day', body: o.ayah, when: o.fajr ? o.clock(new Date(o.fajr.getTime() + 30 * 60_000)) : 'today' });
   if (o.fajr && o.maghrib) {
     const fajr = o.fajr.getTime() + DAY_MS;
     const third = new Date(fajr - (fajr - o.maghrib.getTime()) / 3);
-    out.push({ kind: 'tahajjud', title: 'Time for Tahajjud', body: 'The last third of the night has begun.', when: o.clock(third) });
+    out.push({ kind: 'tahajjud', title: 'Time for Tahajjud', body: `Fajr at ${o.clock(new Date(fajr))}`, when: o.clock(third) });
   }
   return out;
 }

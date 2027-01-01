@@ -1067,9 +1067,14 @@ function Reader({ display }: { display: Display }) {
                         <Text variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3}>
                           {pageTitle}
                         </Text>
-                        <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"], color: pagePalette.text, opacity: inkSecondary }}>
-                          Juz {juz}, page {page}
-                        </Text>
+                        <View style={{ flexDirection: "row", gap: t.spacing.sm }}>
+                          <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"], color: pagePalette.text, opacity: inkSecondary }}>
+                            Juz {juz}
+                          </Text>
+                          <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ fontVariant: ["tabular-nums"], color: pagePalette.text, opacity: inkSecondary }}>
+                            Page {page}
+                          </Text>
+                        </View>
                       </View>
                     </NativeMenu>
                     </GlassFade>
@@ -1339,12 +1344,12 @@ function followLabel(phase: FollowPhase, view: FollowView | null): string | null
     case "listening":
       return n ? toCheck : "Listening";
     case "denied":
-      return "Microphone is off. Tap for Settings";
+      return "Turn on the mic in Settings";
     case "error":
       // The microphone stopped on its own mid-recitation (and a restart didn't bring it back).
       if (phase.message === MIC_STOPPED) return MIC_STOPPED;
       // Failing before the listener was ever set up is almost always being offline.
-      return modelDownloaded() ? "Couldn't listen. Tap to try again" : "Connect to the internet once to set up listening.";
+      return modelDownloaded() ? "Couldn't listen. Tap to try again" : "Listening needs the internet once";
     default:
       return n ? toCheck : null;
   }

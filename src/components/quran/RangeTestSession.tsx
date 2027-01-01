@@ -99,7 +99,7 @@ const placeOf = (r: Round) => {
 const wordsInOf = (r: Round) => (a: number) => r.words.filter((w) => !w.end && w.surah === r.start.surah && w.ayah === a).length;
 /** A round's end in a word or two. */
 const resultLabel = (r: Result) =>
-  r.kind === 'clean' ? (r.peeks ? `Clean, ${r.peeks} peeked` : 'Clean') : r.kind === 'skipped' ? 'Skipped' : r.kind === 'wrong' ? (r.slips > 1 ? `${r.slips} slips` : 'A word said differently') : r.slips > 1 ? `${r.slips} slips` : 'A word missed';
+  r.kind === 'clean' ? (r.peeks ? `Clean, ${r.peeks} ${r.peeks === 1 ? 'peek' : 'peeks'}` : 'Clean') : r.kind === 'skipped' ? 'Skipped' : r.kind === 'wrong' ? (r.slips > 1 ? `${r.slips} slips` : '1 word wrong') : r.slips > 1 ? `${r.slips} slips` : '1 word missed';
 
 /**
  * The passage as the mushaf prints it: each word (and each ayah's end marker) as its glyph in its
@@ -713,7 +713,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     [rounds, voice, replayFade, closeReplay],
   );
 
-  // How it's going, in a word or two, and a line under it where there's something to do.
+  // How it's going, in a word or two (the buttons under it say what to do).
   const status = (() => {
     if (!rounds.length) return '';
     if (reveal && !showing) return 'Skipped';
@@ -737,15 +737,15 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   })();
   const note = (() => {
     if (!rounds.length || showing) return '';
-    if (reveal) return 'Tap skip again to move on.';
+    if (reveal) return '';
     if (counting != null || count != null) return '';
     switch (follow.phase.kind) {
       case 'listening':
-        return 'Recite on from memory.';
+        return '';
       case 'denied':
-        return 'Allow it in Settings, or skip to see the rest.';
+        return '';
       case 'error':
-        return 'Tap Try again, or skip to see the rest.';
+        return '';
       default:
         return '';
     }
@@ -906,7 +906,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
         title={
           // A long press shares the diagnostics log, from inside the test.
           <Pressable onLongPress={() => Share.share({ message: diagLog.text(`MyDeen range test log, ${new Date().toISOString()}`) }).catch(() => {})} delayLongPress={600} accessibilityRole="header">
-            <SheetTitle>{finished ? 'How it went' : rounds.length ? `Round ${Math.min(index + 1, rounds.length)} of ${rounds.length}` : 'Test'}</SheetTitle>
+            <SheetTitle>{finished ? 'Results' : rounds.length ? `Round ${Math.min(index + 1, rounds.length)} of ${rounds.length}` : 'Test'}</SheetTitle>
           </Pressable>
         }
         subtitle={
@@ -929,9 +929,10 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       {finished ? (
         // How it went: the rounds clean out of all of them, then each round in a row, where it slipped.
         <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: insets.bottom + t.spacing.xxl, gap: t.spacing.xl }}>
-          <Text variant="title3" header style={{ paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.lg }}>
-            {`${clean} of ${rounds.length} clean`}
-          </Text>
+          <View accessible accessibilityRole="header" accessibilityLabel={`${clean} of ${rounds.length} clean`} style={{ flexDirection: 'row', alignItems: 'baseline', gap: t.spacing.xs, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.lg }}>
+            <Text variant="title1" style={{ fontVariant: ['tabular-nums'] }}>{`${clean}/${rounds.length}`}</Text>
+            <Text variant="subhead" color="textSecondary">clean</Text>
+          </View>
           <ListGroup>
             {rounds.map((r, i) => {
               const res = results[i];
@@ -942,7 +943,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
                   icon={!res ? 'circle' : res.kind === 'clean' ? 'circle.fill' : res.kind === 'skipped' ? 'forward.end' : 'exclamationmark.circle'}
                   title={surahOf(r)}
                   subtitle={ayahsOf(r)}
-                  detail={res ? (res.at ? `${resultLabel(res)}, first in ayah ${res.at.ayah}` : resultLabel(res)) : undefined}
+                  detail={res ? (res.at ? `${resultLabel(res)}, ayah ${res.at.ayah}` : resultLabel(res)) : undefined}
                   accessory={
                     // The round in the sheikh's voice, as it should be recited, on a screen of its own.
                     r.words.length ? <Button label="Listen" icon="play.fill" variant="ghost" compact onPress={() => void listen(i)} accessibilityHint={`Plays ${placeOf(r)}`} /> : undefined
@@ -952,7 +953,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
             })}
           </ListGroup>
           <View style={{ gap: t.spacing.sm }}>
-            {weak.length ? <Button label="Test the weak ones again" fullWidth onPress={() => {
+            {weak.length ? <Button label="Retry missed rounds" fullWidth onPress={() => {
                   stopListen();
                   if (range) void plan(range, weak);
                 }} /> : null}
@@ -967,7 +968,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
                 <View style={{ alignItems: 'center', gap: t.spacing.lg, paddingHorizontal: t.spacing.xl }}>
                   <SymbolView name="wifi.slash" size={EMPTY_GLYPH_SIZE} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
                   <Text variant="body" color="textSecondary" style={{ textAlign: 'center' }}>
-                    This passage needs a connection the first time. Check you're online and try again.
+                    Needs the internet the first time
                   </Text>
                   <Button label="Try again" onPress={() => range && void plan(range)} />
                 </View>

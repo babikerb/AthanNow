@@ -292,7 +292,7 @@ test('the reciters\' columns keep a real gap between them', () => {
 test('a preview of every kind of notification, each at its real time', () => {
   const d = (h: number, m = 0) => new Date(Date.UTC(2026, 11, 31, h, m));
   const prayers = [
-    { label: 'Fajr', time: d(6, 25) },
+    { label: 'Fajr', time: d(6, 25), arabic: 'الفجر' },
     { label: 'Dhuhr', time: d(12, 8) },
     { label: 'Asr', time: d(13, 45) },
     { label: 'Maghrib', time: d(16, 4) },
@@ -303,13 +303,15 @@ test('a preview of every kind of notification, each at its real time', () => {
   assert.deepEqual(s.map((x) => x.kind), ['athan', 'before', 'ayah', 'tahajjud']);
   // After Isha the next is Fajr (the first of the day), and the reminder is for the one after it.
   assert.equal(s[0].title, 'Fajr');
-  assert.equal(s[0].body, "It's time for Fajr.");
+  assert.equal(s[0].body, 'الفجر');
   // Off, the reminder shows what turning it on gives: ten minutes.
   assert.equal(s[1].title, 'Dhuhr in 10 min');
+  assert.equal(s[1].body, '12:08');
   assert.equal(s[1].when, '11:58');
   assert.equal(s[2].when, '6:55');
   // The night from 16:04 to 06:25 the next day: its last third from 01:38.
   assert.equal(s[3].when, '1:38');
+  assert.equal(s[3].body, 'Fajr at 6:25');
 });
 
 test('reciters go by their full names, in two lines that fit a column', () => {

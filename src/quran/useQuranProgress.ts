@@ -149,7 +149,7 @@ export function useQuranProgress(): QuranProgress {
       {
         id: 'daily',
         title: "Today's pages",
-        body: `${pagesLabel(goal.pages)} to read, then tick off in your goal.`,
+        body: `${pagesLabel(goal.pages)} to read`,
         hour: goal.reminder.hour,
         minute: goal.reminder.minute,
         skipDay,
@@ -163,7 +163,7 @@ export function useQuranProgress(): QuranProgress {
       list.push({
         id: 'streak',
         title: "Today's pages",
-        body: 'Still time to read before the day ends.',
+        body: 'Still to read today',
         hour: Math.floor(at / 60),
         minute: at % 60,
         skipDay,

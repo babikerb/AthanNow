@@ -116,6 +116,36 @@ struct TitleBlock: View {
   }
 }
 
+// MARK: - A figure
+
+/// A value set large, with its unit or label beside it on the same baseline ("8,353" "mi to Mecca").
+/// `prominentUnit` sets the unit at the value's size, in the secondary colour ("Fajr" "5:45 AM").
+struct FigureLine: View {
+  let value: String
+  let unit: String?
+  let palette: OnboardingPalette
+  let compact: Bool
+  var prominentUnit = false
+
+  var body: some View {
+    let big = compact ? Theme.Size.title2 : Theme.Size.title1
+    HStack(alignment: .firstTextBaseline, spacing: Theme.Space.sm) {
+      Text(value)
+        .tokenFont(big, .title, display: true, digits: true)
+        .foregroundColor(palette.text)
+      if let unit, !unit.isEmpty {
+        Text(unit)
+          .tokenFont(prominentUnit ? big : (compact ? Theme.Size.subhead : Theme.Size.body), prominentUnit ? .title : .body, digits: true)
+          .foregroundColor(palette.secondary)
+      }
+    }
+    .lineLimit(1)
+    .minimumScaleFactor(0.7)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .accessibilityElement(children: .combine)
+  }
+}
+
 // MARK: - Buttons
 
 /// The system's glass on iOS 26 (tinted for the main action), before it a flat capsule: the accent
@@ -329,7 +359,7 @@ struct BannerPreview: View {
   private var icon: CGFloat { Theme.Space.xxxl + Theme.Space.xs }
 
   var body: some View {
-    let list = samples.isEmpty ? [OnboardingSample(title: "Asr", body: "It's time for Asr.", when: "now")] : samples
+    let list = samples.isEmpty ? [OnboardingSample(title: "Asr", body: "العصر", when: "now")] : samples
     let gap = Theme.Space.sm
     // A banner's height: its icon and padding, and a line of text more than the icon.
     let rowH = icon + Theme.Space.md * 2 + Theme.Space.lg

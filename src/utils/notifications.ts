@@ -219,7 +219,7 @@ async function rescheduleNotificationsImpl(coords: Coords, settings: Settings): 
       const fajr = listRows.find((x) => x.id === 'fajr')!.time;
       const fajrClock = formatClock(fajr, settings.use24Hour, coords.timezone);
       add(
-        { title: 'Time for Tahajjud', body: `The last third of the night has begun. Fajr is at ${fajrClock}.`, sound: 'default', interruptionLevel: 'timeSensitive' },
+        { title: 'Time for Tahajjud', body: `Fajr at ${fajrClock}`, sound: 'default', interruptionLevel: 'timeSensitive' },
         lastThirdStart(maghrib, fajr),
       );
     }
@@ -235,7 +235,7 @@ async function rescheduleNotificationsImpl(coords: Coords, settings: Settings): 
       const clock = formatClock(time, settings.use24Hour, coords.timezone);
       const label = prayerLabel(key, time, coords.timezone);
       if (key !== 'sunrise') {
-        if (mins > 0) add({ title: `${label} in ${mins} min`, body: `At ${clock}.`, interruptionLevel: 'timeSensitive' }, reminderAt);
+        if (mins > 0) add({ title: `${label} in ${mins} min`, body: clock, interruptionLevel: 'timeSensitive' }, reminderAt);
         add(
           {
             // The name, and under it the name in Arabic: the time is the moment it arrives.
@@ -249,8 +249,8 @@ async function rescheduleNotificationsImpl(coords: Coords, settings: Settings): 
         );
       } else {
         // Sunrise (the end of Fajr's time): the default tone, not the adhan.
-        if (mins > 0) add({ title: `Sunrise in ${mins} min`, body: `Fajr time ends at ${clock}.`, sound: 'default', interruptionLevel: 'timeSensitive' }, reminderAt);
-        add({ title: `Sunrise at ${clock}`, body: 'Fajr time has ended.', sound: 'default', interruptionLevel: 'timeSensitive' }, time, true);
+        if (mins > 0) add({ title: `Sunrise in ${mins} min`, body: `Fajr ends at ${clock}`, sound: 'default', interruptionLevel: 'timeSensitive' }, reminderAt);
+        add({ title: `Sunrise at ${clock}`, body: 'Fajr has ended', sound: 'default', interruptionLevel: 'timeSensitive' }, time, true);
       }
     }
   }
@@ -269,7 +269,7 @@ async function rescheduleNotificationsImpl(coords: Coords, settings: Settings): 
     const lastAthan = athans[athans.length - 1].date;
     await Notifications.scheduleNotificationAsync({
       // It comes just after the last athan booked, so there are none after it until the app is opened.
-      content: { title: 'Your athans are paused', body: 'Open MyDeen to keep them coming.', sound: 'default' },
+      content: { title: 'Athans paused', body: 'Open MyDeen to resume', sound: 'default' },
       trigger: dateTrigger(new Date(lastAthan.getTime() + 10 * 60_000)),
     });
   }

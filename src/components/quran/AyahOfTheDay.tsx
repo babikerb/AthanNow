@@ -107,18 +107,18 @@ const ORDER = (() => {
  * Friday: what the day is about, in the Quran's words.
  */
 const OCCASIONS: { month: number; day: number | ((d: number) => boolean); at: [number, number]; label: string }[] = [
-  { month: 1, day: 1, at: [59, 18], label: 'For the new year' },
-  { month: 1, day: 10, at: [26, 62], label: 'For Ashura' },
-  { month: 3, day: 12, at: [33, 21], label: 'On the Prophet' },
-  { month: 7, day: 27, at: [17, 1], label: 'For the Night Journey' },
-  { month: 9, day: 1, at: [2, 183], label: 'For Ramadan' },
-  { month: 9, day: 2, at: [2, 185], label: 'For Ramadan' },
-  { month: 9, day: (d) => d >= 21 && d % 2 === 1, at: [97, 1], label: 'For the last ten nights' },
-  { month: 10, day: 1, at: [2, 185], label: 'For Eid al-Fitr' },
-  { month: 12, day: 1, at: [89, 1], label: 'For the ten days' },
-  { month: 12, day: 8, at: [22, 27], label: 'For the Hajj' },
-  { month: 12, day: 9, at: [2, 198], label: 'For the Day of Arafah' },
-  { month: 12, day: 10, at: [22, 37], label: 'For Eid al-Adha' },
+  { month: 1, day: 1, at: [59, 18], label: 'Hijri new year' },
+  { month: 1, day: 10, at: [26, 62], label: 'Ashura' },
+  { month: 3, day: 12, at: [33, 21], label: 'The Prophet' },
+  { month: 7, day: 27, at: [17, 1], label: 'The Night Journey' },
+  { month: 9, day: 1, at: [2, 183], label: 'Ramadan' },
+  { month: 9, day: 2, at: [2, 185], label: 'Ramadan' },
+  { month: 9, day: (d) => d >= 21 && d % 2 === 1, at: [97, 1], label: 'The last ten nights' },
+  { month: 10, day: 1, at: [2, 185], label: 'Eid al-Fitr' },
+  { month: 12, day: 1, at: [89, 1], label: 'The ten days' },
+  { month: 12, day: 8, at: [22, 27], label: 'Hajj' },
+  { month: 12, day: 9, at: [2, 198], label: 'Day of Arafah' },
+  { month: 12, day: 10, at: [22, 37], label: 'Eid al-Adha' },
 ];
 /**
  * Fridays take turns through readings that fit the day, a different one each week: the call to the
@@ -224,8 +224,7 @@ ${arabic}
 
 “${translation}”
 
-Shared from MyDeen
-Get it for free on the App Store`;
+Shared from MyDeen on the App Store`;
   /** The reading as text on the clipboard; false where this build can't. */
   const copy = () => copyText(message);
   /** The image card, of the whole passage when it's a few ayahs; text where this build can't draw it. */
@@ -265,7 +264,7 @@ export function AyahOfTheDaySheet({ visible, onClose, dark }: { visible: boolean
   }, [visible]);
   return (
     // Opens as tall as the day's ayah needs: its Arabic, meaning and buttons, all in view.
-    <Sheet size="fit" visible={visible} onClose={onClose} onClosed={onClosed} title="Ayah of the day" subtitle={a.occasion ? `${a.title} ${a.ref}, ${a.occasion.toLowerCase()}` : `${a.title} ${a.ref}`}>
+    <Sheet size="fit" visible={visible} onClose={onClose} onClosed={onClosed} title={a.occasion ?? 'Ayah of the day'} subtitle={`${a.title} ${a.ref}`}>
       <View style={{ paddingHorizontal: t.spacing.xl, paddingTop: t.spacing.xs, paddingBottom: t.spacing.xxl, gap: t.spacing.lg }}>
         <RNText style={{ ...arabicStyle('ayahLarge'), color: t.c.text, textAlign: 'right', writingDirection: 'rtl' }}>{a.arabic}</RNText>
         <Text variant="body" color="textSecondary">

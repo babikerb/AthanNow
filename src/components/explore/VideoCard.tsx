@@ -165,7 +165,7 @@ function Clip({ card, active, bottom, muted, onProgress, onReplay }: CardProps<V
               </Text>
             ) : null}
             <Text variant="caption" color="textTertiary">
-              {part ? `Part of a ${Math.round(duration / 60)} minute talk, IslamHouse.com` : 'IslamHouse.com'}
+              {part ? `${Math.round(duration / 60)} min talk, IslamHouse.com` : 'IslamHouse.com'}
             </Text>
             {part ? (
               <View style={{ alignItems: 'flex-start', paddingTop: t.spacing.xs }}>

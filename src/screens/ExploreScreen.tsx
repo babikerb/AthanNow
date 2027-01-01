@@ -376,7 +376,7 @@ function SavedGrid({ onOpen }: { onOpen: (cards: Card[], start: number) => void 
   const gap = space.xxs;
   const tile = Math.floor((width - 2 * SHEET_GUTTER - (COLUMNS - 1) * gap) / COLUMNS);
   if (!saved.length)
-    return <EmptyState glyph="bookmark.fill" title="Nothing saved yet" line="Tap Save on a talk, a recitation or a hadith to keep it here." style={{ paddingTop: t.spacing.huge }} />;
+    return <EmptyState glyph="bookmark.fill" title="Nothing saved yet" line="Tap the bookmark on any card" style={{ paddingTop: t.spacing.huge }} />;
   return (
     <>
     <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingBottom: insets.bottom + t.spacing.huge, flexDirection: 'row', flexWrap: 'wrap', gap }}>

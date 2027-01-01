@@ -13,9 +13,8 @@ struct ReciterStep: View {
     let s = model.state
     let reciters = s.reciters ?? []
     let chosen = s.reciter ?? reciters.first?.id ?? ""
-    let hearing = reciters.first { $0.id == s.hearing }
-    let line = (s.fatihahOff ?? false) ? "Previews aren't available right now." : (hearing.map { "\($0.label), reciting Al-Fatihah." } ?? "Tap one to hear Al-Fatihah.")
-    StepScaffold(title: "Whose recitation?", line: line, palette: palette, compact: compact) { room in
+    let line: String? = (s.fatihahOff ?? false) ? "Previews unavailable" : nil
+    StepScaffold(title: "Choose a reciter", line: line, palette: palette, compact: compact) { room in
       let rows = ReciterStep.rowSizes(count: reciters.count, cols: 3)
       let gap = Theme.Space.md
       let name = min(nameSize, Theme.Size.subhead)

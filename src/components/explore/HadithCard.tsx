@@ -106,7 +106,7 @@ export function HadithCard({ card, active, near, height, top, bottom, saved, onS
               </View>
             ))}
             <Text variant="footnote" color="textTertiary">
-              From HadeethEnc.com
+              HadeethEnc.com
             </Text>
           </ScrollView>
         </Sheet>
