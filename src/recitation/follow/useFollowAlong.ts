@@ -680,8 +680,9 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
   );
 
   /** For a card that draws the words itself (a range test): the words, how far they show, each one's
-   *  status, and those peeked at. */
-  const card = useMemo(() => (words && progress && status ? { words, shown, status, peeked } : null), [words, progress, status, shown, peeked]);
+   *  status (settled, as marked), each one's status as last heard (`heard`: a word jumped is missed
+   *  there at once, before it settles), and those peeked at. */
+  const card = useMemo(() => (words && progress && status ? { words, shown, status, heard: progress.status, peeked } : null), [words, progress, status, shown, peeked]);
 
   return { phase, view, begin, stop, settled, clear, peek, debug, card };
 }

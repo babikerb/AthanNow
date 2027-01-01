@@ -67,7 +67,7 @@ test('the table fits 320 to 430 points wide, times at one shared size the header
       let last = 0;
       for (const width of [320, 375, 393, 430]) {
         const gutter = width <= 375 ? 16 : 20;
-        // Body times and date numbers, caption headers, caption2 weekday and Hijri day.
+        // Body times and date numbers, caption headers, caption2 weekday and Hijri date.
         const base = { value: 17 * scale, head: 12 * scale, small: 11 * scale, smallTracking: 0.2 * scale };
         const g = layoutMonthTable(width, gutter, base, content);
         const at = `${name}, ${width} at ${scale}x`;
@@ -79,9 +79,8 @@ test('the table fits 320 to 430 points wide, times at one shared size the header
         assert.equal(g.small, base.small * g.fit, at);
         // The prayers' full names, always.
         assert.deepEqual(g.labels, TABLE_PRAYERS.map((p) => p.label), at);
-        // No Hijri column: the date column and the six times fill the row exactly, and never spill past it.
-        assert.ok(!('hijri' in g), at);
-        const total = g.date + g.columns.reduce((a, b) => a + b, 0);
+        // The date, weekday and Hijri columns and the six times fill the line exactly, and never spill past it.
+        const total = g.date + g.weekday + g.hijri + g.columns.reduce((a, b) => a + b, 0);
         assert.ok(Math.abs(total - (width - 2 * gutter)) < 0.01, `${at}: ${total}`);
         // Each time column holds its widest time and its header, at their shared sizes.
         assert.equal(g.columns.length, TABLE_PRAYERS.length);
@@ -89,19 +88,21 @@ test('the table fits 320 to 430 points wide, times at one shared size the header
           assert.ok(g.columns[i] >= estimateTextWidth(content.times?.[i] ?? '00:00', g.value), `${at} ${p.id} time`);
           assert.ok(g.columns[i] >= estimateTextWidth(g.labels[i], g.head), `${at} ${g.labels[i]}`);
         });
-        // The date column holds the widest weekday, the gap, then "28", over the month's widest Hijri line.
-        for (const d of WEEKDAY_SHORT) assert.ok(g.date >= estimateTextWidth(d, g.small, false, g.smallTracking) + estimateTextWidth('28', g.value, true), `${at} ${d}`);
-        const hijri = g.hijriFull ? (content.hijriLines ?? anyLines.hijriLines) : (content.hijriShortLines ?? anyLines.hijriShortLines);
-        for (const l of hijri) assert.ok(g.date >= estimateTextWidth(l, g.small, true, g.smallTracking), `${at} ${l}`);
-        assert.ok(g.date >= estimateTextWidth('Date', g.head), at);
+        // The date column holds "28", the weekday's every weekday, the Hijri column the month's widest, always short.
+        assert.equal(g.hijriFull, false, at);
+        assert.ok(g.date >= estimateTextWidth('28', g.value, true), at);
+        for (const d of WEEKDAY_SHORT) assert.ok(g.weekday >= estimateTextWidth(d, g.small, false, g.smallTracking), `${at} ${d}`);
+        const hijri = content.hijriShortLines ?? anyLines.hijriShortLines;
+        for (const l of hijri) assert.ok(g.hijri >= estimateTextWidth(l, g.small, false, g.smallTracking), `${at} ${l}`);
+        assert.ok(g.hijri >= estimateTextWidth('Hijri', g.head), at);
         // Wider screens never set the table smaller.
         assert.ok(g.value >= last - 1e-9, at);
         last = g.value;
       }
     }
   }
-  // The targets, at the default text size in a typical month: the times well over the old 14.5 points
-  // at 375 (no Hijri column now), the full 17 at 393, full names.
+  // The targets, at the default text size in a typical month: the times at least 16.5 points at 375 with
+  // the date, weekday and Hijri columns beside them, the full 17 at 393, full names.
   const typical = { value: 17, head: 12, small: 11, smallTracking: 0.2 };
   const at393 = layoutMonthTable(393, 20, typical, months[0].content);
   const at375 = layoutMonthTable(375, 16, typical, months[0].content);

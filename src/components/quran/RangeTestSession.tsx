@@ -19,28 +19,25 @@ import {
   HINT,
   INITIAL,
   isFinished,
-  rangeKey,
   reachedOf,
   resultLabel,
   scoreRound,
   SELF_CLEAN,
   SELF_SLIPPED,
-  streakOf,
   testStep,
   type Heard,
   type Result,
 } from '../../quran/rangeTest';
-import { loadBook, recordTest } from '../../quran/testBook';
 import { diag, diagLog } from '../../recitation/diagLog';
 import { loadHistory } from '../../recitation/follow/history';
 import { noteGoodMoment } from '../../utils/review';
 import { MIC_STOPPED } from '../../recitation/follow/followEvents';
+import { downloadAmount, modelDownloaded, modelReady } from '../../recitation/follow/model';
 import { canFollow, useFollowAlong } from '../../recitation/follow/useFollowAlong';
 import { surahWords } from '../../recitation/follow/words';
 import { holdRecitation } from '../../recitation/RecitationProvider';
 import { ensureFont, fetchMushafPage, glyph } from '../../utils/mushaf';
 import { arabicStyle, radius, space, type as typeScale } from '../../theme/theme';
-import { GoalRings } from './GoalRings';
 import { SheetHeader, SheetTitle } from '../Sheet';
 
 
@@ -132,6 +129,9 @@ async function mushafWords(start: AyahRef, end: AyahRef): Promise<CardWord[]> {
  * back by the margin so the words keep their spacing.
  */
 const GLYPH_BLEED = 0.25;
+/** And above and below: the marks over and under the letters (a shaddah with its fathah, a madd) reach
+ *  past the line's box too. Room a fraction of the size each way, given back by the margin. */
+const GLYPH_BLEED_V = 0.4;
 /** Where a hidden word's line runs: just under where its letters sit, as a part of the text's size. */
 const RULE_AT = 0.45;
 
@@ -158,7 +158,7 @@ function PassageLines({ list, isShown, next, size, colorOf }: { list: CardWord[]
                 <View key={k} accessibilityElementsHidden={!shown} style={{ paddingHorizontal: t.spacing.xs }}>
                   {shown ? null : <View style={{ position: 'absolute', left: t.spacing.xs, right: t.spacing.xs, bottom: size * RULE_AT, height: space.xxs, borderRadius: radius.pill, backgroundColor: k === next ? t.c.textTertiary : t.c.surface3 }} />}
                   <FadeIn when={shown}>
-                    <RNText allowFontScaling={false} style={{ fontFamily: w.font, fontSize: size, lineHeight: size * 1.9, paddingHorizontal: size * GLYPH_BLEED, marginHorizontal: -size * GLYPH_BLEED, color: shown ? colorOf(k) : 'transparent' }}>
+                    <RNText allowFontScaling={false} style={{ fontFamily: w.font, fontSize: size, lineHeight: size * 2, paddingHorizontal: size * GLYPH_BLEED, marginHorizontal: -size * GLYPH_BLEED, paddingVertical: size * GLYPH_BLEED_V, marginVertical: -size * GLYPH_BLEED_V, color: shown ? colorOf(k) : 'transparent' }}>
                       {w.glyph}
                     </RNText>
                   </FadeIn>
@@ -175,15 +175,16 @@ function PassageLines({ list, isShown, next, size, colorOf }: { list: CardWord[]
 /**
  * A test on a range, a round at a time, as flashcards: a passage from somewhere in the range opens
  * with its first words, the rest hidden, and the student recites on from memory while the microphone
- * listens, a line under the page filling as it hears them. Reveal shows the whole passage, the slips
- * marked, and how the round went; Next goes on. Skip moves on at once. Nothing heard (no microphone,
- * or it heard nothing): the student marks the round themselves. The results are kept for the range.
+ * listens, each word written in over its line as it's heard. Reveal shows the whole passage, the
+ * mistakes marked, and how the round went; Next goes on. Skip moves on at once. Nothing heard (no
+ * microphone, or it heard nothing): the student marks the round themselves. The results are this
+ * session's alone: go again, redo the mistakes, or change the range.
  *
  * Every tap is a plain state change (testStep in quran/rangeTest), with nothing that waits, locks or
  * moves on by itself: no count, no timers, no watchdog. What happens is written to the diagnostics
  * log (a long press on the title shares it).
  */
-function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onClose: () => void }) {
+function RangeTestSessionBody({ range, onClose, onChangeRange }: { range: TestRange | null; onClose: () => void; onChangeRange: () => void }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const follow = useFollowAlong();
@@ -198,10 +199,6 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   const [attempt, setAttempt] = useState(0);
   // Bumped by each plan (and on close), so a plan still loading pages drops what it gets.
   const planRun = useRef(0);
-  // Whether this run is the whole range (kept as its score) or the missed rounds again (not kept).
-  const fullRun = useRef(true);
-  // Once the rounds are over: the best score before this one, and the days tested in a row.
-  const [summary, setSummary] = useState<{ id: number; before: { clean: number; total: number; bestClean: number; bestTotal: number } | null; streak: number } | null>(null);
   const finished = isFinished(test);
   const round = finished ? undefined : rounds[test.round];
   const roundKey = `${test.id}:${test.round}`;
@@ -215,15 +212,18 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     return () => holdRecitation(false);
   }, [on]);
 
-  // A new test: its rounds, from the range and where the reciter has slipped before.
-  const plan = useCallback(async (r: TestRange, only?: AyahRef[]) => {
+  // A new test: its rounds, from the range and where the reciter has slipped before. `avoid`: the
+  // rounds just done (Go again), whose starts are used only where the range has no others.
+  const plan = useCallback(async (r: TestRange, avoid: Round[] = []) => {
     const id = ++planRun.current;
     setStuck(false);
     const history = await capped(loadHistory(), HISTORY_MS, []);
-    const want = only ? only.length : Math.max(1, roundsFor(r));
+    const want = Math.max(1, roundsFor(r));
     // One start from each stretch of the range first; more after them, only to stand in for a start
     // that can't be used (it would overlap another round, or give too little to recite).
-    const starts = only ?? [...pickRounds(r, want, history), ...pickRounds(r, want * 2, history)];
+    const picked = [...pickRounds(r, want, history), ...pickRounds(r, want * 2, history)];
+    const before = (a: AyahRef) => avoid.some((x) => a.surah === x.start.surah && a.ayah >= x.start.ayah && a.ayah <= x.end.ayah);
+    const starts = [...picked.filter((a) => !before(a)), ...picked.filter(before)];
     const within = (a: AyahRef, x: Round) => a.surah === x.start.surah && a.ayah >= x.start.ayah && a.ayah <= x.end.ayah;
     const overlaps = (x: Round) => out.some((o) => within(x.start, o) || within(x.end, o) || within(o.start, x));
     const out: Round[] = [];
@@ -307,7 +307,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       const given = givenCount(len(start.ayah));
       const thin = total < ROUND_MIN && total - Math.min(given, len(start.ayah)) < HINT * 2;
       const candidate: Round = { start, end, given, words: [] };
-      if (!only && (overlaps(candidate) || !clear || thin)) {
+      if (overlaps(candidate) || !clear || thin) {
         spare.push(candidate);
         continue;
       }
@@ -323,7 +323,6 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     diag(`test: ${out.length} rounds planned`);
     if (!out.length) return setStuck(true);
     // The test starts now, its first round's page coming; the rest follow in the background, in order.
-    fullRun.current = !only;
     setRounds(out);
     dispatch({ type: 'start', total: out.length });
     for (let k = 0; k < out.length; k++) {
@@ -332,6 +331,19 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       if (!got.length) diag(`round ${k + 1}: page not had`);
       setRounds((rs) => (rs[k] && rs[k].start === out[k].start ? rs.map((x, j) => (j === k ? { ...x, words: got, missing: !got.length } : x)) : rs));
     }
+  }, []);
+
+  // The rounds with mistakes again, as they were, in a new order: nothing to plan or fetch.
+  const redo = useCallback((again: Round[]) => {
+    planRun.current++;
+    setStuck(false);
+    const list = again.slice();
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    setRounds(list);
+    dispatch({ type: 'start', total: list.length });
   }, []);
 
   useEffect(() => {
@@ -344,7 +356,6 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       void followNow.current.stop();
       setRounds([]);
       setStuck(false);
-      setSummary(null);
     };
   }, [range]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -405,6 +416,14 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   }, [card, round]);
 
   const list = round?.words ?? [];
+  // The words written in this round so far: once written, a word stays (a later hearing that takes the
+  // follower back a word never blanks it again).
+  const written = useRef<Set<number>>(new Set());
+  const writtenFor = useRef('');
+  if (writtenFor.current !== roundKey) {
+    writtenFor.current = roundKey;
+    written.current = new Set();
+  }
   const given = useMemo(() => (round ? givenWords(round.words, round.start, round.given) : []), [round]);
   // How the round went: the words after the opening, in order, each as heard.
   const scored = useMemo(() => {
@@ -416,6 +435,16 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     });
     const { result, marked } = scoreRound(words);
     const slip = new Set(words.filter((_, j) => marked[j]).map((w) => w.k));
+    // Written in as they're heard: each word up to the one reached, heard said (right, or near enough).
+    // A word missed or said differently stays a line until the reveal, marked then; one jumped by a
+    // hearing running ahead is missed as heard, so it never shows before it's said.
+    if (card) {
+      for (const w of words) {
+        if (w.index == null || w.index > card.shown) continue;
+        const h = card.heard[w.index];
+        if (h === 'ok' || h === 'unsure') written.current.add(w.k);
+      }
+    }
     // How far it has got: the words before the one the reciter has reached.
     const reached = card ? reachedOf(words, card.shown - 1) : 0;
     // The word to say next, its line a little stronger.
@@ -423,27 +452,13 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     return { result, slip, reached, next, total: words.length };
   }, [list, given, indexOf, card]);
 
-  // The rounds over: the microphone off, and the score kept for the range (the missed rounds again
-  // aren't its score), with the best before it and the days tested in a row.
+  // The rounds over: the microphone off. Only this session counts: nothing is kept to compare.
   useEffect(() => {
     if (!finished || !range) return;
     diag('test: results');
     void followNow.current.stop(true);
-    const id = test.id;
-    const clean = test.results.filter((r) => r.kind === 'clean').length;
-    const whole = fullRun.current;
-    const run = planRun.current;
-    void (async () => {
-      try {
-        const book = await loadBook();
-        const before = book.ranges[rangeKey(range)] ?? null;
-        const now = whole ? await recordTest(range, clean, test.total) : book;
-        if (planRun.current === run) setSummary({ id, before: whole ? before : null, streak: streakOf(now.days, Date.now()) });
-      } catch {
-        if (planRun.current === run) setSummary({ id, before: null, streak: 0 });
-      }
-    })();
     // A test gone well (at least half its rounds clean) is a good moment to ask for a rating.
+    const clean = test.results.filter((r) => r.kind === 'clean').length;
     if (clean * 2 >= test.total) noteGoodMoment().catch(() => {});
   }, [finished]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -473,25 +488,48 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     void followNow.current.stop();
     onClose();
   };
-  const retry = (weak: AyahRef[]) => {
-    diag(`test: retry ${weak.length}`);
-    setSummary(null);
-    void plan(range!, weak);
+  const retry = (weak: Round[]) => {
+    diag(`test: redo ${weak.length}`);
+    redo(weak);
   };
+  // Tried again after a page couldn't be had: the same range, planned afresh.
   const again = () => {
     diag('test: plan again');
     void plan(range!);
   };
+  // The same range, new rounds: away from the ones just done where the range has room.
+  const goAgain = () => {
+    diag('test: go again');
+    void plan(range!, rounds);
+  };
+  const changeRange = () => {
+    diag('test: change range');
+    planRun.current++;
+    void followNow.current.stop();
+    onChangeRange();
+  };
+
+  const revealed = test.phase === 'revealed';
+  // The first time, the model that listens is downloaded and loaded: the round waits for it, the page
+  // saying so, its passage not shown (it would be read before the microphone could hear it).
+  const starting = follow.phase.kind === 'off' || follow.phase.kind === 'downloading' || follow.phase.kind === 'preparing';
+  const waiting = !!range && !finished && !revealed && canFollow && !modelReady() && starting;
+  const modelWait = waiting
+    ? follow.phase.kind === 'downloading' || (follow.phase.kind === 'off' && !modelDownloaded())
+      ? { title: 'Downloading the recitation model', amount: downloadAmount(follow.phase.kind === 'downloading' ? follow.phase.progress : 0) }
+      : { title: 'Loading', amount: '' }
+    : null;
+  const hearing = follow.phase.kind === 'listening';
 
   // How it's going, in a word or two.
   const status = (() => {
-    if (!round || !round.words.length || test.phase === 'revealed') return '';
+    if (waiting || !round || !round.words.length || revealed) return '';
     if (!canFollow) return 'Mic not available';
     switch (follow.phase.kind) {
       case 'off':
       case 'downloading':
       case 'preparing':
-        return 'Getting ready';
+        return 'Loading';
       case 'listening':
         return 'Listening';
       case 'done':
@@ -499,16 +537,17 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       case 'denied':
         return 'Microphone is off';
       case 'error':
-        return follow.phase.message === MIC_STOPPED ? 'Mic stopped' : "Couldn't hear you";
+        if (follow.phase.message === MIC_STOPPED) return 'Mic stopped';
+        return modelDownloaded() ? "Couldn't hear you" : 'Needs the internet once';
       default:
         return '';
     }
   })();
-  const revealed = test.phase === 'revealed';
   const verdict = revealed ? (scored.result.kind === 'skipped' ? 'Nothing heard' : resultLabel(scored.result)) : '';
+  const waitTitle = modelWait?.title ?? '';
   useEffect(() => {
-    if (range && (verdict || status)) AccessibilityInfo.announceForAccessibility(verdict || status);
-  }, [range, status, verdict]);
+    if (range && (verdict || status || waitTitle)) AccessibilityInfo.announceForAccessibility(verdict || status || waitTitle);
+  }, [range, status, verdict, waitTitle]);
 
   // A long passage is set smaller until it fits the page, never scrolled part out of sight.
   const [fit, setFit] = useState(1);
@@ -525,23 +564,21 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   }, [range]); // eslint-disable-line react-hooks/exhaustive-deps
   const enter = useRef(new Animated.Value(1)).current;
   useEffect(() => {
-    if (!hasWords) return;
+    if (!hasWords || waiting) return;
     enter.setValue(t.reduceMotion ? 1 : 0);
     Animated.timing(enter, { toValue: 1, duration: t.reduceMotion ? 0 : 260, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
-  }, [roundKey, hasWords]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [roundKey, hasWords, waiting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!range) return null;
   const can = actionsOf(test);
   const last = test.round + 1 >= test.total;
-  const weak = rounds.filter((_, i) => test.results[i] && test.results[i].kind !== 'clean').map((r) => r.start);
+  const weak = rounds.filter((_, i) => test.results[i] && test.results[i].kind !== 'clean');
   const clean = test.results.filter((r) => r.kind === 'clean').length;
   const nothingHeard = revealed && scored.result.kind === 'skipped';
-  // The opening and every ayah's end marker show while reciting, the words to say a line each;
-  // revealed, every word.
-  const isShown = list.map((w, k) => revealed || w.end || !!given[k]);
+  // The opening and every ayah's end marker show while reciting, each word written in as it's heard,
+  // the words still to say a line each; revealed, every word.
+  const isShown = list.map((w, k) => revealed || w.end || !!given[k] || written.current.has(k));
   const micTrouble = !revealed && canFollow && (follow.phase.kind === 'denied' || follow.phase.kind === 'error');
-  const sum = summary && summary.id === test.id ? summary : null;
-  const best = sum?.before && (sum.before.bestTotal ? sum.before.bestClean / sum.before.bestTotal : 0) >= clean / Math.max(1, test.total) ? `${sum.before.bestClean}/${sum.before.bestTotal}` : `${clean}/${test.total}`;
 
   return (
     // A screen of its own over the tab, as the reader is: its header at the top, the page filling the rest.
@@ -576,64 +613,44 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
           <ErrorState glyph="wifi.slash" title="Couldn't get the pages" line="Needs the internet the first time" onRetry={again} />
         </View>
       ) : finished ? (
-        // How it went: the rounds clean out of all of them, the best and the streak, then the rounds to
-        // look at again, where each slipped, and the clean ones.
-        <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.lg, paddingBottom: insets.bottom + t.spacing.xxl }}>
-          <View accessible accessibilityRole="header" accessibilityLabel={`${clean} of ${test.total} clean`} style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.xl, paddingHorizontal: t.spacing.lg }}>
-            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-              <GoalRings progress={[test.total ? clean / test.total : 0]} size={space.giant + space.xl} dark={t.scheme === 'dark'} stroke={space.sm + space.xxs} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text variant="display" style={{ fontVariant: ['tabular-nums'] }}>{`${clean}/${test.total}`}</Text>
+        // How this session went, and only this one: the rounds clean out of all of them, the rounds
+        // with mistakes (where each went wrong), the clean ones. Then again, the mistakes again, or
+        // another range.
+        <View style={{ flex: 1 }}>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.xl, paddingBottom: t.spacing.xl }}>
+            <View accessible accessibilityRole="header" accessibilityLabel={`${clean} of ${test.total} clean`} style={{ paddingHorizontal: t.spacing.lg }}>
+              <Text variant="hero" style={{ fontVariant: ['tabular-nums'] }}>{`${clean}/${test.total}`}</Text>
               <Text variant="subhead" color="textSecondary">
                 Clean
               </Text>
             </View>
+            {weak.length ? (
+              <>
+                <SectionHeader title="Mistakes" />
+                <ListGroup>
+                  {rounds.map((r, i) => {
+                    const res: Result | undefined = test.results[i];
+                    if (!res || res.kind === 'clean') return null;
+                    return <ListRow key={i} title={surahOf(r)} subtitle={ayahsOf(r)} detail={res.at ? `Mistake at ayah ${res.at.ayah}` : undefined} value={resultLabel(res)} />;
+                  })}
+                </ListGroup>
+              </>
+            ) : null}
+            {clean ? (
+              <>
+                <SectionHeader title="Clean" />
+                <ListGroup>
+                  {rounds.map((r, i) => (test.results[i]?.kind === 'clean' ? <ListRow key={i} title={surahOf(r)} subtitle={ayahsOf(r)} /> : null))}
+                </ListGroup>
+              </>
+            ) : null}
+          </ScrollView>
+          <View style={{ gap: t.spacing.sm, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: insets.bottom + t.spacing.md }}>
+            <Button label="Go again" solid fullWidth onPress={goAgain} accessibilityHint="Same range, new rounds" />
+            {weak.length ? <Button label="Redo mistakes" variant="secondary" solid fullWidth onPress={() => retry(weak)} accessibilityHint={weak.length === 1 ? 'The round with mistakes again' : `The ${weak.length} rounds with mistakes again, shuffled`} /> : null}
+            <Button label="Change range" variant="ghost" fullWidth onPress={changeRange} />
           </View>
-          {sum ? (
-            <>
-              <SectionHeader title="This range" />
-              <ListGroup>
-                {sum.before ? <ListRow title="Last time" value={`${sum.before.clean}/${sum.before.total}`} /> : null}
-                {fullRun.current ? <ListRow title="Best" value={best} /> : null}
-                <ListRow title="Streak" value={sum.streak === 1 ? '1 day' : `${sum.streak} days`} />
-              </ListGroup>
-            </>
-          ) : null}
-          {weak.length ? (
-            <>
-              <SectionHeader title="To review" />
-              <ListGroup>
-                {rounds.map((r, i) => {
-                  const res: Result | undefined = test.results[i];
-                  if (!res || res.kind === 'clean') return null;
-                  return (
-                    <ListRow
-                      key={i}
-                      icon={res.kind === 'skipped' ? 'forward.end' : 'exclamationmark.circle'}
-                      title={surahOf(r)}
-                      subtitle={ayahsOf(r)}
-                      detail={res.at ? `Slipped at ayah ${res.at.ayah}` : undefined}
-                      value={resultLabel(res)}
-                    />
-                  );
-                })}
-              </ListGroup>
-            </>
-          ) : null}
-          {clean ? (
-            <>
-              <SectionHeader title="Clean" />
-              <ListGroup>
-                {rounds.map((r, i) => (test.results[i]?.kind === 'clean' ? <ListRow key={i} title={surahOf(r)} subtitle={ayahsOf(r)} /> : null))}
-              </ListGroup>
-            </>
-          ) : null}
-          <View style={{ gap: t.spacing.sm, paddingTop: t.spacing.xxl }}>
-            {weak.length ? <Button label={weak.length === 1 ? 'Try the missed round again' : `Try ${weak.length} missed rounds again`} solid fullWidth onPress={() => retry(weak)} /> : null}
-            <Button label="Done" variant="secondary" solid fullWidth onPress={leave} />
-          </View>
-        </ScrollView>
+        </View>
       ) : (
         <View style={{ flex: 1, paddingHorizontal: t.spacing.lg, paddingBottom: insets.bottom + t.spacing.md }}>
           <ScrollView
@@ -649,9 +666,21 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
           >
             {round?.missing ? (
               <ErrorState glyph="wifi.slash" title="Couldn't get this page" line="Needs the internet the first time" onRetry={again} />
+            ) : modelWait ? (
+              // The model the first time: front and centre, nothing of the passage yet.
+              <View accessible accessibilityLabel={modelWait.amount ? `${modelWait.title}, ${modelWait.amount}` : modelWait.title} style={{ alignItems: 'center', gap: t.spacing.xs, paddingHorizontal: t.spacing.xl }}>
+                <Text variant="title3" style={{ textAlign: 'center' }}>
+                  {modelWait.title}
+                </Text>
+                {modelWait.amount ? (
+                  <Text variant="subhead" color="textSecondary" style={{ fontVariant: ['tabular-nums'] }}>
+                    {modelWait.amount}
+                  </Text>
+                ) : null}
+              </View>
             ) : round && round.words.length ? (
               <Animated.View style={{ opacity: enter }}>
-                <PassageLines key={roundKey} list={list} isShown={isShown} next={revealed ? -1 : scored.next} size={size} colorOf={(k) => (revealed && scored.slip.has(k) ? t.c.danger : t.c.text)} />
+                <PassageLines key={roundKey} list={list} isShown={isShown} next={revealed || !hearing ? -1 : scored.next} size={size} colorOf={(k) => (revealed && scored.slip.has(k) ? t.c.danger : t.c.text)} />
               </Animated.View>
             ) : (
               <SkeletonGroup label="Getting the page ready">
@@ -671,17 +700,17 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
                     </Text>
                   </View>
                   {!nothingHeard && scored.result.at ? (
-                    <Text variant="footnote" color="textSecondary">{`Slipped at ayah ${scored.result.at.ayah}`}</Text>
+                    <Text variant="footnote" color="textSecondary">{`Mistake at ayah ${scored.result.at.ayah}`}</Text>
                   ) : null}
                 </View>
               </FadeIn>
-            ) : round && round.words.length && !round.missing ? (
+            ) : !modelWait && round && round.words.length && !round.missing ? (
               <>
                 <View accessible accessibilityLabel={canFollow ? `${status}, ${scored.reached} of ${scored.total} words` : status} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: t.spacing.md }}>
                   <Text variant="subhead" color="textSecondary" numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ flexShrink: 1 }}>
                     {status}
                   </Text>
-                  {canFollow ? (
+                  {canFollow && hearing ? (
                     <Text variant="subhead" color="textSecondary" maxFontSizeMultiplier={1.3} style={{ fontVariant: ['tabular-nums'] }}>
                       {`${scored.reached}/${scored.total}`}
                     </Text>
@@ -713,8 +742,8 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
               )
             ) : (
               <>
-                <Button label="Skip" variant="secondary" solid onPress={skip} disabled={!can.skip} accessibilityHint="Counts this round as skipped and moves on" />
-                <Button label="Reveal" solid onPress={reveal} disabled={!can.reveal} style={{ flex: 1 }} />
+                <Button label="Skip" variant="secondary" solid onPress={skip} disabled={!can.skip} accessibilityHint="Counts this round as skipped and moves on" style={modelWait ? { flex: 1 } : undefined} />
+                {modelWait ? null : <Button label="Reveal" solid onPress={reveal} disabled={!can.reveal} style={{ flex: 1 }} />}
               </>
             )}
           </View>

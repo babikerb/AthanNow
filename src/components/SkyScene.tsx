@@ -75,6 +75,13 @@ interface Lit {
 
 // What is left of a fade whose colours had to stop short for the text.
 const FINISH_MS = 1600;
+// A change in the weather (the first forecast in, a new one, a new place): the sky with it fades in
+// over the one without, rain, cloud and colour together, never a cut.
+const WEATHER_FADE_MS = 1200;
+
+/** The weather as the sky draws it, to tell a real change from the same forecast read again. */
+const weatherKey = (w: SkyWeather | null | undefined) =>
+  w ? `${w.fall}:${w.fallLevel.toFixed(2)}:${w.cloud.toFixed(2)}:${w.fog.toFixed(2)}:${w.wind.toFixed(1)}:${w.windEast.toFixed(2)}` : '';
 
 interface Layer {
   id: number;
@@ -86,6 +93,8 @@ interface Layer {
   arrived?: boolean;
   /** Set on a layer being left: the sun and moon it had, so they stay put while it fades. */
   lit?: Lit;
+  /** The weather this layer is drawn with: a new forecast comes in on a layer of its own. */
+  weather?: SkyWeather | null;
 }
 
 /**
@@ -97,7 +106,7 @@ function SkyScene({ period, width, height, clearTop, layout, zone, keepClear, mi
   const { motion, reduceMotion } = useTheme();
   const recentlyResumed = useResumeSnap();
   const nextId = useRef(1);
-  const [layers, setLayers] = useState<Layer[]>(() => [{ id: 0, period, v: new Animated.Value(1) }]);
+  const [layers, setLayers] = useState<Layer[]>(() => [{ id: 0, period, v: new Animated.Value(1), weather }]);
   const layersRef = useRef(layers);
   layersRef.current = layers;
   const shown = useRef(period);
@@ -118,6 +127,31 @@ function SkyScene({ period, width, height, clearTop, layout, zone, keepClear, mi
 
   useEffect(() => () => layersRef.current.forEach((l) => l.v.stopAnimation()), []);
 
+  // The weather the sky on show was drawn with, by value (a forecast read again changes nothing).
+  const shownWeather = useRef(weatherKey(weather));
+
+  /**
+   * A new layer fading in over what is on show, which stays opaque underneath so nothing flashes
+   * through. A fade still under way is held where it is (its timing stopped, so it can't finish and
+   * drop the newer layer), and kept along with everything down to the last fully drawn layer under it.
+   */
+  const fadeIn = (layer: Layer, duration: number, mark: (l: Layer) => Layer) => {
+    const cur = layersRef.current;
+    cur.forEach((l) => l.v.stopAnimation());
+    let floor = cur.length - 1;
+    while (floor > 0 && !opaque.current.has(cur[floor].id)) floor--;
+    setLayers([...cur.slice(floor).map(mark), layer]);
+    Animated.timing(layer.v, { toValue: 1, duration, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }).start(({ finished }) => {
+      if (!finished) return;
+      opaque.current.add(layer.id);
+      // Only what lies under it goes; a newer layer fading in over it stays. Never none.
+      setLayers((now) => {
+        const kept = now.filter((l) => l.id >= layer.id);
+        return kept.length ? kept : now;
+      });
+    });
+  };
+
   useEffect(() => {
     if (period === shown.current) return;
     const was = shown.current;
@@ -131,38 +165,37 @@ function SkyScene({ period, width, height, clearTop, layout, zone, keepClear, mi
       setLayers((cur) => cur.map((l, i) => (i === cur.length - 1 ? { ...l, period } : l)));
       return;
     }
+    // The new scene comes with the weather as it is now.
+    shownWeather.current = weatherKey(weather);
     if (instant || recentlyResumed()) {
       layersRef.current.forEach((l) => l.v.stopAnimation());
       const id = nextId.current++;
       opaque.current = new Set([id]);
-      setLayers([{ id, period, v: new Animated.Value(1) }]);
+      setLayers([{ id, period, v: new Animated.Value(1), weather }]);
       return;
     }
-    // The new scene fades in over the old one, which stays opaque underneath so nothing flashes through.
-    // A fade still under way is held where it is (its timing stopped, so it can't finish and drop the
-    // newer layer), and kept along with everything down to the last fully drawn layer under it.
-    const cur = layersRef.current;
-    cur.forEach((l) => l.v.stopAnimation());
-    let floor = cur.length - 1;
-    while (floor > 0 && !opaque.current.has(cur[floor].id)) floor--;
-    const layer: Layer = { id: nextId.current++, period, v: new Animated.Value(0), arrived: arriving };
-    setLayers([...cur.slice(floor).map((l) => (l.lit ? l : { ...l, left: from, lit })), layer]);
-    Animated.timing(layer.v, {
-      toValue: 1,
-      duration: reduceMotion ? motion.duration.reducedFade : arriving ? FINISH_MS : fadeMs ?? motion.duration.skyCrossfade,
-      easing: Easing.inOut(Easing.cubic),
-      useNativeDriver: true,
-    }).start(({ finished }) => {
-      if (!finished) return;
-      opaque.current.add(layer.id);
-      // Only what lies under it goes; a newer layer fading in over it stays. Never none.
-      setLayers((now) => {
-        const kept = now.filter((l) => l.id >= layer.id);
-        return kept.length ? kept : now;
-      });
-    });
+    // The new scene fades in over the old one.
+    const layer: Layer = { id: nextId.current++, period, v: new Animated.Value(0), arrived: arriving, weather };
+    fadeIn(layer, reduceMotion ? motion.duration.reducedFade : arriving ? FINISH_MS : fadeMs ?? motion.duration.skyCrossfade, (l) => (l.lit ? l : { ...l, left: from, lit }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [period]);
+
+  // New weather on the same sky: the sky with it fades in over the one without (after the period
+  // effect, so a new scene already carrying it doesn't fade a second time).
+  useEffect(() => {
+    const key = weatherKey(weather);
+    if (key === shownWeather.current) return;
+    shownWeather.current = key;
+    const cur = layersRef.current;
+    const topLayer = cur[cur.length - 1];
+    if (instant) {
+      setLayers(cur.map((l) => (l === topLayer ? { ...l, weather } : l)));
+      return;
+    }
+    const layer: Layer = { id: nextId.current++, period: topLayer.period, v: new Animated.Value(0), arrived: topLayer.arrived, weather };
+    fadeIn(layer, reduceMotion ? motion.duration.reducedFade : WEATHER_FADE_MS, (l) => l);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [weather]);
 
   // After the period effect, so a sky being left above still has the sun it was drawn with.
   useEffect(() => {
@@ -186,13 +219,13 @@ function SkyScene({ period, width, height, clearTop, layout, zone, keepClear, mi
               <>
                 {/* The sky, its sun and moon, stars, clouds and birds: still however the phone moves. */}
                 <View style={StyleSheet.absoluteFill}>
-                  <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} keepClear={milkyClear ?? keepClear} arc={own.arc} lights={own.lights} weather={weather} groundLift={groundLift} blend={at} moon={today} part="sky" bodies={false} calm={calm} skyReach={skyReach} />
-                  <SkyLife layer="sky" calm={calm} period={l.period} width={width} height={height} clearTop={clearTop ?? 0} groundLift={groundLift ?? 0} zone={zone} keepClear={keepClear} canopyTo={canopyTo} blend={at} weather={weather} still={still} paused={!top} arc={own.arc} lights={own.lights} />
+                  <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} keepClear={milkyClear ?? keepClear} arc={own.arc} lights={own.lights} weather={l.weather} groundLift={groundLift} blend={at} moon={today} part="sky" bodies={false} calm={calm} skyReach={skyReach} />
+                  <SkyLife layer="sky" calm={calm} period={l.period} width={width} height={height} clearTop={clearTop ?? 0} groundLift={groundLift ?? 0} zone={zone} keepClear={keepClear} canopyTo={canopyTo} blend={at} weather={l.weather} still={still} paused={!top} arc={own.arc} lights={own.lights} />
                   {/* The sun and moon on a layer of their own over the clouds (which fade away round
                       them), so neither is ever lost behind one; a glide moves this layer on the
                       native side and redraws nothing. */}
                   <Animated.View style={[StyleSheet.absoluteFill, shift && { transform: [{ translateX: shift.x }, { translateY: shift.y }] }]}>
-                    <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} arc={own.arc} lights={own.lights} weather={weather} groundLift={groundLift} blend={at} moon={today} part="bodies" />
+                    <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} arc={own.arc} lights={own.lights} weather={l.weather} groundLift={groundLift} blend={at} moon={today} part="bodies" />
                   </Animated.View>
                 </View>
                 {/* The hills and the skyline in front, still, with any fog lying over them. */}
@@ -207,7 +240,7 @@ function SkyScene({ period, width, height, clearTop, layout, zone, keepClear, mi
                   zone={zone}
                   windowsLit={windowsLit || l.arrived}
                   blend={at}
-                  weather={weather}
+                  weather={l.weather}
                   arrival={top ? arrival : 0}
                   still={still}
                   paused={!top}

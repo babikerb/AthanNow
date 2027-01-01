@@ -196,11 +196,34 @@ export function NativeOnboarding() {
   const rowTime = (id: string) => times?.listRows.find((r) => r.id === id)?.time;
   const sunrise = rowTime('sunrise');
   const maghrib = rowTime('maghrib');
+  // The sky's own times. Until the user's place is known the location is still Mecca's seed, whose
+  // sky would be Mecca's hour (night there in an American afternoon), then cut to the real one as the
+  // place comes in: so meanwhile the sky is drawn for the hour where the phone's clock is, at the
+  // longitude its time zone stands for, and the real place only nudges it.
+  const skyTimes = useMemo(() => {
+    if (hasRestored && !isDefault) return times;
+    try {
+      const longitude = Math.max(-180, Math.min(180, -now.getTimezoneOffset() / 4));
+      return getPrayerTimes({ latitude: KAABA.latitude, longitude }, now, settings.calcMethod, settings.asrMadhab, now);
+    } catch {
+      return times;
+    }
+  }, [hasRestored, isDefault, times, now, settings.calcMethod, settings.asrMadhab]);
+  const skyTime = (id: string) => skyTimes?.listRows.find((r) => r.id === id)?.time;
+  const skySunrise = skyTime('sunrise');
+  const skyMaghrib = skyTime('maghrib');
   const clock = useCallback((d: Date) => formatClock(d, settings.use24Hour, tz), [settings.use24Hour, tz]);
 
   // ---- The sky: Home's, as it is now ----
-  const period: ScenePeriod = homeSky?.period ?? (times ? periodNow(now, times.currentPrayer, rowTime(times.currentPrayer)) : 'isha');
-  const arc = homeSky?.arc ?? (sunrise && maghrib ? homeArc(now, sunrise, maghrib) : 0.2);
+  // Calm and clear for the time of day, with no weather at all: the setup's sky never clouds over or
+  // starts to rain as a place comes in, and Home's weather fades in only once the setup is done.
+  const period: ScenePeriod = homeSky?.period ?? (skyTimes ? periodNow(now, skyTimes.currentPrayer, skyTime(skyTimes.currentPrayer)) : 'isha');
+  const arc = homeSky?.arc ?? (skySunrise && skyMaghrib ? homeArc(now, skySunrise, skyMaghrib) : 0.2);
+  // A new place (chosen, or found) brings its own sky in as a step's does: the new one fades in over
+  // the last, sun, moon and colours together, never a cut.
+  const placeKey = `${location.latitude.toFixed(2)},${location.longitude.toFixed(2)}`;
+  const place = useRef({ key: placeKey, n: 0 });
+  if (place.current.key !== placeKey) place.current = { key: placeKey, n: place.current.n + 1 };
   const ownMoon = useMemo(() => moonPhase(new Date(dayKey), location.latitude), [dayKey, location.latitude]);
   const moon = homeSky?.moon ?? ownMoon;
   const toneName = SCENES[period].full.tone;
@@ -472,7 +495,7 @@ export function NativeOnboarding() {
   return (
     <Animated.View style={[StyleSheet.absoluteFill, styles.root, { backgroundColor: ground, opacity: leave }]} accessibilityViewIsModal>
       <OnboardingSky
-        stage={skyDown ? 1 : 0}
+        stage={place.current.n * 2 + (skyDown ? 1 : 0)}
         period={period}
         arc={arc}
         zone={zone}

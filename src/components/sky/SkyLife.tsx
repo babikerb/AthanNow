@@ -7,7 +7,7 @@ import { useTheme } from '../../design/theme';
 import { radius } from '../../theme/theme';
 import { lerp, smooth, type SkyBlend } from './blend';
 import { FOG_ALPHA, INK, MASK_SHOW, SCENES, ScenePeriod, SPARKLE_PATH, WEATHER } from './palettes';
-import { CANOPY, canopyCover, canopyDepth, canopyLayer, canopyLevels, canopyTones, stormLevel, stormTones } from './canopy';
+import { CANOPY, CANOPY_FADE_STOPS, canopyCover, canopyDepth, canopyFade, canopyLayer, canopyLevels, canopyTones, stormLevel, stormTones } from './canopy';
 import { CLOUD_SHAPES } from './cloudShapes';
 import { mix } from './blend';
 import { bodyReach, bodyVeil, Cloud, cloudBlend, skyDrain, skyGaps, starShare, cloudLook, cloudSet, cloudWidth, FRONT, GROUND_DROP, placeBodies, RIDGE_MID, RIDGE_NEAR, sameLightGrey, starLook, starPoints, type CloudLook, type DrawnBody } from './SkyIllustration';
@@ -109,7 +109,8 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepCl
   // The sun and moon, so no cloud ever sits over either: a cloud fades as it nears one.
   // The bank of cloud overhead, hung from the top of the sky down toward the words (never past the
   // top of the open sky, nor onto any text kept clear, nor below `canopyTo`), as deep as the sky is cloudy.
-  const roomTop = zone ? Math.min(zone.top, canopyTo ?? zone.top, ...(keepClear ?? []).map((b) => b.top).filter((t) => t > 8)) : 0;
+  // Without a `canopyTo` (Qibla), no lower than the chrome at the top, so it hangs about as far as Home's.
+  const roomTop = zone ? Math.min(zone.top, canopyTo ?? (clearTop > 24 ? clearTop : zone.top), ...(keepClear ?? []).map((b) => b.top).filter((t) => t > 8)) : 0;
   const cover = canopyCover(weather?.cloud ?? 0, !!weather && weather.fall !== 'none');
   // Into the open sky only where it is the open sky (no text kept clear above it).
   const canopy = showSky && zone ? canopyDepth(cover, roomTop / s, roomTop < zone.top ? 0 : zH) : 0;
@@ -119,11 +120,11 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepCl
     const c = SCENES[period].full.sky[0][0];
     return mix(c, sameLightGrey(c), skyDrain(period, blend, weather));
   })();
-  // Rain and snow come out of the lowest layer showing, from behind its heaps.
+  // Rain and snow come out of the lowest layer showing, half way down its thinning.
   const deepest = canopy > 0 ? canopyShown.reduce((a, v, i) => (v > 0.5 ? i : a), -1) : -1;
   const fallTop = deepest >= 0 ? (() => {
-    const l = canopyLayer(deepest, canopy, 0);
-    return (l.base + (l.bottom - l.base) * 0.5) * s;
+    const f = canopyFade(deepest, canopy);
+    return (f.from + f.to) * 0.5 * s;
   })() : null;
   // The clouds that drift match the weather: under rain, snow or a closed sky they are rain cloud, grey
   // and low in contrast in the sky's own colour, never fair weather white.
@@ -642,27 +643,27 @@ function Canopy({ depth, levels, tones, alpha, s, dir, motion }: { depth: number
   );
 }
 
-/** Down each layer of the bank, the share at which it starts to thin away to nothing at its foot. */
-const CANOPY_FADE_FROM = 0.45;
-
 function CanopyLayer({ i, depth, tone, opacity, s, dir, motion }: { i: number; depth: number; tone: string; opacity: number; s: number; dir: number; motion: Motion }) {
   const l = CANOPY[i];
   const p = useCycle(motion, l.period);
   const x = useMemo(() => wave(p, 0, l.drift * dir * s), [p, l.drift, dir, s]);
   const bleed = l.drift + 12;
-  const { base, bottom, puffs } = useMemo(() => canopyLayer(i, depth, bleed), [i, depth, bleed]);
+  const { base, puffs } = useMemo(() => canopyLayer(i, depth, bleed), [i, depth, bleed]);
+  const fade = useMemo(() => canopyFade(i, depth), [i, depth]);
   const W = 390 + 2 * bleed;
-  const H = bottom + 2;
+  // Drawn only as far down as it shows: below its fade it is gone.
+  const H = fade.to + 2;
   return (
     <Animated.View style={{ position: 'absolute', left: -bleed * s, top: 0, width: W * s, height: H * s, opacity, transform: [{ translateX: x }] }}>
       <Svg width={W * s} height={H * s} viewBox={`${-bleed} 0 ${W} ${H}`}>
-        {/* It thins away down its lower part, so its foot is a soft fade and never a hard scalloped
-            edge across the words under it (functional, as the reader's edge fade). */}
+        {/* It thins away down the sky on an easing curve (canopy.ts canopyFade), gone about where its
+            heaps begin, so the bank is soft overcast with no scalloped foot and no seam between its
+            layers or where it meets the open sky (functional, as the reader's edge fade). */}
         <Defs>
-          <LinearGradient id={`canopyFade${i}`} x1={0} y1={0} x2={0} y2={H} gradientUnits="userSpaceOnUse">
-            <Stop offset={0} stopColor={MASK_SHOW} stopOpacity={1} />
-            <Stop offset={CANOPY_FADE_FROM} stopColor={MASK_SHOW} stopOpacity={1} />
-            <Stop offset={1} stopColor={MASK_SHOW} stopOpacity={0} />
+          <LinearGradient id={`canopyFade${i}`} x1={0} y1={fade.from} x2={0} y2={fade.to} gradientUnits="userSpaceOnUse">
+            {CANOPY_FADE_STOPS.map(([o, a]) => (
+              <Stop key={o} offset={o} stopColor={MASK_SHOW} stopOpacity={a} />
+            ))}
           </LinearGradient>
           <Mask id={`canopyMask${i}`} maskUnits="userSpaceOnUse" x={-bleed} y={0} width={W} height={H}>
             <Rect x={-bleed} y={0} width={W} height={H} fill={`url(#canopyFade${i})`} />

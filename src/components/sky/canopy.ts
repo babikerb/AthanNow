@@ -77,6 +77,35 @@ export function canopyLayer(i: number, depth: number, bleed: number): { base: nu
   return { base, bottom, puffs };
 }
 
+/**
+ * How each layer thins away down the sky, near to far: full from the top of the sky to `from` (a share
+ * of the bank's depth), gone by `gone` of the way from the roots of its heaps to their tips. Each
+ * starts lower than the one above it and all are gone about where their heaps begin, so the bank reads
+ * as soft overcast darkening overhead: no scalloped line, and no layer's foot a seam across the next.
+ */
+export const CANOPY_FADE = [
+  { from: 0, gone: 0.3 },
+  { from: 0.12, gone: 0.3 },
+  { from: 0.24, gone: 0.3 },
+];
+
+/** Where layer `i` of a bank `depth` deep starts to thin and where it's gone (scene units from the top). */
+export function canopyFade(i: number, depth: number): { from: number; to: number } {
+  const l = CANOPY[i];
+  const bottom = depth * l.reach;
+  const base = bottom - depth * l.puff;
+  return { from: depth * CANOPY_FADE[i].from, to: base + (bottom - base) * CANOPY_FADE[i].gone };
+}
+
+/**
+ * The thinning itself, as gradient stops (offset from `from` to `to`, opacity): an ease with no
+ * corner at either end (smootherstep), so neither where it starts nor where it's gone shows as a line.
+ */
+export const CANOPY_FADE_STOPS: [number, number][] = Array.from({ length: 9 }, (_, j) => {
+  const u = j / 8;
+  return [u, Math.round((1 - u * u * u * (u * (u * 6 - 15) + 10)) * 1000) / 1000];
+});
+
 const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const unlin = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
 /** Relative luminance (WCAG) of '#RRGGBB'. */

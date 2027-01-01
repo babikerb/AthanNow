@@ -711,6 +711,11 @@ private let CANOPY_LAYERS: [(reach: CGFloat, puff: CGFloat, maxL: Double, from: 
 private let CLOUD_DECK: [(CGFloat, Int)] = [(-56, 3), (40, 0), (142, 3), (240, 0), (330, 3)]
 private let CLOUD_DECK_H: CGFloat = 0.46
 private let CLOUD_DECK_W: CGFloat = 1.35
+/// How each layer of the bank thins away down the sky (canopy.ts CANOPY_FADE): full to `from` (share of
+/// the bank's depth), gone `gone` of the way from the roots of its heaps to their tips.
+private let CANOPY_FADE: [(from: CGFloat, gone: CGFloat)] = [(from: 0, gone: 0.3), (from: 0.12, gone: 0.3), (from: 0.24, gone: 0.3)]
+/// The thinning's ease, as stops (location, opacity): no corner at either end, so no line shows.
+private let CANOPY_FADE_STOPS: [(CGFloat, Double)] = [(0, 1), (0.125, 0.984), (0.25, 0.896), (0.375, 0.725), (0.5, 0.5), (0.625, 0.275), (0.75, 0.104), (0.875, 0.016), (1, 0)]
 /// The shapes edging a layer in turn, and each heap's height against the row's.
 private let CANOPY_PUFF_SHAPES: [Int] = [2, 4, 0, 5, 3]
 private let CANOPY_PUFF_HEIGHTS: [CGFloat] = [1, 0.72, 0.9, 0.64, 0.84]
@@ -911,6 +916,14 @@ func canopyLayer(_ i: Int, _ depth: CGFloat, _ bleed: CGFloat) -> (base: CGFloat
   return (base: bottom - ph, bottom: bottom, puffs: puffs)
 }
 
+/// Where layer `i` of a bank `depth` deep starts to thin and where it's gone (canopy.ts canopyFade).
+func canopyFade(_ i: Int, _ depth: CGFloat) -> (from: CGFloat, to: CGFloat) {
+  let l = CANOPY_LAYERS[i]
+  let bottom = depth * l.reach
+  let base = bottom - depth * l.puff
+  return (from: depth * CANOPY_FADE[i].from, to: base + (bottom - base) * CANOPY_FADE[i].gone)
+}
+
 extension SkyRGB {
   /// Relative luminance (WCAG).
   var luminance: Double {
@@ -1078,13 +1091,27 @@ struct SkyCanopy: View {
   let t: CGAffineTransform
 
   var body: some View {
-    ZStack {
-      ForEach([2, 1, 0], id: \.self) { i in
-        if levels[i] > 0 {
-          layer(i).fill(tones[i].color).opacity(levels[i] * max(alpha, 0.94))
+    GeometryReader { geo in
+      ZStack {
+        ForEach([2, 1, 0], id: \.self) { i in
+          if levels[i] > 0 {
+            layer(i).fill(tones[i].color).mask { fade(i, geo.size.height) }.opacity(levels[i] * max(alpha, 0.94))
+          }
         }
       }
     }
+  }
+
+  /// The layer thinning away down the sky, gone about where its heaps begin (SkyLife.tsx CanopyLayer):
+  /// soft overcast, no scalloped foot, no seam between layers.
+  private func fade(_ i: Int, _ h: CGFloat) -> LinearGradient {
+    let f = canopyFade(i, depth)
+    let top = CGPoint(x: 0, y: f.from).applying(t).y, bottom = CGPoint(x: 0, y: f.to).applying(t).y
+    return LinearGradient(
+      stops: CANOPY_FADE_STOPS.map { Gradient.Stop(color: .black.opacity($0.1), location: $0.0) },
+      startPoint: UnitPoint(x: 0.5, y: top / max(h, 1)),
+      endPoint: UnitPoint(x: 0.5, y: bottom / max(h, 1))
+    )
   }
 
   private func layer(_ i: Int) -> Path {

@@ -92,69 +92,6 @@ export function reachedOf(words: { index?: number }[], at: number | null): numbe
   return words.filter((w) => w.index != null && w.index <= at).length;
 }
 
-// ---- What's kept of the tests taken: per range, the last and best score; the days tested. ----
-
-/** A range's tests: the last one's score and when, the best score, how many times. */
-export type TestRecord = { at: number; clean: number; total: number; bestClean: number; bestTotal: number; times: number };
-export type TestBook = { ranges: Record<string, TestRecord>; days: string[] };
-export const EMPTY_BOOK: TestBook = { ranges: {}, days: [] };
-
-/** A range's key, the same however its surahs, juz and pages were picked. */
-export function rangeKey(r: { surahs: number[]; juz: number[]; pages: number[] }): string {
-  const sorted = (a: number[]) => [...new Set(a)].sort((x, y) => x - y).join(',');
-  return `s${sorted(r.surahs)}|j${sorted(r.juz)}|p${sorted(r.pages)}`;
-}
-
-/** A day as the phone's calendar has it: "2027-01-01". */
-export function dayOf(ms: number): string {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-const better = (c: number, t: number, bc: number, bt: number) => (t > 0 ? c / t : 0) > (bt > 0 ? bc / bt : 0) || (c / Math.max(1, t) === bc / Math.max(1, bt) && t > bt);
-
-/** The book with a test taken: its range's last score, the best kept, the day added. */
-export function withTest(book: TestBook, key: string, clean: number, total: number, now: number): TestBook {
-  const was = book.ranges[key];
-  const best = !was || better(clean, total, was.bestClean, was.bestTotal);
-  const record: TestRecord = {
-    at: now,
-    clean,
-    total,
-    bestClean: best ? clean : was.bestClean,
-    bestTotal: best ? total : was.bestTotal,
-    times: (was?.times ?? 0) + 1,
-  };
-  const day = dayOf(now);
-  const days = book.days.includes(day) ? book.days : [...book.days, day].slice(-400);
-  return { ranges: { ...book.ranges, [key]: record }, days };
-}
-
-/** The days tested in a row, up to today (or up to yesterday, today not yet tested). */
-export function streakOf(days: string[], now: number): number {
-  const set = new Set(days);
-  const d = new Date(now);
-  if (!set.has(dayOf(d.getTime()))) d.setDate(d.getDate() - 1);
-  let n = 0;
-  while (set.has(dayOf(d.getTime()))) {
-    n++;
-    d.setDate(d.getDate() - 1);
-  }
-  return n;
-}
-
-/** When a test was taken, short: "Today", "Yesterday", "Dec 28", "Dec 28, 2025" in another year. */
-export function whenLabel(at: number, now: number): string {
-  const day = dayOf(at);
-  if (day === dayOf(now)) return 'Today';
-  const y = new Date(now);
-  y.setDate(y.getDate() - 1);
-  if (day === dayOf(y.getTime())) return 'Yesterday';
-  const d = new Date(at);
-  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
-  return d.getFullYear() === new Date(now).getFullYear() ? `${month} ${d.getDate()}` : `${month} ${d.getDate()}, ${d.getFullYear()}`;
-}
-
 /**
  * Where the test is. A round is `loading` (its passage still coming), `reciting` (its opening shown,
  * the rest hidden, the microphone listening) or `revealed` (the whole passage shown, marked). `id`

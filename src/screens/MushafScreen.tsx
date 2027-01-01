@@ -96,7 +96,7 @@ import { NATIVE_LARGE_TITLES, RECITATION_ENABLED } from "../config/features";
 import { hasListeningOrb, ListeningOrb } from "recitation-mic";
 import { canFollow, useFollowAlong, type FollowPhase, type FollowView } from "../recitation/follow/useFollowAlong";
 import { MIC_STOPPED } from "../recitation/follow/followEvents";
-import { modelDownloaded, prepareModelInBackground } from "../recitation/follow/model";
+import { downloadAmount, modelDownloaded, modelReady, prepareModelInBackground } from "../recitation/follow/model";
 import { darkPalette, lightPalette } from "../theme/colors";
 import { juzForPage } from "../utils/mushaf";
 import { RangeTestSheet } from "../components/quran/RangeTestSheet";
@@ -604,6 +604,14 @@ function Reader({ display }: { display: Display }) {
     void follow.stop();
   };
   const followNote = followLabel(follow.phase, follow.view);
+  // Reciting from memory, the first time: while the model that listens downloads and loads, the page
+  // stays blank (nothing to read before the microphone can hear), the wait said in the middle of it.
+  const modelWait = fromMemory && !follow.view && (follow.phase.kind === "downloading" || (follow.phase.kind === "preparing" && !modelReady()));
+  const blankFrom = modelWait ? firstAyahOnPage(page) : null;
+  const blankView: FollowView | null = useMemo(
+    () => (blankFrom ? { surah: blankFrom.surah, current: { surah: blankFrom.surah, ayah: blankFrom.ayah, word: -1 }, from: { surah: blankFrom.surah, ayah: blankFrom.ayah, word: 1 }, marks: [], mistakes: 0, slips: [], id: "" } : null),
+    [blankFrom?.surah, blankFrom?.ayah], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const openRangeTest = () => {
     if (r.isPlaying) r.pause();
     void follow.stop();
@@ -836,6 +844,11 @@ function Reader({ display }: { display: Display }) {
     setRangeOpen(false);
   });
   const closeTest = useEvent(() => setTesting(null));
+  // From the results: back to the picker for another range.
+  const changeTestRange = useEvent(() => {
+    setTesting(null);
+    setRangeOpen(true);
+  });
   // The test is a screen of its own over the tab, as the reader is: the tab bar goes while it's open,
   // and comes back after it unless the reader is open under it.
   useEffect(() => {
@@ -926,7 +939,7 @@ function Reader({ display }: { display: Display }) {
                     page={target.page}
                     nonce={target.nonce}
                     from={from}
-                    followed={follow.view}
+                    followed={follow.view ?? blankView}
                     hideAhead={fromMemory && listening}
                     ended={!!follow.view && !listening}
                     follow={follow.view ? listening : !!playingPage && r.isPlaying && playingPage === page}
@@ -956,6 +969,19 @@ function Reader({ display }: { display: Display }) {
                     }}
                     onAction={onAction}
                   />
+                ) : null}
+                {modelWait ? (
+                  // The model that listens, the first time: front and centre on the blank page.
+                  <View pointerEvents="none" accessible accessibilityLiveRegion="polite" style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center", paddingHorizontal: t.spacing.xxl, gap: t.spacing.xs }]}>
+                    <Text variant="title3" style={{ color: pagePalette.text, textAlign: "center" }}>
+                      {follow.phase.kind === "downloading" ? "Downloading the recitation model" : "Loading"}
+                    </Text>
+                    {follow.phase.kind === "downloading" ? (
+                      <Text variant="subhead" style={{ color: pagePalette.text, opacity: inkSecondary, fontVariant: ["tabular-nums"] }}>
+                        {downloadAmount(follow.phase.progress)}
+                      </Text>
+                    ) : null}
+                  </View>
                 ) : null}
 
                 {/* Flowing text fades out under the bars instead of running behind them. */}
@@ -1318,7 +1344,7 @@ ${follow.debug.heard || "(nothing yet)"}`}
         onStart={startRange}
         currentSurah={surah?.id}
       />
-      <RangeTestSession range={testing} onClose={closeTest} />
+      <RangeTestSession range={testing} onClose={closeTest} onChangeRange={changeTestRange} />
       </ReaderTheme>
     </View>
   );
@@ -1331,11 +1357,11 @@ function followLabel(phase: FollowPhase, view: FollowView | null): string | null
   const n = view?.mistakes ?? 0;
   const toCheck = n === 1 ? "1 mistake" : `${n} mistakes`;
   switch (phase.kind) {
-    // The first time, the listener is fetched once (the size isn't known here, so it isn't said).
+    // The first time, the model that listens is downloaded once: how much of it, as data.
     case "downloading":
-      return "Getting the listener ready";
+      return downloadAmount(phase.progress);
     case "preparing":
-      return "Getting ready";
+      return "Loading";
     case "listening":
       return n ? toCheck : "Listening";
     case "denied":

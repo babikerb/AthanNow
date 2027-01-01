@@ -42,6 +42,23 @@ const wanted = (): { file: (name: string) => File; base: string; dir: Directory;
 ];
 
 let loaded: Promise<void> | null = null;
+/** Set once the model has loaded this launch: a round can show its words at once. */
+let ready = false;
+
+/** Whether the model is loaded and ready to hear with (this launch). */
+export const modelReady = (): boolean => ready;
+
+/** The whole download's size in bytes. */
+export function downloadSize(): number {
+  return wanted().reduce((n, w) => n + w.f.bytes, 0);
+}
+
+/** How much of the download is done, as data: "38 of 126 MB". */
+export function downloadAmount(fraction: number): string {
+  const total = downloadSize() / 1e6;
+  const done = Math.min(total, Math.max(0, fraction) * total);
+  return `${Math.floor(done)} of ${Math.round(total)} MB`;
+}
 
 const whole = (file: File, f: ModelFile) => file.exists && file.size === f.bytes;
 
@@ -57,18 +74,48 @@ export function vowelModelDownloaded(): boolean {
 /** The download under way, shared: a recitation started while it runs waits on it, never a second one. */
 let downloading: Promise<void> | null = null;
 
+/** Everyone waiting on the download, told how far it has got; and how far that is. */
+const listeners = new Set<(fraction: number) => void>();
+let fraction = 0;
+const emit = (f: number) => {
+  fraction = f;
+  for (const l of listeners) l(f);
+};
+
 /**
- * Downloads the model if it isn't already here, once however many ask. onProgress gets 0 to 1 (only
- * for the one that started it).
+ * Downloads the model if it isn't already here, once however many ask. onProgress gets 0 to 1, for
+ * everyone waiting (the download may have been started by the Quran tab, quietly). An abort only stops
+ * this caller waiting: the download itself goes on, so leaving a round or skipping it never starts the
+ * model over from nothing.
  */
 export function downloadModel(onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<void> {
   if (modelDownloaded()) return Promise.resolve();
   if (!downloading) {
-    downloading = fetchModel(onProgress, signal).finally(() => {
+    fraction = 0;
+    downloading = fetchModel(emit).finally(() => {
       downloading = null;
     });
   }
-  return downloading;
+  if (onProgress) {
+    listeners.add(onProgress);
+    onProgress(fraction);
+  }
+  const off = () => {
+    if (onProgress) listeners.delete(onProgress);
+  };
+  const done = downloading.finally(off);
+  if (!signal) return done;
+  return new Promise<void>((resolve, reject) => {
+    const aborted = () => {
+      off();
+      const e = new Error('Aborted');
+      e.name = 'AbortError';
+      reject(e);
+    };
+    if (signal.aborted) return aborted();
+    signal.addEventListener('abort', aborted, { once: true });
+    done.then(resolve, reject);
+  });
 }
 
 /**
@@ -82,7 +129,7 @@ export function prepareModelInBackground(): void {
     .catch(() => {});
 }
 
-async function fetchModel(onProgress?: (fraction: number) => void, signal?: AbortSignal): Promise<void> {
+async function fetchModel(onProgress?: (fraction: number) => void): Promise<void> {
   if (modelDownloaded()) return;
   // The Whisper model an earlier build downloaded (82 MB) is no longer used.
   for (const old of ['ggml-tarteel-base-ar-quran-q8_0.bin', 'model.part']) {
@@ -103,7 +150,6 @@ async function fetchModel(onProgress?: (fraction: number) => void, signal?: Abor
     const part = fileIn(`${f.name}.part`);
     if (part.exists) part.delete();
     const task = File.createDownloadTask(`${base}/${f.name}`, part, {
-      signal,
       onProgress: ({ bytesWritten }) => onProgress?.((done + bytesWritten) / total),
     });
     const got = await task.downloadAsync();
@@ -120,7 +166,12 @@ async function fetchModel(onProgress?: (fraction: number) => void, signal?: Abor
 /** The model loaded into the microphone module, once per launch. */
 export function loadModel(): Promise<void> {
   if (!loaded) {
-    loaded = loadHearing(fileOf('model.int8.onnx').uri, fileOf('tokens.txt').uri).catch((e) => {
+    loaded = loadHearing(fileOf('model.int8.onnx').uri, fileOf('tokens.txt').uri).then(
+      () => {
+        ready = true;
+      },
+    ).catch((e) => {
+      ready = false;
       loaded = null;
       throw e;
     });
@@ -146,5 +197,6 @@ export function deleteModel(): void {
   if (dir.exists) dir.delete();
   if (vowelDir.exists) vowelDir.delete();
   loaded = null;
+  ready = false;
   vowelsLoaded = null;
 }
