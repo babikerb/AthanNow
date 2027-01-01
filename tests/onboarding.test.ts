@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { cardinalWord, compassSide, compassUnder, composeGroup, countdown, faceSide, facingQibla, galleryShape, homeArc, isCompact, layoutOf, nextIndex, notificationSamples, onboardingGrid, periodNow, prevIndex, rowsOf, rowSizes, shortName, STEPS, stepGrid, sunArc, wordsClearOf, wrap180, type Flow } from '../src/components/onboarding/logic.ts';
+import { cardinalWord, compassSide, compassUnder, composeGroup, countdown, faceSide, facingQibla, galleryShape, homeArc, isCompact, layoutOf, nextIndex, notificationSamples, onboardingGrid, periodNow, prevIndex, rowsOf, rowSizes, shortName, STEPS, stepGrid, sunArc, welcomeGrid, wordsClearOf, wrap180, type Flow } from '../src/components/onboarding/logic.ts';
 
 const at = (i: number) => STEPS[i];
 
@@ -293,4 +293,22 @@ test('reciters go by short names that fit a face\'s column', () => {
     assert.ok(words.length <= 2, `${n} takes two lines at most`);
     for (const w of words) assert.ok(w.length * 13 * 0.55 <= col, `${w} fits`);
   }
+});
+
+test('the welcome sits its greeting a little under the middle, the moon over it', () => {
+  const g = welcomeGrid({ headTop: 100, floor: 600, content: 200, gap: 20 });
+  assert.equal(g.contentTop, 100 + 300 * 0.55);
+  assert.deepEqual(g.zone, { top: 100, bottom: g.contentTop - 20 });
+  // Taller than the room: at the top, and the moon's sky closes to nothing rather than going negative.
+  const tall = welcomeGrid({ headTop: 100, floor: 250, content: 200, gap: 20 });
+  assert.equal(tall.contentTop, 100);
+  assert.equal(tall.zone.bottom, 100);
+});
+
+test('the reciters can be held to four a row, with real gaps', () => {
+  const g = galleryShape({ count: 10, width: 345, room: 400, rowGap: 12, colGap: 12, extra: 30, inset: 8, min: 56, max: 88, cols: [4] });
+  assert.equal(g.cols, 4);
+  assert.deepEqual(g.rows, [3, 4, 3]);
+  assert.equal(g.colW, Math.floor((345 - 3 * 12) / 4));
+  assert.ok(g.face <= g.colW - 8);
 });

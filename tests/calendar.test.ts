@@ -38,3 +38,14 @@ test('another month has no today, and February has its own length', () => {
   assert.equal(table.todayIndex, -1);
   assert.ok(table.rows.every((r) => r.isPast === false && r.nextId === undefined));
 });
+
+test('the Hijri column and the date column fit what they hold at 375 points', async () => {
+  const { estimateTextWidth, HIJRI_MARK_LABELS, WEEKDAY_SHORT } = await import('../src/utils/monthTable.ts');
+  // Every month's first is short ("Ram 1", "Rab II 1"), so the column stays narrow.
+  for (const l of HIJRI_MARK_LABELS) assert.ok(l.length <= 8, l);
+  const hijri = Math.max(...HIJRI_MARK_LABELS.map((l) => estimateTextWidth(l, 11, true, 0.2))) + 4;
+  const date = estimateTextWidth('28', 13, true) + 4 + Math.max(...WEEKDAY_SHORT.map((d) => estimateTextWidth(d, 11, true, 0.2))) + 4;
+  // What's left for each of the six times at 375 wide (16 point gutters) still holds "12:09".
+  const column = (375 - 32 - hijri - date) / 6;
+  assert.ok(column >= estimateTextWidth('12:09', 13), `column ${column}`);
+});

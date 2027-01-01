@@ -1,54 +1,46 @@
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import React, { useMemo } from 'react';
-import { Platform } from 'react-native';
 
 import { useTheme } from '../design/theme';
 
 const Stack = createNativeStackNavigator();
 
-/** iOS 26 and later: the bars are Liquid Glass, and the content runs under them with the system's scroll edge effect. */
-const LIQUID_GLASS = Platform.OS === 'ios' && parseInt(String(Platform.Version), 10) >= 26;
-
 /**
- * The native navigation bar of a tab's first screen, as the system's own apps: the large title that
- * collapses into the bar as the list scrolls, the page's ground showing through it. On iOS 26 the bar
- * is the system's glass with its scroll edge effect; before that, the classic translucent bar, clear at
- * the top of the list and blurred once the list runs under it. Colours follow light and dark.
- *
- * The screen's scroll view needs `contentInsetAdjustmentBehavior="automatic"` (and to come first in
- * the screen) for the title to collapse with it.
+ * The stack's look for anything pushed onto it: the system's bar in the page's colours, no shadow.
+ * The tab's own first screen has no native bar (see tabStack).
  */
-export function useLargeTitleOptions(): NativeStackNavigationOptions {
+function useStackOptions(): NativeStackNavigationOptions {
   const t = useTheme();
   return useMemo<NativeStackNavigationOptions>(
     () => ({
-      headerLargeTitleEnabled: true,
-      headerTransparent: true,
-      // Before iOS 26 only: there the scroll edge effect doesn't exist, and the two would overlap after it.
-      headerBlurEffect: LIQUID_GLASS ? undefined : t.scheme === 'dark' ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight',
-      // Clear while the large title shows, as iOS draws it.
-      headerLargeStyle: { backgroundColor: 'transparent' },
-      headerLargeTitleShadowVisible: false,
+      headerShadowVisible: false,
+      headerStyle: { backgroundColor: t.c.bg },
       headerTintColor: t.c.accentText,
       headerTitleStyle: { color: t.c.text },
-      headerLargeTitleStyle: { color: t.c.text },
       headerBackButtonDisplayMode: 'minimal',
       contentStyle: { backgroundColor: t.c.bg },
     }),
-    [t.scheme, t.c],
+    [t.c],
   );
 }
 
 /**
- * A tab's own native stack, with its one screen under the native large-title bar. The title is the
- * tab's. Anything pushed onto it later gets the system's back button and edge swipe for free.
+ * A tab's own native stack, its first screen drawing its own header (design/ScreenHeader): the title
+ * fixed on the page's ground with a hairline once the list runs under it, the list below it.
+ *
+ * Build 122 had the native large-title bar here (transparent, collapsing on scroll). Inside the
+ * SwiftUI tab view (react-native-bottom-tabs) the bar never picked up the list: the large title stayed
+ * put over the rows, the rows ran up under the status bar with no bar behind them, and on iOS 26 a bar
+ * colour can't be given with a large title (the title goes invisible). Not reliable without a device,
+ * so the tab draws its own header again. Anything pushed later still gets the system's back button
+ * and edge swipe.
  */
 export function tabStack(name: string, title: string, Screen: React.ComponentType<object>, options?: NativeStackNavigationOptions) {
   function TabStackScreen() {
-    const screenOptions = useLargeTitleOptions();
+    const screenOptions = useStackOptions();
     return (
       <Stack.Navigator screenOptions={screenOptions}>
-        <Stack.Screen name={`${name}Root`} component={Screen} options={{ title, ...options }} />
+        <Stack.Screen name={`${name}Root`} component={Screen} options={{ title, headerShown: false, ...options }} />
       </Stack.Navigator>
     );
   }

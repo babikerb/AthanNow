@@ -24,7 +24,6 @@ import { drawsFlowHead, QuranReader, type ReaderAction, type WordRef } from "qur
 import React, {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -459,13 +458,9 @@ function Reader({ display }: { display: Display }) {
     return off;
   }, [navigation, focused, closeReader]);
 
-  // The mushaf and the test are drawn over this screen, full screen: the native bar (its large title and
-  // search) goes while either is open, so nothing stands over the page. Neither is a pushed screen, so
-  // there's no back swipe to close them or to fight the reader's page turns: their own close is the way out.
-  const overlaid = reading || !!testing;
-  useLayoutEffect(() => {
-    navigation.setOptions({ headerShown: !overlaid } as object);
-  }, [navigation, overlaid]);
+  // The mushaf and the test are drawn over this screen, full screen, over its own header too. Neither is
+  // a pushed screen, so there's no back swipe to close them or to fight the reader's page turns: their
+  // own close is the way out.
 
   // The screen stays on while the mushaf is open (if chosen), and sleeps as usual elsewhere.
   useEffect(() => {

@@ -48,7 +48,7 @@ export function prevIndex(index: number, flow: Flow): number {
  * How each step is laid out. Statement: the words low, the sky above them as the stage. Instrument:
  * the title at the top, one object in the open sky. Choice: the title at the top, rows, tiles or faces
  * low, with open sky kept between them. The last word ("Bismillah.") is a statement; the welcome is
- * laid out as a choice, its few lines on what's inside in the middle of the band.
+ * laid out as a choice, its greeting written out in the middle of the screen (see welcomeGrid).
  */
 export type Layout = 'statement' | 'instrument' | 'choice';
 export function layoutOf(step: Step): Layout {
@@ -77,7 +77,8 @@ export const STEP_SKY: Record<Exclude<Step, 'ready'>, ScenePeriod> = {
 /** Where the sun or moon sits along its arc on each step when no real time is known. */
 export const STEP_ARC: Record<Exclude<Step, 'ready'>, number> = {
   welcome: 0.86,
-  qibla: 0.5,
+  // The Qibla's midday sun, where there's room for it over the dial, sits at the right.
+  qibla: 1,
   asr: 0.72,
   athan: 1,
   reminders: 0.12,
@@ -170,11 +171,15 @@ export function compassSide(width: number, margin: number, room: number, visible
  * fit (filling the width less two margins at most, never past the screen), and any room left over is
  * shared above and below it, so it only ever moves further from the sun.
  */
-export function compassUnder(o: { bodyBottom: number; gap: number; floor: number; width: number; margin: number; notchAt: number; bottomAt: number }): { top: number; side: number } {
+export function compassUnder(o: { bodyBottom: number; gap: number; floor: number; width: number; margin: number; notchAt: number; bottomAt: number; reachX?: number; max?: number }): { top: number; side: number } {
   const start = o.bodyBottom + o.gap;
   const span = o.bottomAt - o.notchAt;
   const room = o.floor - start;
-  const side = Math.min(o.width, compassSide(o.width, o.margin, room, span));
+  // Given `reachX` (how much of its square the dial's drawing spans across), it's the drawing that
+  // keeps to the margins, as on the Qibla tab: the square's clear edges may run past them.
+  const side = o.reachX
+    ? Math.max(0, Math.floor(Math.min((o.width - 2 * o.margin) / o.reachX, room / span, o.max ?? Infinity)))
+    : Math.min(o.width, compassSide(o.width, o.margin, room, span));
   const spare = Math.max(0, room - side * span);
   return { top: start + spare / 2 - side * o.notchAt, side };
 }
@@ -245,8 +250,8 @@ export function faceSide(o: { room: number; rows: number; rowGap: number; extra:
 
 /**
  * A reciter as people call them, short enough for a face's column: "Sudais", "Alafasy", "Shuraim"
- * (the last name without its Al-, As-, Ash-); a two-word name that starts with Abdul whole, on two
- * lines under the face (every name has room for two, so all keep one size).
+ * (the last name without its Al-, As-, Ash-); a two-word name that starts with Abdul whole. Each
+ * is one line under its face, never broken inside a word.
  */
 export const shortName = (name: string) => {
   const w = name.split(' ');
@@ -342,8 +347,8 @@ export function stepGrid(o: { bandTop: number; floor: number; hardFloor: number;
  * gives bigger faces or four don't fit; each column the width less the gaps between them (`colGap`)
  * over `cols` (see faceSide).
  */
-export function galleryShape(o: { count: number; width: number; room: number; rowGap: number; colGap?: number; extra: number; inset: number; min: number; max: number }): { cols: number; colW: number; rows: number[]; face: number; height: number } {
-  const shapes = [4, 5].map((cols) => {
+export function galleryShape(o: { count: number; width: number; room: number; rowGap: number; colGap?: number; extra: number; inset: number; min: number; max: number; cols?: number[] }): { cols: number; colW: number; rows: number[]; face: number; height: number } {
+  const shapes = (o.cols ?? [4, 5]).map((cols) => {
     const rows = rowSizes(o.count, cols);
     const colW = Math.floor((o.width - (cols - 1) * (o.colGap ?? 0)) / cols);
     const face = faceSide({ room: o.room, rows: rows.length, rowGap: o.rowGap, extra: o.extra, colW, inset: o.inset, min: o.min, max: o.max });
@@ -352,6 +357,17 @@ export function galleryShape(o: { count: number; width: number; room: number; ro
   const fit = shapes.filter((g) => g.height <= o.room);
   if (!fit.length) return shapes.reduce((a, b) => (b.height < a.height ? b : a));
   return fit.reduce((a, b) => (b.face > a.face ? b : a));
+}
+
+/**
+ * The welcome, on its own: no headline at the top, the greeting (`content` tall: the calligraphy and
+ * the two quiet lines under it) a little above the middle of the room from the headline's top to the
+ * floor, and the sky over it, from the headline's top down to `gap` above it, the moon's.
+ */
+export function welcomeGrid(o: { headTop: number; floor: number; content: number; gap: number; split?: number }): { contentTop: number; zone: { top: number; bottom: number } } {
+  const free = Math.max(0, o.floor - o.headTop - o.content);
+  const contentTop = o.headTop + free * (o.split ?? 0.55);
+  return { contentTop, zone: { top: o.headTop, bottom: Math.max(o.headTop, contentTop - o.gap) } };
 }
 
 /**

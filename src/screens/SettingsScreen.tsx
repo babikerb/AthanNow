@@ -222,8 +222,8 @@ export default function SettingsScreen() {
 
   return (
     <>
-      {/* The title is the native large title of the tab's stack (App.tsx, navigation/TabStack). */}
-      <ScreenContainer nativeHeader>
+      {/* The title stays put on the page's ground as the groups scroll under it (navigation/TabStack). */}
+      <ScreenContainer title="Settings" sticky>
         {/* As the Settings app: few groups under their headers, each row led by its quiet glyph, the words short. */}
         <LocationNudge style={{ marginTop: dt.spacing.md, marginBottom: dt.spacing.md }} />
         <SectionHeader title="Prayer times" first />
@@ -446,6 +446,15 @@ export default function SettingsScreen() {
               onPress={() => Linking.openURL('https://qul.tarteel.ai').catch(() => {})}
             />
           </ListGroup> : null}
+          <SectionHeader title="Lettering" />
+          <ListGroup>
+            <ListRow
+              title="Aref Ruqaa"
+              subtitle="The greeting on the welcome screen, by the Aref Ruqaa Project Authors. SIL Open Font License 1.1."
+              accessibilityHint="Opens the typeface and its license"
+              onPress={() => Linking.openURL('https://github.com/aliftype/aref-ruqaa').catch(() => {})}
+            />
+          </ListGroup>
           <SectionHeader title="Following a recitation" />
           <ListGroup>
             <ListRow

@@ -1,10 +1,7 @@
 import { SymbolView } from "expo-symbols";
-import { useNavigation } from "@react-navigation/native";
-import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { pageImageFile } from "quran-reader";
-import React, { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Image, ScrollView, Text as RNText, useWindowDimensions, View } from "react-native";
-import type { SearchBarCommands } from "react-native-screens";
+import { hasSearchBar, pageImageFile, SearchBar } from "quran-reader";
+import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { Animated, Image, Text as RNText, useWindowDimensions, View } from "react-native";
 
 import { getSurah, SURAHS, type Surah } from "../../data/surahs";
 import { surahForPage } from "../../data/surahPages";
@@ -12,7 +9,7 @@ import { Caption, Card } from "../../design/Card";
 import { EmptyState } from "../../design/EmptyState";
 import { ListGroup, ListRow } from "../../design/List";
 import { PressableScale } from "../../design/PressableScale";
-import { IconButton, IconTarget } from "../../design/IconButton";
+import { ScreenHeader, useHeaderScroll, type HeaderAction } from "../../design/ScreenHeader";
 import { SegmentedControl } from "../../design/SegmentedControl";
 import { Text } from "../../design/Text";
 import { FadeIn, Skeleton, SkeletonGroup } from "../../design/Skeleton";
@@ -24,7 +21,7 @@ import { useTabBarClearance } from "../../hooks/useTabBarHeight";
 import { firstAyahOnPage, pageForAyah, surahsOnPage } from "../../quran/pageLayout";
 import type { QuranProgress } from "../../quran/useQuranProgress";
 import { useRecitation } from "../../recitation/RecitationProvider";
-import { arabicStyle, radius, space, type as typeScale } from "../../theme/theme";
+import { arabicStyle, radius, space, TOUCH_TARGET, type as typeScale } from "../../theme/theme";
 import { ScrollFade } from "../../design/ScrollFade";
 import { JUZ_START } from "../../utils/mushaf";
 import { GoalRings } from "./GoalRings";
@@ -82,8 +79,7 @@ function QuranHomeBody({
 }) {
   const t = useTheme();
   const tabBarClear = useTabBarClearance();
-  const navigation = useNavigation<NativeStackNavigationProp<Record<string, undefined>>>();
-  const searchBar = useRef<SearchBarCommands>(null);
+  const { onScroll, scrolled } = useHeaderScroll();
   const { width } = useWindowDimensions();
   const gutter = width <= 375 ? t.spacing.lg : t.spacing.xl;
   const [tab, setTab] = useState<Tab>("surah");
@@ -94,61 +90,39 @@ function QuranHomeBody({
   const surahs = useMemo(() => (query ? SURAHS.filter((s) => surahMatches(s, query)) : SURAHS), [query]);
   const juzs = useMemo(() => (query ? JUZ.filter((j) => juzMatches(j, query)) : JUZ), [query]);
   const marked = useMemo(() => (query ? bookmarks.filter((b) => fold(`${b.surahName} ${b.name ?? ''} ${bookmarkTitle(b)}`).includes(fold(query)) || String(b.page) === query) : bookmarks), [bookmarks, query]);
-  const searchAyahs = (text = query) => {
-    onSearch(text);
-    searchBar.current?.clearText();
+  const [clearNonce, setClearNonce] = useState(0);
+  const searchAyahs = () => {
+    onSearch(query);
+    setClearNonce((n) => n + 1);
     setTyped("");
   };
-  const searchAyahsRef = useRef(searchAyahs);
-  searchAyahsRef.current = searchAyahs;
-
-  // The title is the stack's native large title (navigation/TabStack); the goal sits at the bar's
-  // trailing end (on iOS 26 the bar gives it its glass), and the system's search bar is under the
-  // title, narrowing the list below as it's typed in, or searching every ayah on Search.
-  const goalPages = goal?.pages;
-  const goalHint = goal ? `${progress.done ? "Done today" : `${progress.readToday} of ${goalPages} pages today`}. Opens your goal` : "Sets a reading goal";
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      headerRight: () =>
-        goal ? (
-          <PressableScale onPress={onOpenGoals} accessibilityRole="button" accessibilityLabel="Goal" accessibilityHint={goalHint}>
-            <IconTarget>
-              <GoalRings progress={[progress.fraction]} size={space.xl + space.xxs} stroke={glyph.ringStroke} dark={dark} />
-            </IconTarget>
-          </PressableScale>
-        ) : (
-          <IconButton plain name="target" label="Goal" hint={goalHint} onPress={onOpenGoals} />
-        ),
-    });
-  }, [navigation, goal, goalHint, progress.fraction, dark, onOpenGoals]);
-  const bookmarksTab = tab === "bookmarks";
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      headerSearchBarOptions: {
-        ref: searchBar,
-        placeholder: bookmarksTab ? "Search bookmarks" : "Search the Quran",
-        // Under the large title and there to stay, so what narrows the list is always in view.
-        placement: "stacked",
-        hideWhenScrolling: false,
-        autoCapitalize: "none",
-        tintColor: t.c.accentText,
-        textColor: t.c.text,
-        onChangeText: (e) => setTyped(e.nativeEvent.text),
-        onCancelButtonPress: () => setTyped(""),
-        onSearchButtonPress: (e) => {
-          const text = e.nativeEvent.text.trim();
-          if (!bookmarksTab && text) searchAyahsRef.current(text);
-        },
-      },
-    });
-  }, [navigation, bookmarksTab, t.c.accentText, t.c.text]);
 
   return (
     <View style={{ flex: 1, backgroundColor: t.c.bg }}>
-      {/* First in the screen, with the system's insets, so the large title collapses as it scrolls. */}
-      <ScrollView
+      {/* The title stays put on its own ground, the goal at its end as a floating glass button (today's
+          ring in it); a hairline comes in under it once the list runs beneath. */}
+      <ScreenHeader
+        title="Quran"
+        scrolled={scrolled}
+        actions={[
+          ...(hasSearchBar ? [] : [{ icon: "magnifyingglass", label: "Search the Quran", onPress: () => onSearch("") } as HeaderAction]),
+          goal
+            ? {
+                content: <GoalRings progress={[progress.fraction]} size={space.xl + space.xxs} stroke={glyph.ringStroke} dark={dark} />,
+                label: "Goal",
+                hint: `${progress.done ? "Done today" : `${progress.readToday} of ${goal.pages} pages today`}. Opens your goal`,
+                onPress: onOpenGoals,
+              }
+            : { icon: "target", label: "Goal", hint: "Sets a reading goal", onPress: onOpenGoals },
+        ]}
+      />
+
+      <Animated.ScrollView
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        stickyHeaderIndices={[1]}
         contentContainerStyle={{ paddingBottom: tabBarClear }}
-        contentInsetAdjustmentBehavior="automatic"
+        contentInsetAdjustmentBehavior="never"
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -157,9 +131,10 @@ function QuranHomeBody({
           <ContinueRow pageColors={pageColors} lastPage={lastPage} started={started} ready={ready} onContinue={onContinue} onOpenPage={onOpenPage} />
         </View>
 
-        {/* Which list: surahs, juz or bookmarks (the search bar for it is in the navigation bar). A
-            group's worth of air above it keeps it apart from where you left off. */}
-        <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.xl, paddingBottom: t.spacing.sm }}>
+        {/* Stays at the top as the list scrolls under it: which list (surahs, juz or bookmarks), then the
+            system's search bar for it (its minimal style has its own margins, so it's lined up with the
+            gutter by taking them back). A group's worth of air above keeps it apart from where you left off. */}
+        <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.xl, paddingBottom: hasSearchBar ? 0 : t.spacing.sm, backgroundColor: t.c.bg }}>
           <SegmentedControl<Tab>
             options={[
               { value: "surah", label: "Surah" },
@@ -169,12 +144,22 @@ function QuranHomeBody({
             value={tab}
             onChange={setTab}
           />
+          {hasSearchBar ? (
+            <SearchBar
+              placeholder={tab === "bookmarks" ? "Search bookmarks" : "Search the Quran"}
+              tint={t.c.accentText}
+              clearNonce={clearNonce}
+              onChangeText={setTyped}
+              onSubmit={(text) => tab !== "bookmarks" && text.trim() && searchAyahs()}
+              style={{ height: TOUCH_TARGET + space.md, marginHorizontal: -space.sm, marginTop: t.spacing.xs }}
+            />
+          ) : null}
         </View>
 
         <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.sm, gap: t.spacing.xl }}>
           {query && tab !== "bookmarks" ? (
             <ListGroup>
-              <ListRow icon="text.magnifyingglass" title={`Search every ayah for “${query}”`} onPress={() => searchAyahs()} />
+              <ListRow icon="text.magnifyingglass" title={`Search every ayah for “${query}”`} onPress={searchAyahs} />
             </ListGroup>
           ) : null}
           {/* All three lists stay built, the one chosen shown: switching is instant, with nothing to
@@ -218,7 +203,7 @@ function QuranHomeBody({
           )}
           </View>
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
       {/* The list fades out under the floating tab bar rather than running behind it. */}
       <ScrollFade over="tabBar" />
     </View>

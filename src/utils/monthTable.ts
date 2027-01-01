@@ -17,7 +17,36 @@ export const TABLE_PRAYERS = [
 ] as const;
 
 /** The short form that marks the first day of a Hijri month in the table ("Sha 1"). */
-export const HIJRI_MARK = ['Muh', 'Saf', 'Rab I', 'Rab II', 'Jmd I', 'Jmd II', 'Raj', 'Sha', 'Ram', 'Shw', 'Dhq', 'Dhh'];
+export const HIJRI_MARK = ['Muh', 'Saf', 'Rab I', 'Rab II', 'Jum I', 'Jum II', 'Raj', 'Sha', 'Ram', 'Shw', 'Dhq', 'Dhh'];
+
+/** Every label the table's Hijri column can hold on a month's first day ("Rab II 1" the widest). */
+export const HIJRI_MARK_LABELS = HIJRI_MARK.map((m) => `${m} 1`);
+
+/** The weekdays as the table's date column writes them, Sunday first. */
+export const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+// Advance widths of the system font (SF Pro Text), in ems, rounded up so whatever is sized from them
+// is never cut: figures are tabular in the table, all one width.
+const NARROW = new Set(['i', 'l', 'I', 'j', 't', 'f', 'r', ' ', ':', '.', ',', "'"]);
+const WIDE = new Set(['m', 'w', 'M', 'W']);
+function charEm(ch: string): number {
+  if (/[0-9]/.test(ch)) return 0.64;
+  if (NARROW.has(ch)) return ch === ' ' ? 0.3 : 0.34;
+  if (WIDE.has(ch)) return 0.92;
+  if (/[A-Z]/.test(ch)) return 0.72;
+  return 0.6;
+}
+
+/**
+ * About how wide a line of text is drawn, a little over rather than under, at `fontSize` points
+ * (semibold a touch wider), with `tracking` points between letters. For sizing the table's columns to
+ * what they hold, at one size of text.
+ */
+export function estimateTextWidth(text: string, fontSize: number, semibold = false, tracking = 0): number {
+  let em = 0;
+  for (const ch of text) em += charEm(ch);
+  return Math.ceil(em * fontSize * (semibold ? 1.06 : 1) + tracking * text.length);
+}
 
 export interface MonthRow {
   date: Date;
@@ -80,7 +109,7 @@ export function buildMonthTable({ coords, year, month, calcMethod, asrMadhab, to
     return {
       date,
       day: i + 1,
-      weekday: date.toLocaleDateString('en-US', { weekday: 'short' }),
+      weekday: WEEKDAY_SHORT[date.getDay()],
       weekdayLong: date.toLocaleDateString('en-US', { weekday: 'long' }),
       weekdayIndex: date.getDay(),
       isToday,

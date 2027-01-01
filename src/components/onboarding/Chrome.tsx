@@ -18,8 +18,10 @@ const PULSE_MS = 900;
 /** How far a reciter's name grows with Dynamic Type: not at all, so every name's longest word fits
  *  its column whole on the narrowest phone (VoiceOver reads the full name). */
 export const NAME_SCALE = 1;
-/** Every name has room for two lines under its face ("Abdul Basit" takes both), so all keep one size. */
-export const NAME_LINES = 2;
+/** Every name is one line under its face, never broken inside a word (shrinking a little only as a last resort). */
+export const NAME_LINES = 1;
+// How far a name may shrink to stay on its line.
+const NAME_MIN_SCALE = 0.8;
 
 /** The sky's tone, as the choices on it use it. */
 type Tone = { text: string; secondary: string; tertiary: string; track: string };
@@ -213,7 +215,9 @@ export function ReciterTile({
         ) : null}
         <Text
           variant="footnote"
-          numberOfLines={picture ? NAME_LINES : 1}
+          numberOfLines={NAME_LINES}
+          adjustsFontSizeToFit
+          minimumFontScale={NAME_MIN_SCALE}
           accessible={false}
           maxFontSizeMultiplier={NAME_SCALE}
           style={[styles.reciterName, picture ? { minHeight: NAME_LINES * typeScale.scale.footnote.line * Math.min(fontScale, NAME_SCALE) } : null, { color: tone.text }]}
