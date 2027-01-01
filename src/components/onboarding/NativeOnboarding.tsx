@@ -197,8 +197,10 @@ export function NativeOnboarding() {
   const maghribTop = height - ((340 - body.y) * s + groundLift) - reach * s;
   const contentFloor = Math.round(period === 'maghrib' ? maghribTop - space.md : zoneTop - over - space.sm);
   const recitersLow = height < RECITERS_TALL;
-  const reciterFloor = Math.round(recitersLow ? footerTop - space.lg : contentFloor);
-  const skyDown = step === 'reciter' && recitersLow;
+  // The lists (the athan's voices; the reciters, on a shorter phone) reach down to the buttons, the sun
+  // or moon moved away below for them.
+  const skyDown = step === 'athan' || (step === 'reciter' && recitersLow);
+  const reciterFloor = Math.round(skyDown ? footerTop - space.lg : contentFloor);
   const zone = useMemo(
     () => (skyDown ? { top: height + space.xxl, bottom: height + space.xxl + 2 * pad * s } : { top: zoneTop, bottom: zoneBottom }),
     [skyDown, height, pad, s, zoneTop, zoneBottom],
@@ -371,7 +373,7 @@ export function NativeOnboarding() {
     asrStandard: asrTimes.Standard ? clock(asrTimes.Standard) : undefined,
     asrHanafi: asrTimes.Hanafi ? clock(asrTimes.Hanafi) : undefined,
     asr: settings.asrMadhab,
-    timesLine: isDefault ? 'For Mecca, until you set your city. Choose when Asr begins.' : `For ${location.city}. Choose when Asr begins.`,
+    timesLine: isDefault ? 'For Mecca, until you set your city. Choose when Asr begins.' : nearKaaba(km) ? `For ${location.city}, by the Kaaba. Choose when Asr begins.` : `For ${location.city}, ${formatDistance(km, location.countryCode)} from Mecca. Choose when Asr begins.`,
     notif,
     samples: samples.map(({ title, body: text, when }) => ({ title, body: text, when })),
     voices: ATHAN_VOICES.filter((v) => v.file && v.region).map((v) => ({ id: v.id, name: v.name, region: v.region })),

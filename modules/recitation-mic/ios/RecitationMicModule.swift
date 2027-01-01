@@ -120,13 +120,13 @@ public class RecitationMicModule: Module, RecitationClipHost {
       self.diag("mic listen (held \(self.held))")
     }.runOnQueue(micQueue)
 
-    /// Listening paused: the loop stops and nothing more goes into the ring. Held for a test, the engine
-    /// keeps running (so the sheikh plays with nothing changing under him); otherwise it stops.
+    /// Listening paused: the loop stops, nothing more goes into the ring, and the engine stops, so the
+    /// microphone is really off (its indicator too). Held for a test, the session stays active.
     AsyncFunction("pause") { [weak self] () -> Void in
       guard let self else { return }
       self.stopLoop()
       self.endFeeding()
-      if !self.held { self.teardown(letGo: true) }
+      self.teardown(letGo: !self.held)
       self.diag("mic pause (held \(self.held), engine \(self.running ? "on" : "off"))")
     }.runOnQueue(micQueue)
 
@@ -754,6 +754,27 @@ public class RecitationMicModule: Module, RecitationClipHost {
 
   func clipEvent(_ name: String, _ body: [String: Any?]) {
     sendEvent(name, body)
+  }
+
+  /// The sheikh about to play: the microphone off on its own queue first (waited on, from the clip's
+  /// queue, never the main or JavaScript thread), and the session set to playback so iOS shows no
+  /// microphone in use while he recites. Listening again sets it back to play and record.
+  func clipWillPlay() {
+    micQueue.sync {
+      self.stopLoop()
+      self.endFeeding()
+      self.teardown(letGo: false)
+      let session = AVAudioSession.sharedInstance()
+      if session.category != .playback {
+        do {
+          try session.setCategory(.playback, mode: .spokenAudio, options: [])
+          try session.setActive(true)
+          self.diag("mic off for the sheikh (playback)")
+        } catch {
+          self.diag("playback session refused: \(error.localizedDescription)")
+        }
+      }
+    }
   }
 
   func clipGate(_ on: Bool) {

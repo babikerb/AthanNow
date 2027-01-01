@@ -74,11 +74,11 @@ struct AthanStep: View {
     let s = model.state
     let minutes = s.reminderMinutes ?? 10
     return Toggle(isOn: Binding(get: { s.reminderBefore ?? true }, set: { model.send("reminderBefore", $0 ? "on" : "off") })) {
-      Text("\(minutes) minutes before each prayer")
+      Text("A reminder \(minutes) min before")
         .tokenFont(Theme.Size.body, .body)
         .foregroundColor(palette.text)
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
+        .lineLimit(2)
+        .minimumScaleFactor(0.85)
     }
     .tint(palette.accent)
     .padding(.horizontal, Theme.Space.lg)

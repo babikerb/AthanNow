@@ -7,6 +7,7 @@ import QuartzCore
 /// sheikh plays, and a line for the diagnostics log.
 protocol RecitationClipHost: AnyObject {
   func clipEvent(_ name: String, _ body: [String: Any?])
+  func clipWillPlay()
   func clipGate(_ on: Bool)
   func clipDiag(_ line: String)
 }
@@ -136,6 +137,7 @@ final class RecitationClipPlayer: NSObject, AVAudioPlayerDelegate {
     p.pause()
     p.currentTime = min(c.from, max(0, p.duration - 0.05))
     p.volume = 1
+    host?.clipWillPlay()
     host?.clipGate(true)
     started = true
     fading = false

@@ -81,7 +81,8 @@ struct OnboardingContainer: View {
   private func contentFloor(for step: OnboardingStep, height: CGFloat, footerH: CGFloat) -> CGFloat {
     let s = model.state
     let limit = height - footerH - Theme.Space.lg
-    let wanted = step == .reciter ? (s.reciterFloor ?? s.contentFloor) : s.contentFloor
+    // The lists (voices, reciters) reach down to the buttons: the sky's sun or moon is moved away for them.
+    let wanted = step == .reciter || step == .athan ? (s.reciterFloor ?? s.contentFloor) : s.contentFloor
     guard let w = wanted, w > 0 else { return limit }
     return min(limit, CGFloat(w))
   }
@@ -150,7 +151,7 @@ struct OnboardingContainer: View {
       return (Action(label: "Use my location", loading: loc?.status == "loading") { m.send("requestLocation", "") },
               Action(label: "Choose a city") { m.send("openCity", "") })
     case .times:
-      return (next, nil)
+      return (next, Action(label: "Change city") { m.send("openCity", "") })
     case .notifications:
       switch s.notif {
       case "granted":

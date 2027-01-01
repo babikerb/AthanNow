@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Priming for the notifications prompt: what they bring, as a real looking banner fading through
-/// each kind. The system asks only when Turn on notifications is tapped.
+/// Priming for the notifications prompt: what they bring, as real looking banners, one of each kind. The system asks only when Turn on notifications is tapped.
 struct NotificationsStep: View {
   @ObservedObject var model: OnboardingModel
   let palette: OnboardingPalette
@@ -17,8 +16,8 @@ struct NotificationsStep: View {
 
   var body: some View {
     let w = words
-    StepScaffold(title: w.title, line: w.line, palette: palette, compact: compact) { _ in
-      BannerPreview(samples: model.state.samples ?? [], palette: palette)
+    StepScaffold(title: w.title, line: w.line, palette: palette, compact: compact) { room in
+      BannerPreview(samples: model.state.samples ?? [], palette: palette, room: room.height)
     }
   }
 }

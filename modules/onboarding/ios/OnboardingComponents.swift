@@ -317,19 +317,45 @@ enum AppIconImage {
   }()
 }
 
-/// One lock screen banner on the sky, fading from one kind of notification to the next every three
-/// seconds (five with Reduce Motion): each as it would really come today. VoiceOver reads one summary.
+/// The kinds of notification the app sends, as lock screen banners on the sky: each as it would really
+/// come today, coming in one after another, as many as fit in `room`. VoiceOver reads one summary.
 struct BannerPreview: View {
   let samples: [OnboardingSample]
   let palette: OnboardingPalette
-  @State private var index = 0
+  var room: CGFloat = .infinity
+  @State private var shown = 0
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var icon: CGFloat { Theme.Space.xxxl + Theme.Space.xs }
 
   var body: some View {
     let list = samples.isEmpty ? [OnboardingSample(title: "Asr", body: "It's time for Asr.", when: "now")] : samples
-    let s = list[index % list.count]
+    let gap = Theme.Space.sm
+    // A banner's height: its icon and padding, and a line of text more than the icon.
+    let rowH = icon + Theme.Space.md * 2 + Theme.Space.lg
+    let fit = room.isFinite ? max(1, Int((room + gap) / (rowH + gap))) : list.count
+    let rows = Array(list.prefix(min(4, fit)).enumerated())
+    VStack(spacing: gap) {
+      ForEach(rows, id: \.offset) { i, s in
+        banner(s)
+          .opacity(i < shown ? 1 : 0)
+          .offset(y: i < shown || reduceMotion ? 0 : Theme.Space.sm)
+      }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("Notifications, for example: \(rows.map(\.element.title).joined(separator: ", ")).")
+    .task(id: rows.count) {
+      for k in 0...rows.count {
+        if Task.isCancelled { break }
+        await MainActor.run {
+          withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { shown = k }
+        }
+        try? await Task.sleep(nanoseconds: (reduceMotion ? 0 : 350) * 1_000_000)
+      }
+    }
+  }
+
+  private func banner(_ s: OnboardingSample) -> some View {
     HStack(alignment: .top, spacing: Theme.Space.md) {
       Group {
         if let image = AppIconImage.image {
@@ -359,24 +385,12 @@ struct BannerPreview: View {
         Text(s.body)
           .tokenFont(Theme.Size.subhead, .subheadline)
           .foregroundColor(palette.text)
-          .lineLimit(2, reservesSpace: true)
+          .lineLimit(2)
       }
-      .id(index % list.count)
-      .transition(.opacity)
     }
     .padding(Theme.Space.md)
+    .frame(maxWidth: .infinity, alignment: .leading)
     .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(palette.veil))
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel("A notification, for example: \(list.map(\.title).joined(separator: ", ")).")
-    .task(id: list.count) {
-      while !Task.isCancelled {
-        try? await Task.sleep(nanoseconds: (reduceMotion ? 5 : 3) * 1_000_000_000)
-        if Task.isCancelled { break }
-        await MainActor.run {
-          withAnimation(.easeInOut(duration: reduceMotion ? 0.3 : 0.45)) { index += 1 }
-        }
-      }
-    }
   }
 }
 

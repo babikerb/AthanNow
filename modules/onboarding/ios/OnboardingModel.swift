@@ -131,6 +131,7 @@ final class OnboardingModel: ObservableObject {
   private var moving = false
   private var lastJSON = ""
   private var announced = false
+  private var hadState = false
 
   /// The screens this run shows, in order.
   var steps: [OnboardingStep] { OnboardingStep.allCases.filter(isShown) }
@@ -159,11 +160,22 @@ final class OnboardingModel: ObservableObject {
     lastJSON = json
     guard let next = try? JSONDecoder().decode(OnboardingState.self, from: Data(json.utf8)) else { return }
     let wasGranted = state.notif == "granted"
+    let wasLocated = state.location?.located ?? false
+    let first = !hadState
+    hadState = true
     state = next
     if let a = next.asr, a != asr { asr = a }
     if !announced {
       announced = true
       send("step", step.rawValue)
+    }
+    // A place just found (the phone's, or a city chosen), on its own screen: on to its prayer times,
+    // which say where they're for. Not on the first state (a replay opens already located).
+    if !first && step == .location && !wasLocated && (next.location?.located ?? false) {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+        guard let self, self.step == .location else { return }
+        self.next()
+      }
     }
     // Notifications just turned on, on their own screen: on to the athan.
     if step == .notifications && !wasGranted && next.notif == "granted" {

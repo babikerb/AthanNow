@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Easing, Linking, Pressable, ScrollView, StyleSheet, Text as RNText, View } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, Easing, Linking, Pressable, ScrollView, Share, StyleSheet, Text as RNText, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ayahText, HAFS_FONT, passageWords } from 'quran-reader';
 import { getSurah } from '../../data/surahs';
@@ -12,7 +12,7 @@ import { FadeIn, SkeletonGroup, SkeletonLines } from '../../design/Skeleton';
 import { useTheme } from '../../design/theme';
 import { inRange, nextInRange, pageOfAyah, pickRounds, rangeLabel, roundsFor, TOTAL_PAGES, type AyahRef, type TestRange } from '../../quran/ranges';
 import { afterVoice, givenCount, givenWords, HINT, LEAD_WORD_MS, REVEAL_WORD_MS, revealDone, revealed, revealTo, roundPhase, skipAction, startReveal, stepOpening, stepReveal, type Reveal, type Said } from '../../quran/rangeTest';
-import { diag } from '../../recitation/diagLog';
+import { diag, diagLog } from '../../recitation/diagLog';
 import { afterSkip, createTapGuard, READ_MIN_MS, shownWords } from '../../recitation/skipFlow';
 import { loadHistory } from '../../recitation/follow/history';
 import { noteGoodMoment } from '../../utils/review';
@@ -26,7 +26,7 @@ import { ensureFont, fetchMushafPage, glyph } from '../../utils/mushaf';
 import { arabicStyle, control, radius, space, type as typeScale } from '../../theme/theme';
 import { EMPTY_GLYPH_SIZE } from '../BookmarkSheet';
 import { GlassButton } from '../../design/Glass';
-import { SheetHeader } from '../Sheet';
+import { SheetHeader, SheetTitle } from '../Sheet';
 
 /** A round runs whole ayahs to about this many words: two or three lines of the mushaf. */
 const ROUND_WORDS = 30;
@@ -540,6 +540,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       diag(`round ${index + 1}: on (${result.kind})`);
       turn.current++;
       voice.stop();
+      setCounting(null);
       setCount(null);
       setReady(-1);
       revealingNow.current = false;
@@ -613,6 +614,9 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   });
   const phaseNow = React.useRef(phase);
   phaseNow.current = phase;
+  useEffect(() => {
+    if (range) diag(`phase: ${phase} (round ${index + 1}, follow ${follow.phase.kind}${going.current ? ', moving on' : ''})`);
+  }, [phase, follow.phase.kind]); // eslint-disable-line react-hooks/exhaustive-deps
   // What shows of the round right now (worked out with its words below): where a reveal starts from.
   const shownNow = React.useRef<boolean[]>([]);
   // A double tap is one tap: the second would skip the round's words before they're read.
@@ -899,7 +903,12 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     // A screen of its own over the tab, as the reader is: its header at the top, the page filling the rest.
     <View style={[StyleSheet.absoluteFill, { zIndex: 30, backgroundColor: t.c.bg }]}>
       <SheetHeader
-        title={finished ? 'How it went' : rounds.length ? `Round ${Math.min(index + 1, rounds.length)} of ${rounds.length}` : 'Test'}
+        title={
+          // A long press shares the diagnostics log, from inside the test.
+          <Pressable onLongPress={() => Share.share({ message: diagLog.text(`MyDeen range test log, ${new Date().toISOString()}`) }).catch(() => {})} delayLongPress={600} accessibilityRole="header">
+            <SheetTitle>{finished ? 'How it went' : rounds.length ? `Round ${Math.min(index + 1, rounds.length)} of ${rounds.length}` : 'Test'}</SheetTitle>
+          </Pressable>
+        }
         subtitle={
           finished || !round ? (
             rangeLabel(range)
