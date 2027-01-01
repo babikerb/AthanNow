@@ -1,8 +1,11 @@
-import { createAudioPlayer, type AudioPlayer, type AudioStatus } from 'expo-audio';
+import { addClipProgressListener, canPlayClips, playClip, prefetchClip, stopClip } from 'recitation-mic';
 
 import type { AyahRef } from '../quran/ranges';
-import { VOICE_WATCHDOG_MS, type Said } from '../quran/rangeTest';
+import type { Said } from '../quran/rangeTest';
+import { diag } from './diagLog';
+import { attachNativeDiag } from './nativeDiag';
 import type { Reciter } from './reciters';
+import { saidOf } from './skipFlow';
 import { loadSurahAudio, type SurahAudio } from './surahAudio';
 import { openingOf, passageOf, type Span } from './testSpans';
 
@@ -10,36 +13,27 @@ import { openingOf, passageOf, type Span } from './testSpans';
 // of a round skipped, and a round heard again on the results.
 //
 // It can't freeze the screen:
-// - One player for the whole test, made the first time it's needed and let go as the test closes;
-//   never one a word or a round. A new surah's recording replaces its source.
-// - It never sets the audio mode: the session is set to play and record once, natively, as the test
-//   opens (recitation-mic's holdAudioSession), and left so until it closes.
-// - It plays only once the microphone has stopped (`quiet`, capped), and is paused before the
-//   microphone starts again (the caller's stop()).
-// - Every wait is capped, and a watchdog gives the round up if playback reports no progress for
-//   VOICE_WATCHDOG_MS: the caller writes the words in without it.
-// - Its progress comes from the player's status events, never a call made while drawing.
+// - It plays natively (recitation-mic's playClip): the recording fetched once and kept on the device
+//   on a background queue, then an AVAudioPlayer in the session the test holds, on a queue of its own.
+//   No JavaScript audio player, so no audio call on the JavaScript thread (the old player's play() set the session
+//   active there, synchronously), and never the audio mode.
+// - While it plays, the microphone's feed is shut natively, so the sheikh is never heard as the
+//   reciter; the microphone's pause is asked for too, never waited on.
+// - Every wait has an end: the timings (4 s), the file (natively, 8 s), the clip itself (its length and
+//   more). stop() ends what's being said at once, here, without waiting on the native side.
+// - Its progress comes from the clip's events, never a call made while drawing.
 
 /** The recording's timings waited on no longer than this. */
 const LOAD_MS = 4000;
+/** The recording's file fetched (or found) natively within this, in seconds, or the clip fails. */
+const CLIP_WAIT_S = 8;
+/** A clip is given up on here after the wait for its file, its length and this much more. */
+const OVER_MS = 5000;
 /** Given up on (no connection, or a player that never moved): not tried again for this long, so a test
  *  offline doesn't wait on it every round. */
 const REST_MS = 60000;
-/** The watchdog giving up this many rounds running: the voice rests too (a player that never moves). */
+/** The voice failing this many rounds running: it rests too. */
 const STRIKES = 2;
-/** A native call (a seek) waited on no longer than this. */
-const CALL_MS = 1500;
-/** The microphone letting go waited on no longer than this before play. */
-const QUIET_MS = 2500;
-/** How often the player reports where it is, and the watchdog looks. */
-const STATUS_MS = 50;
-const DOG_MS = 250;
-/** Within this of a span's end, it's at its end. */
-const TICK_MS = 40;
-/** The voice let down over this long where it's cut, so it never clicks off mid-breath. */
-const FADE_MS = 140;
-/** A span never plays longer than it lasts and this much more. */
-const OVER_MS = 4000;
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** A promise, or `fallback` once `ms` has gone by without it settling (or when it fails). */
@@ -49,207 +43,138 @@ export const within = <T,>(p: Promise<T>, ms: number, fallback: T): Promise<T> =
 type Hooks = { word?: (n: number) => void; at?: (r: { ayah: number; word: number }) => void };
 
 export function createTestVoice({ quiet }: { quiet?: () => Promise<unknown> } = {}) {
-  let player: AudioPlayer | null = null;
-  let url = '';
+  attachNativeDiag();
   // Bumped to end whatever is being said.
   let turn = 0;
   // Ends what's being said, from stop().
-  let cut: (() => void) | null = null;
+  let cut: ((how: Said) => void) | null = null;
+  // The last clip asked of the native player.
+  let clipId = 0;
   let restUntil = 0;
   let strikes = 0;
   let closed = false;
-
-  /** The test's one player, on this recording. */
-  const playerOn = (to: string): AudioPlayer => {
-    if (!player) {
-      player = createAudioPlayer({ uri: to }, { updateInterval: STATUS_MS, keepAudioSessionActive: true });
-      url = to;
-    } else if (url !== to) {
-      player.replace({ uri: to });
-      url = to;
-    }
-    return player;
-  };
 
   const stop = () => {
     turn++;
     const c = cut;
     cut = null;
-    c?.();
-    try {
-      player?.pause();
-    } catch {
-      // already gone
-    }
+    c?.('stopped');
+    // Natively too, never waited on: only this clip and those before it (a later one plays on).
+    if (clipId) stopClip(clipId).catch(() => {});
   };
 
-  const say = async (reciter: Reciter, surah: number, spanOf: (a: SurahAudio) => Span | null, on: Hooks): Promise<Said> => {
+  const say = async (reciter: Reciter, surah: number, spanOf: (a: SurahAudio) => Span | null, on: Hooks, what: string): Promise<Said> => {
     stop();
     const mine = turn;
     const live = () => turn === mine && !closed;
-    if (Date.now() < restUntil) return 'failed';
+    if (!canPlayClips) {
+      diag(`voice ${what}: this build has no native clip player`);
+      return 'failed';
+    }
+    if (Date.now() < restUntil) {
+      diag(`voice ${what}: resting after failures`);
+      return 'failed';
+    }
     const audio = await within(loadSurahAudio(reciter, surah), LOAD_MS, null);
     if (!live()) return 'stopped';
     if (!audio) {
       restUntil = Date.now() + REST_MS;
+      diag(`voice ${what}: timings for surah ${surah} not had in ${LOAD_MS} ms`);
       return 'failed';
     }
     const span = spanOf(audio);
-    if (!span) return 'failed';
-    // The microphone stopped first, whatever happens (it may have stopped long ago).
-    if (quiet) await within(quiet(), QUIET_MS, undefined);
-    if (!live()) return 'stopped';
-    let p: AudioPlayer;
-    try {
-      p = playerOn(audio.url);
-    } catch {
+    if (!span) {
+      diag(`voice ${what}: no span in surah ${surah}`);
       return 'failed';
     }
-    return new Promise<Said>((resolve) => {
+    // The microphone paused; never waited on (its feed is shut natively while the clip plays).
+    if (quiet) void within(quiet(), 3000, undefined);
+    const id = ++clipId;
+    let said = 0;
+    const words = (at: number) => {
+      while (said < span.words.length && at >= span.words[said]) {
+        on.word?.(++said);
+        const r = span.refs?.[said - 1];
+        if (r) on.at?.(r);
+      }
+    };
+    const off = addClipProgressListener((e) => {
+      if (e.id !== id || !live()) return;
+      words(e.ms);
+    });
+    diag(`voice ${what}: clip ${id} surah ${surah} ${Math.round(span.from)} to ${Math.round(span.to)} ms, ${span.words.length} words`);
+    const cap = CLIP_WAIT_S * 1000 + Math.max(0, span.to - span.from) + OVER_MS;
+    const how = await new Promise<Said>((resolve) => {
       let done = false;
-      let seeking = false;
-      let playing = false;
-      let said = 0;
-      let last = -1;
-      const asked = Date.now();
-      let moved = asked;
-      const until = asked + Math.max(0, span.to - span.from) + OVER_MS + VOICE_WATCHDOG_MS;
-      const words = (at: number) => {
-        while (said < span.words.length && at >= span.words[said]) {
-          on.word?.(++said);
-          const r = span.refs?.[said - 1];
-          if (r) on.at?.(r);
-        }
-      };
-      const finish = (how: Said) => {
+      const end = (h: Said) => {
         if (done) return;
         done = true;
-        clearInterval(dog);
-        sub?.remove();
-        if (cut === stopIt) cut = null;
-        try {
-          p.volume = 0;
-          p.pause();
-        } catch {
-          // already gone
-        }
-        if (how === 'done') {
-          while (said < span.words.length) on.word?.(++said);
-          const end = span.refs?.[span.refs.length - 1];
-          if (end) on.at?.(end);
-        }
-        // Gone quiet for this round only; a second round running, for a while.
-        if (how === 'failed' && ++strikes >= STRIKES) {
-          strikes = 0;
-          restUntil = Date.now() + REST_MS;
-        } else if (how === 'done') strikes = 0;
-        resolve(how);
+        clearTimeout(timer);
+        if (cut === end) cut = null;
+        resolve(h);
       };
-      const stopIt = () => finish('stopped');
-      cut = stopIt;
-      const begin = async () => {
-        if (seeking || done) return;
-        seeking = true;
-        await within(p.seekTo(span.from / 1000, 0, 0), CALL_MS, undefined);
-        if (done) return;
-        if (!live()) return finish('stopped');
-        try {
-          p.volume = 1;
-          p.play();
-        } catch {
-          return finish('failed');
-        }
-        playing = true;
-        moved = Date.now();
-      };
-      const onStatus = (st: AudioStatus) => {
-        if (done) return;
-        if (!live()) return finish('stopped');
-        if (!st.isLoaded) return;
-        if (!playing) return void begin();
-        const at = st.currentTime * 1000;
-        if (at > last + 1) {
-          last = at;
-          moved = Date.now();
-        }
-        words(at);
-        if (at >= span.to - TICK_MS || st.didJustFinish || (st.duration > 0 && at >= st.duration * 1000 - TICK_MS)) return finish('done');
-        if (span.to - at < FADE_MS) {
-          try {
-            p.volume = Math.max(0, (span.to - at) / FADE_MS);
-          } catch {
-            // set as it plays
-          }
-        }
-      };
-      const sub = (() => {
-        try {
-          return p.addListener('playbackStatusUpdate', onStatus);
-        } catch {
-          return null;
-        }
-      })();
-      // The watchdog: no progress for a while (the recording never loads, or the player never moves),
-      // and the round goes on without the voice. Past its length and more, it's over.
-      const dog = setInterval(() => {
-        if (done) return;
-        if (!live()) return finish('stopped');
-        if (Date.now() > until) return finish('done');
-        if (Date.now() - moved > VOICE_WATCHDOG_MS) return finish('failed');
-        // Already loaded (the same recording as the last round): it reports nothing until it plays.
-        if (!playing && !seeking) {
-          let loaded = false;
-          try {
-            loaded = p.isLoaded;
-          } catch {
-            loaded = false;
-          }
-          if (loaded) void begin();
-        }
-      }, DOG_MS);
+      cut = end;
+      const timer = setTimeout(() => {
+        diag(`voice ${what}: clip ${id} past its cap (${cap} ms)`);
+        stopClip(id).catch(() => {});
+        end('failed');
+      }, cap);
+      playClip(id, audio.url, span.from / 1000, span.to / 1000, CLIP_WAIT_S).then(
+        (r) => {
+          if (r !== 'done') diag(`voice ${what}: clip ${id} ended ${r}`);
+          end(saidOf(r));
+        },
+        (e) => {
+          diag(`voice ${what}: clip ${id} error ${e instanceof Error ? e.message : String(e)}`);
+          end('failed');
+        },
+      );
     });
+    off();
+    if (how === 'done') {
+      while (said < span.words.length) on.word?.(++said);
+      const last = span.refs?.[span.refs.length - 1];
+      if (last) on.at?.(last);
+      strikes = 0;
+    } else if (how === 'failed' && ++strikes >= STRIKES) {
+      // Gone quiet for this round only; a second round running, for a while.
+      strikes = 0;
+      restUntil = Date.now() + REST_MS;
+    }
+    diag(`voice ${what}: ${how}`);
+    return how;
   };
 
   return {
     stop,
     /** The next round's recording made ready while this one is recited, so its voice comes at once:
-     *  its timings, and the player on it if nothing is playing. */
+     *  its timings, and its file fetched and kept natively. */
     prepare: (reciter: Reciter, surah: number) => {
+      if (!canPlayClips) return;
       loadSurahAudio(reciter, surah)
         .then((a) => {
-          if (closed || cut || url === a.url) return;
-          try {
-            playerOn(a.url);
-          } catch {
-            // made ready when it plays
-          }
+          if (!closed) prefetchClip(a.url);
         })
         .catch(() => {});
     },
     /** The round's first `count` words, `onWord` as each is said. */
-    open: (reciter: Reciter, start: AyahRef, count: number, onWord: (n: number) => void) => say(reciter, start.surah, (a) => openingOf(a, start, count), { word: onWord }),
+    open: (reciter: Reciter, start: AyahRef, count: number, onWord: (n: number) => void) => say(reciter, start.surah, (a) => openingOf(a, start, count), { word: onWord }, 'opening'),
     /** Ayahs `from` to `to` of a surah whole, `onAt` as each word is said (an ayah without word
      *  timing: its `wordsIn` words spread over it). */
     passage: (reciter: Reciter, surah: number, from: number, to: number, onAt: (r: { ayah: number; word: number }) => void, wordsIn?: (ayah: number) => number) =>
-      say(reciter, surah, (a) => passageOf(a, from, to, wordsIn), { at: onAt }),
+      say(reciter, surah, (a) => passageOf(a, from, to, wordsIn), { at: onAt }, 'passage'),
     /** The test is open again (a new one, or the weak rounds again): the voice tried afresh. */
     reset: () => {
       closed = false;
       restUntil = 0;
       strikes = 0;
     },
-    /** The test is over: the player let go. */
+    /** The test is over: the native player let go. */
     close: () => {
       stop();
       closed = true;
       restUntil = 0;
-      try {
-        player?.remove();
-      } catch {
-        // already gone
-      }
-      player = null;
-      url = '';
+      stopClip(clipId, true).catch(() => {});
     },
   };
 }

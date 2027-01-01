@@ -1,7 +1,7 @@
 import { useIsFocused } from '@react-navigation/native';
 import { SymbolView } from 'expo-symbols';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Linking, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import { AccessibilityInfo, Linking, ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '../design/Button';
@@ -25,7 +25,8 @@ import { useFocusedStatusBar } from '../hooks/useStatusBar';
 import { useTabBarClearance, useTabBarHeight } from '../hooks/useTabBarHeight';
 import { formatDistance } from '../utils/units';
 import { palette, radius, space, TOUCH_TARGET, type as typeScale, type TypeVariant } from '../theme/theme';
-import { FIXED_MAX_SCALE, SKY_PILL_GLYPH, SKY_PILL_TEXT } from './AthanScreen';
+import { SKY_PILL_GLYPH, SKY_PILL_TEXT } from './AthanScreen';
+import { FIXED_MAX_SCALE } from './homeLayout';
 
 /** How long the compass may take before the screen says how to help it. */
 const SLOW_MS = 2500;
@@ -37,6 +38,8 @@ const MIN_ZONE = space.xxxl;
 const NOTE_RESERVE = TOUCH_TARGET + space.md * 2;
 // Open sky between the words and the compass's notch (the sun or moon is above the words, so well clear of it).
 const DIAL_GAP = space.xxxl;
+/** The gap over the dial, tightening a step at a time on a short phone. */
+const DIAL_GAPS = [DIAL_GAP, space.xxl, space.lg, space.md];
 // Clear sky kept between the compass's drawing and the hills.
 const HILLS_GAP = space.sm;
 // The headline, then the line under it, grow with the text up to twice its size; the dial gives way.
@@ -319,14 +322,22 @@ export default function QiblaScreen() {
   // The dial's drawing, not its square, is fitted: across, the Kaaba's reach meets the gutters; down,
   // the notch and the Kaaba stay inside the room (the square's clear corners may run past it).
   const hillsTop = height - groundLift - Math.round(HILLS_UNITS * (width / 390));
-  const dialTop = heroTop + heroH + DIAL_GAP;
   const dialBottom = Math.min(hillsTop - HILLS_GAP, height - clearance - NOTE_RESERVE - space.md);
-  const room = Math.max(0, dialBottom - dialTop);
+  // The dial wants half the width at least. On a short phone the gap over it comes in a step at a time
+  // (on the grid) before the dial itself gets smaller; it is never drawn bigger than its room, so it
+  // never runs onto the hills or the note.
+  const wordsBottom = heroTop + heroH;
+  const halfDial = width * 0.5 * DIAL_REACH_Y;
+  const roomFor = (gap: number) => dialBottom - (wordsBottom + gap);
+  const dialGap = DIAL_GAPS.find((g) => roomFor(g) >= halfDial) ?? DIAL_GAPS[DIAL_GAPS.length - 1];
+  // Only at the accessibility text sizes, when the words leave no room for half a dial, the page scrolls
+  // (the dial at half the width under them) rather than shrink the compass to nothing.
+  const scroll = fontScale > FIXED_MAX_SCALE && roomFor(dialGap) < halfDial;
+  const room = scroll ? halfDial : Math.max(0, roomFor(dialGap));
   const dialAcross = (width - gutter * 2) / DIAL_REACH_X;
   const dialDown = room / DIAL_REACH_Y;
-  // Never under half the width, except at the accessibility text sizes, where the words come first.
-  const fitted = Math.min(dialAcross, dialDown, QIBLA_COMPASS_SIZE * 1.5);
-  const dialSize = Math.round(Math.max(fontScale > FIXED_MAX_SCALE ? 0 : width * 0.5, fitted));
+  const dialSize = Math.round(Math.min(dialAcross, dialDown, QIBLA_COMPASS_SIZE * 1.5));
+  const dialTop = wordsBottom + dialGap;
 
   // The sky where the Kaaba rides the top of the ring (where it is when you face it): the Kaaba is cut
   // in it on its solid badge.
@@ -368,6 +379,7 @@ export default function QiblaScreen() {
         />
       </View>
 
+      <QiblaPage scroll={scroll} bottom={clearance + NOTE_RESERVE}>
       {/* As Home: the city on the sky's glass, where it's changed. */}
       <View style={{ paddingTop: insets.top + space.sm, paddingHorizontal: gutter }} onLayout={onTopLayout}>
         <View style={styles.chrome}>
@@ -412,7 +424,7 @@ export default function QiblaScreen() {
         </View>
       </View>
 
-      <View style={[styles.middle, { marginTop: DIAL_GAP, height: room }]} onLayout={onMiddleLayout}>
+      <View style={[styles.middle, { marginTop: dialGap, height: room }]} onLayout={onMiddleLayout}>
         {error ? (
           // No place, no Qibla: say so in clear sky, with the ways to give it one.
           <FadeIn style={[styles.errorState, { paddingHorizontal: gutter }]}>
@@ -438,6 +450,7 @@ export default function QiblaScreen() {
           />
         )}
       </View>
+      </QiblaPage>
 
       {/* A note when the compass needs help, on glass where Home keeps its ayah of the day. It sits in
           its own place, so the compass doesn't move when one appears. */}
@@ -469,6 +482,19 @@ export default function QiblaScreen() {
       </View>
       <LocationSheet visible={locationSheetOpen} onClose={() => setLocationSheetOpen(false)} />
     </View>
+  );
+}
+
+/**
+ * Qibla's page: one fixed screen that fits every iPhone, or, only at the accessibility text sizes when
+ * the words leave the dial no room, a scrolling one (no bounce when it all fits).
+ */
+function QiblaPage({ scroll, bottom, children }: { scroll: boolean; bottom: number; children: React.ReactNode }) {
+  if (!scroll) return <>{children}</>;
+  return (
+    <ScrollView style={styles.flex} contentContainerStyle={{ paddingBottom: bottom }} contentInsetAdjustmentBehavior="never" alwaysBounceVertical={false}>
+      {children}
+    </ScrollView>
   );
 }
 

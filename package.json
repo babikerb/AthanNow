@@ -33,6 +33,7 @@
     "expo-video": "~56.1.4",
     "geomagnetism": "^0.2.0",
     "lock-screen-track-controls": "file:modules/lock-screen-track-controls",
+    "onboarding": "file:modules/onboarding",
     "qibla-compass": "file:modules/qibla-compass",
     "quran-reader": "file:modules/quran-reader",
     "react": "19.2.3",

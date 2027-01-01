@@ -16,7 +16,17 @@ type RecitationMicEvents = {
   onMicError: (event: { code: MicErrorCode; message: string }) => void;
   /** An interruption began (a call, Siri), or listening came back after one. */
   onMicState: (event: { state: 'interrupted' | 'resumed' }) => void;
+  /** The sheikh's clip playing: where it is in the recording, in ms. */
+  onClipProgress: (event: { id: number; ms: number }) => void;
+  /** The sheikh's clip ended, however it ended. */
+  onClipEnded: (event: { id: number; reason: ClipEnd }) => void;
+  /** A line for the diagnostics log: what the microphone and the clip player did. */
+  onDiag: (event: { line: string }) => void;
 };
+
+/** How a clip of the sheikh's voice ended: played to its end, stopped, or given up on (the file
+ *  couldn't be had, or in time, or the player never moved). */
+export type ClipEnd = 'done' | 'stopped' | 'failed' | 'timeout';
 
 export type MicErrorCode = 'stalled' | 'interrupted' | 'reset' | 'route' | 'model';
 
@@ -75,6 +85,9 @@ declare class RecitationMicModuleType extends NativeModule<RecitationMicEvents> 
   hear(seconds: number): Promise<Heard>;
   loadVowelHearing?(encoder: string, decoder: string, tokens: string): Promise<void>;
   hearVowels?(from: number, to: number): Promise<VowelsHeard>;
+  playClip?(id: number, uri: string, from: number, to: number, wait: number): Promise<ClipEnd>;
+  stopClip?(upTo: number, release: boolean): Promise<void>;
+  prefetchClip?(uri: string): Promise<void>;
 }
 
 export type VowelsHeard = {
@@ -215,6 +228,46 @@ export async function loadVowelHearing(encoder: string, decoder: string, tokens:
 export async function hearVowels(from: number, to: number): Promise<VowelsHeard> {
   if (!nativeModule?.hearVowels) return { text: '', ms: 0, seconds: 0 };
   return nativeModule.hearVowels(from, to);
+}
+
+// ---------------------------------------------------------------- the sheikh's voice
+
+/** Whether this build plays the sheikh's voice natively (playClip). */
+export const canPlayClips = typeof nativeModule?.playClip === 'function';
+
+/**
+ * The sheikh's voice in a test: `from` to `to` (seconds) of the recording at `uri`, fetched and kept
+ * on the device first (waited on no longer than `wait` seconds), played natively in the session the
+ * test holds, with the microphone's feed shut while it plays. Resolves as it ends. `id` comes back with
+ * each onClipProgress. Never a JavaScript-thread audio call: nothing here can hold up the screen.
+ */
+export async function playClip(id: number, uri: string, from: number, to: number, wait: number): Promise<ClipEnd> {
+  if (!nativeModule?.playClip) return 'failed';
+  return nativeModule.playClip(id, uri, from, to, wait);
+}
+
+/** The clip `upTo` (and any before it) stopped; a later one already asked for plays on. `release`:
+ *  the player let go of too, as the test closes. */
+export async function stopClip(upTo: number, release = false): Promise<void> {
+  if (nativeModule?.stopClip) await nativeModule.stopClip(upTo, release);
+}
+
+/** The recording fetched and kept ahead of its clip (never waited on). */
+export function prefetchClip(uri: string): void {
+  if (nativeModule?.prefetchClip) nativeModule.prefetchClip(uri).catch(() => {});
+}
+
+export function addClipProgressListener(listener: (event: { id: number; ms: number }) => void): () => void {
+  if (!nativeModule) return () => {};
+  const sub = nativeModule.addListener('onClipProgress', listener);
+  return () => sub.remove();
+}
+
+/** The native side's lines for the diagnostics log. */
+export function addDiagListener(listener: (line: string) => void): () => void {
+  if (!nativeModule) return () => {};
+  const sub = nativeModule.addListener('onDiag', (e) => listener(e.line));
+  return () => sub.remove();
 }
 
 /** The last `seconds` of audio (at most thirty), for development checks. */

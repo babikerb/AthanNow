@@ -89,7 +89,7 @@ export const SCENES: Record<ScenePeriod, ScenePalette> = {
     clouds: true,
     plane: false,
     statusBar: 'light',
-    full: { sky: [['#1F468C', 0], ['#23498F', 0.3], ['#2B4B8B', 0.5], ['#3F4C7E', 0.65], ['#5A5074', 0.8], ['#C29470', 0.84], ['#E9B877', 0.9], ['#F6D096', 1]], tone: 'light' },
+    full: { sky: [['#1F468C', 0], ['#23498F', 0.3], ['#2B4B8B', 0.5], ['#3F4C7E', 0.65], ['#5A5074', 0.8], ['#7E6275', 0.84], ['#A67A72', 0.88], ['#D1A073', 0.93], ['#F6D096', 1]], tone: 'light' },
   },
   maghrib: {
     sky: ['#3A2761', '#7C3B6B', '#EA856F', '#FBB070'],
@@ -170,7 +170,7 @@ export const SUNS: Record<ScenePeriod, { disc: string; halo: string; inner: numb
   fajr: { disc: '#F8AD86', halo: '#F2A08E', inner: 0.5, outer: 0.24 },
   sunrise: { disc: '#F8AD86', halo: '#F2A08E', inner: 0.5, outer: 0.24 },
   dhuhr: { disc: '#F9E6BE', halo: '#F1EEE6', inner: 0.6, outer: 0.24 },
-  asr: { disc: '#FCB85A', halo: '#FCB85A', inner: 0.56, outer: 0.22 },
+  asr: { disc: '#FCB85A', halo: '#FCD08E', inner: 0.4, outer: 0.16 },
   maghrib: { disc: '#F8885A', halo: '#E0708A', inner: 0.4, outer: 0.2 },
   isha: { disc: '#F8885A', halo: '#E0708A', inner: 0.4, outer: 0.2 },
 };

@@ -34,6 +34,7 @@ import { formatClock, localDayAnchor, msToMidnight } from '../utils/time';
 import { refreshWidgetData } from '../utils/widgetData';
 import { AyahOfTheDaySheet, useAyahOfTheDay } from '../components/quran/AyahOfTheDay';
 import { RamadanRing } from '../components/RamadanRing';
+import { FIXED_MAX_SCALE, homeFit } from './homeLayout';
 import { ramadanStatus } from '../utils/islamicDates';
 import { arabicStyle, colors, motion, palette, radius, space, TOUCH_TARGET, type as typeScale } from '../theme/theme';
 
@@ -61,16 +62,14 @@ function countdownText(now: Date, at: Date): string {
 }
 
 // Home is one fixed screen while text is up to this factor; past it (the accessibility sizes) the page
-// scrolls instead, and text grows up to LARGE_MAX_SCALE.
-export const FIXED_MAX_SCALE = 1.35;
+// scrolls instead, and text grows up to 3 (screens/homeLayout).
+export { FIXED_MAX_SCALE };
 /** From this text size up, Home's two dates stack. */
 const DATE_STACK_SCALE = 1.15;
 
 /** The sky's glass capsules (Home's city and month, Qibla's city): their words and glyph, shared so they never drift. */
 export const SKY_PILL_TEXT: TextStyle = { fontWeight: '600', flexShrink: 1 };
 export const SKY_PILL_GLYPH = typeScale.scale.subhead.size;
-// The page scrolls there, so rows and times grow a long way.
-const LARGE_MAX_SCALE = 3;
 // In the last minutes the page goes quiet: only the next prayer keeps its full strength.
 const QUIET_MS = 5 * 60 * 1000;
 // Where dark text gives way to light (or the reverse), it waits for half of the sky's finish.
@@ -342,48 +341,31 @@ export default function AthanScreen() {
   // The day and the Hijri date one under the other, rather than either cut short, on a narrow phone
   // or from a little above the standard text size.
   const stackDates = large || fontScale > DATE_STACK_SCALE || winW <= 375;
-  const maxScale = large ? LARGE_MAX_SCALE : FIXED_MAX_SCALE;
-  const fs = Math.min(fontScale, maxScale);
-  // The glass capsules are a fixed 44 pt tall: their words grow only so far.
-  const pillScale = Math.min(maxScale, 1.6);
   const gutter = winW <= 375 ? t.spacing.lg : t.spacing.xl;
-  // Everything above the open sky (the buttons, the dates, the ayah line) as it was last laid out;
-  // until then, worked out from the type sizes.
-  const trustEstimate = isDefault || athansBlocked ? t.spacing.md + typeScale.scale.footnote.line * fs : 0;
-  const topEstimate = insets.top + t.spacing.sm + TOUCH_TARGET + t.spacing.md + typeScale.scale.footnote.line * fs + trustEstimate;
-  // The clouds keep clear of the whole top block, the date line included (Qibla follows via publishHomeSky).
-  const chromeH = topH > 0 ? topH : topEstimate;
-  // The ayah of the day, and the least room kept above it (the even share of what's left over).
-  const ayahBlock = (ayahH || 2 * t.spacing.md + (typeScale.scale.caption.line + typeScale.scale.headline.line) * fs + t.spacing.xxs) + t.spacing.lg;
-  const topBlock = topH || topEstimate;
   // The whole illustration sits above the tab bar; under the bar is solid ground in the skyline's ink.
   const groundLift = tabBarHeight;
   // The page runs down over the hills to just above the tab bar: no band of empty sky left at the foot.
   // The last thing on it (the ayah of the day) ends lg above the bar's measured height (which takes
   // in the home indicator's safe area).
   const bottomReserve = tabBarHeight + t.spacing.lg;
-  // The last third's row is as tall as a tap (it keeps a 44 pt minimum at the roomy sizes).
-  const thirdsH = Math.max(TOUCH_TARGET, typeScale.scale.footnote.line * fs);
-  // Hero (name + countdown).
-  const heroText = 68 * Math.min(fs, 1.3) + typeScale.scale.title3.line * fs;
-  const rowFull = Math.max(44, 24 * fs + 16);
-  const rowTight = Math.max(36, 24 * fs + 8);
-  const needs = (row: number, zoneMin: number, night = true) =>
-    topBlock + zoneMin + heroText + t.spacing.lg + 6 * row + (night ? thirdsH : 0) + ayahBlock + bottomReserve;
-  const fits = (row: number, zoneMin: number, night = true) => needs(row, zoneMin, night) <= winH;
-  const rowSnug = Math.max(32, 22 * fs + 6);
-  const level = fits(rowFull, 72) ? 0 : fits(rowTight, 72) ? 1 : fits(rowTight, 36) ? 3 : fits(rowSnug, 24) ? 4 : 5;
-  // With room to spare, the list takes most of it: rows grow to 56 pt and their type a step, and the
-  // rest is left to the open sky and the gap above the ayah.
-  const spare = level === 0 && !large ? Math.max(0, winH - needs(rowFull, 72)) : 0;
-  const rowRoomy = Math.min(56, rowFull + (spare * 0.6) / 6);
-  const roomy = rowRoomy >= 48;
-  const rowMin = level >= 4 ? rowSnug : level >= 1 ? rowTight : rowRoomy;
-  const minZone = level >= 4 ? 24 : level >= 3 ? 36 : 72;
-  // Home is one fixed screen, the last third always on it: at its tightest the list may run into the
-  // hills. It scrolls only at the accessibility text sizes.
+  // Home is one fixed screen on every iPhone (320 to 430 points across, 568 to 932 tall), the last
+  // third always on it: the page compresses on one grid in a fixed order (row height, the open sky, the
+  // gaps and the hero), and on the shortest phones at the larger sizes its words grow a little less
+  // (screens/homeLayout, tested). It scrolls only at the accessibility text sizes.
+  const fit = homeFit({ winH, fontScale, insetTop: insets.top, tabBarHeight, stackDates, trustLine: isDefault || athansBlocked });
+  const { scroll, fs, rowMin, roomy } = fit;
+  const maxScale = fit.textCap;
+  // The glass capsules are a fixed 44 pt tall: their words grow only so far.
+  const pillScale = Math.min(maxScale, 1.6);
+  // Everything above the open sky (the buttons, the dates, the ayah line) as it was last laid out;
+  // until then, worked out from the type sizes.
+  const trustEstimate = isDefault || athansBlocked ? fit.topGap + typeScale.scale.footnote.line * fs : 0;
+  const topEstimate = insets.top + fit.topPad + TOUCH_TARGET + fit.topGap + typeScale.scale.footnote.line * fs + trustEstimate;
+  // The clouds keep clear of the whole top block, the date line included (Qibla follows via publishHomeSky).
+  const chromeH = topH > 0 ? topH : topEstimate;
+  const topBlock = topH || topEstimate;
+  const minZone = fit.zoneMin;
   const showThirds = true;
-  const scroll = large;
 
   // The milky way (night, clear or partly cloudy) shows in the open sky only: faded out behind the top
   // block and everything from the hero down, so it never lies behind the words.
@@ -559,7 +541,7 @@ export default function AthanScreen() {
         {/* Two quiet buttons over the sky, the city and the month, on a veil of the sky's own tone
             (no accent, no arrows); today's dates under them. */}
         <View
-          style={{ paddingTop: insets.top + t.spacing.sm, paddingHorizontal: gutter, gap: t.spacing.md }}
+          style={{ paddingTop: insets.top + fit.topPad, paddingHorizontal: gutter, gap: fit.topGap }}
           onLayout={(e) => {
             const h = Math.round(e.nativeEvent.layout.height);
             setTopH((v) => (Math.abs(v - h) < 1 ? v : h));
@@ -651,7 +633,15 @@ export default function AthanScreen() {
             style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.lg, opacity: heroIn, transform: [{ translateY: heroIn.interpolate({ inputRange: [0, 1], outputRange: [space.lg, 0] }) }] }}
           >
           <View style={{ flex: 1 }} accessible accessibilityRole="timer" accessibilityLabel={countdownLabel}>
-            <Text variant="hero" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={ink}>
+            <Text
+              variant="hero"
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.7}
+              maxFontSizeMultiplier={Math.min(1.3, maxScale)}
+              // On the shortest phones the hero comes down a size (homeLayout's heroScale), on its token.
+              style={[ink, fit.heroScale < 1 && { fontSize: typeScale.scale.hero.size * fit.heroScale, lineHeight: typeScale.scale.hero.line * fit.heroScale }]}
+            >
               {heroName}
             </Text>
             {/* One calm line, never wrapped: its clock time (and "tomorrow" when it's tomorrow's, as after
@@ -667,7 +657,7 @@ export default function AthanScreen() {
 
         <View>
           {/* Today's prayers. The one whose time it is sits in a soft box, the next (named above) is in the strong ink, passed ones fade back. */}
-          <View style={[{ paddingHorizontal: gutter, paddingTop: t.spacing.lg }, panel]}>
+          <View style={[{ paddingHorizontal: gutter, paddingTop: fit.listTop }, panel]}>
             {/* The box behind the prayer whose time it is, gliding on to the next as it comes in. */}
             <PrayerBox spot={boxSpot} color={veil} inset={gutter - space.sm} still={t.reduceMotion} />
             {rows.map((row, i) => {
@@ -714,7 +704,7 @@ export default function AthanScreen() {
             })}
             {/* Under Isha, when tonight's last third begins. No divider. */}
             {thirds && showThirds && (
-              <View style={[styles.thirds, { minHeight: Math.min(rowMin, TOUCH_TARGET) }]} accessible accessibilityLabel={`Last third of the night at ${formatClock(thirds.last, use24Hour, tz)}`}>
+              <View style={[styles.thirds, { minHeight: Math.min(fit.thirdsMin, TOUCH_TARGET) }]} accessible accessibilityLabel={`Last third of the night at ${formatClock(thirds.last, use24Hour, tz)}`}>
                 <Text variant="footnote" maxFontSizeMultiplier={maxScale} style={ink2}>
                   Last third of the night
                 </Text>
@@ -729,7 +719,7 @@ export default function AthanScreen() {
 
         {/* Room left over is shared out evenly: as much here, above the ayah of the day, as in the
             open sky above the next prayer, so the page is spaced the same top and bottom. */}
-        {!scroll && <View style={styles.spread} />}
+        {!scroll && <View style={[styles.flex, { minHeight: fit.spreadMin }]} />}
         {/* Under the times, where the ayah of the day is from; tapped, it opens in full in a sheet. */}
         <View
           style={{ paddingHorizontal: gutter, paddingTop: scroll ? t.spacing.lg : 0 }}
@@ -745,7 +735,7 @@ export default function AthanScreen() {
             hint="Shows it in full, to read or share"
             style={styles.ayahCard}
           >
-          <View style={[styles.ayahTeaser, quiet && !t.highContrast && styles.quiet]}>
+          <View style={[styles.ayahTeaser, { paddingVertical: fit.ayahPad }, quiet && !t.highContrast && styles.quiet]}>
             {/* What it is, then where it's from ("Luqman", "31:33"); a tap shows the ayah itself. */}
             <View style={[styles.flex, { gap: space.xxs }]}>
               <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={maxScale} style={ink2}>
@@ -906,7 +896,7 @@ function HomePage({ scroll, minHeight, ready, children }: { scroll: boolean; min
   // estimates and then jumps to its real sizes; it shows already in place.
   if (!scroll) return <View style={[styles.flex, { opacity: ready ? 1 : 0 }]}>{children}</View>;
   return (
-    <ScrollView style={styles.flex} contentContainerStyle={{ flexGrow: 1, minHeight }} contentInsetAdjustmentBehavior="never" showsVerticalScrollIndicator>
+    <ScrollView style={styles.flex} contentContainerStyle={{ flexGrow: 1, minHeight }} contentInsetAdjustmentBehavior="never" alwaysBounceVertical={false} showsVerticalScrollIndicator>
       {children}
     </ScrollView>
   );
@@ -978,7 +968,6 @@ const styles = StyleSheet.create({
   hidden: { opacity: 0 },
   flex: { flex: 1 },
   flexShrink: { flexShrink: 1 },
-  spread: { flex: 1, minHeight: space.lg },
   regular: { fontWeight: '400' },
   figures: { fontVariant: ['tabular-nums'] },
   thirds: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.md },
@@ -992,7 +981,7 @@ const styles = StyleSheet.create({
   skyButton: { height: TOUCH_TARGET, paddingHorizontal: space.lg, borderRadius: radius.pill },
   quiet: { opacity: 0.72 },
   // The room above and below goes on the content: the glass doesn't keep vertical padding of its own.
-  ayahTeaser: { flexDirection: 'row', alignItems: 'center', gap: space.sm, alignSelf: 'stretch', paddingVertical: space.md },
+  ayahTeaser: { flexDirection: 'row', alignItems: 'center', gap: space.sm, alignSelf: 'stretch' },
   ayahRef: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },
   ayahCard: { minHeight: TOUCH_TARGET + space.md, paddingHorizontal: space.lg, borderRadius: radius.card, borderCurve: 'continuous' },
   devClock: { position: 'absolute', bottom: 4, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.sm, borderRadius: radius.sm, backgroundColor: colors.dark.scrim },

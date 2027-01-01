@@ -113,6 +113,8 @@ export function ScreenContainer({ title, subtitle, right, actions, scroll = true
           scrollIndicatorInsets={indicator}
           contentContainerStyle={[{ paddingHorizontal: gutter, paddingBottom: bottom }, contentStyle]}
           contentInsetAdjustmentBehavior="never"
+          // No bounce when it all fits on the screen (unless it can be pulled to refresh).
+          alwaysBounceVertical={!!onRefresh}
           automaticallyAdjustKeyboardInsets
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
@@ -131,6 +133,7 @@ export function ScreenContainer({ title, subtitle, right, actions, scroll = true
         scrollIndicatorInsets={indicator}
         contentContainerStyle={[pad, { paddingBottom: bottom }, contentStyle]}
         contentInsetAdjustmentBehavior="never"
+        alwaysBounceVertical={!!onRefresh}
         automaticallyAdjustKeyboardInsets
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"

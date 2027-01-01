@@ -19,7 +19,11 @@ import QuartzCore
 ///   plays in the same session with no engine stop or start, and no session call, between them.
 /// - No audio buffers for 1.5 s while listening is a stall: restarted once on its own, then an error
 ///   (onMicError) if that doesn't bring it back.
-public class RecitationMicModule: Module {
+/// - The sheikh's voice plays here too (playClip, RecitationClip.swift), never through expo-audio: an
+///   AVAudioPlayer in the held session, on a queue of its own. While it plays the ring isn't fed, so his
+///   voice through the speaker is never heard as the reciter's.
+/// - What happens is told to JavaScript as onDiag lines, for the diagnostics log in Settings.
+public class RecitationMicModule: Module, RecitationClipHost {
   private static let rate = 16_000.0
   private static let keep = Int(rate) * 30
   /// No buffers for this long while listening: the microphone has stalled.
@@ -59,6 +63,10 @@ public class RecitationMicModule: Module {
   private var interrupted = false // torn down by iOS for a while: not a stall
   private var lastBuffer: CFTimeInterval = 0
   private var loopToken = 0
+  private var clipGated = false // the sheikh playing: nothing goes into the ring
+
+  // ---- The sheikh's voice: its own queue (RecitationClipPlayer.queue).
+  private let clips = RecitationClipPlayer()
 
   // ---- The models: modelQueue only. One serial queue for both, so they never run at once.
   private let modelQueue = DispatchQueue(label: "recitation.model", qos: .userInitiated)
@@ -74,10 +82,12 @@ public class RecitationMicModule: Module {
   public func definition() -> ModuleDefinition {
     Name("RecitationMic")
 
-    Events("onStop", "onHeard", "onStalled", "onMicError", "onMicState")
+    Events("onStop", "onHeard", "onStalled", "onMicError", "onMicState", "onClipProgress", "onClipEnded", "onDiag")
 
     OnCreate { [weak self] in
-      self?.micQueue.async { self?.observeSession() }
+      guard let self else { return }
+      self.clips.host = self
+      self.micQueue.async { [weak self] in self?.observeSession() }
     }
 
     AsyncFunction("permission") { () -> String in
@@ -107,6 +117,7 @@ public class RecitationMicModule: Module {
       self.beginFeeding()
       self.restartedAt = 0
       self.startLoop(window: window, every: every, quiet: quiet)
+      self.diag("mic listen (held \(self.held))")
     }.runOnQueue(micQueue)
 
     /// Listening paused: the loop stops and nothing more goes into the ring. Held for a test, the engine
@@ -116,6 +127,7 @@ public class RecitationMicModule: Module {
       self.stopLoop()
       self.endFeeding()
       if !self.held { self.teardown(letGo: true) }
+      self.diag("mic pause (held \(self.held), engine \(self.running ? "on" : "off"))")
     }.runOnQueue(micQueue)
 
     /// The microphone off altogether.
@@ -124,13 +136,33 @@ public class RecitationMicModule: Module {
       self.stopLoop()
       self.endFeeding()
       self.teardown(letGo: true)
+      self.diag("mic stop")
     }.runOnQueue(micQueue)
 
     /// A memorization test opening (true) or closing (false): the audio session set to play and record
     /// once and held active for the whole test, on this queue, never the main or JavaScript thread.
     AsyncFunction("holdSession") { [weak self] (on: Bool) in
       try self?.hold(on)
+      self?.diag("session hold \(on)")
     }.runOnQueue(micQueue)
+
+    /// The sheikh's voice: `from` to `to` (seconds) of the recording at `uri` (fetched and kept first,
+    /// waited on no longer than `wait` seconds), in the session the test holds. Resolves as it ends:
+    /// "done", "stopped", "failed" or "timeout". `id` comes back with its onClipProgress and onClipEnded.
+    AsyncFunction("playClip") { [weak self] (id: Int, uri: String, from: Double, to: Double, wait: Double, promise: Promise) in
+      guard let self else { return promise.resolve("failed") }
+      self.clips.play(id: id, uri: uri, from: from, to: to, wait: wait, promise: promise)
+    }.runOnQueue(clips.queue)
+
+    /// The clip `upTo` (or any before it) stopped; `release`: the player let go of too.
+    AsyncFunction("stopClip") { [weak self] (upTo: Int, release: Bool) in
+      self?.clips.stop(upTo: upTo, release: release)
+    }.runOnQueue(clips.queue)
+
+    /// A recording fetched ahead of its clip (never waited on).
+    AsyncFunction("prefetchClip") { [weak self] (uri: String) in
+      self?.clips.prefetch(uri)
+    }.runOnQueue(clips.queue)
 
     /// A cue for the test: "start", two soft rising notes; "end", the same two falling.
     AsyncFunction("cue") { [weak self] (kind: String) in
@@ -239,6 +271,7 @@ public class RecitationMicModule: Module {
         self.sessionObservers.forEach { NotificationCenter.default.removeObserver($0) }
         self.sessionObservers = []
       }
+      self.clips.queue.async { self.clips.stop(upTo: Int.max, release: true) }
     }
 
     View(ListeningOrbView.self)
@@ -296,6 +329,7 @@ public class RecitationMicModule: Module {
   }
 
   private func interruptionBegan() {
+    diag("interruption began")
     guard running || isListening() else { return }
     resumeAfterInterruption = isListening()
     setInterrupted(true)
@@ -305,6 +339,7 @@ public class RecitationMicModule: Module {
   }
 
   private func interruptionEnded(resume: Bool) {
+    diag("interruption ended (resume \(resume))")
     guard resumeAfterInterruption else {
       setInterrupted(false)
       return
@@ -326,6 +361,7 @@ public class RecitationMicModule: Module {
   }
 
   private func mediaServicesReset() {
+    diag("media services reset")
     // Every audio object is gone: the old engine is dropped, not stopped, and everything made anew.
     if let observer = engineObserver { NotificationCenter.default.removeObserver(observer) }
     engineObserver = nil
@@ -389,6 +425,7 @@ public class RecitationMicModule: Module {
     engineObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: e, queue: nil) { [weak self, weak e] _ in
       self?.micQueue.async {
         guard let self, let e, self.engine === e else { return }
+        self.diag("engine configuration change (listening \(self.isListening()))")
         if self.isListening() && !self.isInterrupted() {
           self.rebuild(code: "route")
         } else {
@@ -445,6 +482,7 @@ public class RecitationMicModule: Module {
 
   /// Something that can't be put right on its own: listening ends and JavaScript is told.
   private func fail(code: String, message: String) {
+    diag("mic error \(code)")
     stopLoop()
     endFeeding()
     teardown(letGo: !held)
@@ -583,6 +621,7 @@ public class RecitationMicModule: Module {
         return
       }
       self.restartedAt = now
+      self.diag("mic stalled: restarting")
       self.sendEvent("onStalled", ["restarting": true])
       self.teardown(letGo: false)
       do {
@@ -644,7 +683,7 @@ public class RecitationMicModule: Module {
   private func take(_ buffer: AVAudioPCMBuffer, converter: AVAudioConverter, to: AVAudioFormat) {
     lock.lock()
     lastBuffer = CACurrentMediaTime()
-    let feeding = listening
+    let feeding = listening && !clipGated
     lock.unlock()
     guard feeding else { return }
     let capacity = AVAudioFrameCount(Double(buffer.frameLength) * Self.rate / buffer.format.sampleRate) + 32
@@ -669,7 +708,7 @@ public class RecitationMicModule: Module {
     let rms = n > 0 ? (sum / Float(n)).squareRoot() : 0
     DispatchQueue.main.async { RecitationMicLevel.current = rms }
     lock.lock()
-    if listening {
+    if listening && !clipGated {
       for k in 0..<n {
         ring[(written + k) % Self.keep] = samples[k]
       }
@@ -709,6 +748,29 @@ public class RecitationMicModule: Module {
 
   private static func path(_ uri: String) -> String {
     uri.hasPrefix("file://") ? (URL(string: uri)?.path ?? String(uri.dropFirst(7))) : uri
+  }
+
+  // MARK: - RecitationClipHost (called on the clip queue)
+
+  func clipEvent(_ name: String, _ body: [String: Any?]) {
+    sendEvent(name, body)
+  }
+
+  func clipGate(_ on: Bool) {
+    lock.lock()
+    clipGated = on
+    // The gap while he played is no stall.
+    lastBuffer = CACurrentMediaTime()
+    lock.unlock()
+  }
+
+  func clipDiag(_ line: String) {
+    diag(line)
+  }
+
+  /// A line for the diagnostics log in JavaScript (its time stamped there).
+  private func diag(_ line: String) {
+    sendEvent("onDiag", ["line": line])
   }
 
   private func recent(_ seconds: Double) -> [String: Any] {

@@ -1,0 +1,12 @@
+{
+  "name": "onboarding",
+  "version": "1.0.0",
+  "description": "First-run setup as a native SwiftUI flow over the app's sky. The app keeps every choice; this view only shows and asks. iOS only.",
+  "main": "index.tsx",
+  "types": "index.tsx",
+  "license": "UNLICENSED",
+  "private": true,
+  "peerDependencies": {
+    "expo": "*"
+  }
+}

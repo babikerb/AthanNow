@@ -18,7 +18,7 @@ private let SKY_SUNS: [String: (disc: SkyRGB, halo: SkyRGB, inner: Double, outer
   "fajr": (disc: SkyRGB(0xF8AD86), halo: SkyRGB(0xF2A08E), inner: 0.5, outer: 0.24),
   "sunrise": (disc: SkyRGB(0xF8AD86), halo: SkyRGB(0xF2A08E), inner: 0.5, outer: 0.24),
   "dhuhr": (disc: SkyRGB(0xF9E6BE), halo: SkyRGB(0xF1EEE6), inner: 0.6, outer: 0.24),
-  "asr": (disc: SkyRGB(0xFCB85A), halo: SkyRGB(0xFCB85A), inner: 0.56, outer: 0.22),
+  "asr": (disc: SkyRGB(0xFCB85A), halo: SkyRGB(0xFCD08E), inner: 0.4, outer: 0.16),
   "maghrib": (disc: SkyRGB(0xF8885A), halo: SkyRGB(0xE0708A), inner: 0.4, outer: 0.2),
   "isha": (disc: SkyRGB(0xF8885A), halo: SkyRGB(0xE0708A), inner: 0.4, outer: 0.2),
 ]
@@ -284,8 +284,8 @@ let SKY_SCENES: [String: SkyScenePalette] = [
     ),
     "asr": SkyScenePalette(
       sky: [Color(dtHex: 0x244C93), Color(dtHex: 0x2A529A), Color(dtHex: 0xEDB777)],
-      full: [.init(color: Color(dtHex: 0x1F468C), location: 0), .init(color: Color(dtHex: 0x23498F), location: 0.3), .init(color: Color(dtHex: 0x2B4B8B), location: 0.5), .init(color: Color(dtHex: 0x3F4C7E), location: 0.65), .init(color: Color(dtHex: 0x5A5074), location: 0.8), .init(color: Color(dtHex: 0xC29470), location: 0.84), .init(color: Color(dtHex: 0xE9B877), location: 0.9), .init(color: Color(dtHex: 0xF6D096), location: 1)],
-      fullGrey: [.init(color: Color(dtHex: 0x484848), location: 0), .init(color: Color(dtHex: 0x4B4B4B), location: 0.3), .init(color: Color(dtHex: 0x4D4D4D), location: 0.5), .init(color: Color(dtHex: 0x4F4F4F), location: 0.65), .init(color: Color(dtHex: 0x555555), location: 0.8), .init(color: Color(dtHex: 0x9D9D9D), location: 0.84), .init(color: Color(dtHex: 0xC0C0C0), location: 0.9), .init(color: Color(dtHex: 0xD6D6D6), location: 1)],
+      full: [.init(color: Color(dtHex: 0x1F468C), location: 0), .init(color: Color(dtHex: 0x23498F), location: 0.3), .init(color: Color(dtHex: 0x2B4B8B), location: 0.5), .init(color: Color(dtHex: 0x3F4C7E), location: 0.65), .init(color: Color(dtHex: 0x5A5074), location: 0.8), .init(color: Color(dtHex: 0x7E6275), location: 0.84), .init(color: Color(dtHex: 0xA67A72), location: 0.88), .init(color: Color(dtHex: 0xD1A073), location: 0.93), .init(color: Color(dtHex: 0xF6D096), location: 1)],
+      fullGrey: [.init(color: Color(dtHex: 0x484848), location: 0), .init(color: Color(dtHex: 0x4B4B4B), location: 0.3), .init(color: Color(dtHex: 0x4D4D4D), location: 0.5), .init(color: Color(dtHex: 0x4F4F4F), location: 0.65), .init(color: Color(dtHex: 0x555555), location: 0.8), .init(color: Color(dtHex: 0x6A6A6A), location: 0.84), .init(color: Color(dtHex: 0x848484), location: 0.88), .init(color: Color(dtHex: 0xA9A9A9), location: 0.93), .init(color: Color(dtHex: 0xD6D6D6), location: 1)],
       tone: "light",
       ridges: [Color(dtHex: 0xC99C74), Color(dtHex: 0x7C6383), Color(dtHex: 0x47426F)],
       body: .sun(x: 304, y: 128, r: 20, color: Color(dtHex: 0xFCB85A)),

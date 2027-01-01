@@ -11,7 +11,9 @@ import { Text } from '../../design/Text';
 import { FadeIn, SkeletonGroup, SkeletonLines } from '../../design/Skeleton';
 import { useTheme } from '../../design/theme';
 import { inRange, nextInRange, pageOfAyah, pickRounds, rangeLabel, roundsFor, TOTAL_PAGES, type AyahRef, type TestRange } from '../../quran/ranges';
-import { afterVoice, givenCount, givenWords, HINT, LEAD_WORD_MS, REVEAL_WORD_MS, revealDone, revealed, revealTo, roundPhase, skipAction, startReveal, stepOpening, stepReveal, type Reveal } from '../../quran/rangeTest';
+import { afterVoice, givenCount, givenWords, HINT, LEAD_WORD_MS, REVEAL_WORD_MS, revealDone, revealed, revealTo, roundPhase, skipAction, startReveal, stepOpening, stepReveal, type Reveal, type Said } from '../../quran/rangeTest';
+import { diag } from '../../recitation/diagLog';
+import { afterSkip, createTapGuard, READ_MIN_MS, shownWords } from '../../recitation/skipFlow';
 import { loadHistory } from '../../recitation/follow/history';
 import { noteGoodMoment } from '../../utils/review';
 import { MIC_STOPPED } from '../../recitation/follow/followEvents';
@@ -65,7 +67,7 @@ const COUNT_STEP_MS = 1000;
  *  sheikh's voice (or by themselves), and a breath to read them. */
 const LEAD_FIRST_MS = 500;
 const LEAD_HOLD_MS = 900;
-/** A skipped round, its words all written in: this long to read them over, then on. */
+/** "Listen" on the results, its words all written in: this long to read them over, then back. */
 const REVEALED_MS = 1500;
 const PAGE_MS = 240;
 /** "Listen" on the results: its screen's fade in and out, and a moment more to be sure it's gone. */
@@ -176,18 +178,18 @@ function PassageLines({ list, isShown, next, size, colorOf, fades, onBox, onRow 
  * as they're said. A slip is marked in red and the round goes on to its end. Then the rounds at a
  * glance, each one to listen to in the reciter's voice.
  *
- * The sheikh and the microphone take turns, never at once, so the screen can't freeze (handing the
- * audio session between them mid-round is what froze it on the device):
+ * The sheikh and the microphone take turns, never at once, and nothing here can freeze the screen:
  * - The session is set to play and record once as the test opens, natively off the main thread
  *   (holdAudioSession), and held until it closes: nothing changes it between the voice and the mic.
- * - Skip, or a round's end, only pauses listening: the microphone's engine keeps running in that one
- *   session (nothing more is heard), so the voice plays with no engine stop or start and no session
- *   call under it. The voice waits for the pause (capped), plays on one player for the whole test
- *   (testVoice), and is paused before listening resumes for the next round.
+ * - The sheikh plays natively (testVoice, recitation-mic's playClip): the recording fetched and kept
+ *   on a background queue, played by an AVAudioPlayer in that held session, with the microphone's feed
+ *   shut while he plays. No JavaScript audio player at all: no audio call on the JavaScript thread.
+ * - Skip shows every word of the round at once, before the voice and whatever it does; the page follows
+ *   him down as he recites, and a second tap (never a double tap) moves on.
  * - The microphone's loop is native and sends what it hears as events: nothing here polls it or waits
  *   on it, and a microphone that stops on its own says "Mic stopped", with Try again.
- * - Every wait is capped, and playback that reports no progress for 3 s is given up on for the round:
- *   its words are written in by themselves instead, so nothing on screen ever waits on audio.
+ * - Every wait is capped. What happens is written to the diagnostics log (Settings, a long press on
+ *   the version), for a test on a device to give facts.
  */
 function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onClose: () => void }) {
   const t = useTheme();
@@ -255,6 +257,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     const live = () => open.current === id && turn.current === mine;
     // Reached with the app in the background: begun when it's back.
     if (AppState.currentState === 'background') return void (paused.current = true);
+    diag(`round ${at + 1}: count`);
     setCount(0);
     for (let k = COUNT_FROM; k > 0; k--) {
       setCounting(k);
@@ -286,6 +289,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     setCount(n);
     const said = await voice.open(reciterNow.current, r.start, given, write);
     if (!live()) return;
+    diag(`round ${at + 1}: opening ${said}`);
     if (afterVoice(said) === 'all') write(given);
     while (n < given) {
       write(stepOpening(n, given, reduceNow.current));
@@ -504,6 +508,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   useEffect(() => {
     if (!range || !round || finished || showing || ready !== index) return;
     voice.stop();
+    diag(`round ${index + 1}: listen`);
     void follow.begin(round.start.surah, round.start.ayah, true, round.end.surah, { until: round.end, endCue: false });
     const next = rounds[index + 1];
     if (next) voice.prepare(reciterNow.current, next.start.surah);
@@ -532,6 +537,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     (result: Result) => {
       if (going.current) return;
       going.current = true;
+      diag(`round ${index + 1}: on (${result.kind})`);
       turn.current++;
       voice.stop();
       setCount(null);
@@ -573,6 +579,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       }
     }
     const result: Result = { kind: wrong ? 'wrong' : missed ? 'missed' : 'clean', slips: missed + wrong, peeks, at };
+    diag(`round: recited to its end, ${result.kind}`);
     (result.kind === 'clean' ? haptic.success : haptic.warning)();
     const id = open.current;
     const mine = ++turn.current;
@@ -589,11 +596,11 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     if (follow.phase.kind === 'done' && !showing && !revealingNow.current && !going.current) void settle();
   }, [follow.phase.kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Skip, once: the microphone stops, and the sheikh recites the rest of the round, its words written
-  // in as he says them; a moment after the last, on to the next round. Without the voice (no recording,
-  // or the watchdog gave up on it), they're written in by themselves at a pace to read (all at once
-  // with Reduce Motion). Again (while they come, or after): on at once. Nothing here waits on the
-  // microphone before the screen answers: the tap shows at once, and the voice waits for it.
+  // Skip, once: the microphone pauses and every word of the round shows at once, before the voice and
+  // whatever it does; the sheikh recites them and the page follows him down; a moment after him, on to
+  // the next round. Without the voice (no recording, offline, the player stuck), a time to read them,
+  // then on. Again (a real second tap, not a double tap): on at once. Nothing here waits on the
+  // microphone or the voice before the screen answers.
   const revealingNow = React.useRef(false);
   revealingNow.current = reveal != null;
   const phase = roundPhase({
@@ -608,9 +615,13 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   phaseNow.current = phase;
   // What shows of the round right now (worked out with its words below): where a reveal starts from.
   const shownNow = React.useRef<boolean[]>([]);
+  // A double tap is one tap: the second would skip the round's words before they're read.
+  const tapOk = React.useRef(createTapGuard()).current;
   const skip = useCallback(() => {
-    if (!round || going.current) return;
+    if (!tapOk()) return diag('skip: double tap, ignored');
+    if (!round || going.current) return diag(`skip: ignored (${round ? 'already moving on' : 'no round yet'})`);
     const action = skipAction(phaseNow.current);
+    diag(`skip tapped: round ${index + 1}, ${phaseNow.current}, ${action}`);
     if (action === 'none') return;
     if (action === 'next') return goOn(showing ?? SKIPPED);
     const mine = ++turn.current;
@@ -619,37 +630,35 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     setCount(null);
     setReady(-1);
     voice.stop();
-    // The microphone off, never waited on here (the voice waits for it before it plays).
+    // The microphone paused, never waited on (its feed is shut natively while the sheikh plays).
     void follow.stop();
     // Marked at once, so a second tap is already "on".
     revealingNow.current = true;
+    // Every word there now, before the voice: `n` only follows him down the page.
     let r = startReveal(round.words, shownNow.current);
     setReveal(r);
+    diag(`reveal: ${r.order.length} words shown at once (${r.kept.size} already there)`);
     const words = round.words;
     void (async () => {
+      let said: Said = 'done';
       if (!revealDone(r)) {
         const from = words[r.order[0]].ayah;
-        const said = await voice.passage(reciterNow.current, round.start.surah, from, round.end.ayah, (at) => {
+        said = await voice.passage(reciterNow.current, round.start.surah, from, round.end.ayah, (at) => {
           if (!live()) return;
           r = revealTo(r, words, at.ayah, at.word);
           setReveal(r);
         }, wordsInOf(round));
-        if (!live()) return;
-        if (afterVoice(said) === 'all') {
-          r = { ...r, n: r.order.length };
-          setReveal(r);
-        }
       }
-      while (!revealDone(r)) {
-        await wait(reduceNow.current ? 0 : REVEAL_WORD_MS);
-        if (!live()) return;
-        r = stepReveal(r, reduceNow.current);
-        setReveal(r);
-      }
-      await wait(REVEALED_MS);
+      if (!live()) return;
+      // Whatever the voice did, the page stops following and the round moves on after a moment.
+      r = { ...r, n: r.order.length };
+      setReveal(r);
+      const rest = afterSkip(said, r.order.length) ?? READ_MIN_MS;
+      diag(`reveal: voice ${said}, on in ${rest} ms`);
+      await wait(rest);
       if (live()) goOnNow.current(SKIPPED);
-    })();
-  }, [follow, showing, round, goOn, voice]);
+    })().catch((e) => diag(`skip: ${e instanceof Error ? e.message : String(e)}`));
+  }, [follow, showing, round, goOn, voice, index, tapOk]);
 
   // "Listen" on the results: a screen of its own fades in over them, the sheikh recites the round and
   // its words are written in as he says them (by themselves, if the voice can't be had or stalls);
@@ -787,10 +796,8 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       // Only up to the word reached: a slip past it is a hearing running ahead, not yet the reciter's.
       return i != null && card != null && (i <= card.shown || card.peeked.has(i));
     });
-    // A round skipped: its words written in by themselves, and those that showed when it was.
-    const heard = list.map((w, k) => !w.end && reveal != null && revealed(reveal, k));
-    // A round ended: the whole passage shows, to read over before the next.
-    const isShown = list.map((w, k) => w.end || showing != null || given[k] || said[k] || heard[k]);
+    // A round skipped: every word at once. A round ended: the whole passage, to read over before the next.
+    const isShown = shownWords(list, { given, said, showing: showing != null, skipped: reveal != null });
     // Where a reveal starts from, if skip is tapped now (never what a reveal itself shows).
     if (!reveal) shownNow.current = isShown;
     // The next word to say, while the reciter is reciting.
@@ -814,7 +821,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
           return !w.end && (st === 'wrong' || st === 'missed') ? t.c.danger : t.c.text;
         }}
         // The opening words, and the rest of the passage at its end, fade up; a word said is there at once.
-        fades={(k) => count != null || showing != null || heard[k]}
+        fades={() => count != null || showing != null || reveal != null}
         onBox={(y) => (layout.current.box = y)}
         onRow={(at, y) => layout.current.rows.set(at, y)}
       />

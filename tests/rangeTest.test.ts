@@ -150,10 +150,13 @@ test('the voice and the microphone never overlap, and nothing changes the audio 
   for (const banned of ['expo-audio', 'createAudioPlayer', 'useAudioPlayer', 'setAudioModeAsync', 'playSurah(']) {
     assert.ok(!session.includes(banned), `the session uses ${banned}`);
   }
-  // The voice: one player for the test, never the audio mode, the microphone stopped before it plays.
-  assert.equal(voice.split('createAudioPlayer(').length - 1, 1, 'one player for the test');
-  assert.ok(!voice.includes('setAudioModeAsync('), 'the voice sets the audio mode');
-  assert.ok(voice.indexOf('await within(quiet()') > 0 && voice.indexOf('await within(quiet()') < voice.indexOf('p.play()'), 'plays before the microphone has stopped');
+  // The voice: native (playClip), no expo-audio at all, never the audio mode; the microphone paused as
+  // it starts (its feed is shut natively while the clip plays).
+  for (const banned of ['expo-audio', 'createAudioPlayer', 'setAudioModeAsync(', '.play()']) {
+    assert.ok(!voice.includes(banned), `the voice uses ${banned}`);
+  }
+  assert.ok(voice.includes('playClip(id, audio.url'), 'the voice plays natively');
+  assert.ok(voice.indexOf('quiet()') > 0 && voice.indexOf('quiet()') < voice.indexOf('playClip(id'), 'plays before the microphone is paused');
   assert.ok(session.includes('quiet: () => followNow.current.stop()'));
   // The session held natively for the whole test, let go of as it closes.
   assert.ok(session.includes('holdAudioSession(true)') && session.includes('holdAudioSession(false)'));

@@ -36,6 +36,7 @@ import { classifyPermission, type PermissionUIState } from '../utils/permissionS
 
 import { space } from '../theme/theme';
 import { ScrollFade, useScrollFadeRoom } from '../design/ScrollFade';
+import { DiagnosticsSheet } from '../recitation/DiagnosticsSheet';
 
 /** MyDeen on the App Store (App Store Connect's Apple ID for the app, as in eas.json). */
 const APP_STORE_ID = '6778671171';
@@ -167,6 +168,8 @@ export default function SettingsScreen() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [accessibilityOpen, setAccessibilityOpen] = useState(false);
   const [athanOpen, setAthanOpen] = useState(false);
+  // The diagnostics log: a long press on the version, out of sight otherwise.
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
 
   const confirmReset = () => {
     Alert.alert('Reset all data', "Erases your settings, bookmarks, goals, downloads and scheduled athans. This can't be undone.", [
@@ -262,6 +265,8 @@ export default function SettingsScreen() {
           <ListRow icon="text.quote" title="Credits" onPress={() => setCreditsOpen(true)} />
           {/* Development builds only: replays first-run setup. */}
           {__DEV__ ? <ListRow icon="arrow.counterclockwise" title="Set up again" onPress={() => onboarding.start('replay')} /> : null}
+          {/* Development builds only: clears the completion flag, so first-run setup opens as on a new install. */}
+          {__DEV__ ? <ListRow icon="arrow.uturn.backward" title="Reset onboarding" onPress={() => settings.update({ onboardingComplete: false })} /> : null}
         </ListGroup>
 
         <SectionHeader title="Data" />
@@ -271,12 +276,15 @@ export default function SettingsScreen() {
 
         {/* The version, quietly at the foot, as apps sign off. */}
         {versionLabel ? (
-          <Text variant="footnote" color="textTertiary" style={{ textAlign: 'center', paddingTop: dt.spacing.xxxl }}>
-            MyDeen {versionLabel}
-          </Text>
+          <Pressable onLongPress={() => setDiagnosticsOpen(true)} delayLongPress={700} accessible={false} style={{ alignSelf: 'center', paddingTop: dt.spacing.xxxl }}>
+            <Text variant="footnote" color="textTertiary" style={{ textAlign: 'center' }}>
+              MyDeen {versionLabel}
+            </Text>
+          </Pressable>
         ) : null}
       </ScreenContainer>
 
+      <DiagnosticsSheet visible={diagnosticsOpen} onClose={() => setDiagnosticsOpen(false)} />
       <LocationSheet visible={locationSheetOpen} onClose={() => setLocationSheetOpen(false)} />
       <Sheet visible={notificationsOpen} onClose={() => setNotificationsOpen(false)} title="Notifications" size="large">
         <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingBottom: sheetBottom }}>

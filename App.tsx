@@ -25,7 +25,7 @@ import { ThemeProvider as DesignThemeProvider, useTheme as useDesignTheme } from
 // The one weight used, from its own path: the package's index would bundle all eighteen.
 import { Fraunces_600SemiBold } from '@expo-google-fonts/fraunces/600SemiBold';
 import { LaunchSplash, SPLASH_BG } from './src/components/LaunchSplash';
-import { Onboarding } from './src/components/Onboarding';
+import { OnboardingHost } from './src/components/OnboardingHost';
 import { navigateToTab, navigationRef } from './src/navigation/navigationRef';
 import { tabStack } from './src/navigation/TabStack';
 import { requestOpenAyah, requestOpenGoals } from './src/navigation/openAyah';
@@ -234,7 +234,7 @@ function MainTabs({ launched }: { launched: boolean }) {
           onSelectPage={(page) => openInQuran({ page })}
         />
       ) : null}
-      <Onboarding />
+      <OnboardingHost />
     </View>
   );
 }

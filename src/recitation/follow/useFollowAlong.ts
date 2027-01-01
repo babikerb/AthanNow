@@ -31,6 +31,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { haptic } from '../../design/haptics';
+import { diag } from '../diagLog';
+import { attachNativeDiag } from '../nativeDiag';
 import { recordRecitation, type Slip } from './history';
 import { Locator, warmLocator } from './locate';
 import { settledStatus } from './settle';
@@ -165,6 +167,9 @@ const FINAL_MS = 4000;
 const SILENT_LOOP_MS = 8000;
 /** The readout in development builds, at most this often. */
 const DEBUG_EVERY_MS = 500;
+/** Hearings in the diagnostics log at most this often (quiet ones, less), so 200 lines cover a test. */
+const DIAG_HEAR_MS = 1000;
+const DIAG_QUIET_MS = 4000;
 
 /** The words missed or said differently, as slips: words next to each other in one ayah together. */
 function slipsOf(words: ExpectedWord[], status: Status[], surah: number, letters?: Map<number, LetterSlip>, peeked?: Set<number>, vowels?: Map<number, string>): Slip[] {
@@ -190,6 +195,7 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
   // Read inside the running loop, so turning it off or on takes effect at once.
   const vibrate = useRef(vibrateOnMistakes);
   vibrate.current = vibrateOnMistakes;
+  useEffect(attachNativeDiag, []);
   const [phase, setPhase] = useState<FollowPhase>({ kind: 'off' });
   const [words, setWords] = useState<ExpectedWord[] | null>(null);
   // Reciting from memory: the words shown because the reciter peeked, by index.
@@ -214,6 +220,7 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
   // running, so the voice plays with nothing changing in the audio session under it.
   const stopping = useRef<Promise<void>>(Promise.resolve());
   const stopNow = useCallback((full = false) => {
+    diag(`mic ${full ? 'stop' : 'pause'} asked`);
     const p = timeout(full ? stopMic() : pauseMic(), STOP_MS, undefined);
     stopping.current = p;
     return p;
@@ -261,6 +268,7 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
       // silent): an error with a way to try again, never a page left waiting.
       const failNow = (message: string) => {
         if (!live()) return;
+        diag(`follow: error ${message}`);
         run.current++;
         detach.current();
         detach.current = () => {};
@@ -417,6 +425,7 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
           }
           show(progressOf(done ? endIdx : memory ? tr.cursor - 1 : tr.cursor, tr.cursor));
           if (!live()) return;
+          diag(`follow: ended (${done ? 'passage recited' : 'surah end'})`);
           void stop();
           if (done) setPhase({ kind: 'done' });
         };
@@ -510,9 +519,17 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
         // Only hearings of this recitation's listening: none left over from the last one, still on
         // their way as it began again (a reciter found elsewhere, the next round).
         let armed = false;
+        let diagAt = 0, diagHeard = 0;
         const offHeard = addHeardListener((e) => {
           if (!live() || !armed) return;
           dog.pet();
+          diagHeard++;
+          const now = Date.now();
+          if (now - diagAt >= (e.quiet ? DIAG_QUIET_MS : DIAG_HEAR_MS)) {
+            diagAt = now;
+            diag(`hear x${diagHeard}: ${e.quiet ? 'quiet' : `"${e.text.slice(-32)}"`} level ${e.level.toFixed(3)} ${Math.round(e.ms)} ms`);
+            diagHeard = 0;
+          }
           handler.push(e);
         });
         // The microphone stopped on its own and couldn't be brought back (the module restarts a stall
@@ -538,8 +555,10 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
         setFromMemory(memory);
         // From memory nothing shows until it's said: the marker starts just before the first word.
         show(progressOf(memory ? first - 1 : first, first));
+        diag(`follow: listen from ${atSurah}:${atAyah}${until ? ` to ${until.surah}:${until.ayah}` : ''}`);
         await orFail(listenMic(WINDOW_SECONDS, HEAR_EVERY_S, QUIET), START_MS);
         if (!live()) return;
+        diag('follow: listening');
         armed = true;
         dog.pet();
         setPhase({ kind: 'listening' });
@@ -547,6 +566,7 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
         if (memory) micCue('start');
       } catch (e) {
         if (!live()) return;
+        diag(`follow: failed to start: ${e instanceof Error ? e.message : String(e)}`);
         run.current++;
         detach.current();
         detach.current = () => {};

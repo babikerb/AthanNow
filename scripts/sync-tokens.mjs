@@ -4,6 +4,7 @@
 //   src/design/tokens.generated.ts   (JS/TS side)
 //   widgets/DesignTokens.swift       (WidgetKit side)
 //   modules/quran-reader/ios/Theme.swift (the Quran reader's SwiftUI module)
+//   modules/onboarding/ios/Theme.swift   (the same Theme, for the onboarding's SwiftUI module)
 // --check: validate and verify generated files are up to date, write nothing.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -497,6 +498,8 @@ const outputs = [
   [join(root, 'src/design/tokens.generated.ts'), ts],
   [join(root, 'widgets/DesignTokens.swift'), swift],
   [join(root, 'modules/quran-reader/ios/Theme.swift'), themeSwift],
+  // The onboarding's own copy: each module is its own Swift module, so each carries the (internal) Theme.
+  [join(root, 'modules/onboarding/ios/Theme.swift'), themeSwift.replace("// The Quran reader's tokens:", "// The onboarding's tokens (the Quran reader's Theme):")],
 ];
 let stale = false;
 for (const [path, content] of outputs) {

@@ -125,6 +125,11 @@ function QuranHomeBody({
         hideWhenScrolling: true,
         obscureBackground: false,
         autoCapitalize: "none",
+        // The field in the cards' own surface, as the Settings app's matches its groups, in both
+        // schemes; the caret and Cancel in the accent, the words in the text colour. iOS has no option
+        // for the magnifier (hintTextColor and headerIconColor are Android's): tab-bar-scroll keeps it
+        // in the system's secondary label colour.
+        barTintColor: t.c.surface1,
         tintColor: t.c.accentText,
         textColor: t.c.text,
         onChangeText: (e) => setTyped(e.nativeEvent.text),
@@ -135,7 +140,7 @@ function QuranHomeBody({
         },
       },
     });
-  }, [navigation, bookmarksTab, t.c.accentText, t.c.text]);
+  }, [navigation, bookmarksTab, t.c.accentText, t.c.text, t.c.surface1]);
 
   return (
     <View style={{ flex: 1, backgroundColor: t.c.bg }}>

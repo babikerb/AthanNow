@@ -19,3 +19,10 @@ export const EXPLORE_ENABLED = false;
  * (design/ScreenHeader) on both, exactly as before.
  */
 export const NATIVE_LARGE_TITLES = true;
+
+/**
+ * First-run setup as a native SwiftUI flow (modules/onboarding, hosted by
+ * components/onboarding/NativeOnboarding.tsx over Home's sky). False, or a build without the module,
+ * puts back the React Native setup (components/Onboarding.tsx) exactly as before.
+ */
+export const NATIVE_ONBOARDING = true;
