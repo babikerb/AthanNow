@@ -80,7 +80,7 @@ const [toShade, toGrey, litFlat, alphaOvercast] = grab(
   'cloudLook',
 );
 const { CLOUDS } = mod;
-const { WEATHER, SUNS, HALO, MOON, CRATERS, MILKY_WAY, MILKY_DUST, MILKY, STAR_KINDS, SPARKLE_SIZE, FOG_ALPHA, OVERCAST_DRAIN, NIGHT_PERIODS } = mod;
+const { WEATHER, SUNS, HALO, MOON, CRATERS, MILKY_WAY, MILKY_DUST, MILKY, MILKY_CLOUD, STAR_KINDS, SPARKLE_SIZE, FOG_ALPHA, OVERCAST_DRAIN, NIGHT_PERIODS } = mod;
 const FOG_CAPS = constValue(life, 'FOG_CAPS');
 const [NEW_MOON] = grab(fs.readFileSync(path.join(root, 'src/components/sky/moon.ts'), 'utf8'), /export const NEW_MOON = ([\d.]+);/, 'NEW_MOON');
 // sameLightGrey from SkyIllustration.tsx, run here to give each sky its grey (cloud and fog drain it).
@@ -291,6 +291,13 @@ func starShape(_ i: Int, _ x: CGFloat, _ y: CGFloat, r: CGFloat, scale: CGFloat)
 
 /// How much the milky way shows for a sky this starry (SkyIllustration.tsx milkyLevel).
 func milkyLevel(_ starOpacity: Double) -> Double { smooth(0.5, 0.72, starOpacity) }
+/// How much of the milky way the weather leaves (SkyIllustration.tsx milkyClear): all of it when clear,
+/// some when partly cloudy, none under rain, snow or heavy overcast.
+func milkyClear(_ wx: SkyWeather?) -> Double {
+  guard let wx else { return 1 }
+  if wx.fall != "none" { return 0 }
+  return (1 - smooth(${n(MILKY_CLOUD.from)}, ${n(MILKY_CLOUD.to)}, wx.cloud)) * max(0, 1 - wx.fog)
+}
 
 /// Periods drawn as night (palettes.ts NIGHT_PERIODS): night tones, and heavy cloud drains the sky less.
 let SKY_NIGHT_PERIODS: Set<String> = [${NIGHT_PERIODS.map((p) => `"${p}"`).join(', ')}]
@@ -1101,11 +1108,10 @@ struct SkyFullView: View {
       // Cloud and fog drain the colour from the sky without making it lighter or darker, hide the
       // stars, and veil the sun and moon (SkyIllustration.tsx, SkyLife.tsx).
       let grey = skyDrain(period, fade, weather)
-      let open = weather.map { max(0, 1 - $0.cloud * 1.1 - $0.fog) } ?? 1
       // A few stars show in the gaps under all but total cover; the moon glows through thin cover.
       let clear = weather.map { max(1 - $0.cloud * 1.1 - $0.fog, 0.6 * (1 - smooth(0.92, 1, $0.cloud)) * (1 - $0.fog)) } ?? 1
       let veil = weather.map { max(0.7, 1 - 0.3 * smooth(0.55, 1, $0.cloud) - 0.25 * $0.fog) * (1 - 0.6 * smooth(0.9, 1, $0.cloud)) } ?? 1
-      let milky = milkyLevel(scene.starOpacity + ((next ?? scene).starOpacity - scene.starOpacity) * k) * open
+      let milky = milkyLevel(scene.starOpacity + ((next ?? scene).starOpacity - scene.starOpacity) * k) * milkyClear(weather)
       let places = zone.map { bodyPlaces($0, w, h) } ?? []
       ZStack {
         LinearGradient(stops: scene.full, startPoint: .top, endPoint: .bottom)

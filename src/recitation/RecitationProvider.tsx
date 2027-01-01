@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, type AudioPlayer } from 'expo-audio';
 import { addRemoteCommandListener, clearNowPlaying, disableRemoteCommands, enableRemoteCommands, setNowPlaying } from 'lock-screen-track-controls';
 import { Image } from 'react-native';
+import { micSessionActive } from 'recitation-mic';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { getSurah } from '../data/surahs';
@@ -127,10 +128,13 @@ async function startPlayback(player: AudioPlayer, aborted: () => boolean) {
   } catch {
     // set once it's ready
   }
-  // Re-applied each time: the athan preview sets its own (foreground) mode.
-  await setAudioModeAsync(AUDIO_MODE).catch(() => {});
+  // Re-applied each time (the athan preview sets its own foreground mode), but only while no microphone
+  // session exists: switching to playback-only would tear the running microphone's session down. The
+  // microphone's play-and-record session plays through the speaker just as well.
+  const setMode = () => (micSessionActive() ? Promise.resolve() : setAudioModeAsync(AUDIO_MODE).catch(() => {}));
+  await setMode();
   if (await retry(() => player.play(), aborted)) return;
-  await setAudioModeAsync(AUDIO_MODE).catch(() => {});
+  await setMode();
   await retry(() => player.play(), aborted, 2);
 }
 

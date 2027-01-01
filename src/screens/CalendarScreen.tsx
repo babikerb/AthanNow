@@ -15,7 +15,7 @@ import { useTheme } from '../design/theme';
 import type { TypeVariant } from '../design/tokens';
 import { useStatusBarOverride } from '../hooks/useStatusBar';
 import { useTabBarHeight } from '../hooks/useTabBarHeight';
-import { buildMonthTable, estimateTextWidth, HIJRI_MARK_LABELS, TABLE_PRAYERS, WEEKDAY_SHORT, type MonthRow, type MonthTable } from '../utils/monthTable';
+import { buildMonthTable, layoutMonthTable, TABLE_PRAYERS, widestTimes, type MonthRow, type MonthTable } from '../utils/monthTable';
 import { smooth } from '../design/motion';
 import { formatClock, formatClockShort, localDayAnchor, ordinal } from '../utils/time';
 import { radius, space, TOUCH_TARGET } from '../theme/theme';
@@ -24,12 +24,8 @@ import { LocationSheet } from '../components/LocationSheet';
 
 /** A row is never shorter than this, so the month reads with air; the table scrolls when it must. */
 const MIN_ROW = space.xxxl;
-/** Below this width for a time column, the row text steps down from footnote to caption. */
-const ROOMY_COLUMN = space.huge - space.sm;
 /** Below this height the header drops its small print and sets the Hijri months on one line. */
 const COMPACT_HEIGHT = 700;
-/** Room a time column needs for "Maghrib" or "Sunrise" in the header's size, with air either side. */
-const FULL_LABEL_WIDTH = space.huge - space.xxs;
 /** Dynamic Type in the table stops here, so a month still fits. */
 const TABLE_SCALE = 1.2;
 /** Past this text size the table gives way to a list, a day to a row, so nothing is capped. */
@@ -65,19 +61,6 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
   const [sheet, setSheet] = useState(false);
   const todayY = useRef<number | null>(null);
   const scale = Math.min(Math.max(fontScale, 1), TABLE_SCALE);
-  // The lead columns are sized to what they hold, at the one size they're set in, so nothing in them
-  // is ever cut: the date ("28" at the row's larger size) with its weekday ("Wed"), and the Hijri day,
-  // wide enough for any month's first ("Rab II 1"). The six times share what's left.
-  const lead = useMemo(() => {
-    const small = t.type('caption2').fontSize! * scale;
-    const tracking = Number(t.type('caption2').letterSpacing ?? 0);
-    const number = estimateTextWidth('28', t.type('footnote').fontSize! * scale, true);
-    const weekday = Math.max(...WEEKDAY_SHORT.map((d) => estimateTextWidth(d, small, true, tracking)));
-    const hijri = Math.max(...HIJRI_MARK_LABELS.map((l) => estimateTextWidth(l, small, true, tracking)));
-    return { number, date: number + space.xs + weekday + space.xs, hijri: hijri + space.xs };
-  }, [t, scale]);
-  // Each time column's width.
-  const column = (width - 2 * gutter - lead.date - lead.hijri) / TABLE_PRAYERS.length;
   // Over the Athan screen's sky while it shows; only while the Athan tab is the one showing.
   const focused = useIsFocused();
   useStatusBarOverride(focused && !inSheet, t.scheme === 'dark' ? 'light' : 'dark');
@@ -112,6 +95,31 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
   const table = result && 'table' in result ? result.table : null;
   const rows = table?.rows ?? [];
   const occasions = rows.filter((r) => r.occasion);
+  // One grid: every column is sized to the widest thing it holds this month, its widest time in the
+  // subheadline size (figures are tabular) or its header in the smaller caption size, so the headers
+  // never set the times' size. Where that doesn't fit the width, the whole table steps down together,
+  // never one cell, and past a floor the headers take their short names first.
+  const grid = useMemo(() => {
+    const value = t.type('subhead');
+    const head = t.type('caption');
+    const small = t.type('caption2');
+    const times = widestTimes(rows.map((r) => TABLE_PRAYERS.map((p) => (r.times[p.id] ? formatClockShort(r.times[p.id]!, use24Hour, tz) : undefined))));
+    const hijri = rows.length ? [...new Set(rows.map((r) => r.hijriLabel))] : undefined;
+    const layout = layoutMonthTable(
+      width,
+      gutter,
+      { value: value.fontSize! * scale, head: head.fontSize! * scale, small: small.fontSize! * scale, smallTracking: Number(small.letterSpacing ?? 0) * scale },
+      rows.length ? { times, hijri } : {},
+    );
+    const lineOf = (size: number, v: typeof value) => (size * v.lineHeight!) / v.fontSize!;
+    return {
+      ...layout,
+      // Set sizes, not scaled again by Dynamic Type: the scale is already in them.
+      valueText: { fontSize: layout.value, lineHeight: lineOf(layout.value, value) },
+      headText: { fontSize: layout.head, lineHeight: lineOf(layout.head, head), letterSpacing: 0 },
+      smallText: { fontSize: layout.small, lineHeight: lineOf(layout.small, small), letterSpacing: layout.smallTracking },
+    };
+  }, [t, scale, width, gutter, rows, use24Hour, tz]);
 
   const monthTitle = first.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   const place = location.city;
@@ -123,13 +131,11 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
   const fit = useMemo(() => {
     const n = Math.max(rows.length, 1);
     const per = tableH > 0 ? (tableH - footerH - bottomPad) / n : 0;
-    // One size of text for the rows, by the room a column has; the rows share the height down to a
-    // floor that keeps them apart, and scroll below it.
-    const variant: TypeVariant = column >= ROOMY_COLUMN * scale ? 'footnote' : 'caption';
-    const floor = Math.max(MIN_ROW, t.type(variant).lineHeight! * scale + space.sm);
-    if (per >= floor) return { variant, rowH: Math.min(per, TOUCH_TARGET), scrolls: false };
-    return { variant, rowH: floor, scrolls: true };
-  }, [rows.length, tableH, footerH, bottomPad, scale, column, t]);
+    // The rows share the height down to a floor that keeps them apart, and scroll below it.
+    const floor = Math.max(MIN_ROW, grid.valueText.lineHeight + space.sm);
+    if (per >= floor) return { rowH: Math.min(per, TOUCH_TARGET), scrolls: false };
+    return { rowH: floor, scrolls: true };
+  }, [rows.length, tableH, footerH, bottomPad, grid]);
 
   // When it scrolls, a little more room at the foot so the table's end also stops on a row's edge:
   // the first row showing is never cut in half under the column header.
@@ -177,8 +183,6 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
   };
   React.useImperativeHandle(ref, () => ({ today: goToday }));
 
-  // The header always spells the prayers out (Sunrise, Maghrib). Where a column is narrower than the
-  // longest name needs, every label steps down together, so the header stays one size and nothing is cut.
   // The band's arrows sit on the middle of its text block, so they're as far in from its sides as the
   // block leaves them from its top and bottom.
   // Worked out from the type scale rather than measured, so the arrows are in place from the first frame.
@@ -189,8 +193,7 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
     (!compact && place ? t.spacing.xxs + lineOf('caption', 1.2) : 0);
   const bandPad = compact ? t.spacing.sm : t.spacing.md;
   const bandSide = bandPad + Math.max(0, (bandBlockH - TOUCH_TARGET) / 2);
-  const headSize = t.type('caption2').fontSize! * Math.min(1, column / (FULL_LABEL_WIDTH * scale));
-  const cellText = { allowFontScaling: true, maxFontSizeMultiplier: TABLE_SCALE, numberOfLines: 1 } as const;
+  const cellText = { allowFontScaling: false, numberOfLines: 1 } as const;
   const headerA11y = table ? `${monthTitle}, ${table.hijriEnglish}${place ? `, ${place}` : ''}` : monthTitle;
 
   const renderRow = (r: MonthRow) => {
@@ -215,11 +218,11 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
         ]}
       >
         {/* The date, and its weekday smaller and quieter beside it. */}
-        <View style={[styles.cell, styles.dateCell, { width: lead.date, gap: t.spacing.xs }]}>
-          <Text variant={fit.variant} color={ink} {...cellText} style={[styles.tabular, styles.dateNumber, { width: lead.number }, strong]}>
+        <View style={[styles.cell, styles.dateCell, { width: grid.date, gap: grid.dateGap }]}>
+          <Text variant="subhead" color={ink} {...cellText} style={[grid.valueText, styles.tabular, styles.dateNumber, { width: grid.number }, strong]}>
             {r.day}
           </Text>
-          <Text variant="caption2" color={r.isToday ? ink : r.isPast ? 'textTertiary' : 'textSecondary'} {...cellText} style={strong}>
+          <Text variant="caption2" color={r.isToday ? ink : r.isPast ? 'textTertiary' : 'textSecondary'} {...cellText} style={[grid.smallText, strong]}>
             {r.weekday}
           </Text>
         </View>
@@ -228,19 +231,19 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
           variant="caption2"
           color={r.hijriMonthStart || r.isToday ? 'accentText' : 'textTertiary'}
           {...cellText}
-          style={[styles.cell, styles.center, styles.tabular, { width: lead.hijri }, r.hijriMonthStart || r.isToday ? styles.semibold : null]}
+          style={[grid.smallText, styles.cell, styles.center, styles.tabular, { width: grid.hijri }, r.hijriMonthStart || r.isToday ? styles.semibold : null]}
         >
           {r.hijriLabel}
         </Text>
-        {TABLE_PRAYERS.map((p) => {
+        {TABLE_PRAYERS.map((p, i) => {
           const time = r.times[p.id];
           // Today's prayer in its time sits in a quiet box, as on Home.
           const boxed = p.id === currentId;
           const color: TextColor = p.id === 'sunrise' && !boxed ? (r.isPast ? 'textTertiary' : 'textSecondary') : ink;
           return (
-            <View key={p.id} style={[styles.cell, styles.timeCell]}>
+            <View key={p.id} style={[styles.cell, styles.timeCell, { width: grid.columns[i] }]}>
               <View style={boxed ? [styles.currentBox, { backgroundColor: c.surface3, height: fit.rowH - space.xs }] : styles.plainFill}>
-                <Text variant={fit.variant} color={color} {...cellText} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.center, styles.tabular, strong]}>
+                <Text variant="subhead" color={color} {...cellText} style={[grid.valueText, styles.center, styles.tabular, strong]}>
                   {time ? formatClockShort(time, use24Hour, tz) : ''}
                 </Text>
               </View>
@@ -348,14 +351,16 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
             importantForAccessibility="no-hide-descendants"
             accessibilityElementsHidden
           >
-            {/* The date column goes unheaded, as on a printed sheet; every label in one size. */}
-            <View style={[styles.cell, { width: lead.date }]} />
-            <Text variant="caption2" color="textTertiary" {...cellText} style={[styles.cell, styles.center, styles.headText, { width: lead.hijri, fontSize: headSize }]}>
+            {/* Every label a step smaller than the times, aligned as its column is, in the same widths. */}
+            <Text variant="caption" color="textSecondary" {...cellText} style={[grid.headText, styles.cell, { width: grid.date }]}>
+              Date
+            </Text>
+            <Text variant="caption" color="textSecondary" {...cellText} style={[grid.headText, styles.cell, styles.center, { width: grid.hijri }]}>
               Hijri
             </Text>
-            {TABLE_PRAYERS.map((p) => (
-              <Text key={p.id} variant="caption2" color="textSecondary" {...cellText} adjustsFontSizeToFit minimumFontScale={0.9} style={[styles.cell, styles.timeCell, styles.center, styles.headText, { fontSize: headSize }]}>
-                {p.label}
+            {TABLE_PRAYERS.map((p, i) => (
+              <Text key={p.id} variant="caption" color="textSecondary" {...cellText} style={[grid.headText, styles.cell, styles.center, { width: grid.columns[i] }]}>
+                {grid.labels[i]}
               </Text>
             ))}
           </View>
@@ -460,12 +465,11 @@ const styles = StyleSheet.create({
   bandTitle: { flex: 1, minWidth: 0, alignItems: 'stretch', justifyContent: 'center' },
   bandLines: { alignItems: 'stretch' },
   row: { flexDirection: 'row', alignItems: 'center' },
-  headRow: { paddingVertical: space.xs, borderBottomWidth: StyleSheet.hairlineWidth },
-  headText: { letterSpacing: 0 },
+  headRow: { paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth },
   cell: { minWidth: 0 },
   dateCell: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'flex-start' },
   dateNumber: { textAlign: 'right', fontWeight: '500' },
-  timeCell: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  timeCell: { alignItems: 'stretch', justifyContent: 'center' },
   center: { textAlign: 'center' },
   tabular: { fontVariant: ['tabular-nums'] },
   semibold: { fontWeight: '600' },

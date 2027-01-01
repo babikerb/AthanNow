@@ -5,8 +5,17 @@ import { TabBarScroll } from 'tab-bar-scroll';
 
 import { NATIVE_LARGE_TITLES } from '../config/features';
 import { useTheme } from '../design/theme';
+import { fade } from '../theme/theme';
 
 export { NATIVE_LARGE_TITLES };
+
+/**
+ * The room after the last row of a list under the native bar. With contentInsetAdjustmentBehavior
+ * "automatic" the system already insets the list by the tab bar (its safe area), so adding the tab
+ * bar's clearance as well doubled the gap. Only the fade's depth is added: the list ends just above
+ * the bar, its last row clear of the ScrollFade.
+ */
+export const LARGE_TITLE_LIST_END = fade.edge;
 
 const Stack = createNativeStackNavigator();
 

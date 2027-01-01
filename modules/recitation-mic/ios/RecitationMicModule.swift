@@ -1,42 +1,84 @@
 import AVFoundation
 import ExpoModulesCore
+import QuartzCore
 
 /// The microphone while following a recitation. AVAudioEngine's input is converted to 16 kHz mono
-/// float samples and the last thirty seconds are kept in a ring. JavaScript asks a few times a second
-/// what the last few seconds say (hear), which the speech model works out here, off the main thread.
-/// Nothing is written to disk and nothing leaves the device.
+/// float samples and the last thirty seconds are kept in a ring. While listening, the speech model hears
+/// the last few seconds here, at a steady cadence on a queue of its own, and sends what it heard to
+/// JavaScript as an event (onHeard): JavaScript never asks, it only matches. Nothing is written to disk
+/// and nothing leaves the device.
+///
+/// It can't freeze the screen:
+/// - Nothing here runs on the main or JavaScript thread. The engine and the audio session are touched
+///   only on `micQueue`; the models run only on `modelQueue` (one at a time, never both at once).
+/// - Each start makes a fresh AVAudioEngine, and every way out (stop, pause, an interruption, a route
+///   change, the media server resetting, a stall) tears it down the same way, so `running` is never left
+///   stuck.
+/// - In a memorization test the session is set to play and record once and held until it closes. Pausing
+///   (Skip, a round's end) only stops feeding the ring: the engine keeps running, so the sheikh's voice
+///   plays in the same session with no engine stop or start, and no session call, between them.
+/// - No audio buffers for 1.5 s while listening is a stall: restarted once on its own, then an error
+///   (onMicError) if that doesn't bring it back.
 public class RecitationMicModule: Module {
   private static let rate = 16_000.0
   private static let keep = Int(rate) * 30
+  /// No buffers for this long while listening: the microphone has stalled.
+  private static let stallAfter: CFTimeInterval = 1.5
+  /// A second stall this soon after an automatic restart: the restart didn't take, an error.
+  private static let restartWindow: CFTimeInterval = 10
+  /// While quiet, the loop says so no more often than this (the model isn't run on silence).
+  private static let quietEvery: CFTimeInterval = 0.5
 
-  private let engine = AVAudioEngine()
-  private let lock = NSLock()
-  private var ring = [Float](repeating: 0, count: RecitationMicModule.keep)
-  private var written = 0 // samples written since start
+  // ---- The engine and the session: micQueue only.
+  private var engine: AVAudioEngine?
   private var running = false
-  private var observers: [NSObjectProtocol] = []
-  private var hearing: RecitationHearing?
-  private let hearingQueue = DispatchQueue(label: "recitation.hearing", qos: .userInitiated)
-  // The harakat model on a queue of its own: an ayah's second or more never holds up the follower.
-  private var vowels: VowelHearing?
-  private let vowelQueue = DispatchQueue(label: "recitation.vowels", qos: .utility)
-  // Starting and stopping on a queue of their own: AVAudioEngine and the audio session can take a long
-  // while to let go, and on Expo's shared queue every other module's async call (the test voice's audio
-  // mode, haptics, the reader's words) waited behind them.
-  private let micQueue = DispatchQueue(label: "recitation.mic", qos: .userInitiated)
-  // Bumped by each start: a session let go of later (after a cue) never lets go of the next start's.
+  private var engineObserver: NSObjectProtocol?
+  private var sessionObservers: [NSObjectProtocol] = []
+  // A memorization test open: the session is set to play and record once, as it opens, and kept
+  // active until it closes, so the sheikh's voice and the microphone share one session.
+  private var held = false
+  // Bumped by each engine start: a session let go of later (after a cue) never lets go of the next start's.
   private var generation = 0
+  // When the engine was last restarted on its own (a stall), so a second stall soon after is an error.
+  private var restartedAt: CFTimeInterval = 0
+  // Listening when an interruption began: listened again when it ends, if iOS says to resume.
+  private var resumeAfterInterruption = false
+  // The listening loop: a timer on modelQueue, made and cancelled on micQueue.
+  private var loop: DispatchSourceTimer?
   // The test's cues: two soft notes rising as it starts, falling as it ends.
   private var tone: AVAudioPlayer?
-  // A memorization test open: the session is set to play and record once, as it opens, and kept
-  // active until it closes, so the sheikh's voice and the microphone take turns in one session and
-  // nothing changes its category or lets it go between them (that is what froze the screen).
-  private var held = false
+  // Starting and stopping on a queue of their own: AVAudioEngine and the audio session can take a long
+  // while to let go, and on Expo's shared queue every other module's async call waited behind them.
+  private let micQueue = DispatchQueue(label: "recitation.mic", qos: .userInitiated)
+
+  // ---- Shared with the audio thread: under `lock`.
+  private let lock = NSLock()
+  private var ring = [Float](repeating: 0, count: RecitationMicModule.keep)
+  private var written = 0 // samples written since listening began
+  private var listening = false // feeding the ring
+  private var interrupted = false // torn down by iOS for a while: not a stall
+  private var lastBuffer: CFTimeInterval = 0
+  private var loopToken = 0
+
+  // ---- The models: modelQueue only. One serial queue for both, so they never run at once.
+  private let modelQueue = DispatchQueue(label: "recitation.model", qos: .userInitiated)
+  // Loading on a queue of its own, so a model loading never holds up the one hearing.
+  private let loadQueue = DispatchQueue(label: "recitation.load", qos: .utility)
+  private var hearing: RecitationHearing?
+  private var vowels: VowelHearing?
+  private var tickToken = -1
+  private var lastTotal = 0
+  private var wasQuiet = false
+  private var lastQuietSent: CFTimeInterval = 0
 
   public func definition() -> ModuleDefinition {
     Name("RecitationMic")
 
-    Events("onStop")
+    Events("onStop", "onHeard", "onStalled", "onMicError", "onMicState")
+
+    OnCreate { [weak self] in
+      self?.micQueue.async { self?.observeSession() }
+    }
 
     AsyncFunction("permission") { () -> String in
       switch AVAudioSession.sharedInstance().recordPermission {
@@ -50,12 +92,38 @@ public class RecitationMicModule: Module {
       AVAudioSession.sharedInstance().requestRecordPermission { promise.resolve($0) }
     }
 
-    AsyncFunction("start") { [weak self] in
-      try self?.start()
+    /// The microphone on, feeding the ring, without the listening loop (for development checks).
+    AsyncFunction("start") { [weak self] () throws -> Void in
+      guard let self else { return }
+      try self.startEngine()
+      self.beginFeeding()
     }.runOnQueue(micQueue)
 
-    AsyncFunction("stop") { [weak self] in
-      self?.stop(reason: nil)
+    /// Listening: the microphone on (a fresh engine if it isn't running), the ring emptied, and the
+    /// loop hearing the last `window` seconds every `every` seconds while the voice is above `quiet`.
+    AsyncFunction("listen") { [weak self] (window: Double, every: Double, quiet: Double) throws -> Void in
+      guard let self else { return }
+      try self.startEngine()
+      self.beginFeeding()
+      self.restartedAt = 0
+      self.startLoop(window: window, every: every, quiet: quiet)
+    }.runOnQueue(micQueue)
+
+    /// Listening paused: the loop stops and nothing more goes into the ring. Held for a test, the engine
+    /// keeps running (so the sheikh plays with nothing changing under him); otherwise it stops.
+    AsyncFunction("pause") { [weak self] () -> Void in
+      guard let self else { return }
+      self.stopLoop()
+      self.endFeeding()
+      if !self.held { self.teardown(letGo: true) }
+    }.runOnQueue(micQueue)
+
+    /// The microphone off altogether.
+    AsyncFunction("stop") { [weak self] () -> Void in
+      guard let self else { return }
+      self.stopLoop()
+      self.endFeeding()
+      self.teardown(letGo: true)
     }.runOnQueue(micQueue)
 
     /// A memorization test opening (true) or closing (false): the audio session set to play and record
@@ -64,14 +132,13 @@ public class RecitationMicModule: Module {
       try self?.hold(on)
     }.runOnQueue(micQueue)
 
-    /// A cue for the test: "start", two soft rising notes; "end", the same two falling (in the session the
-    /// microphone has open, so they play over the speaker while it listens).
+    /// A cue for the test: "start", two soft rising notes; "end", the same two falling.
     AsyncFunction("cue") { [weak self] (kind: String) in
       self?.cue(kind)
     }.runOnQueue(micQueue)
 
     /// The last `seconds` of audio as base64 float32 samples, the loudness (RMS) of its last second,
-    /// and how many samples have been heard since start (so a caller can tell nothing new came in).
+    /// and how many samples have been heard since listening began.
     AsyncFunction("recent") { [weak self] (seconds: Double) -> [String: Any] in
       self?.recent(seconds) ?? ["audio": "", "level": 0, "total": 0]
     }
@@ -85,35 +152,44 @@ public class RecitationMicModule: Module {
       #endif
     }
 
+    /// Whether this build hears on its own (the listening loop and its events).
+    Function("canListen") { () -> Bool in
+      return true
+    }
+
     /// Loads the speech model from its downloaded files, once.
     AsyncFunction("loadHearing") { [weak self] (model: String, tokens: String, promise: Promise) in
       guard let self else { return }
-      self.hearingQueue.async {
+      self.modelQueue.async {
         if self.hearing != nil { return promise.resolve() }
-        do {
-          self.hearing = try RecitationHearing(model: RecitationMicModule.path(model), tokens: RecitationMicModule.path(tokens))
-          promise.resolve()
-        } catch {
-          promise.reject("HearingLoad", String(describing: error))
+        self.loadQueue.async {
+          do {
+            let made = try RecitationHearing(model: RecitationMicModule.path(model), tokens: RecitationMicModule.path(tokens))
+            self.modelQueue.async {
+              if self.hearing == nil { self.hearing = made }
+              promise.resolve()
+            }
+          } catch {
+            promise.reject("HearingLoad", String(describing: error))
+          }
         }
       }
     }
 
-    /// What the last `seconds` of audio say, with the loudness (RMS) of its last second and of its last
-    /// 0.3 s (`tail`: whether the voice has stopped this moment, as a held madd ends), how many
-    /// samples have been heard since start, and how long the hearing took in ms.
+    /// What the last `seconds` of audio say, heard once (the final hearing at a passage's end), with
+    /// the loudness of its last second and of its last 0.3 s, the samples heard, and how long it took.
     AsyncFunction("hear") { [weak self] (seconds: Double, promise: Promise) in
       guard let self else { return }
-      self.hearingQueue.async {
+      self.modelQueue.async {
         let (clip, total) = self.clip(seconds)
         let level = RecitationMicModule.level(clip)
         let tail = RecitationMicModule.level(clip, last: 0.3)
         guard let hearing = self.hearing else {
           return promise.reject("HearingLoad", "The speech model isn't loaded")
         }
-        let t = Date()
+        let t = CACurrentMediaTime()
         let text = hearing.hear(clip)
-        let heard: [String: Any] = ["text": text, "level": level, "tail": tail, "total": total, "ms": Date().timeIntervalSince(t) * 1000]
+        let heard: [String: Any] = ["text": text, "level": level, "tail": tail, "total": total, "ms": (CACurrentMediaTime() - t) * 1000]
         promise.resolve(heard)
       }
     }
@@ -121,71 +197,172 @@ public class RecitationMicModule: Module {
     /// Loads the harakat model from its downloaded files, once.
     AsyncFunction("loadVowelHearing") { [weak self] (encoder: String, decoder: String, tokens: String, promise: Promise) in
       guard let self else { return }
-      self.vowelQueue.async {
+      self.modelQueue.async {
         if self.vowels != nil { return promise.resolve() }
-        do {
-          self.vowels = try VowelHearing(encoder: RecitationMicModule.path(encoder), decoder: RecitationMicModule.path(decoder), tokens: RecitationMicModule.path(tokens))
-          promise.resolve()
-        } catch {
-          promise.reject("HearingLoad", String(describing: error))
+        self.loadQueue.async {
+          do {
+            let made = try VowelHearing(encoder: RecitationMicModule.path(encoder), decoder: RecitationMicModule.path(decoder), tokens: RecitationMicModule.path(tokens))
+            self.modelQueue.async {
+              if self.vowels == nil { self.vowels = made }
+              promise.resolve()
+            }
+          } catch {
+            promise.reject("HearingLoad", String(describing: error))
+          }
         }
       }
     }
 
     /// What the audio between two points says, with its harakat: `from` and `to` counted in samples
-    /// since start (as `total` is). Only what the ring still holds, and at most its last 28 s, is heard.
+    /// since listening began (as `total` is). On the models' one queue: never while the follower's
+    /// model is hearing.
     AsyncFunction("hearVowels") { [weak self] (from: Int, to: Int, promise: Promise) in
       guard let self else { return }
-      self.vowelQueue.async {
+      self.modelQueue.async {
         guard let vowels = self.vowels else {
           return promise.reject("HearingLoad", "The harakat model isn't loaded")
         }
         let clip = self.span(from: from, to: to)
-        let t = Date()
+        let t = CACurrentMediaTime()
         let text = vowels.hear(clip)
-        promise.resolve(["text": text, "ms": Date().timeIntervalSince(t) * 1000, "seconds": Double(clip.count) / Self.rate])
+        promise.resolve(["text": text, "ms": (CACurrentMediaTime() - t) * 1000, "seconds": Double(clip.count) / Self.rate])
       }
     }
 
     OnDestroy { [weak self] in
-      self?.stop(reason: nil)
+      guard let self else { return }
+      self.micQueue.async {
+        self.stopLoop()
+        self.endFeeding()
+        self.held = false
+        self.teardown(letGo: true)
+        self.sessionObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        self.sessionObservers = []
+      }
     }
 
     View(ListeningOrbView.self)
   }
 
-  private func hold(_ on: Bool) throws {
-    let session = AVAudioSession.sharedInstance()
-    if on {
-      held = true
-      if session.category != .playAndRecord {
-        try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
-      }
-      try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
-      try session.setActive(true)
-      return
-    }
-    guard held else { return }
-    held = false
-    if !running, session.category == .playAndRecord {
-      try? session.setActive(false, options: .notifyOthersOnDeactivation)
-    }
-  }
+  // MARK: - The session
 
-  private func start() throws {
-    if running { return }
+  private func configureSession() throws {
     let session = AVAudioSession.sharedInstance()
-    // Held for a test: already play and record, so the category is left alone (changing it reroutes
-    // the sheikh's player); made active again in case another player let it go.
-    if !(held && session.category == .playAndRecord) {
+    // Already play and record (held for a test): left alone, changing it reroutes the sheikh's player.
+    if session.category != .playAndRecord {
       try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
     }
     // iOS mutes haptics while recording unless asked not to: the tap on a mistake needs them.
     try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
     try session.setActive(true)
+  }
+
+  private func hold(_ on: Bool) throws {
+    if on {
+      held = true
+      try configureSession()
+      return
+    }
+    guard held else { return }
+    held = false
+    if !isListening() {
+      stopLoop()
+      teardown(letGo: true)
+    }
+  }
+
+  /// Interruptions and the media server resetting, watched for as long as the module lives.
+  private func observeSession() {
+    guard sessionObservers.isEmpty else { return }
+    let session = AVAudioSession.sharedInstance()
+    let center = NotificationCenter.default
+    sessionObservers = [
+      center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: nil) { [weak self] note in
+        let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+        let type = raw.flatMap { AVAudioSession.InterruptionType(rawValue: $0) }
+        let optionsRaw = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+        let resume = AVAudioSession.InterruptionOptions(rawValue: optionsRaw).contains(.shouldResume)
+        self?.micQueue.async {
+          if type == .began { self?.interruptionBegan() } else if type == .ended { self?.interruptionEnded(resume: resume) }
+        }
+      },
+      center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: nil) { [weak self] _ in
+        self?.micQueue.async { self?.mediaServicesReset() }
+      },
+      center.addObserver(forName: AVAudioSession.routeChangeNotification, object: session, queue: nil) { [weak self] _ in
+        self?.micQueue.async { self?.routeChanged() }
+      },
+    ]
+  }
+
+  private func interruptionBegan() {
+    guard running || isListening() else { return }
+    resumeAfterInterruption = isListening()
+    setInterrupted(true)
+    // The engine is stopped by iOS: let go of it cleanly (the session is iOS's for now).
+    teardown(letGo: false)
+    sendEvent("onMicState", ["state": "interrupted"])
+  }
+
+  private func interruptionEnded(resume: Bool) {
+    guard resumeAfterInterruption else {
+      setInterrupted(false)
+      return
+    }
+    resumeAfterInterruption = false
+    setInterrupted(false)
+    guard isListening() else { return }
+    if !resume {
+      fail(code: "interrupted", message: "Mic stopped")
+      return
+    }
+    do {
+      try startEngine()
+      touchBuffer()
+      sendEvent("onMicState", ["state": "resumed"])
+    } catch {
+      fail(code: "interrupted", message: "Mic stopped")
+    }
+  }
+
+  private func mediaServicesReset() {
+    // Every audio object is gone: the old engine is dropped, not stopped, and everything made anew.
+    if let observer = engineObserver { NotificationCenter.default.removeObserver(observer) }
+    engineObserver = nil
+    engine = nil
+    running = false
+    tone = nil
+    resetLevel()
+    guard held || isListening() else { return }
+    do {
+      try configureSession()
+      if isListening() {
+        try startEngine()
+        touchBuffer()
+      }
+      sendEvent("onMicState", ["state": "resumed"])
+    } catch {
+      if isListening() { fail(code: "reset", message: "Mic stopped") }
+    }
+  }
+
+  private func routeChanged() {
+    // The engine stopped under us (an input going away): made anew on the new route.
+    guard running, let e = engine, !e.isRunning, isListening(), !isInterrupted() else { return }
+    rebuild(code: "route")
+  }
+
+  // MARK: - The engine
+
+  /// A fresh engine, on: nothing if one is already running.
+  private func startEngine() throws {
+    if running, let e = engine, e.isRunning { return }
+    teardown(letGo: false)
+    try configureSession()
     generation += 1
 
-    let input = engine.inputNode
+    let e = AVAudioEngine()
+    let input = e.inputNode
     let from = input.outputFormat(forBus: 0)
     guard from.sampleRate > 0, from.channelCount > 0,
           let to = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Self.rate, channels: 1, interleaved: false),
@@ -193,35 +370,235 @@ public class RecitationMicModule: Module {
     else {
       throw Exception(name: "NoMicrophone", description: "No microphone input is available")
     }
-    lock.lock()
-    written = 0
-    lock.unlock()
     input.installTap(onBus: 0, bufferSize: 4096, format: from) { [weak self] buffer, _ in
       self?.take(buffer, converter: converter, to: to)
     }
-    engine.prepare()
-    try engine.start()
+    e.prepare()
+    do {
+      try e.start()
+    } catch {
+      input.removeTap(onBus: 0)
+      e.stop()
+      throw error
+    }
+    engine = e
     running = true
-
-    let center = NotificationCenter.default
-    observers = [
-      // Stopped on the microphone's own queue, never the main thread: stopping the engine and letting
-      // go of the audio session can take a while, and on the main thread the whole screen waited.
-      center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: nil) { [weak self] note in
-        let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
-        if type == .began { self?.micQueue.async { self?.stop(reason: "interrupted") } }
-      },
-      center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
-        // The input changed (headphones in or out, or another player took the session): the converter
-        // no longer fits, so stop cleanly.
-        self?.micQueue.async { self?.stop(reason: "route") }
-      },
-    ]
+    touchBuffer()
+    // The input changed (headphones in or out, another app's audio): the converter no longer fits, so
+    // the engine is made anew on its own queue, never the main thread.
+    engineObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: e, queue: nil) { [weak self, weak e] _ in
+      self?.micQueue.async {
+        guard let self, let e, self.engine === e else { return }
+        if self.isListening() && !self.isInterrupted() {
+          self.rebuild(code: "route")
+        } else {
+          // Not listening (a test between rounds): nothing to hear, so it just goes; the next round
+          // starts a fresh one.
+          self.teardown(letGo: false)
+        }
+      }
+    }
   }
 
+  /// The engine made anew, keeping what the ring has heard; an error if it won't come back.
+  private func rebuild(code: String) {
+    teardown(letGo: false)
+    do {
+      try startEngine()
+    } catch {
+      fail(code: code, message: "Mic stopped")
+    }
+  }
+
+  /// The engine stopped and let go of, the same way from every path. `letGo`: the session too, where
+  /// it is still the microphone's and no test holds it.
+  private func teardown(letGo: Bool) {
+    if let observer = engineObserver { NotificationCenter.default.removeObserver(observer) }
+    engineObserver = nil
+    if let e = engine {
+      e.inputNode.removeTap(onBus: 0)
+      e.stop()
+    }
+    engine = nil
+    let wasRunning = running
+    running = false
+    resetLevel()
+    guard letGo, wasRunning else { return }
+    let mine = generation
+    let release: () -> Void = { [weak self] in
+      guard let self, !self.running, !self.held, self.generation == mine else { return }
+      let session = AVAudioSession.sharedInstance()
+      guard session.category == .playAndRecord else { return }
+      try? session.setActive(false, options: .notifyOthersOnDeactivation)
+    }
+    // A cue still sounding plays to its end before the session goes: later, on this queue.
+    if let cue = tone, cue.isPlaying {
+      micQueue.asyncAfter(deadline: .now() + max(0, cue.duration - cue.currentTime) + 0.1, execute: release)
+    } else {
+      release()
+    }
+  }
+
+  private func resetLevel() {
+    DispatchQueue.main.async { RecitationMicLevel.current = 0 }
+  }
+
+  /// Something that can't be put right on its own: listening ends and JavaScript is told.
+  private func fail(code: String, message: String) {
+    stopLoop()
+    endFeeding()
+    teardown(letGo: !held)
+    sendEvent("onMicError", ["code": code, "message": message])
+  }
+
+  // MARK: - Feeding and the loop
+
+  private func beginFeeding() {
+    lock.lock()
+    written = 0
+    listening = true
+    interrupted = false
+    lastBuffer = CACurrentMediaTime()
+    lock.unlock()
+  }
+
+  private func endFeeding() {
+    lock.lock()
+    listening = false
+    lock.unlock()
+  }
+
+  private func isListening() -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return listening
+  }
+
+  private func isInterrupted() -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return interrupted
+  }
+
+  private func setInterrupted(_ on: Bool) {
+    lock.lock()
+    interrupted = on
+    lastBuffer = CACurrentMediaTime()
+    lock.unlock()
+  }
+
+  private func touchBuffer() {
+    lock.lock()
+    lastBuffer = CACurrentMediaTime()
+    lock.unlock()
+  }
+
+  private func startLoop(window: Double, every: Double, quiet: Double) {
+    stopLoop()
+    lock.lock()
+    loopToken += 1
+    let token = loopToken
+    lock.unlock()
+    let interval = max(0.1, every)
+    let timer = DispatchSource.makeTimerSource(queue: modelQueue)
+    timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(30))
+    timer.setEventHandler { [weak self] in
+      self?.tick(token: token, window: window, quiet: quiet)
+    }
+    loop = timer
+    timer.resume()
+  }
+
+  private func stopLoop() {
+    loop?.cancel()
+    loop = nil
+    lock.lock()
+    loopToken += 1
+    lock.unlock()
+  }
+
+  /// One step of the loop, on modelQueue: stalls looked for, then the last `window` seconds heard if
+  /// there is anything new and it isn't quiet. Events go out only for something new.
+  private func tick(token: Int, window: Double, quiet: Double) {
+    lock.lock()
+    let current = loopToken == token && listening
+    let total = written
+    let since = lastBuffer
+    let paused = interrupted
+    lock.unlock()
+    guard current else { return }
+    if tickToken != token {
+      tickToken = token
+      lastTotal = 0
+      wasQuiet = false
+      lastQuietSent = 0
+    }
+    let now = CACurrentMediaTime()
+    if !paused && now - since > Self.stallAfter {
+      stalled(token: token)
+      return
+    }
+    guard total > lastTotal else { return }
+    lastTotal = total
+    let (clip, _) = self.clip(window)
+    let level = Self.level(clip)
+    let tail = Self.level(clip, last: 0.3)
+    if level < quiet {
+      // Quiet: the model isn't run. Said once as it goes quiet, then now and then, so the follower
+      // can tell how long the reciter has paused.
+      if !wasQuiet || now - lastQuietSent >= Self.quietEvery {
+        wasQuiet = true
+        lastQuietSent = now
+        sendEvent("onHeard", ["text": "", "level": level, "tail": tail, "total": total, "ms": 0, "quiet": true])
+      }
+      return
+    }
+    wasQuiet = false
+    guard let hearing = self.hearing else {
+      sendEvent("onMicError", ["code": "model", "message": "The speech model isn't loaded"])
+      micQueue.async { [weak self] in self?.stopLoop() }
+      return
+    }
+    let t = CACurrentMediaTime()
+    let text = hearing.hear(clip)
+    // Stopped or paused while it was hearing: nothing goes out.
+    lock.lock()
+    let still = loopToken == token && listening
+    lock.unlock()
+    guard still else { return }
+    sendEvent("onHeard", ["text": text, "level": level, "tail": tail, "total": total, "ms": (CACurrentMediaTime() - t) * 1000, "quiet": false])
+  }
+
+  private func stalled(token: Int) {
+    touchBuffer()
+    micQueue.async { [weak self] in
+      guard let self else { return }
+      self.lock.lock()
+      let current = self.loopToken == token && self.listening
+      self.lock.unlock()
+      guard current else { return }
+      let now = CACurrentMediaTime()
+      if self.restartedAt > 0 && now - self.restartedAt < Self.restartWindow {
+        self.fail(code: "stalled", message: "Mic stopped")
+        return
+      }
+      self.restartedAt = now
+      self.sendEvent("onStalled", ["restarting": true])
+      self.teardown(letGo: false)
+      do {
+        try self.startEngine()
+        self.touchBuffer()
+      } catch {
+        self.fail(code: "stalled", message: "Mic stopped")
+      }
+    }
+  }
+
+  // MARK: - Cues
+
   private func cue(_ kind: String) {
-    // "start": two round notes rising; "end": the same two falling, as the test or a round ends (in
-    // place of a spoken hasbuk). In the session the microphone has open, so they play over the speaker.
+    // "start": two round notes rising; "end": the same two falling. In the session the microphone has
+    // open, so they play over the speaker.
     let notes: [(f: Double, at: Double)] = kind == "end" ? [(1396.91, 0), (1046.50, 0.12)] : [(523.25, 0), (698.46, 0.12)]
     tone = try? AVAudioPlayer(data: RecitationMicModule.chimeWav(notes))
     tone?.volume = 0.8
@@ -260,35 +637,16 @@ public class RecitationMicModule: Module {
     return wav
   }
 
-  private func stop(reason: String?) {
-    observers.forEach { NotificationCenter.default.removeObserver($0) }
-    observers = []
-    guard running else { return }
-    running = false
-    RecitationMicLevel.current = 0
-    engine.inputNode.removeTap(onBus: 0)
-    engine.stop()
-    // The session let go of only while it is still the microphone's (its category): once a player has
-    // taken it (the test's sheikh), letting go would cut that player off mid-word.
-    let mine = generation
-    let letGo: () -> Void = { [weak self] in
-      // Held for a test: kept active for the sheikh's voice; let go of when the test closes.
-      guard let self, !self.running, !self.held, self.generation == mine else { return }
-      let session = AVAudioSession.sharedInstance()
-      guard session.category == .playAndRecord else { return }
-      try? session.setActive(false, options: .notifyOthersOnDeactivation)
-    }
-    // A cue still sounding (the end chime as the test stops) plays to its end before the audio session
-    // goes: later, on this queue, never the main thread.
-    if let cue = tone, cue.isPlaying {
-      micQueue.asyncAfter(deadline: .now() + max(0, cue.duration - cue.currentTime) + 0.1, execute: letGo)
-    } else {
-      letGo()
-    }
-    if let reason { sendEvent("onStop", ["reason": reason]) }
-  }
+  // MARK: - Audio
 
+  /// On the audio thread: each buffer marks the microphone alive; only while listening does it go
+  /// into the ring (paused, the sheikh's voice through the speaker is never heard as the reciter's).
   private func take(_ buffer: AVAudioPCMBuffer, converter: AVAudioConverter, to: AVAudioFormat) {
+    lock.lock()
+    lastBuffer = CACurrentMediaTime()
+    let feeding = listening
+    lock.unlock()
+    guard feeding else { return }
     let capacity = AVAudioFrameCount(Double(buffer.frameLength) * Self.rate / buffer.format.sampleRate) + 32
     guard let out = AVAudioPCMBuffer(pcmFormat: to, frameCapacity: capacity) else { return }
     var given = false
@@ -311,18 +669,20 @@ public class RecitationMicModule: Module {
     let rms = n > 0 ? (sum / Float(n)).squareRoot() : 0
     DispatchQueue.main.async { RecitationMicLevel.current = rms }
     lock.lock()
-    for k in 0..<n {
-      ring[(written + k) % Self.keep] = samples[k]
+    if listening {
+      for k in 0..<n {
+        ring[(written + k) % Self.keep] = samples[k]
+      }
+      written += n
     }
-    written += n
     lock.unlock()
   }
 
-  /// The last `seconds` of samples, and how many have been heard since start.
+  /// The last `seconds` of samples, and how many have been heard since listening began.
   private func clip(_ seconds: Double) -> ([Float], Int) {
     lock.lock()
     defer { lock.unlock() }
-    let n = min(written, Self.keep, Int(seconds * Self.rate))
+    let n = max(0, min(written, Self.keep, Int(seconds * Self.rate)))
     var clip = [Float](repeating: 0, count: n)
     for k in 0..<n {
       clip[k] = ring[(written - n + k) % Self.keep]
@@ -330,8 +690,8 @@ public class RecitationMicModule: Module {
     return (clip, written)
   }
 
-  /// The samples between two points counted since start: what the ring still holds of them, at most
-  /// the last 28 s (Whisper hears 30 s at a time).
+  /// The samples between two points counted since listening began: what the ring still holds of them,
+  /// at most the last 28 s (Whisper hears 30 s at a time).
   private func span(from: Int, to: Int) -> [Float] {
     lock.lock()
     defer { lock.unlock() }

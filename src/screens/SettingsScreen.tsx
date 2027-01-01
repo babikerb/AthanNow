@@ -467,15 +467,6 @@ export default function SettingsScreen() {
               onPress={() => Linking.openURL('https://qul.tarteel.ai').catch(() => {})}
             />
           </ListGroup> : null}
-          <SectionHeader title="Lettering" />
-          <ListGroup>
-            <ListRow
-              title="Aref Ruqaa"
-              subtitle="Aref Ruqaa Project Authors, OFL 1.1."
-              accessibilityHint="Opens the typeface and its license"
-              onPress={() => Linking.openURL('https://github.com/aliftype/aref-ruqaa').catch(() => {})}
-            />
-          </ListGroup>
           <SectionHeader title="Following a recitation" />
           <ListGroup>
             <ListRow

@@ -28,7 +28,7 @@ import { Glass, GLASS_FORM_MS, GlassButton } from '../design/Glass';
 import { useNotificationScheduler } from '../hooks/useNotificationScheduler';
 import { anyNotificationEnabled, getNotificationPermissionState } from '../utils/notifications';
 import { useFocusedStatusBar } from '../hooks/useStatusBar';
-import { useTabBarClearance, useTabBarHeight } from '../hooks/useTabBarHeight';
+import { useTabBarHeight } from '../hooks/useTabBarHeight';
 import { getCelestialConfig, getHijriDate, getPrayerTimes, prayerLabel } from '../utils/prayerEngine';
 import { formatClock, localDayAnchor, msToMidnight } from '../utils/time';
 import { refreshWidgetData } from '../utils/widgetData';
@@ -354,16 +354,18 @@ export default function AthanScreen() {
   // The clouds keep clear of the whole top block, the date line included (Qibla follows via publishHomeSky).
   const chromeH = topH > 0 ? topH : topEstimate;
   // The ayah of the day, and the least room kept above it (the even share of what's left over).
-  const ayahBlock = (ayahH || 52 * fs) + t.spacing.lg;
+  const ayahBlock = (ayahH || 2 * t.spacing.md + (typeScale.scale.caption.line + typeScale.scale.headline.line) * fs + t.spacing.xxs) + t.spacing.lg;
   const topBlock = topH || topEstimate;
   // The whole illustration sits above the tab bar; under the bar is solid ground in the skyline's ink.
   const groundLift = tabBarHeight;
   // The page runs down over the hills to just above the tab bar: no band of empty sky left at the foot.
-  // Clear of the tab bar by the same gap as every tab.
-  const bottomReserve = useTabBarClearance();
-  const thirdsH = t.spacing.sm + 20 * fs;
+  // The last thing on it (the ayah of the day) ends lg above the bar's measured height (which takes
+  // in the home indicator's safe area).
+  const bottomReserve = tabBarHeight + t.spacing.lg;
+  // The last third's row is as tall as a tap (it keeps a 44 pt minimum at the roomy sizes).
+  const thirdsH = Math.max(TOUCH_TARGET, typeScale.scale.footnote.line * fs);
   // Hero (name + countdown).
-  const heroText = 68 * Math.min(fs, 1.3) + 30 * fs;
+  const heroText = 68 * Math.min(fs, 1.3) + typeScale.scale.title3.line * fs;
   const rowFull = Math.max(44, 24 * fs + 16);
   const rowTight = Math.max(36, 24 * fs + 8);
   const needs = (row: number, zoneMin: number, night = true) =>
@@ -382,6 +384,11 @@ export default function AthanScreen() {
   // hills. It scrolls only at the accessibility text sizes.
   const showThirds = true;
   const scroll = large;
+
+  // The milky way (night, clear or partly cloudy) shows in the open sky only: faded out behind the top
+  // block and everything from the hero down, so it never lies behind the words.
+  const zoneBottom = zone?.bottom;
+  const milkyClear = useMemo(() => (zoneBottom != null ? [{ top: -winH, bottom: chromeH }, { top: zoneBottom, bottom: 2 * winH }] : undefined), [zoneBottom, chromeH, winH]);
 
   // The launch overlay draws this same sky, so handing over to Home only reveals the text.
   useEffect(() => {
@@ -450,6 +457,9 @@ export default function AthanScreen() {
   const nextRowIdx = nextIdx;
   const isNow = nextPrayerTime.getTime() <= now.getTime();
   const heroName = prayerLabel(nextPrayer.toLowerCase(), nextPrayerTime, tz);
+  // After Isha the next prayer is tomorrow's Fajr while the list is still today's (whose Fajr has
+  // passed, a minute or so apart): the hero says so.
+  const heroTomorrow = nextIdx < 0;
   const quiet = !isNow && !t.highContrast && nextPrayerTime.getTime() - now.getTime() <= QUIET_MS;
 
 
@@ -542,7 +552,7 @@ export default function AthanScreen() {
   return (
     <View style={[styles.container, { backgroundColor: SCENES[period].full.sky[0][0] }]}>
       <View style={[StyleSheet.absoluteFill, skyHidden && styles.hidden]}>
-        <SkyScene key={skyKey} period={period} width={winW} height={winH} layout="full" clearTop={chromeH} zone={zone ?? undefined} arc={arc} lights={lights} weather={weather} arrival={arrival} groundLift={groundLift} instant={debugSwitch} blend={blend} moon={moon} still={skyHidden || !active} />
+        <SkyScene key={skyKey} period={period} width={winW} height={winH} layout="full" clearTop={chromeH} zone={zone ?? undefined} milkyClear={milkyClear} arc={arc} lights={lights} weather={weather} arrival={arrival} groundLift={groundLift} instant={debugSwitch} blend={blend} moon={moon} still={skyHidden || !active} />
       </View>
 
       <HomePage scroll={scroll} minHeight={winH} ready={topH > 0 && ayahH > 0}>
@@ -644,9 +654,11 @@ export default function AthanScreen() {
             <Text variant="hero" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={ink}>
               {heroName}
             </Text>
-            {/* No heavier than the name above it, and its figures a fixed width so it doesn't jiggle as it counts. */}
-            <Text maxFontSizeMultiplier={maxScale} variant="title2" style={[ink, styles.countdown]}>
-              {isNow ? 'Now' : `in ${countdownText(now, nextPrayerTime)}, at ${formatClock(nextPrayerTime, use24Hour, tz)}`}
+            {/* One calm line, never wrapped: its clock time (and "tomorrow" when it's tomorrow's, as after
+                Isha, while the list below is still today's), then how long. Fixed-width figures, so it
+                doesn't jiggle as it counts. */}
+            <Text maxFontSizeMultiplier={maxScale} variant="title3" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[ink, styles.countdown]}>
+              {isNow ? 'Now' : `${formatClock(nextPrayerTime, use24Hour, tz)}${heroTomorrow ? ' tomorrow' : ''}, in ${countdownText(now, nextPrayerTime)}`}
             </Text>
           </View>
           {ramadan && <RamadanRing status={ramadan} text={tone.text} secondary={tone.secondary} track={tone.track} accent={tone.text} />}
@@ -734,15 +746,19 @@ export default function AthanScreen() {
             style={styles.ayahCard}
           >
           <View style={[styles.ayahTeaser, quiet && !t.highContrast && styles.quiet]}>
-            <View style={[styles.flex, { gap: space.xs }]}>
-              {/* Where it's from ("Luqman 31:33"), then the start of its meaning, to draw a tap. */}
-              <Text variant="caption" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={maxScale} style={[ink2, styles.figures]}>
-                {`${ayahToday.title} ${ayahToday.ref}`}
+            {/* What it is, then where it's from ("Luqman", "31:33"); a tap shows the ayah itself. */}
+            <View style={[styles.flex, { gap: space.xxs }]}>
+              <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={maxScale} style={ink2}>
+                Ayah of the day
               </Text>
-              <Text variant="footnote" numberOfLines={2} maxFontSizeMultiplier={maxScale} style={ink}>
-                {/* The translator's added words read without their brackets in a preview. */}
-                {ayahToday.translation.replace(/[\[\]]/g, '')}
-              </Text>
+              <View style={styles.ayahRef}>
+                <Text variant="headline" numberOfLines={1} maxFontSizeMultiplier={maxScale} style={[ink, styles.flexShrink]}>
+                  {ayahToday.title}
+                </Text>
+                <Text variant="subhead" numberOfLines={1} maxFontSizeMultiplier={maxScale} style={[ink2, styles.figures]}>
+                  {ayahToday.ref}
+                </Text>
+              </View>
             </View>
             <SymbolView name="chevron.right" size={typeScale.scale.footnote.size} weight="semibold" tintColor={tone.secondary} style={{ width: typeScale.scale.footnote.size, height: typeScale.scale.footnote.size }} />
           </View>
@@ -968,7 +984,7 @@ const styles = StyleSheet.create({
   thirds: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.md },
   dateLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: space.md },
   dateStack: { gap: space.xxs },
-  countdown: { fontWeight: '600', fontVariant: ['tabular-nums'] },
+  countdown: { fontWeight: '500', fontVariant: ['tabular-nums'] },
   strong: { fontWeight: '600' },
   trust: { flexDirection: 'row', alignItems: 'center', gap: space.xs, alignSelf: 'flex-start' },
   pressed: { opacity: 0.6 },
@@ -977,6 +993,7 @@ const styles = StyleSheet.create({
   quiet: { opacity: 0.72 },
   // The room above and below goes on the content: the glass doesn't keep vertical padding of its own.
   ayahTeaser: { flexDirection: 'row', alignItems: 'center', gap: space.sm, alignSelf: 'stretch', paddingVertical: space.md },
+  ayahRef: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },
   ayahCard: { minHeight: TOUCH_TARGET + space.md, paddingHorizontal: space.lg, borderRadius: radius.card, borderCurve: 'continuous' },
   devClock: { position: 'absolute', bottom: 4, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.sm, borderRadius: radius.sm, backgroundColor: colors.dark.scrim },
   devTrack: { width: 170, height: 28, justifyContent: 'center' },

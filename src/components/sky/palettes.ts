@@ -224,6 +224,11 @@ export const MILKY_DUST: [number, number, number, number][] = (() => {
   });
 })();
 export const MILKY = { color: '#8FA8E8', dust: '#D3DCF6' };
+/**
+ * How the milky way gives way to cloud: whole under a clear or lightly cloudy sky, fading out from
+ * `from` to `to` cover (so partly cloudy still shows some), and gone under rain, snow or heavy overcast.
+ */
+export const MILKY_CLOUD = { from: 0.2, to: 0.75 };
 
 /**
  * A layer's outline (scene units, in the band's own frame): along its top edge and back along its

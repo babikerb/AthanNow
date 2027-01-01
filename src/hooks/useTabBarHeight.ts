@@ -21,5 +21,5 @@ export function useTabBarHeight(): number {
  * stands a little taller than its reported height, so a smaller gap looks almost touching).
  */
 export function useTabBarClearance(): number {
-  return useTabBarHeight() + space.xxxl;
+  return useTabBarHeight() + space.lg;
 }

@@ -249,15 +249,64 @@ export function faceSide(o: { room: number; rows: number; rowGap: number; extra:
 }
 
 /**
- * A reciter as people call them, short enough for a face's column: "Sudais", "Alafasy", "Shuraim"
- * (the last name without its Al-, As-, Ash-); a two-word name that starts with Abdul whole. Each
- * is one line under its face, never broken inside a word.
+ * A reciter as the setup names them: in full, as people know them. The list keeps two of them short
+ * ("Al-Minshawi", "Abdul Basit"); here they have their names in full, in two lines that fit a column
+ * on the narrowest phone ("Muhammad Siddiq" doesn't).
  */
-export const shortName = (name: string) => {
-  const w = name.split(' ');
-  const last = w.length <= 1 || w[0] === 'Abdul' ? name : w[w.length - 1];
-  return last.replace(/^A[a-z]{1,2}-(?=[A-Z])/, '');
+const FULL_NAMES: Record<string, string> = {
+  minshawi: 'Muhammad Al-Minshawi',
+  abdulbasit: 'Abdul Basit Abdul Samad',
 };
+export const fullName = (r: { id: string; name: string }) => FULL_NAMES[r.id] ?? r.name;
+
+/**
+ * A name on at most two lines under its face: the words shared out so the first line is never the
+ * shorter by much ("Abdul Basit / Abdul Samad", "Muhammad Siddiq / Al-Minshawi"), each hyphenated
+ * word kept whole. One line where it is a single word.
+ */
+export function nameLines(name: string): string {
+  const w = name.split(' ');
+  if (w.length < 2) return name;
+  let best = 1;
+  let worst = Infinity;
+  for (let i = 1; i < w.length; i++) {
+    const a = w.slice(0, i).join(' ').length;
+    const b = w.slice(i).join(' ').length;
+    const d = Math.max(a, b);
+    if (d < worst) {
+      worst = d;
+      best = i;
+    }
+  }
+  return `${w.slice(0, best).join(' ')}\n${w.slice(best).join(' ')}`;
+}
+
+/** The greeting, السلام عليكم, set in the mushaf's KFGQPC Hafs: its line is this many ems across
+ *  (both words and the space), by the font's own advances. */
+export const GREETING_EMS = 4.8;
+/** Where the two words part, as a share of the line from its left (عليكم 2.53 em, the space 0.22). */
+export const GREETING_WORD_BREAK = 0.55;
+/** Its line height, in ems: room for the marks above and below. */
+export const GREETING_LINE = 1.9;
+/** How much of the width it is set across. */
+const GREETING_FILL = 0.92;
+/** The greeting's size at `width`: as large as fills it, in whole points. */
+export const greetingSize = (width: number) => Math.floor((width * GREETING_FILL) / GREETING_EMS);
+/** Of the whole write (0 to 1), the pause between the two words, as the pen lifts. */
+export const GREETING_LIFT = 0.12;
+
+/**
+ * Where the pen is along the line (0 left, 1 right) at `p` of the write: across السلام from the right,
+ * a short lift at the gap, then across عليكم, each word at the same pace.
+ */
+export function penAt(p: number, brk = GREETING_WORD_BREAK, lift = GREETING_LIFT): number {
+  const first = 1 - brk;
+  const moving = 1 - lift;
+  const t1 = first * moving;
+  if (p <= t1) return 1 - (p / t1) * first;
+  if (p <= t1 + lift) return brk;
+  return Math.max(0, brk * (1 - (p - t1 - lift) / (moving - t1)));
+}
 
 
 /** What the grid needs: the screen, the sky's geometry and every step's words and content as laid out. */
@@ -280,10 +329,15 @@ export interface GridInput {
 export interface Grid {
   /** The top bar: Back on the left, Skip on the right, the same on every step. */
   chromeH: number;
-  /** The ink ground under the skyline: the button, and the slot under it for a second action. */
+  /** The actions at the foot, over the hills: the slot for a second action, then the button, then the safe area and md. */
   footerH: number;
+  /** The top of the actions. */
   buttonTop: number;
   hillsTop: number;
+  /** How far the skyline is lifted off the bottom edge: just enough to show the near ridge, never the flat ground. */
+  groundLift: number;
+  /** Below the bottom edge: where a sun or moon with no room goes, set. */
+  setAt: number;
   /** The headline's top, the same on every step. */
   headTop: number;
   /** The content band: under the tallest step's words and `gap`, down to the skyline less `gap`. */
@@ -291,55 +345,83 @@ export interface Grid {
   floor: number;
   /** On the Maghrib sky the band stops above the setting sun on the skyline. */
   athanFloor: number;
-  /** At least this between the words and the content, and the content and the skyline. */
+  /** At least this between the content and the skyline or the actions. */
   gap: number;
+  /** Between a step's own words and its content. */
+  contentGap: number;
   /** Between the sun or moon's slot and the content under it. */
   bodyGap: number;
 }
 
+/** The skyline's lift off the bottom edge (authored scene units): the near ridge shows, the ink ground never does. */
+export const GROUND_SHOW = 12;
+
 export function onboardingGrid(i: GridInput): Grid {
   const chromeH = i.insetTop + controlTokens.touch;
-  const footerH = i.insetBottom + spacingTokens.lg + controlTokens.button + controlTokens.touch;
+  // The button at the safe area's foot plus md (lg on a phone with no home indicator), as Apple's
+  // setup screens sit it; the slot for a second action over it.
+  const foot = i.insetBottom > 0 ? i.insetBottom + spacingTokens.md : spacingTokens.lg;
+  const footerH = foot + controlTokens.button + controlTokens.touch;
   const buttonTop = i.height - footerH;
-  const hillsTop = buttonTop - i.hillsH;
+  // The hills and the sky run to the bottom edge, under the actions.
+  const groundLift = Math.round((GROUND_SHOW * i.width) / 390);
+  const hillsTop = i.height - groundLift - i.hillsH;
   const headTop = chromeH + (i.compact ? spacingTokens.sm : spacingTokens.xl);
   const gap = spacingTokens.xl;
   const wordsMax = Math.max(0, ...STEPS.map((s) => i.words[s] ?? 0));
+  const floor = Math.min(hillsTop, buttonTop) - gap;
   return {
     chromeH,
     footerH,
     buttonTop,
     hillsTop,
+    groundLift,
+    setAt: i.height,
     headTop,
     bandTop: headTop + wordsMax + gap,
-    floor: hillsTop - gap,
-    athanFloor: hillsTop - i.maghribClear - spacingTokens.md,
+    floor,
+    athanFloor: Math.min(floor, hillsTop - i.maghribClear - spacingTokens.md),
     gap,
+    contentGap: i.compact ? spacingTokens.xl : spacingTokens.xxxl,
     bodyGap: spacingTokens.md,
   };
 }
 
 /**
- * One step on the grid. The content (`content` tall, as laid out; 0 for none) sits in the middle of
- * the band, with the sun or moon's slot (`body` tall, `bodyGap` above the content) over it when both
- * fit, so a step with little on it is never top heavy. Content taller than the band starts at its
- * top and runs on to `hardFloor` at most. With no room left for the sun or moon, its slot goes down
- * behind the hills (`setAt`), so it never sits behind the words or the content. With no content the
- * whole band is its open sky.
+ * One step on the grid, as Apple's setup screens have it: the content (`content` tall, as laid out; 0
+ * for none) straight under the step's own words (`contentTop`), and the open sky under it, down to the
+ * floor, with the sun or moon (`body` tall) in the middle of that sky. Content taller than the room
+ * runs on to `hardFloor` at most (it scrolls there). With no room left for the sun or moon it goes down
+ * below the edge (`setAt`), so it never sits behind the words, the content or the actions. With no
+ * content the whole room is its open sky.
  */
-export function stepGrid(o: { bandTop: number; floor: number; hardFloor: number; content: number; body: number; bodyGap: number; setAt: number }): { contentTop: number; zone: { top: number; bottom: number } } {
-  const room = Math.max(0, o.floor - o.bandTop);
-  if (o.content <= 0) return { contentTop: o.bandTop, zone: { top: o.bandTop, bottom: o.bandTop + room } };
-  if (o.body > 0 && o.body + o.bodyGap + o.content <= room) {
-    const top = o.bandTop + (room - o.body - o.bodyGap - o.content) / 2;
-    return { contentTop: top + o.body + o.bodyGap, zone: { top, bottom: top + o.body } };
+export function stepGrid(o: { contentTop: number; floor: number; hardFloor: number; content: number; body: number; bodyGap: number; setAt: number }): { contentTop: number; zone: { top: number; bottom: number } } {
+  const contentTop = o.contentTop;
+  if (o.content <= 0) return { contentTop, zone: { top: contentTop, bottom: Math.max(contentTop, o.floor) } };
+  const under = Math.min(o.hardFloor, contentTop + o.content) + o.bodyGap;
+  if (o.body > 0) {
+    const free = o.floor - under;
+    if (free >= o.body) {
+      const top = under + (free - o.body) / 2;
+      return { contentTop, zone: { top, bottom: top + o.body } };
+    }
+    return { contentTop, zone: { top: o.setAt, bottom: o.setAt + o.body } };
   }
-  const contentTop = o.content <= room ? o.bandTop + (room - o.content) / 2 : o.bandTop;
-  const contentBottom = Math.min(o.hardFloor, contentTop + o.content);
-  if (o.body > 0) return { contentTop, zone: { top: o.setAt, bottom: o.setAt + o.body } };
   // No sun or moon of its own (the setting sun keeps to the skyline): the sky under the content.
-  const under = contentBottom + o.bodyGap;
-  return { contentTop, zone: { top: under, bottom: Math.max(under, o.setAt) } };
+  return { contentTop, zone: { top: under, bottom: Math.max(under, o.floor) } };
+}
+
+/**
+ * The last word, a statement on Home's own sky: its words (`height` tall) with their middle at
+ * `centre` of the room from the headline's top to the floor, so the screen is never empty in the
+ * middle; moved down clear of Home's sun or moon (`body`) where it would sit behind them.
+ */
+export function statementTop(o: { top: number; floor: number; height: number; centre?: number; body: { top: number; bottom: number } | null; gap: number }): number {
+  const room = Math.max(0, o.floor - o.top);
+  const wanted = Math.max(o.top, Math.min(o.floor - o.height, o.top + room * (o.centre ?? 0.4) - o.height / 2));
+  if (!o.body) return wanted;
+  if (o.body.bottom + o.gap <= wanted || o.body.top - o.gap >= wanted + o.height) return wanted;
+  return Math.max(o.top, Math.min(o.body.bottom + o.gap, o.floor - o.height));
 }
 
 /**

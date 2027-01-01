@@ -60,7 +60,7 @@ final class RecitationHearing {
 /// The model that hears the harakat: Tarteel's whisper-base-ar-quran (Apache-2.0), converted to
 /// sherpa-onnx's Whisper encoder and decoder (poc/recitation/to_sherpa.py), int8. It writes every vowel,
 /// which the follower's model doesn't, but takes a second or more for an ayah: it hears each ayah once,
-/// after the reciter has finished it, never while following.
+/// after the reciter has finished it, between the follower's hearings (never at once with them).
 final class VowelHearing {
   #if canImport(SherpaOnnxC)
   private let recognizer: OpaquePointer
@@ -82,7 +82,9 @@ final class VowelHearing {
     config.model_config.whisper.task = UnsafePointer(strings[4])
     config.model_config.whisper.tail_paddings = -1
     config.model_config.provider = UnsafePointer(strings[5])
-    config.model_config.num_threads = 1 // one core: the follower, on the other, keeps up while the harakat are heard
+    // Both cores: it runs on the module's one model queue, never at once with the follower's model, so
+    // the quicker it's done the sooner the follower hears again.
+    config.model_config.num_threads = 2
     config.decoding_method = UnsafePointer(strings[6])
     guard let made = SherpaOnnxCreateOfflineRecognizer(&config) else { throw HearingError.load }
     recognizer = made

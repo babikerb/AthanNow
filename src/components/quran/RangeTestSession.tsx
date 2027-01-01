@@ -14,6 +14,7 @@ import { inRange, nextInRange, pageOfAyah, pickRounds, rangeLabel, roundsFor, TO
 import { afterVoice, givenCount, givenWords, HINT, LEAD_WORD_MS, REVEAL_WORD_MS, revealDone, revealed, revealTo, roundPhase, skipAction, startReveal, stepOpening, stepReveal, type Reveal } from '../../quran/rangeTest';
 import { loadHistory } from '../../recitation/follow/history';
 import { noteGoodMoment } from '../../utils/review';
+import { MIC_STOPPED } from '../../recitation/follow/followEvents';
 import { useFollowAlong } from '../../recitation/follow/useFollowAlong';
 import { surahWords } from '../../recitation/follow/words';
 import { holdRecitation, useRecitation } from '../../recitation/RecitationProvider';
@@ -179,8 +180,12 @@ function PassageLines({ list, isShown, next, size, colorOf, fades, onBox, onRow 
  * audio session between them mid-round is what froze it on the device):
  * - The session is set to play and record once as the test opens, natively off the main thread
  *   (holdAudioSession), and held until it closes: nothing changes it between the voice and the mic.
- * - The voice plays only after the microphone's stop has finished (capped), on one player for the
- *   whole test (testVoice), and is paused before the microphone starts again.
+ * - Skip, or a round's end, only pauses listening: the microphone's engine keeps running in that one
+ *   session (nothing more is heard), so the voice plays with no engine stop or start and no session
+ *   call under it. The voice waits for the pause (capped), plays on one player for the whole test
+ *   (testVoice), and is paused before listening resumes for the next round.
+ * - The microphone's loop is native and sends what it hears as events: nothing here polls it or waits
+ *   on it, and a microphone that stops on its own says "Mic stopped", with Try again.
  * - Every wait is capped, and playback that reports no progress for 3 s is given up on for the round:
  *   its words are written in by themselves instead, so nothing on screen ever waits on audio.
  */
@@ -297,6 +302,11 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
     turn.current++;
     voice.close();
   }, [voice]);
+  // The rounds over: the microphone off altogether (it stays on, paused, between rounds), well before
+  // any "Listen" on the results plays.
+  useEffect(() => {
+    if (finished) void followNow.current.stop(true);
+  }, [finished]);
   // A test gone well (at least half its rounds clean) is a good moment to ask for a rating.
   useEffect(() => {
     if (finished && results.filter((r) => r.kind === 'clean').length * 2 >= rounds.length) noteGoodMoment().catch(() => {});
@@ -706,7 +716,8 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       case 'denied':
         return 'Microphone is off';
       case 'error':
-        return "Couldn't hear you";
+        // The microphone stopped on its own (and a restart didn't bring it back), or never started.
+        return follow.phase.message === MIC_STOPPED ? 'Mic stopped' : "Couldn't hear you";
       default:
         return '';
     }
@@ -721,7 +732,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       case 'denied':
         return 'Allow it in Settings, or skip to see the rest.';
       case 'error':
-        return 'Try again, or skip to see the rest.';
+        return 'Tap Try again, or skip to see the rest.';
       default:
         return '';
     }

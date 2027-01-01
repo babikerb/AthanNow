@@ -3,7 +3,7 @@ import { Animated, RefreshControl, ScrollView, View, useWindowDimensions, type S
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTabBarClearance, useTabBarHeight } from '../hooks/useTabBarHeight';
-import { LargeTitleScroll, NATIVE_LARGE_TITLES } from '../navigation/TabStack';
+import { LARGE_TITLE_LIST_END, LargeTitleScroll, NATIVE_LARGE_TITLES } from '../navigation/TabStack';
 import { ScreenHeader, useHeaderScroll, type HeaderAction } from './ScreenHeader';
 import { ScrollFade } from './ScrollFade';
 import { Text } from './Text';
@@ -81,13 +81,14 @@ export function ScreenContainer({ title, subtitle, right, actions, scroll = true
   if (nativeHeader && NATIVE_LARGE_TITLES) {
     // The ScrollView is the screen's first view (no header, no wrapper but the bar's link), with the
     // system's insets and no top padding of its own: the large title sits above it and collapses with it.
+    // The system's insets already clear the tab bar at the foot (and the scroll bar), so only a little
+    // room is added there, not the tab bar's clearance again.
     return (
       <View style={{ flex: 1, backgroundColor: t.c.bg }}>
         <LargeTitleScroll>
           <ScrollView
             style={{ flex: 1 }}
-            scrollIndicatorInsets={indicator}
-            contentContainerStyle={[{ paddingHorizontal: gutter, paddingBottom: bottom }, contentStyle]}
+            contentContainerStyle={[{ paddingHorizontal: gutter, paddingBottom: LARGE_TITLE_LIST_END }, contentStyle]}
             contentInsetAdjustmentBehavior="automatic"
             automaticallyAdjustKeyboardInsets
             keyboardDismissMode="interactive"

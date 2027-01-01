@@ -1,64 +1,65 @@
 import MaskedView from '@react-native-masked-view/masked-view';
 import React, { useMemo } from 'react';
-import { Animated, StyleSheet, View } from 'react-native';
+import { Animated, StyleSheet, Text, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
-import Svg, { Path } from 'react-native-svg';
+// The Quran reader registers KFGQPC Hafs as its module is created: importing it makes sure that has
+// happened before the greeting first draws.
+import { HAFS_FONT } from 'quran-reader';
 
-import { GREETING_BOX, GREETING_CONTOURS, GREETING_WORD_BREAK } from './greetingPaths';
+import { arabicStyle } from '../../theme/theme';
+import { GREETING_EMS, GREETING_LINE, GREETING_WORD_BREAK, greetingSize, penAt } from './logic';
 
-// The pen's soft edge, as a share of the width (a few points on a phone).
-const FEATHER = 0.03;
-// Of the whole write (0 to 1), the pause between the two words, as the pen lifts.
-const LIFT = 0.1;
+// The greeting, fully voweled as the mushaf sets it.
+const GREETING = 'السَّلَامُ عَلَيْكُمْ';
+// The pen's soft edge, as a share of the line: wide enough that a letter half written fades in
+// rather than looking cut.
+const FEATHER = 0.1;
 
-/** The greeting's height at `width`, by the calligraphy's own proportions. */
-export const greetingHeight = (width: number) => (width * GREETING_BOX.height) / GREETING_BOX.width;
+/** The greeting's height at `width`. */
+export const greetingHeight = (width: number) => Math.ceil(greetingSize(width) * GREETING_LINE);
 
-/**
- * Where the pen is along the line (0 left, 1 right) at `p` of the write: across السلام from the right,
- * a short lift at the gap, then across عليكم, each word at the same pace.
- */
-export function penAt(p: number): number {
-  const first = 1 - GREETING_WORD_BREAK;
-  const moving = 1 - LIFT;
-  const t1 = (first / (first + GREETING_WORD_BREAK)) * moving;
-  if (p <= t1) return 1 - (p / t1) * first;
-  if (p <= t1 + LIFT) return GREETING_WORD_BREAK;
-  return GREETING_WORD_BREAK * (1 - (p - t1 - LIFT) / (moving - t1));
-}
-
-const STEPS = 24;
+const STEPS = 32;
 const PROGRESS = Array.from({ length: STEPS + 1 }, (_, i) => i / STEPS);
 
 /**
- * السلام عليكم in Aref Ruqaa, written out already inked: as `progress` goes from 0 to 1 a soft edge
- * sweeps right to left and the filled letters appear behind it, the first word, a breath, then the
- * second. At 1 it is simply the greeting. No outline at any point.
+ * السلام عليكم in the mushaf's KFGQPC Hafs, the app's one Arabic face, large: as `progress` goes from
+ * 0 to 1 a soft edge sweeps right to left and the letters appear behind it, the first word, a breath,
+ * then the second. At 1 it is simply the greeting.
  *
- * All on the native side: the filled letters are drawn once, under a native mask whose soft-edged
- * band slides left on a native translate. Nothing is redrawn while it writes, so nothing else on
- * screen can make it stutter. `progress` must be native-driven.
+ * All on the native side: the text is drawn once, under a native mask whose soft-edged band slides
+ * left on a native translate. Nothing is redrawn while it writes. `progress` must be native-driven.
  */
 export function Greeting({ width, color, progress }: { width: number; color: string; progress: Animated.Value }) {
+  const size = greetingSize(width);
   const height = greetingHeight(width);
-  const W = GREETING_BOX.width;
-  const H = GREETING_BOX.height;
-  const F = width * FEATHER;
+  // The line itself, centred in the width (its own advances, so the pen keeps to the letters).
+  const lineW = size * GREETING_EMS;
+  const left = (width - lineW) / 2;
+  const F = lineW * FEATHER;
   const ink = useMemo(
     () => (
-      <Svg width={width} height={height} viewBox={`0 0 ${W} ${H}`}>
-        {GREETING_CONTOURS.map((c, i) => (
-          <Path key={i} d={c.d} fill={color} />
-        ))}
-      </Svg>
+      <View style={[styles.box, { width, height }]}>
+        <Text
+          allowFontScaling={false}
+          numberOfLines={1}
+          style={[arabicStyle('ayahLarge'), { fontFamily: HAFS_FONT, fontSize: size, lineHeight: height, color, writingDirection: 'rtl', textAlign: 'center' }]}
+        >
+          {GREETING}
+        </Text>
+      </View>
     ),
-    [width, height, color, W, H],
+    [width, height, size, color],
   );
-  // The band's left end (pt): its soft edge starts past the right end (nothing shown) and its solid
-  // part ends past the left (all of it shown).
+  // The band's left end (pt): its soft edge starts past the line's right end (nothing shown) and its
+  // solid part ends past its left (all of it shown).
   const x = useMemo(
-    () => progress.interpolate({ inputRange: PROGRESS, outputRange: PROGRESS.map((p) => penAt(p) * (width + F) - F), extrapolate: 'clamp' }),
-    [progress, width, F],
+    () =>
+      progress.interpolate({
+        inputRange: PROGRESS,
+        outputRange: PROGRESS.map((p) => left + penAt(p, GREETING_WORD_BREAK) * (lineW + F) - F),
+        extrapolate: 'clamp',
+      }),
+    [progress, width, left, lineW, F],
   );
   // Only the mask's alpha counts: clear ahead of the pen, the ink's own opaque colour behind it.
   const mask = (
@@ -77,6 +78,7 @@ export function Greeting({ width, color, progress }: { width: number; color: str
 }
 
 const styles = StyleSheet.create({
+  box: { justifyContent: 'center' },
   band: { position: 'absolute', top: 0, left: 0, flexDirection: 'row' },
   solid: { flex: 1 },
 });

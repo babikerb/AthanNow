@@ -2,20 +2,29 @@
  * Following a recitation from the microphone: the reciter's place in the surah as they go, and the
  * words they missed or changed. Everything runs on the phone (quran-asr-tiny on sherpa-onnx, inside the
  * recitation-mic module); the audio is never kept.
+ *
+ * The listening loop is native: the module hears the last few seconds at a steady cadence on a queue
+ * of its own and sends each hearing as an event (onHeard). Nothing here asks it or waits on it: each
+ * event is matched against the words, one at a time, and the screen is told only when a word is reached
+ * or a mark changes.
  */
 import {
-  addMicStopListener,
+  addHeardListener,
+  addMicErrorListener,
+  addStalledListener,
+  canListenNatively,
   hear,
   hearingAvailable,
   hearVowels,
+  listenMic,
   micAvailable,
   micCue,
   micPermission,
+  pauseMic,
   recentAudio,
   requestMicPermission,
-  startMic,
   stopMic,
-  type Heard,
+  type HeardEvent,
 } from 'recitation-mic';
 import type { WordMark, WordRef } from 'quran-reader';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -27,7 +36,8 @@ import { Locator, warmLocator } from './locate';
 import { settledStatus } from './settle';
 import { harakatSlips } from './harakat';
 import { downloadModel, loadModel, loadVowelModel, modelDownloaded, vowelModelDownloaded } from './model';
-import { FollowSession, QUIET, SAMPLE_RATE, STEP_SECONDS, WINDOW_SECONDS } from './session';
+import { MIC_STOPPED, nextProgress, orFail, serialHandler, slipCount, timeout, watchdog, type Progress } from './followEvents';
+import { FollowSession, QUIET, SAMPLE_RATE, WINDOW_SECONDS } from './session';
 import type { ExpectedWord, LetterSlip, Status } from './tracker';
 import { surahWords } from './words';
 
@@ -112,8 +122,9 @@ function devSend(session: string, index: number, clip: string, heard: string, in
   }).catch(() => {});
 }
 
-/** Whether this build can follow along at all (the microphone module and the speech runtime came in with it). */
-export const canFollow = micAvailable && hearingAvailable;
+/** Whether this build can follow along at all (the microphone module, its listening loop and the speech
+ *  runtime came in with it). */
+export const canFollow = micAvailable && hearingAvailable && canListenNatively;
 
 /** How often the last few seconds are heard while following: quicker than the tests' half second, so
  *  the page keeps up with the voice (a hearing takes tens of milliseconds). */
@@ -125,10 +136,6 @@ const OFF_AFTER = 5;
 const END_QUIET_MS = 2000;
 /** The end reached but the voice never quiet (a noisy room): ended after this long. */
 const END_HOLD_MS = 4000;
-/** How long the marker takes per word when it catches up over several: it walks, never leaps. */
-const GLIDE_MS = 90;
-/** Further behind than this, it jumps to a few words short and walks the rest. */
-const GLIDE_MAX = 4;
 /** How far back a word's audio is taken from, from the hearing that first reached it: the hearing
  *  comes a little after the word was begun. */
 const WORD_LEAD_S = 3;
@@ -146,15 +153,18 @@ const CONFIRM_MAX_S = 5;
 /** At the end, how long the last ayahs' harakat are waited for before following stops anyway. */
 const HARAKAT_WAIT_MS = 8000;
 /** The microphone's stop is waited on no longer than this (its queue wedged by the audio session):
- *  nothing that follows it, the phase included, is left waiting for good. */
+ *  nothing that follows it is left waiting for good. The phase never waits on it. */
 const STOP_MS = 3000;
 /** And its start: one that never answers is an error to skip past, not "Getting ready" for good. */
 const START_MS = 10000;
-
-const timeout = <T,>(p: Promise<T>, ms: number, fallback: T): Promise<T> =>
-  Promise.race([p.catch(() => fallback), new Promise<T>((r) => setTimeout(() => r(fallback), ms))]);
-const orFail = <T,>(p: Promise<T>, ms: number): Promise<T> =>
-  Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error("The microphone didn't start")), ms))]);
+/** The final hearing at a passage's end, waited on no longer than this (the last event stands in). */
+const FINAL_MS = 4000;
+/** Nothing at all from the listening loop for this long (not even a quiet report): it's gone, an error
+ *  with a way to try again rather than a page that waits for good. The module restarts a stalled
+ *  microphone itself well before this. */
+const SILENT_LOOP_MS = 8000;
+/** The readout in development builds, at most this often. */
+const DEBUG_EVERY_MS = 500;
 
 /** The words missed or said differently, as slips: words next to each other in one ayah together. */
 function slipsOf(words: ExpectedWord[], status: Status[], surah: number, letters?: Map<number, LetterSlip>, peeked?: Set<number>, vowels?: Map<number, string>): Slip[] {
@@ -188,40 +198,44 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
   const [start, setStart] = useState(0);
   // cursor: settled (two hearings agree); lead: where the latest hearing puts the reciter; at: the word
   // to show, the one being said while the voice goes on, the next one once it stops.
-  const [progress, setProgress] = useState<{ status: Status[]; cursor: number; lead: number; at: number; begun?: number; letters?: Map<number, LetterSlip>; vowels?: Map<number, string> } | null>(null);
-  /** The word the marker is on: walks to progress.lead a word at a time. */
-  const [shown, setShown] = useState(0);
+  const [progress, setProgress] = useState<Progress | null>(null);
+  // Set only when something shows differently: a hearing that changes nothing never redraws the page.
+  const show = useCallback((p: Progress) => setProgress((prev) => nextProgress(prev, p)), []);
   const [debug, setDebug] = useState<FollowDebug | null>(null);
   // This recitation, for the history: its id, and whether it's from memory.
   const [sessionId, setSessionId] = useState('');
   const [fromMemory, setFromMemory] = useState(false);
-  const run = useRef(0); // bumped to end the running loop
+  const run = useRef(0); // bumped to end the running recitation
   const abort = useRef<AbortController | null>(null);
-  // The microphone's last stop, settled once it has let go (or given up on): for audio of the
-  // caller's own (a test's sheikh) to wait on before it takes the audio session.
+  // The running recitation's event listeners and watchdog, let go of as it ends.
+  const detach = useRef<() => void>(() => {});
+  // The microphone's last pause, settled once it has (or been given up on): for audio of the caller's
+  // own (a test's sheikh) to wait on before it plays. Paused, not stopped: in a test the engine keeps
+  // running, so the voice plays with nothing changing in the audio session under it.
   const stopping = useRef<Promise<void>>(Promise.resolve());
-  const stopNow = useCallback(() => {
-    const p = timeout(stopMic(), STOP_MS, undefined);
+  const stopNow = useCallback((full = false) => {
+    const p = timeout(full ? stopMic() : pauseMic(), STOP_MS, undefined);
     stopping.current = p;
     return p;
   }, []);
   const settled = useCallback(() => stopping.current, []);
 
-  const stop = useCallback(async () => {
-    const id = ++run.current;
+  const stop = useCallback((full = false) => {
+    ++run.current;
     abort.current?.abort();
     abort.current = null;
-    await stopNow();
-    // Begun again while the microphone was stopping (the next question of a quiz): its phase is its own.
-    if (run.current !== id) return;
+    detach.current();
+    detach.current = () => {};
+    // Off at once: the screen never waits on the microphone.
     setPhase((p) => (p.kind === 'listening' || p.kind === 'preparing' || p.kind === 'downloading' ? { kind: 'off' } : p));
-  }, []);
+    return stopNow(full);
+  }, [stopNow]);
 
   // The microphone is never left on: the app going to the background (home, another app, the screen
-  // locked) stops listening, as does whatever was following going away.
+  // locked) stops listening altogether, as does whatever was following going away.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'background') void stop();
+      if (state === 'background') void stop(true);
     });
     return () => {
       sub.remove();
@@ -238,8 +252,21 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
       const until = opts.until;
       if (until) throughSurah = Math.max(throughSurah, until.surah);
       const endCue = opts.endCue ?? true;
+      // A new recitation: whatever the last one left listening goes first.
+      detach.current();
+      detach.current = () => {};
       const id = ++run.current;
       const live = () => run.current === id;
+      // Something that ends this recitation on its own (the microphone stopping, the loop going
+      // silent): an error with a way to try again, never a page left waiting.
+      const failNow = (message: string) => {
+        if (!live()) return;
+        run.current++;
+        detach.current();
+        detach.current = () => {};
+        void stopNow();
+        setPhase({ kind: 'error', message });
+      };
       try {
         let allowed = (await micPermission()) === 'granted';
         if (!allowed) allowed = await requestMicPermission();
@@ -254,30 +281,24 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
         }
         setPhase({ kind: 'preparing' });
         const surahs = Array.from({ length: Math.max(1, throughSurah - atSurah + 1) }, (_, i) => atSurah + i);
-        // The microphone starts at once, alongside the model and the words: it keeps the last thirty
-        // seconds, so a reciter who begins straight away loses nothing while they load.
-        const [, lists] = await Promise.all([loadModel(), Promise.all(surahs.map((n) => surahWords(n))), orFail(startMic(), START_MS)]);
-        if (!live()) return void stopNow();
+        // The model and the words together; listening starts once the model is there to hear with
+        // (loaded once a launch, so after the first time it's at once).
+        const [, lists] = await Promise.all([orFail(loadModel(), START_MS, "The listener didn't load"), Promise.all(surahs.map((n) => surahWords(n)))]);
+        if (!live()) return;
         const list: ExpectedWord[] = lists.flatMap((l, i) => l.map((w) => ({ ...w, surah: surahs[i] })));
         const first = Math.max(0, list.findIndex((w) => w.surah === atSurah && w.ayah >= atAyah));
         // The passage's last word, for a passage with an end.
         let endIdx = -1;
         if (until) list.forEach((w, i) => w.surah === until.surah && w.ayah === until.ayah && (endIdx = i));
-        setWords(list);
-        setPeeked(new Set());
-        setSurah(atSurah);
-        setStart(first);
-        setSessionId(`${Date.now()}`);
-        setFromMemory(memory);
 
-        // Each step's hearing is made natively before the step (see the loop), so the session only reads
-        // its text. The model takes no prompt, so a second hearing to check a flag is the same text: the
-        // Node tests (poc/recitation/node/run.ts, HEAR=tiny) behave the same way.
-        const session = new FollowSession<Heard>(list, first, async (heard) => heard.text);
-        // The harakat: every few words, once settled, heard again by the model that writes them (in the
-        // background, on a queue of its own), and checked against the mushaf's. A few seconds behind the
-        // voice: the model takes about a second for what it hears. Where in the microphone's audio each word
-        // began (a little before the hearing that first reached it), as samples since start.
+        // Each hearing is made natively before it arrives, so the session only reads its text. The
+        // model takes no prompt, so a second hearing to check a flag is the same text: the Node tests
+        // (poc/recitation/node/run.ts, HEAR=tiny) behave the same way.
+        const session = new FollowSession<HeardEvent>(list, first, async (heard) => heard.text);
+        // The harakat: every few words, once settled, heard again by the model that writes them (on the
+        // module's one model queue, between the follower's hearings, never at once with them), and
+        // checked against the mushaf's. Where in the microphone's audio each word began (a little
+        // before the hearing that first reached it), as samples since listening began.
         const vowels = vowelModelDownloaded() ? loadVowelModel().then(() => true, () => false) : Promise.resolve(false);
         const endsAyah = (i: number) => i + 1 >= list.length || list[i + 1].ayah !== list[i].ayah || list[i + 1].surah !== list[i].surah;
         const wordFrom = new Map<number, number>();
@@ -330,15 +351,9 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
           );
         };
         if (__DEV__) console.log(`[follow] surah ${atSurah} ayah ${atAyah}: ${list.length} words, starting at word ${first}; clips to ${devHost ?? 'nowhere'}:4332`);
-        let devSent = 0, devLast = 0;
+        let devSent = 0, devLast = 0, debugLast = 0;
         const devSession = `${new Date().toISOString().replace(/[:.]/g, '-')}-s${atSurah}a${atAyah}`;
         devSend(devSession, devSent++, '', '', { start: true, surah: atSurah, ayah: atAyah, first, words: list.map((w) => w.heard) });
-        // From memory nothing shows until it's said: the marker starts just before the first word.
-        setProgress({ status: [...session.tracker.status], cursor: first, lead: first, at: memory ? first - 1 : first });
-        setShown(memory ? first - 1 : first);
-        setPhase({ kind: 'listening' });
-        // The test begins with a tone, as a teacher's nod to start.
-        if (memory) micCue('start');
 
         let seen = 0;
         let quietSince = 0;
@@ -378,122 +393,164 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
         const locator = opts.onElsewhere ? new Locator() : null;
         if (locator) warmLocator();
         let locating = false;
-        const slipCount = (st: Status[]) => st.filter((x, i) => (x === 'missed' || x === 'wrong') && !(i > 0 && (st[i - 1] === 'missed' || st[i - 1] === 'wrong'))).length;
-        while (live()) {
-          const t = Date.now();
-          const got = await hear(WINDOW_SECONDS);
-          if (!live()) break;
-          if (got.total > seen) {
-            seen = got.total;
-            const before = session.hearings;
-            await session.step(got, got.level);
-            if (devHost && session.hearings > before) {
-              if (__DEV__) console.log(`[hear] ${Math.round(got.ms)}ms, level ${got.level.toFixed(4)}: ${got.text}`);
-              // Every hearing with where the marker is; the audio with it at most once a second.
-              const tr = session.tracker;
-              const info = {
-                ms: got.ms, level: got.level, total: got.total, cursor: tr.cursor, lead: tr.lead, model: 'quran-asr-tiny',
-                marks: tr.status.map((st, i) => (st === 'missed' || st === 'wrong' ? `${i}:${st}` : '')).filter(Boolean),
-              };
-              const i = devSent++;
-              if (Date.now() - devLast >= 1000) {
-                devLast = Date.now();
-                recentAudio(WINDOW_SECONDS).then((r) => devSend(devSession, i, r.audio, got.text, info), () => devSend(devSession, i, '', got.text, info));
-              } else devSend(devSession, i, '', got.text, info);
-            }
-            const tr = session.tracker;
-            if (locator && !locating && tr.begun < 0 && tr.placed === false && session.hearings > before && got.text) {
-              locating = true;
-              locator
-                .hear(got.text)
-                .then((at) => {
-                  if (at && live() && session.tracker.begun < 0) opts.onElsewhere?.(at);
-                })
-                .catch(() => {})
-                .finally(() => {
-                  locating = false;
-                });
-            }
-            // Words reached: where their audio starts. Words settled: their harakat, a few at a time.
-            for (let i = Math.max(0, tr.begun); i <= Math.min(tr.saying, list.length - 1); i++) {
-              if (!wordFrom.has(i)) wordFrom.set(i, Math.max(0, got.total - WORD_LEAD_S * SAMPLE_RATE));
-            }
-            checkTo(tr.cursor, got.total, got.level < QUIET);
-            if (vibrate.current && session.hearings > before) {
-              // A word missed or changed: the warning. A haraka said wrong: a lighter tap of its own.
-              // Felt when it shows (settled), not before: a tap for a mark that isn't there yet reads as a glitch.
-              const settled = settledStatus(tr.status, false);
-              const slips = slipCount(settled.map((x, i) => (tr.harakat.has(i) ? 'ok' : x)));
-              const vowelsShown = [...tr.harakat.keys()].filter((i) => settled[i] === 'wrong').length;
-              if (slips > slipsFelt) haptic.warning();
-              else if (vowelsShown > harakatFelt) haptic.medium();
-              slipsFelt = slips;
-              harakatFelt = vowelsShown;
-              if (tr.begun >= 0 && tr.placed === false && got.level >= QUIET) {
-                if (++offFor === OFF_AFTER) haptic.warning();
-              } else if (tr.placed) offFor = 0;
-            }
-            // Paused at the end of an ayah, the marker stays on its last word (its end marker lit with it),
-            // not on the first word of the next ayah before the reciter has begun it.
-            const paused = got.level < QUIET ? (tr.lead > 0 && list[tr.lead]?.pos === 1 ? tr.lead - 1 : tr.lead) : tr.saying;
-            // From memory, never past the words two hearings agree on (and the one after): a single
-            // hearing can run ahead, and would show words before they're said.
-            const at = memory ? (reached = Math.max(reached, Math.min(tr.lead - 1, tr.cursor))) : paused;
-            keepAhead();
-            setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.lead, at, begun: tr.begun, letters: new Map(tr.letters), vowels: new Map(tr.harakat) });
-            // A passage with an end, recited to it: heard once more as final, then done.
-            // Settled there (two hearings agree), not one hearing running ahead to it.
-            // The last word heard, but its voice maybe still going (a madd held long): the end waits for
-            // the voice to stop (its last 0.3 s quiet), never cutting in mid-stretch; noise that never
-            // stops ends it after END_HOLD_MS.
-            const atEnd = endIdx >= 0 && (tr.cursor > endIdx || (tr.cursor >= endIdx && tr.lead > endIdx));
-            endSince = atEnd ? endSince || Date.now() : 0;
-            const stillSaying = (got.tail ?? got.level) >= QUIET;
-            if (atEnd && (!stillSaying || Date.now() - endSince >= END_HOLD_MS)) {
-              // "Hasbuk" the moment the voice stops, not after the last hearing (a second or so).
-              if (memory && endCue) micCue('end');
-              const last = await hear(WINDOW_SECONDS);
-              await session.step(last, last.level, true);
-              if (!live()) break;
-              setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.cursor, at: endIdx, begun: tr.begun, letters: new Map(tr.letters), vowels: new Map(tr.harakat) });
-              await stop();
-              setPhase({ kind: 'done' });
-              break;
-            }
-            if (__DEV__) {
-              const ms = session.hearings > before ? got.ms : 0;
-              setDebug({ level: got.level, quiet: QUIET, seconds: got.total / SAMPLE_RATE, hearings: session.hearings, ms, heard: session.lastHeard, cursor: tr.cursor });
-              const next = list.slice(tr.cursor, tr.cursor + 6).map((w) => w.heard).join(' ');
-              console.log(`[follow] at word ${tr.cursor}, showing ${tr.lead} (${list[tr.cursor]?.ayah}:${list[tr.cursor]?.pos}), expecting: ${next}`);
-              const marked = tr.status.map((st, i) => (st === 'missed' || st === 'wrong' || st === 'unsure' ? `${i}:${st}` : '')).filter(Boolean);
-              if (marked.length) console.log(`[follow] marked: ${marked.join(', ')}`);
-            }
-            // The end of the surah reached (or nearly), and the reciter quiet for a while: hear the end
-            // once more as final, and stop listening. Never sooner: a reciter still going can put right
-            // a word the model got wrong near the end.
-            quietSince = got.level < QUIET ? quietSince || Date.now() : 0;
-            const nearEnd = tr.cursor >= list.length || tr.lead >= list.length - 2;
-            if (nearEnd && quietSince && Date.now() - quietSince >= END_QUIET_MS) {
-              if (memory && endCue) micCue('end');
-              const last = await hear(WINDOW_SECONDS);
-              await session.step(last, last.level, true);
-              // The last words' harakat too, before the microphone (and the audio it keeps) goes.
-              checkTo(tr.cursor, last.total, true, true);
-              await Promise.race([Promise.all(checking), new Promise((r) => setTimeout(r, HARAKAT_WAIT_MS))]);
-              if (!live()) break;
-              setProgress({ status: [...tr.status], cursor: tr.cursor, lead: tr.cursor, at: memory ? tr.cursor - 1 : tr.cursor, begun: tr.begun, letters: new Map(tr.letters), vowels: new Map(tr.harakat) });
-              await stop();
-              break;
-            }
-          } else if (__DEV__) {
-            setDebug((d) => ({ ...(d ?? { hearings: 0, ms: 0, heard: '', cursor: 0 }), level: got.level, quiet: QUIET, seconds: got.total / SAMPLE_RATE }));
+        // Ended (the passage recited to its end, or the surah): nothing more is handled.
+        let ending = false;
+        const progressOf = (at: number, lead: number): Progress => {
+          const tr = session.tracker;
+          return { status: tr.status, cursor: tr.cursor, lead, at, begun: tr.begun, letters: tr.letters, vowels: tr.harakat };
+        };
+        /** The end: heard once more as final (capped), shown, and listening paused. */
+        const finish = async (got: HeardEvent, done: boolean) => {
+          ending = true;
+          handler.close();
+          dog.stop();
+          if (memory && endCue) micCue('end');
+          const last = await timeout(hear(WINDOW_SECONDS), FINAL_MS, { text: got.text, level: got.level, tail: got.tail, total: got.total, ms: 0 });
+          if (!live()) return;
+          await session.step({ ...got, text: last.text }, last.level, true);
+          const tr = session.tracker;
+          if (!done) {
+            // The last words' harakat too, before the microphone (and the audio it keeps) goes.
+            checkTo(tr.cursor, last.total, true, true);
+            await Promise.race([Promise.all(checking), new Promise((r) => setTimeout(r, HARAKAT_WAIT_MS))]);
+            if (!live()) return;
           }
-          await new Promise((r) => setTimeout(r, Math.max(20, HEAR_EVERY_S * 1000 - (Date.now() - t))));
-        }
+          show(progressOf(done ? endIdx : memory ? tr.cursor - 1 : tr.cursor, tr.cursor));
+          if (!live()) return;
+          void stop();
+          if (done) setPhase({ kind: 'done' });
+        };
+        const onHeard = async (got: HeardEvent) => {
+          if (!live() || ending) return;
+          if (got.total <= seen) return;
+          seen = got.total;
+          const before = session.hearings;
+          await session.step(got, got.level);
+          if (!live() || ending) return;
+          const heardNow = session.hearings > before;
+          if (devHost && heardNow) {
+            if (__DEV__) console.log(`[hear] ${Math.round(got.ms)}ms, level ${got.level.toFixed(4)}: ${got.text}`);
+            // Every hearing with where the marker is; the audio with it at most once a second.
+            const tr = session.tracker;
+            const info = {
+              ms: got.ms, level: got.level, total: got.total, cursor: tr.cursor, lead: tr.lead, model: 'quran-asr-tiny',
+              marks: tr.status.map((st, i) => (st === 'missed' || st === 'wrong' ? `${i}:${st}` : '')).filter(Boolean),
+            };
+            const i = devSent++;
+            if (Date.now() - devLast >= 1000) {
+              devLast = Date.now();
+              recentAudio(WINDOW_SECONDS).then((r) => devSend(devSession, i, r.audio, got.text, info), () => devSend(devSession, i, '', got.text, info));
+            } else devSend(devSession, i, '', got.text, info);
+          }
+          const tr = session.tracker;
+          if (locator && !locating && tr.begun < 0 && tr.placed === false && heardNow && got.text) {
+            locating = true;
+            locator
+              .hear(got.text)
+              .then((at) => {
+                if (at && live() && session.tracker.begun < 0) opts.onElsewhere?.(at);
+              })
+              .catch(() => {})
+              .finally(() => {
+                locating = false;
+              });
+          }
+          // Words reached: where their audio starts. Words settled: their harakat, a few at a time.
+          for (let i = Math.max(0, tr.begun); i <= Math.min(tr.saying, list.length - 1); i++) {
+            if (!wordFrom.has(i)) wordFrom.set(i, Math.max(0, got.total - WORD_LEAD_S * SAMPLE_RATE));
+          }
+          checkTo(tr.cursor, got.total, got.level < QUIET);
+          if (vibrate.current && heardNow) {
+            // A word missed or changed: the warning. A haraka said wrong: a lighter tap of its own.
+            // Felt when it shows (settled), not before: a tap for a mark that isn't there yet reads as a glitch.
+            const settled = settledStatus(tr.status, false);
+            const slips = slipCount(settled.map((x, i) => (tr.harakat.has(i) ? 'ok' : x)));
+            const vowelsShown = [...tr.harakat.keys()].filter((i) => settled[i] === 'wrong').length;
+            if (slips > slipsFelt) haptic.warning();
+            else if (vowelsShown > harakatFelt) haptic.medium();
+            slipsFelt = slips;
+            harakatFelt = vowelsShown;
+            if (tr.begun >= 0 && tr.placed === false && got.level >= QUIET) {
+              if (++offFor === OFF_AFTER) haptic.warning();
+            } else if (tr.placed) offFor = 0;
+          }
+          // Paused at the end of an ayah, the marker stays on its last word (its end marker lit with it),
+          // not on the first word of the next ayah before the reciter has begun it.
+          const paused = got.level < QUIET ? (tr.lead > 0 && list[tr.lead]?.pos === 1 ? tr.lead - 1 : tr.lead) : tr.saying;
+          // From memory, never past the words two hearings agree on (and the one after): a single
+          // hearing can run ahead, and would show words before they're said.
+          const at = memory ? (reached = Math.max(reached, Math.min(tr.lead - 1, tr.cursor))) : paused;
+          keepAhead();
+          show(progressOf(at, tr.lead));
+          if (__DEV__ && Date.now() - debugLast >= DEBUG_EVERY_MS) {
+            debugLast = Date.now();
+            const ms = heardNow ? got.ms : 0;
+            setDebug({ level: got.level, quiet: QUIET, seconds: got.total / SAMPLE_RATE, hearings: session.hearings, ms, heard: session.lastHeard, cursor: tr.cursor });
+          }
+          // A passage with an end, recited to it: heard once more as final, then done.
+          // Settled there (two hearings agree), not one hearing running ahead to it.
+          // The last word heard, but its voice maybe still going (a madd held long): the end waits for
+          // the voice to stop (its last 0.3 s quiet), never cutting in mid-stretch; noise that never
+          // stops ends it after END_HOLD_MS.
+          const atEnd = endIdx >= 0 && (tr.cursor > endIdx || (tr.cursor >= endIdx && tr.lead > endIdx));
+          endSince = atEnd ? endSince || Date.now() : 0;
+          const stillSaying = got.tail >= QUIET;
+          if (atEnd && (!stillSaying || Date.now() - endSince >= END_HOLD_MS)) return finish(got, true);
+          // The end of the surah reached (or nearly), and the reciter quiet for a while: hear the end
+          // once more as final, and stop listening. Never sooner: a reciter still going can put right
+          // a word the model got wrong near the end.
+          quietSince = got.level < QUIET ? quietSince || Date.now() : 0;
+          const nearEnd = tr.cursor >= list.length || tr.lead >= list.length - 2;
+          if (nearEnd && quietSince && Date.now() - quietSince >= END_QUIET_MS) return finish(got, false);
+        };
+        // Hearings one at a time, in order: a burst never piles up.
+        const handler = serialHandler<HeardEvent>(onHeard);
+        // The last resort: nothing from the loop for a long while is an error, never a page left waiting.
+        const dog = watchdog(SILENT_LOOP_MS, () => failNow(MIC_STOPPED));
+        // Only hearings of this recitation's listening: none left over from the last one, still on
+        // their way as it began again (a reciter found elsewhere, the next round).
+        let armed = false;
+        const offHeard = addHeardListener((e) => {
+          if (!live() || !armed) return;
+          dog.pet();
+          handler.push(e);
+        });
+        // The microphone stopped on its own and couldn't be brought back (the module restarts a stall
+        // once itself): said so, with Try again.
+        const offError = addMicErrorListener(() => failNow(MIC_STOPPED));
+        const offStalled = addStalledListener(() => {
+          dog.pet();
+          if (__DEV__) console.log('[follow] microphone stalled: restarting it');
+        });
+        detach.current = () => {
+          handler.close();
+          dog.stop();
+          offHeard();
+          offError();
+          offStalled();
+        };
+
+        setWords(list);
+        setPeeked(new Set());
+        setSurah(atSurah);
+        setStart(first);
+        setSessionId(`${Date.now()}`);
+        setFromMemory(memory);
+        // From memory nothing shows until it's said: the marker starts just before the first word.
+        show(progressOf(memory ? first - 1 : first, first));
+        await orFail(listenMic(WINDOW_SECONDS, HEAR_EVERY_S, QUIET), START_MS);
+        if (!live()) return;
+        armed = true;
+        dog.pet();
+        setPhase({ kind: 'listening' });
+        // The test begins with a tone, as a teacher's nod to start.
+        if (memory) micCue('start');
       } catch (e) {
         if (!live()) return;
         run.current++;
-        await stopNow();
+        detach.current();
+        detach.current = () => {};
+        void stopNow();
         const aborted = e instanceof Error && e.name === 'AbortError';
         setPhase(aborted ? { kind: 'off' } : { kind: 'error', message: e instanceof Error ? e.message : String(e) });
       }
@@ -501,19 +558,12 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
     [stop, stopNow],
   );
 
-  // A call or Siri taking the microphone, or a change of input, ends following.
-  useEffect(() => addMicStopListener(() => void stop()), [stop]);
   useEffect(() => () => void stop(), [stop]);
 
-  // The marker walks to where the reciter is a word at a time, so the page's lozenge glides along with
-  // the voice instead of leaping a few words each hearing. Back (a hearing taken back) it goes at once.
-  const target = progress?.at ?? 0;
-  useEffect(() => {
-    if (shown === target) return;
-    if (shown > target || !progress) return setShown(target);
-    const id = setTimeout(() => setShown((s) => (s < target - GLIDE_MAX ? target - GLIDE_MAX : Math.min(target, s + 1))), shown < target - GLIDE_MAX ? 0 : GLIDE_MS);
-    return () => clearTimeout(id);
-  }, [shown, target, progress]);
+  // The word the marker is on. It moves once a hearing, never on a timer of its own: the native page
+  // springs its lozenge from word to word (QuranReaderView, `currentOrder`), so nothing here redraws the
+  // page between hearings.
+  const shown = progress?.at ?? 0;
 
   // What shows of the marks: a slip once the reciter has gone on past it, all of them once it's over.
   const over = phase.kind !== 'listening';

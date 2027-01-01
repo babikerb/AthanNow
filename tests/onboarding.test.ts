@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { cardinalWord, compassSide, compassUnder, composeGroup, countdown, faceSide, facingQibla, galleryShape, homeArc, isCompact, layoutOf, nextIndex, notificationSamples, onboardingGrid, periodNow, prevIndex, rowsOf, rowSizes, shortName, STEPS, stepGrid, sunArc, welcomeGrid, wordsClearOf, wrap180, type Flow } from '../src/components/onboarding/logic.ts';
+import { cardinalWord, compassSide, compassUnder, composeGroup, countdown, faceSide, facingQibla, galleryShape, homeArc, isCompact, layoutOf, nextIndex, notificationSamples, onboardingGrid, periodNow, prevIndex, rowsOf, rowSizes, fullName, nameLines, penAt, GREETING_WORD_BREAK, greetingSize, GREETING_EMS, statementTop, STEPS, stepGrid, sunArc, welcomeGrid, wordsClearOf, wrap180, type Flow } from '../src/components/onboarding/logic.ts';
 
 const at = (i: number) => STEPS[i];
 
@@ -205,30 +205,62 @@ test('one grid: the headline and the band start at the same place on every step'
     const g = onboardingGrid({ width: p.w, height: p.h, insetTop: p.top, insetBottom: p.bottom, compact: p.h < 700, hillsH: Math.round(88 * (p.w / 390)), maghribClear: 100, words: WORDS });
     assert.equal(g.chromeH, p.top + 44, `${p.name}: the top bar`);
     assert.equal(g.bandTop, g.headTop + 152 + g.gap, `${p.name}: the band starts under the tallest words`);
-    assert.ok(g.gap >= 20, `${p.name}: at least xl between the words and the content`);
-    assert.ok(g.floor === g.hillsTop - g.gap && g.hillsTop < g.buttonTop, `${p.name}: the band stops above the hills`);
+    assert.ok(g.gap >= 20, `${p.name}: at least xl between the content and the hills or the actions`);
+    assert.equal(g.floor, Math.min(g.hillsTop, g.buttonTop) - g.gap, `${p.name}: the content stops above the hills and the actions`);
     assert.equal(g.buttonTop, p.h - g.footerH);
+    // The button at the safe area plus md (lg with no home indicator), the second action's slot over it.
+    assert.equal(g.footerH, (p.bottom > 0 ? p.bottom + 12 : 16) + 50 + 44, `${p.name}: the actions`);
+    // The hills run to the bottom edge: lifted only enough to show the near ridge, never the flat ground.
+    assert.ok(g.groundLift > 0 && g.groundLift < 20, `${p.name}: the skyline's lift`);
+    assert.equal(g.hillsTop, p.h - g.groundLift - Math.round(88 * (p.w / 390)));
+    assert.ok(g.setAt >= p.h, `${p.name}: a body with no room goes below the edge`);
   }
 });
 
-test('content sits in the middle of the band, with the sun or moon over it', () => {
-  const o = { bandTop: 300, floor: 600, hardFloor: 700, bodyGap: 12, setAt: 760 };
-  // Room for both: the pair centred, the body's slot clear of the content.
+test('content sits straight under its words, with the sun or moon in the open sky under it', () => {
+  const o = { contentTop: 300, floor: 600, hardFloor: 700, bodyGap: 12, setAt: 900 };
+  // Room for both: the content at its place, the body in the middle of the sky under it.
   const both = stepGrid({ ...o, content: 160, body: 68 });
-  assert.equal(both.zone.top - 300, 600 - (both.contentTop + 160));
-  assert.equal(both.contentTop - both.zone.bottom, 12);
-  // No room for the body: the content centred, the body set behind the hills.
+  assert.equal(both.contentTop, 300);
+  assert.equal(both.zone.top - (300 + 160 + 12), 600 - both.zone.bottom);
+  assert.equal(both.zone.bottom - both.zone.top, 68);
+  // No room for the body: set below the edge.
   const full = stepGrid({ ...o, content: 260, body: 68 });
-  assert.equal(full.contentTop, 320);
-  assert.deepEqual(full.zone, { top: 760, bottom: 828 });
-  // Taller than the band: from its top.
-  assert.equal(stepGrid({ ...o, content: 340, body: 68 }).contentTop, 300);
-  // No content: the whole band is open sky.
+  assert.equal(full.contentTop, 300);
+  assert.deepEqual(full.zone, { top: 900, bottom: 968 });
+  // No content: the whole room is open sky.
   assert.deepEqual(stepGrid({ ...o, content: 0, body: 68 }).zone, { top: 300, bottom: 600 });
   // No body of its own (the setting sun): the sky under the content.
   const dusk = stepGrid({ ...o, content: 160, body: 0 });
-  assert.equal(dusk.contentTop, 370);
-  assert.equal(dusk.zone.top, 542);
+  assert.deepEqual(dusk.zone, { top: 472, bottom: 600 });
+});
+
+test('the last word sits in the middle of the sky, clear of the sun or moon', () => {
+  const o = { top: 100, floor: 700, height: 80, gap: 20 };
+  assert.equal(statementTop({ ...o, body: null }), 100 + 600 * 0.4 - 40);
+  assert.equal(statementTop({ ...o, body: { top: 100, bottom: 160 } }), 100 + 600 * 0.4 - 40);
+  assert.equal(statementTop({ ...o, body: { top: 280, bottom: 340 } }), 360);
+  assert.equal(statementTop({ ...o, floor: 330, body: { top: 200, bottom: 260 } }), 250);
+});
+
+test('the greeting is written right to left, a breath between the words', () => {
+  assert.equal(penAt(0), 1);
+  assert.equal(penAt(1), 0);
+  let last = 1;
+  for (let i = 1; i <= 100; i++) {
+    const p = penAt(i / 100);
+    assert.ok(p <= last + 1e-9, 'never back');
+    last = p;
+  }
+  // It rests at the gap for a while.
+  const held = Array.from({ length: 101 }, (_, i) => penAt(i / 100)).filter((p) => Math.abs(p - GREETING_WORD_BREAK) < 1e-9).length;
+  assert.ok(held >= 10);
+  // Large, and inside the width.
+  for (const w of [327, 345, 392]) {
+    const size = greetingSize(w);
+    assert.ok(size >= 60, `${w}: ${size}`);
+    assert.ok(size * GREETING_EMS <= w, `${w}: fits`);
+  }
 });
 
 test('the reciters take four or five to a row, whichever gives bigger faces that fit', () => {
@@ -280,18 +312,24 @@ test('a preview of every kind of notification, each at its real time', () => {
   assert.equal(s[3].when, '1:38');
 });
 
-test('reciters go by short names that fit a face\'s column', () => {
-  const names = ['Mishary Alafasy', 'Maher Al-Muaiqly', 'Abdur-Rahman As-Sudais', 'Saud Ash-Shuraim', 'Yasser Ad-Dossary', 'Abu Bakr Ash-Shatri', 'Al-Minshawi', 'Mahmoud Al-Husary', 'Abdul Basit', 'Hani Ar-Rifai'];
-  const short = names.map(shortName);
-  assert.deepEqual(short, ['Alafasy', 'Muaiqly', 'Sudais', 'Shuraim', 'Dossary', 'Shatri', 'Minshawi', 'Husary', 'Abdul Basit', 'Rifai']);
-  // The footnote face is about 0.55 of its 13 point size a letter (names don't grow with Dynamic
-  // Type): every word fits the SE's narrowest column (327 points in the gutters, five across with 4
-  // between) less its padding, on at most two lines, so every name keeps the same size, whole.
-  const col = Math.floor((375 - 48 - 4 * 4) / 5) - 4;
-  for (const n of short) {
-    const words = n.split(' ');
-    assert.ok(words.length <= 2, `${n} takes two lines at most`);
-    for (const w of words) assert.ok(w.length * 13 * 0.55 <= col, `${w} fits`);
+test('reciters go by their full names, in two lines that fit a column', () => {
+  const list = [
+    { id: 'mishary', name: 'Mishary Alafasy' }, { id: 'mahermuaiqly', name: 'Maher Al-Muaiqly' }, { id: 'sudais', name: 'Abdur-Rahman As-Sudais' },
+    { id: 'saoodshuraym', name: 'Saud Ash-Shuraim' }, { id: 'dossary', name: 'Yasser Ad-Dossary' }, { id: 'shaatree', name: 'Abu Bakr Ash-Shatri' },
+    { id: 'minshawi', name: 'Al-Minshawi' }, { id: 'husary', name: 'Mahmoud Al-Husary' }, { id: 'abdulbasit', name: 'Abdul Basit' }, { id: 'hanirifai', name: 'Hani Ar-Rifai' },
+  ];
+  const names = list.map(fullName);
+  assert.equal(names[8], 'Abdul Basit Abdul Samad');
+  assert.equal(names[6], 'Muhammad Al-Minshawi');
+  assert.equal(nameLines('Abdul Basit Abdul Samad'), 'Abdul Basit\nAbdul Samad');
+  assert.equal(nameLines('Abu Bakr Ash-Shatri'), 'Abu Bakr\nAsh-Shatri');
+  // The footnote face is about 0.58 of its 13 point size a letter: every line fits the SE's column
+  // (327 points in the gutters, three across with 12 between) less its padding, on two lines.
+  const col = Math.floor((375 - 48 - 2 * 12) / 3) - 4;
+  for (const n of names) {
+    const lines = nameLines(n).split('\n');
+    assert.ok(lines.length <= 2, `${n} takes two lines at most`);
+    for (const l of lines) assert.ok(l.length * 13 * 0.58 <= col, `${l} fits`);
   }
 });
 
@@ -305,10 +343,10 @@ test('the welcome sits its greeting a little under the middle, the moon over it'
   assert.equal(tall.zone.bottom, 100);
 });
 
-test('the reciters can be held to four a row, with real gaps', () => {
-  const g = galleryShape({ count: 10, width: 345, room: 400, rowGap: 12, colGap: 12, extra: 30, inset: 8, min: 56, max: 88, cols: [4] });
-  assert.equal(g.cols, 4);
-  assert.deepEqual(g.rows, [3, 4, 3]);
-  assert.equal(g.colW, Math.floor((345 - 3 * 12) / 4));
+test('the reciters can be held to three a row, with real gaps', () => {
+  const g = galleryShape({ count: 10, width: 345, room: 400, rowGap: 12, colGap: 12, extra: 48, inset: 8, min: 56, max: 88, cols: [3] });
+  assert.equal(g.cols, 3);
+  assert.deepEqual(g.rows, [2, 3, 3, 2]);
+  assert.equal(g.colW, Math.floor((345 - 2 * 12) / 3));
   assert.ok(g.face <= g.colW - 8);
 });

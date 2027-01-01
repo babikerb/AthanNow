@@ -20,7 +20,7 @@ import { useQibla } from '../hooks/useQibla';
 import { useStatusBarOverride } from '../hooks/useStatusBar';
 import { loadReciterPictures, useReciterPictures } from '../recitation/reciterPictures';
 import { DEFAULT_RECITER, getReciter, RECITERS } from '../recitation/reciters';
-import { palette, space, TOUCH_TARGET, type as typeScale, type TypeVariant } from '../theme/theme';
+import { control, palette, space, TOUCH_TARGET, type as typeScale, type TypeVariant } from '../theme/theme';
 import { playAthanPreview, stopAthanPreview } from '../utils/athanPreview';
 import { calcMethodForCountry } from '../utils/calcMethodDefaults';
 import { getNotificationPermissionState, requestNotificationPermissionState } from '../utils/notifications';
@@ -36,22 +36,23 @@ import {
   facingQibla,
   galleryShape,
   homeArc,
+  fullName,
   isCompact,
   KAABA,
   layoutOf,
+  nameLines,
   nextIndex,
   notificationSamples,
   onboardingGrid,
   periodNow,
   prevIndex,
-  shortName,
+  statementTop,
   STEP_ARC,
   STEP_SKY,
   STEPS,
   stepGrid,
   sunArc,
   welcomeGrid,
-  wordsClearOf,
   type Flow,
   type Step,
 } from './onboarding/logic';
@@ -60,7 +61,7 @@ import { SwapLine } from './onboarding/SwapLine';
 import { NotificationPreview, notificationPreviewHeight, PREVIEW_AYAH } from './onboarding/NotificationPreview';
 import { useReciterChoice } from './onboarding/useReciterChoice';
 import { FadeScroll } from './onboarding/FadeScroll';
-import { Greeting, greetingHeight } from './onboarding/Greeting';
+import { Greeting } from './onboarding/Greeting';
 import { ReciterPicture } from './quran/ReciterPicture';
 import { hasNativeCompass, QIBLA_COMPASS_SIZE, QiblaCompass, qiblaInk, skyFace, type CompassStatus } from './qibla/QiblaCompass';
 import type { ScenePeriod } from './SkyScene';
@@ -80,12 +81,12 @@ import { arcPoint, HILLS_UNITS } from './sky/SkyIllustration';
  *  6 Sound (with notifications on)  7 Reciter (with the Quran tab; a tap plays them reciting
  *  Al-Fatihah)  8 Bismillah, on Home's own sky, and into the app.
  *
- * One grid for every step (onboardingGrid): Back and Skip in the top bar, the headline at the same
- * place on every step, then a fixed band for the content down to the skyline, and the button pinned
- * on the ground under it. Only the content changes between steps. A statement (the welcome and the
- * last word) leaves the band to the sun or moon; the Qibla puts the sun at its top and the compass
- * under it; a choice sits its rows, banners or faces in the middle of the band with the sun or moon's
- * slot over them (stepGrid). Every step's words and content are laid out out of sight first, and the
+ * One grid for every step (onboardingGrid), in Apple's setup rhythm: Back and Skip in the top bar, the
+ * headline in the upper third at the same place on every step, the step's content straight under its
+ * own words, and the button at the foot (the safe area plus md) over the hills, which run with the sky
+ * to the bottom edge. The welcome sets its greeting large a little above the middle; the last word sits
+ * in the middle of Home's own sky; the Qibla puts the compass under its words; a choice has its rows,
+ * banners or faces under the words and its sun or moon in the open sky under them (stepGrid). Every step's words and content are laid out out of sight first, and the
  * grid is placed from those, so nothing is estimated and nothing moves once it shows. The optional
  * steps have a Skip that keeps the usual choice. The whole flow is one fixed screen: a step's content
  * scrolls, fading at its edge, only where even the room down to the button is too little.
@@ -126,9 +127,9 @@ const DIAL_BOTTOM = 0.92;
 const DIAL_REACH_X = (132 * 2) / 324;
 // Never two haptics closer than this.
 const HAPTIC_GAP_MS = 300;
-// The reciters' faces: four to a row (3, 4, 3), as big as the room allows, never smaller or bigger
+// The reciters' faces: three to a row (2, 3, 3, 2), as big as the room allows, never smaller or bigger
 // than these (see galleryShape).
-const FACE_MIN = space.huge + space.sm;
+const FACE_MIN = space.huge;
 const FACE_MAX = space.giant + space.xxl;
 // The reciter whose Al-Fatihah is on its way or being heard.
 type Preview = { id: string; state: 'loading' | 'playing' } | null;
@@ -441,45 +442,50 @@ export function Onboarding() {
   const maghribBody = SCENES.maghrib.body;
   const maghribClear = (340 - HILLS_UNITS - (maghribBody.y - maghribBody.r * HALO.outer)) * sceneScale;
   const grid = onboardingGrid({ width, height, insetTop: insets.top, insetBottom: insets.bottom, compact, hillsH, maghribClear, words: wordsSeen });
-  const { chromeH, footerH, buttonTop, headTop, bandTop } = grid;
+  const { chromeH, footerH, buttonTop, headTop } = grid;
+  // Each step's content straight under its own words (Apple's rhythm: title, content, then the button).
+  const contentTopOf = (s: Step) => headTop + (wordsSeen[s] ?? 0) + grid.contentGap;
+  // The room a step's content has, down to the actions: past that it scrolls.
+  const roomOf = (s: Step) => Math.max(0, buttonTop - grid.gap - contentTopOf(s));
   // The open sky a step's sun or moon needs, with a little room for the clouds around it.
   const bodyRoom = (p: ScenePeriod) => 2 * (SCENES[p].body.r * sceneScale + space.sm) + space.lg;
   const rowFs = Math.min(fontScale, SCALE.body);
-  // The reciters' faces: four to a row in the words' gutters, a real gap all round, as big as the room
-  // down to the button allows (the grid may stand over the hills, the moon then set behind them). Each
-  // name is one short line ("Shuraim"), never broken inside a word.
+  // The reciters' faces: three to a row in the words' gutters, a real gap all round, as big as the room
+  // down to the button allows (the moon then set below). Each name in full, on two lines at most,
+  // centred, every one the same size.
   const nameH = NAME_LINES * lineOf('footnote') * Math.min(fontScale, NAME_SCALE);
-  const tileExtra = 3 * space.xs + nameH;
-  const contentRoom = buttonTop - grid.gap - bandTop;
-  const shape = galleryShape({ count: RECITERS.length, width: width - 2 * gutter, room: contentRoom, rowGap: FACE_GAP, colGap: FACE_GAP, extra: tileExtra, inset: 2 * space.xs, min: FACE_MIN, max: FACE_MAX, cols: [4] });
+  // A tile: its face, xs, the name, with xxs above and below.
+  const tileExtra = 2 * space.xxs + space.xs + nameH;
+  const contentRoom = roomOf('reciter');
+  const shape = galleryShape({ count: RECITERS.length, width: width - 2 * gutter, room: contentRoom, rowGap: FACE_GAP, colGap: FACE_GAP, extra: tileExtra, inset: 2 * space.xs, min: FACE_MIN, max: FACE_MAX, cols: [3] });
   const { face, colW } = shape;
   const faceRows = shape.rows;
   // The notification preview: one banner above the setting sun, a little tighter where it must be.
-  const bannerTight = notificationPreviewHeight(rowFs) > grid.athanFloor - bandTop;
-  // Each choice step's content in the middle of the band, its sun or moon in a slot over it (see stepGrid).
+  const bannerTight = notificationPreviewHeight(rowFs) > grid.athanFloor - contentTopOf('athan');
+  // Each choice step's content under its words, its sun or moon in the open sky under it (see stepGrid).
   const placeOf = (s: Step) => {
     if (s === 'welcome') return welcomeGrid({ headTop, floor: grid.floor, content: contentSeen.welcome ?? 0, gap: grid.gap });
     const athan = s === 'athan';
     const period = s === 'ready' ? homePeriod : STEP_SKY[s];
     return stepGrid({
-      bandTop,
+      contentTop: contentTopOf(s),
       floor: athan ? grid.athanFloor : grid.floor,
       hardFloor: athan ? grid.athanFloor : buttonTop - grid.gap,
       content: layoutOf(s) === 'choice' ? (contentSeen[s] ?? 0) : 0,
       body: athan ? 0 : bodyRoom(period),
       bodyGap: grid.bodyGap,
-      setAt: buttonTop,
+      setAt: grid.setAt,
     });
   };
-  // On Home's own sky the last words stay at the headline's place unless Home's sun or moon is there.
+  // On Home's own sky the last words sit in the middle of the sky, clear of Home's sun or moon.
   const readyArc = homeSky?.arc ?? (sunrise && maghrib ? homeArc(now, sunrise, maghrib) : 0.2);
   const wordsTopOf = (s: Step) => {
-    const home = s === 'ready' ? homeSky?.zone : undefined;
+    if (s !== 'ready') return headTop;
+    const home = homeSky?.zone;
     const at = home ? arcPoint(homePeriod, readyArc, width, home) : null;
-    if (!at) return headTop;
     const b = SCENES[homePeriod].body;
     const reach = b.r * sceneScale * (b.kind === 'sun' ? HALO.outer : 1);
-    return wordsClearOf({ top: headTop, height: wordsSeen.ready ?? 0, body: { top: at.y - reach, bottom: at.y + reach }, gap: grid.gap, limit: grid.floor });
+    return statementTop({ top: headTop, floor: grid.floor, height: wordsSeen.ready ?? 0, body: at ? { top: at.y - reach, bottom: at.y + reach } : null, gap: grid.gap });
   };
   // The instrument: the compass as big as on the Qibla tab, its drawing in the words' gutters (its
   // square's clear edges may run past them), from under the words down to the floor. The midday sun
@@ -487,11 +493,12 @@ export function Onboarding() {
   // dial nothing (a tall phone); otherwise they're set behind the hills, never touching the dial.
   const sunPad = (SCENES[STEP_SKY.qibla].body.r + 6) * sceneScale;
   const dialOf = (from: number) => compassUnder({ bodyBottom: from, gap: 0, floor: grid.floor, width, margin: gutter, notchAt: NOTCH_AT, bottomAt: DIAL_BOTTOM, reachX: DIAL_REACH_X, max: QIBLA_COMPASS_SIZE * 1.5 });
-  const dialFull = dialOf(bandTop);
-  const sunStrip = { top: bandTop, bottom: bandTop + 2 * sunPad };
+  const qiblaTop = contentTopOf('qibla');
+  const dialFull = dialOf(qiblaTop);
+  const sunStrip = { top: qiblaTop, bottom: qiblaTop + 2 * sunPad };
   const dialUnderSun = dialOf(sunStrip.bottom + space.md);
   const sunFits = dialUnderSun.side >= dialFull.side;
-  const qiblaZone = sunFits ? sunStrip : { top: buttonTop, bottom: buttonTop + 2 * sunPad };
+  const qiblaZone = sunFits ? sunStrip : { top: grid.setAt, bottom: grid.setAt + 2 * sunPad };
   const dialAt = sunFits ? dialUnderSun : dialFull;
   const side = dialAt.side;
   const compassTop = dialAt.top;
@@ -879,7 +886,7 @@ export function Onboarding() {
         const mins = lastMinutes.current;
         const listScheme = toneName === 'dark' ? 'light' : 'dark';
         object = (
-          <FadeScroll maxHeight={buttonTop - grid.gap - bandTop} fade={resolvePalette(listScheme, t.highContrast).surface1}>
+          <FadeScroll maxHeight={roomOf('reminders')} fade={resolvePalette(listScheme, t.highContrast).surface1}>
             <SchemeOverride scheme={listScheme}>
               <ListGroup>
                 <ListRow title="Athan" accessory={<Toggle label="Athan at each prayer" value={athansOn} onValueChange={setAthans} />} />
@@ -977,7 +984,7 @@ export function Onboarding() {
         heads = { only: 'Whose recitation?' };
         headlineLabel = 'Whose recitation?';
         // The line asks for a tap, then is the chosen voice, full name, changing as a face is tapped.
-        lines = { tap: 'Tap one to hear Al-Fatihah.', off: "Previews aren't available right now.", ...Object.fromEntries(RECITERS.map((r) => [r.id, r.name])) };
+        lines = { tap: 'Tap one to hear Al-Fatihah.', off: "Previews aren't available right now.", ...Object.fromEntries(RECITERS.map((r) => [r.id, fullName(r)])) };
         const chosen = reciter ? getReciter(reciter.id).id : RECITERS[0].id;
         line = fatihahOff ? 'off' : fatihah || tappedReciter.current ? chosen : 'tap';
         // A tap chooses them and plays their Al-Fatihah; the one playing, tapped again, stops.
@@ -1008,8 +1015,8 @@ export function Onboarding() {
                   {row.map(({ x, i }) => (
                     <Animated.View key={x.id} style={itemStyle[i]}>
                       <ReciterTile
-                        name={shortName(x.name)}
-                        label={x.name}
+                        name={nameLines(fullName(x))}
+                        label={fullName(x)}
                         picture={<ReciterPicture reciter={x} size={face} />}
                         selected={x.id === chosen}
                         onPress={() => pick(x.id)}
@@ -1033,7 +1040,7 @@ export function Onboarding() {
             <View accessibilityRole="radiogroup" style={[styles.row, styles.wrap, { columnGap: space.sm, rowGap: space.xs }]}>
               {RECITERS.map((x, i) => (
                 <Animated.View key={x.id} style={itemStyle[i]}>
-                  <ReciterTile name={x.name} picture={null} selected={x.id === chosen} onPress={() => pick(x.id)} tone={tone} veil={veil} accent={accent} face={0} width={halfW} sound={soundOf(x.id)} />
+                  <ReciterTile name={fullName(x)} picture={null} selected={x.id === chosen} onPress={() => pick(x.id)} tone={tone} veil={veil} accent={accent} face={0} width={halfW} sound={soundOf(x.id)} />
                 </Animated.View>
               ))}
             </View>
@@ -1046,7 +1053,7 @@ export function Onboarding() {
         heads = { only: 'Bismillah.' };
         headlineLabel = 'Bismillah.';
         // Something real to go on with: the next prayer, at its time where they are.
-        lines = { only: isDefault ? 'Times are for Mecca until you set your city.' : times ? `${times.nextPrayer} is at ${clock(times.nextPrayerTime)}.` : 'MyDeen is ready for you.' };
+        lines = { only: isDefault ? 'Times are for Mecca until you set your city.' : times ? `Next salah is ${times.nextPrayer}, at ${clock(times.nextPrayerTime)}.` : 'MyDeen is ready for you.' };
         primary = { label: 'Begin', onPress: () => end(true) };
         break;
     }
@@ -1148,7 +1155,7 @@ export function Onboarding() {
           width={width}
           height={height}
           clearTop={chromeH}
-          groundLift={footerH}
+          groundLift={grid.groundLift}
           keepClear={keepClear}
           blend={onHomeSky ? homeSky?.blend : null}
           lights={onHomeSky ? homeSky?.lights : undefined}
@@ -1222,21 +1229,22 @@ export function Onboarding() {
         );
       })}
 
-      {/* The buttons on the ink ground under the skyline (always the dark theme's, as the ground is).
-          The glass itself never fades: its words change in place, and it dissolves on Start. */}
-      <View style={[styles.footer, { height: footerH, paddingBottom: insets.bottom + t.spacing.lg, paddingHorizontal: gutter }]}>
+      {/* The actions at the foot, over the hills: a second action (words alone, on the sky) over the
+          button, which sits at the safe area plus md. The button's glass never fades: its words change
+          in place, and it dissolves on Start. */}
+      <View style={[styles.footer, { height: footerH, paddingBottom: footerH - TOUCH_TARGET - control.button, paddingHorizontal: gutter }]}>
+        <View style={styles.secondary}>
+          {shownLayers.map((l) => {
+            const sec = l.live ? secondary : built[STEPS[l.index]].secondary;
+            return sec ? (
+              <Animated.View key={STEPS[l.index]} {...hidden(l.live)} style={[styles.secondaryLayer, { opacity: sets[l.slot].op[2] }]}>
+                <TextAction label={sec.label} onPress={l.live && pressSecondary ? pressSecondary : () => {}} color={tone.secondary} />
+              </Animated.View>
+            ) : null;
+          })}
+        </View>
         <SchemeOverride scheme="dark">
           <Button label={primary.label} onPress={pressPrimary} loading={primary.loading} shown={!ending} haptic="light" fullWidth />
-          <View style={styles.secondary}>
-            {shownLayers.map((l) => {
-              const sec = l.live ? secondary : built[STEPS[l.index]].secondary;
-              return sec ? (
-                <Animated.View key={STEPS[l.index]} {...hidden(l.live)} style={[styles.secondaryLayer, { opacity: sets[l.slot].op[2] }]}>
-                  <TextAction label={sec.label} onPress={l.live && pressSecondary ? pressSecondary : () => {}} color={t.c.textSecondary} />
-                </Animated.View>
-              ) : null;
-            })}
-          </View>
         </SchemeOverride>
       </View>
 

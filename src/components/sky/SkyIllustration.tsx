@@ -4,7 +4,7 @@ import Svg, { Circle, ClipPath, Defs, G, LinearGradient, Mask, Path, Rect, Stop 
 import { lerp, mix, mixStops, smooth, type SkyBlend } from './blend';
 import { CLOUD_SHAPES } from './cloudShapes';
 import { litAngle, moonPath, NEW_MOON, type MoonPhase } from './moon';
-import { CLOUDS, CRATERS, HALO, INK, MILKY, MILKY_DUST, MILKY_WAY, milkyFrame, milkyPath, MOON, NIGHT_PERIODS, OVERCAST_DRAIN, SCENES, ScenePeriod, SPARKLE_PATH, SPARKLE_SIZE, STAR_FIELD, STAR_KINDS, SUNS, WEATHER } from './palettes';
+import { CLOUDS, CRATERS, HALO, INK, MILKY, MILKY_CLOUD, MILKY_DUST, MILKY_WAY, milkyFrame, milkyPath, MOON, NIGHT_PERIODS, OVERCAST_DRAIN, SCENES, ScenePeriod, SPARKLE_PATH, SPARKLE_SIZE, STAR_FIELD, STAR_KINDS, SUNS, WEATHER } from './palettes';
 import type { SkyLight, SkyLights } from './skyStage';
 import type { SkyWeather } from './weather';
 
@@ -420,6 +420,10 @@ export function MilkyWay({ top, bottom, opacity }: { top: number; bottom: number
 /** How much the night's milky way shows for a sky this starry. */
 export const milkyLevel = (starOpacity: number) => smooth(0.5, 0.72, starOpacity);
 
+/** How much of the milky way the weather leaves: all of it when clear, some when partly cloudy, none under rain, snow or overcast. */
+export const milkyClear = (weather: SkyWeather | null | undefined) =>
+  !weather ? 1 : weather.fall !== 'none' ? 0 : (1 - smooth(MILKY_CLOUD.from, MILKY_CLOUD.to, weather.cloud)) * Math.max(0, 1 - weather.fog);
+
 /** How much cloud and fog drain the colour from the sky (by night, far less: it stays navy). */
 export function skyDrain(period: ScenePeriod, blend: SkyBlend | null | undefined, weather: SkyWeather | null | undefined): number {
   if (!weather) return 0;
@@ -475,7 +479,7 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
   const phase = moon ?? { fraction: 0.18, litRight: !(scene.body.kind === 'crescent' && scene.body.waning) };
   // The night's milky way, as starry as the sky is, hidden by cloud and fog as the stars are.
   const starOp = lerp(scene.starOpacity, next ? next.starOpacity : scene.starOpacity, k);
-  const milky = full ? milkyLevel(starOp) * (weather ? Math.max(0, 1 - weather.cloud * 1.1 - weather.fog) : 1) : 0;
+  const milky = full ? milkyLevel(starOp) * milkyClear(weather) : 0;
   // It keeps above the foot of the open sky, so it never lies behind the words under it.
   const milkyTop = zone ? zone.top / s : 0;
   const milkyBottom = zone ? zone.bottom / s : 0;

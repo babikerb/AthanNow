@@ -5,8 +5,34 @@ import React from 'react';
 import { Platform, type StyleProp, type ViewStyle } from 'react-native';
 
 type RecitationMicEvents = {
-  /** The microphone stopped on its own: a call or Siri took it, or the input changed. */
+  /** The microphone stopped on its own (builds before the listening loop). */
   onStop: (event: { reason: 'interrupted' | 'route' }) => void;
+  /** While listening: what the last few seconds say, heard natively at a steady cadence. */
+  onHeard: (event: HeardEvent) => void;
+  /** No audio came in for a while: the microphone is being restarted once, on its own. */
+  onStalled: (event: { restarting: boolean }) => void;
+  /** Listening ended on its own and couldn't be put right (a stall after a restart, an interruption
+   *  iOS won't resume, the media server resetting, a route that won't come back). */
+  onMicError: (event: { code: MicErrorCode; message: string }) => void;
+  /** An interruption began (a call, Siri), or listening came back after one. */
+  onMicState: (event: { state: 'interrupted' | 'resumed' }) => void;
+};
+
+export type MicErrorCode = 'stalled' | 'interrupted' | 'reset' | 'route' | 'model';
+
+/** A hearing from the native listening loop. */
+export type HeardEvent = {
+  /** What the last few seconds say: words of bare Uthmani letters ('' while quiet). */
+  text: string;
+  /** Loudness (RMS) of the last second, and of the last 0.3 s. */
+  level: number;
+  tail: number;
+  /** Samples heard since listening began. */
+  total: number;
+  /** How long the hearing took, in ms (0 while quiet: the model isn't run on silence). */
+  ms: number;
+  /** Quiet: nothing was heard, only the loudness reported. */
+  quiet: boolean;
 };
 
 export type MicPermission = 'granted' | 'denied' | 'undetermined';
@@ -38,6 +64,9 @@ declare class RecitationMicModuleType extends NativeModule<RecitationMicEvents> 
   requestPermission(): Promise<boolean>;
   start(): Promise<void>;
   stop(): Promise<void>;
+  listen?(window: number, every: number, quiet: number): Promise<void>;
+  pause?(): Promise<void>;
+  canListen?(): boolean;
   cue?(kind: 'start' | 'end'): Promise<void>;
   holdSession?(on: boolean): Promise<void>;
   recent(seconds: number): Promise<RecentAudio>;
@@ -72,13 +101,74 @@ export async function requestMicPermission(): Promise<boolean> {
   return nativeModule ? nativeModule.requestPermission() : false;
 }
 
+// Whether the microphone or a held test session owns the audio session right now, as far as this side
+// knows: other audio in the app (the reciter's player) leaves the session's category alone while it
+// does, so playing never cuts the microphone off.
+let micOn = false;
+let sessionHeld = false;
+
+/** Whether a listening session (or a memorization test holding the session) is active. */
+export function micSessionActive(): boolean {
+  return micOn || sessionHeld;
+}
+
 export async function startMic(): Promise<void> {
   if (!nativeModule) throw new Error('The microphone module is not in this build');
+  micOn = true;
   await nativeModule.start();
 }
 
 export async function stopMic(): Promise<void> {
+  micOn = false;
   await nativeModule?.stop();
+}
+
+/** Whether this build hears natively, sending onHeard events (no asking from JavaScript). */
+export const canListenNatively = typeof nativeModule?.listen === 'function' && typeof nativeModule?.pause === 'function';
+
+/**
+ * Listening: the microphone on and the ring emptied, the last `window` seconds heard every `every`
+ * seconds while louder than `quiet`, each hearing sent as onHeard.
+ */
+export async function listenMic(window: number, every: number, quiet: number): Promise<void> {
+  if (!nativeModule?.listen) throw new Error('This build cannot listen');
+  micOn = true;
+  await nativeModule.listen(window, every, quiet);
+}
+
+/** Listening paused: nothing more is heard. In a held test the microphone stays on (nothing changes
+ *  under the sheikh's voice); otherwise it goes off. */
+export async function pauseMic(): Promise<void> {
+  micOn = false;
+  if (nativeModule?.pause) await nativeModule.pause();
+  else await nativeModule?.stop();
+}
+
+export function addHeardListener(listener: (event: HeardEvent) => void): () => void {
+  if (!nativeModule) return () => {};
+  const sub = nativeModule.addListener('onHeard', listener);
+  return () => sub.remove();
+}
+
+export function addStalledListener(listener: (event: { restarting: boolean }) => void): () => void {
+  if (!nativeModule) return () => {};
+  const sub = nativeModule.addListener('onStalled', listener);
+  return () => sub.remove();
+}
+
+export function addMicErrorListener(listener: (event: { code: MicErrorCode; message: string }) => void): () => void {
+  if (!nativeModule) return () => {};
+  const sub = nativeModule.addListener('onMicError', (e) => {
+    micOn = false;
+    listener(e);
+  });
+  return () => sub.remove();
+}
+
+export function addMicStateListener(listener: (event: { state: 'interrupted' | 'resumed' }) => void): () => void {
+  if (!nativeModule) return () => {};
+  const sub = nativeModule.addListener('onMicState', listener);
+  return () => sub.remove();
 }
 
 /**
@@ -87,6 +177,7 @@ export async function stopMic(): Promise<void> {
  * microphone take turns without the session changing between them. Nothing in a build without it.
  */
 export async function holdAudioSession(on: boolean): Promise<void> {
+  sessionHeld = on;
   if (typeof nativeModule?.holdSession === 'function') await nativeModule.holdSession(on);
 }
 
@@ -104,7 +195,8 @@ export async function loadHearing(model: string, tokens: string): Promise<void> 
   await nativeModule.loadHearing(model, tokens);
 }
 
-/** What the last `seconds` of audio say (at most thirty), heard on the phone. */
+/** What the last `seconds` of audio say (at most thirty), heard on the phone once (a passage's final
+ *  hearing; listening itself comes as onHeard events). */
 export async function hear(seconds: number): Promise<Heard> {
   if (!nativeModule) return { text: '', level: 0, total: 0, ms: 0 };
   return nativeModule.hear(seconds);

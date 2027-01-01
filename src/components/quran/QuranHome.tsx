@@ -11,7 +11,6 @@ import { surahForPage } from "../../data/surahPages";
 import { Caption, Card } from "../../design/Card";
 import { EmptyState } from "../../design/EmptyState";
 import { ListGroup, ListRow } from "../../design/List";
-import { IconButton, IconTarget } from "../../design/IconButton";
 import { PressableScale } from "../../design/PressableScale";
 import { ScreenHeader, useHeaderScroll, type HeaderAction } from "../../design/ScreenHeader";
 import { SegmentedControl } from "../../design/SegmentedControl";
@@ -22,7 +21,7 @@ import { glyph } from "../../design/tokens";
 import { type Bookmark } from "../../hooks/useBookmarks";
 import { BookmarkList, bookmarkTitle, NoBookmarks } from "../BookmarkSheet";
 import { useTabBarClearance } from "../../hooks/useTabBarHeight";
-import { LargeTitleScroll, NATIVE_LARGE_TITLES } from "../../navigation/TabStack";
+import { LARGE_TITLE_LIST_END, LargeTitleScroll, NATIVE_LARGE_TITLES } from "../../navigation/TabStack";
 import { firstAyahOnPage, pageForAyah, surahsOnPage } from "../../quran/pageLayout";
 import type { QuranProgress } from "../../quran/useQuranProgress";
 import { useRecitation } from "../../recitation/RecitationProvider";
@@ -108,26 +107,11 @@ function QuranHomeBody({
   const searchAyahsRef = useRef(searchAyahs);
   searchAyahsRef.current = searchAyahs;
 
-  // Under the native large title (NATIVE_LARGE_TITLES): the goal at the bar's trailing end (glass on
-  // iOS 26), and the system's search bar under the title, narrowing the list as it's typed in, or
-  // searching every ayah on Search. With the flag off, ScreenHeader and the in-list search bar below.
-  const goalPages = goal?.pages;
-  const goalHint = goal ? `${progress.done ? "Done today" : `${progress.readToday} of ${goalPages} pages today`}. Opens your goal` : "Sets a reading goal";
-  useLayoutEffect(() => {
-    if (!NATIVE_LARGE_TITLES) return;
-    navigation.setOptions({
-      headerRight: () =>
-        goal ? (
-          <PressableScale onPress={onOpenGoals} accessibilityRole="button" accessibilityLabel="Goal" accessibilityHint={goalHint}>
-            <IconTarget>
-              <GoalRings progress={[progress.fraction]} size={space.xl + space.xxs} stroke={glyph.ringStroke} dark={dark} />
-            </IconTarget>
-          </PressableScale>
-        ) : (
-          <IconButton plain name="target" label="Goal" hint={goalHint} onPress={onOpenGoals} />
-        ),
-    });
-  }, [navigation, goal, goalHint, progress.fraction, dark, onOpenGoals]);
+  // Under the native large title (NATIVE_LARGE_TITLES): the system's search bar under the title,
+  // narrowing the list as it's typed in, or searching every ayah on Search; the goal is a row under
+  // where you left off (GoalRow), not a bar item: a React view in the bar came out as an empty glass
+  // capsule with the ring drawn astray by the status bar. With the flag off, ScreenHeader (the goal
+  // among its actions) and the in-list search bar below.
   const bookmarksTab = tab === "bookmarks";
   useLayoutEffect(() => {
     if (!NATIVE_LARGE_TITLES) return;
@@ -135,9 +119,10 @@ function QuranHomeBody({
       headerSearchBarOptions: {
         ref: searchBar,
         placeholder: bookmarksTab ? "Search bookmarks" : "Search the Quran",
-        // Under the large title and there to stay, as the pinned field was.
+        // Under the large title, as in Settings, Mail and Notes: it scrolls away with the list (so no
+        // row ever shows through it) and comes back when the list is pulled down.
         placement: "stacked",
-        hideWhenScrolling: false,
+        hideWhenScrolling: true,
         obscureBackground: false,
         autoCapitalize: "none",
         tintColor: t.c.accentText,
@@ -181,7 +166,7 @@ function QuranHomeBody({
         onScroll={onScroll}
         scrollEventThrottle={16}
         stickyHeaderIndices={NATIVE_LARGE_TITLES ? undefined : [1]}
-        contentContainerStyle={{ paddingBottom: tabBarClear }}
+        contentContainerStyle={{ paddingBottom: NATIVE_LARGE_TITLES ? LARGE_TITLE_LIST_END : tabBarClear }}
         contentInsetAdjustmentBehavior={NATIVE_LARGE_TITLES ? "automatic" : "never"}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
@@ -189,6 +174,7 @@ function QuranHomeBody({
       >
         <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.sm }}>
           <ContinueRow pageColors={pageColors} lastPage={lastPage} started={started} ready={ready} onContinue={onContinue} onOpenPage={onOpenPage} />
+          {NATIVE_LARGE_TITLES ? <GoalRow progress={progress} dark={dark} onOpenGoals={onOpenGoals} /> : null}
         </View>
 
         {/* Stays at the top as the list scrolls under it: which list (surahs, juz or bookmarks), then the
@@ -267,6 +253,32 @@ function QuranHomeBody({
       </LargeTitleScroll>
       {/* The list fades out under the floating tab bar rather than running behind it. */}
       <ScrollFade over="tabBar" />
+    </View>
+  );
+}
+
+/**
+ * Today's reading goal, in a row under where you left off (with the native large title, where the bar
+ * has no room for it): today's ring, how far along, and a tap to open the goal; or a row to set one.
+ */
+function GoalRow({ progress, dark, onOpenGoals }: { progress: QuranProgress; dark: boolean; onOpenGoals: () => void }) {
+  const t = useTheme();
+  const goal = progress.goal;
+  return (
+    <View style={{ marginTop: t.spacing.sm }}>
+    <ListGroup>
+      {goal ? (
+        <ListRow
+          leading={<GoalRings progress={[progress.fraction]} size={space.xxl} stroke={glyph.ringStroke} dark={dark} />}
+          title="Today's goal"
+          value={progress.done ? "Done" : `${progress.readToday} of ${goal.pages} ${goal.pages === 1 ? "page" : "pages"}`}
+          accessibilityHint="Opens your goal"
+          onPress={onOpenGoals}
+        />
+      ) : (
+        <ListRow icon="target" title="Set a reading goal" onPress={onOpenGoals} />
+      )}
+    </ListGroup>
     </View>
   );
 }

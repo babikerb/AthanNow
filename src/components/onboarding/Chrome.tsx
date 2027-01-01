@@ -15,13 +15,11 @@ const NB_HYPHEN = '\u2011';
 // The playing face's ring breathing: down to this, and back, over this long each way.
 const PULSE_LOW = 0.35;
 const PULSE_MS = 900;
-/** How far a reciter's name grows with Dynamic Type: not at all, so every name's longest word fits
- *  its column whole on the narrowest phone (VoiceOver reads the full name). */
+/** How far a reciter's name grows with Dynamic Type: not at all, so every name's lines fit its column
+ *  whole on the narrowest phone (VoiceOver reads it at the reader's own size). */
 export const NAME_SCALE = 1;
-/** Every name is one line under its face, never broken inside a word (shrinking a little only as a last resort). */
-export const NAME_LINES = 1;
-// How far a name may shrink to stay on its line.
-const NAME_MIN_SCALE = 0.8;
+/** Every name in full on two lines under its face, centred, each the same size (see nameLines). */
+export const NAME_LINES = 2;
 
 /** The sky's tone, as the choices on it use it. */
 type Tone = { text: string; secondary: string; tertiary: string; track: string };
@@ -216,8 +214,6 @@ export function ReciterTile({
         <Text
           variant="footnote"
           numberOfLines={NAME_LINES}
-          adjustsFontSizeToFit
-          minimumFontScale={NAME_MIN_SCALE}
           accessible={false}
           maxFontSizeMultiplier={NAME_SCALE}
           style={[styles.reciterName, picture ? { minHeight: NAME_LINES * typeScale.scale.footnote.line * Math.min(fontScale, NAME_SCALE) } : null, { color: tone.text }]}
@@ -260,7 +256,7 @@ const styles = StyleSheet.create({
   choice: { minHeight: TOUCH_TARGET, flexDirection: 'row', alignItems: 'center', gap: space.md, borderRadius: radius.lg, borderCurve: 'continuous', paddingHorizontal: space.md, paddingVertical: space.xs },
   choiceCompact: { paddingVertical: space.xxs },
   choiceText: { flex: 1, gap: space.xxs },
-  reciter: { minHeight: TOUCH_TARGET, alignItems: 'center', gap: space.xs, borderRadius: radius.lg, borderCurve: 'continuous', paddingVertical: space.xs, paddingHorizontal: space.xxs },
+  reciter: { minHeight: TOUCH_TARGET, alignItems: 'center', gap: space.xs, borderRadius: radius.lg, borderCurve: 'continuous', paddingVertical: space.xxs, paddingHorizontal: space.xxs },
   reciterName: { textAlign: 'center', alignSelf: 'stretch' },
   // The chosen face: a ring just outside it, in the step's accent.
   ring: { position: 'absolute', top: -space.xs, left: -space.xs, right: -space.xs, bottom: -space.xs, borderRadius: radius.pill, borderWidth: space.xxs },
