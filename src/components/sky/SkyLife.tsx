@@ -21,6 +21,8 @@ interface Props {
   groundLift: number;
   /** The open sky (pt) kept free of text. */
   zone?: { top: number; bottom: number };
+  /** Where text sits over the sky (pt): no star shows there. */
+  keepClear?: { top: number; bottom: number }[];
   /** Windows come lit with the buildings (no Maghrib fade-in). */
   windowsLit?: boolean;
   /** Part-way to the next prayer's sky: what leaves fades out, what arrives fades in. */
@@ -51,7 +53,7 @@ interface Props {
  * on (and go off) one by one. Every animation runs on the native driver. With Reduce Motion they hold still (lights and mist
  * still show), and nothing moves while Home is off screen.
  */
-function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, windowsLit, blend, weather, layer = 'all', arrival = 0, still: hold = false, arc, lights }: Props) {
+function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepClear, windowsLit, blend, weather, layer = 'all', arrival = 0, still: hold = false, arc, lights }: Props) {
   const scene = SCENES[period];
   const next = blend ? SCENES[blend.to] : scene;
   const k = blend ? blend.k : 0;
@@ -66,7 +68,8 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, window
   // Cloud and fog hide the stars as they would.
   const clearSky = skyGaps(weather);
   const openSky = weather ? Math.max(0, 1 - weather.cloud * 1.1 - weather.fog) : 1;
-  const starLevel = (i: number) => lerp(i < scene.stars ? scene.starOpacity : 0, i < next.stars ? next.starOpacity : 0, k) * clearSky;
+  const starLevel = (i: number) => lerp(i < scene.stars ? scene.starOpacity : 0, i < next.stars ? next.starOpacity : 0, k) * clearSky * (underText(stars[i].y) ? 0 : 1);
+  const underText = (y: number) => !!keepClear?.some((b) => y > b.top - STAR_CLEAR && y < b.bottom + STAR_CLEAR);
   // The half of the fade that owns the things that can't be part-present.
   const lead = k < 0.5 ? period : blend!.to;
   // With the weather known, the clouds are the real ones, by day or night; without it, the scenes' own.
@@ -153,6 +156,9 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, window
     </View>
   );
 }
+
+// How far (pt) a star keeps from text over the sky.
+const STAR_CLEAR = 8;
 
 export const SkyLife = memo(SkyLifeImpl);
 

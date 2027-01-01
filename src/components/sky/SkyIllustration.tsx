@@ -1,5 +1,5 @@
 import React, { memo, useId } from 'react';
-import Svg, { Circle, ClipPath, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, ClipPath, Defs, G, LinearGradient, Mask, Path, Rect, Stop } from 'react-native-svg';
 
 import { lerp, mix, mixStops, smooth, type SkyBlend } from './blend';
 import { CLOUD_SHAPES } from './cloudShapes';
@@ -61,6 +61,8 @@ interface Props {
   blend?: SkyBlend | null;
   /** The moon's real phase; a thin crescent without it. */
   moon?: MoonPhase;
+  /** Full layout: where text sits over the sky (pt); the milky way fades out behind it. */
+  keepClear?: { top: number; bottom: number }[];
 }
 
 /** A grey as light as `hex` is (by its luminance), for draining colour from the sky. */
@@ -386,6 +388,12 @@ export function starLook(i: number) {
 }
 
 const MILKY_PATHS = MILKY_WAY.map((l) => milkyPath(l.edge));
+// The milky way's fade at the edge of text (scene units past it, and how much each step hides).
+const MILKY_FEATHER: [number, number][] = [
+  [14, 0.35],
+  [7, 0.5],
+  [0, 1],
+];
 
 /**
  * The milky way at night: a faint river of stars rising gently to the right along the upper sky,
@@ -430,7 +438,7 @@ export const skyGaps = (weather: SkyWeather | null | undefined) =>
 /** How many of the stars show through the weather (a share): fewer as the sky fills, none only under total cover. */
 export const starShare = (weather: SkyWeather | null | undefined) => (weather ? 1 - 0.6 * smooth(0.35, 0.95, weather.cloud) : 1);
 
-function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'band', zone, arc, groundLift = 0, blend, moon, lights, weather, part = 'all', bodies: withBodies = true, bleed = 0 }: Props) {
+function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'band', zone, arc, groundLift = 0, blend, moon, lights, weather, part = 'all', bodies: withBodies = true, bleed = 0, keepClear }: Props) {
   const scene = SCENES[period];
   const next = layout === 'full' && blend ? SCENES[blend.to] : null;
   const k = next ? blend!.k : 0;
@@ -493,7 +501,24 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
         </>
       )}
 
-      {drawSky && milky > 0 && zone && <MilkyWay top={milkyTop} bottom={milkyBottom} opacity={milky} />}
+      {drawSky && milky > 0 && zone && keepClear?.length ? (
+        <>
+          {/* Faded out behind the text, softly at the edges. */}
+          <Defs>
+            <Mask id={`clear${id}`} maskUnits="userSpaceOnUse" x={-b} y={-400} width={390 + 2 * b} height={vbH + 400 + b}>
+              <Rect x={-b} y={-400} width={390 + 2 * b} height={vbH + 400 + b} fill="#FFFFFF" />
+              {keepClear.map((c, i) =>
+                MILKY_FEATHER.map(([f, o], j) => <Rect key={`${i}-${j}`} x={-b} y={c.top / s - f} width={390 + 2 * b} height={(c.bottom - c.top) / s + 2 * f} fill="#000000" opacity={o} />),
+              )}
+            </Mask>
+          </Defs>
+          <G mask={`url(#clear${id})`}>
+            <MilkyWay top={milkyTop} bottom={milkyBottom} opacity={milky} />
+          </G>
+        </>
+      ) : (
+        drawSky && milky > 0 && zone && <MilkyWay top={milkyTop} bottom={milkyBottom} opacity={milky} />
+      )}
 
       {drawSky && !full && scene.stars > 0 && (
         <G opacity={scene.starOpacity}>

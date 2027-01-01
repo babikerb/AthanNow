@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { cardinalWord, compassSide, compassUnder, composeGroup, countdown, faceSide, facingQibla, homeArc, isCompact, layoutOf, nextIndex, periodNow, prevIndex, rowsOf, rowSizes, shortName, STEPS, sunArc, wrap180, type Flow } from '../src/components/onboarding/logic.ts';
+import { cardinalWord, compassSide, compassUnder, composeGroup, countdown, faceSide, facingQibla, galleryShape, homeArc, isCompact, layoutOf, nextIndex, onboardingGrid, periodNow, prevIndex, rowsOf, rowSizes, shortName, STEPS, stepGrid, sunArc, wordsClearOf, wrap180, type Flow } from '../src/components/onboarding/logic.ts';
 
 const at = (i: number) => STEPS[i];
 
@@ -187,87 +187,63 @@ test('the faces fill their room, within their column and the bounds', () => {
   assert.equal(face(500, 80), 72);
 });
 
-// Every step but the Qibla on each phone, worked out as Onboarding does at the default text size.
+// Three phones: an SE, a 15 and a Pro Max (points, with their safe areas).
 const PHONES = [
-  { name: 'SE', w: 375, h: 667, top: 20, bottom: 0, compact: true },
-  { name: '6.1', w: 390, h: 844, top: 47, bottom: 34, compact: false },
-  { name: 'Pro Max', w: 430, h: 932, top: 59, bottom: 34, compact: false },
+  { name: 'SE', w: 375, h: 667, top: 20, bottom: 0 },
+  { name: '15', w: 393, h: 852, top: 59, bottom: 34 },
+  { name: 'Pro Max', w: 440, h: 956, top: 62, bottom: 34 },
 ];
-const RADII = { welcome: 11, asr: 20, athan: 0, sound: 18, reciter: 15, ready: 18 } as const;
+// Words as a 15 lays them out: two lines of headline and two of the line under it.
+const WORDS = { welcome: 150, qibla: 152, asr: 88, athan: 152, sound: 128, reciter: 128, ready: 84 };
 
-function layout(p: (typeof PHONES)[number]) {
-  const s = p.w / 390;
-  const head = p.compact ? 41 : 44;
-  const line = p.compact ? 20 : 24;
-  const headGap = p.compact ? 12 : 16;
-  const words = 2 * head + headGap + 2 * line;
-  const reciterWords = words - line;
-  const statement = head + headGap + line;
-  const footer = p.bottom + 16 + 48 + 2 + 44;
-  const chrome = p.top + 44;
-  const top = chrome + 8;
-  const buttonTop = p.h - footer;
-  const hillsTop = p.h - footer - Math.round(88 * s);
-  const ground = p.h - footer - 8;
-  const groupGap = p.compact ? 16 : 24;
-  const body = (r: number) => (r ? 2 * (r * s + 8) + 16 : 0);
-  const clear = 60 * s;
-  const colW = Math.floor((p.w - 32) / 4);
-  const face = faceSide({ room: ground - top - body(15) - 16 - reciterWords - groupGap, rows: 3, rowGap: 8, extra: 30, colW, inset: 8, min: 56, max: 88 });
-  const gallery = 3 * (face + 30) + 2 * 8;
-  const heights = {
-    welcome: statement + 50,
-    ready: statement,
-    asr: words + groupGap + 2 * 50 + 18 + 4,
-    athan: words + groupGap + 18 + 2 + 26,
-    sound: words + groupGap + 3 * 50 + 8,
-    reciter: reciterWords + groupGap + gallery,
-  };
-  const steps = Object.fromEntries(
-    (Object.keys(heights) as (keyof typeof heights)[]).map((k) => {
-      const statementStep = k === 'welcome' || k === 'ready';
-      const athan = k === 'athan';
-      const g = composeGroup({
-        top,
-        bottom: buttonTop,
-        floor: statementStep ? hillsTop - 24 : athan ? hillsTop - clear - 12 : ground,
-        height: heights[k],
-        ...(statementStep ? { centre: 0.4 } : { split: 0.45 }),
-        body: body(RADII[k]),
-        gap: 16,
-        skyFloor: athan ? hillsTop - clear : hillsTop,
-        skyTop: statementStep ? undefined : p.top,
-      });
-      return [k, { ...g, above: g.top - chrome, below: buttonTop - g.bottom, centre: (g.top + g.bottom) / 2 - chrome, span: buttonTop - chrome }];
-    }),
-  );
-  return { s, face, colW, ground, hillsTop, clear, chrome, steps, body };
-}
-
-test('every step is balanced on an SE, a 6.1 inch phone and a Pro Max', () => {
+test('one grid: the headline and the band start at the same place on every step', () => {
   for (const p of PHONES) {
-    const l = layout(p);
-    for (const [k, g] of Object.entries(l.steps)) {
-      const at = `${p.name} ${k}`;
-      // The group never runs past the button's ground, and the sun or moon has its slot, clear of it.
-      assert.ok(g.bottom <= l.ground + 1e-9, `${at}: ends above the ground`);
-      if (RADII[k as keyof typeof RADII]) {
-        assert.ok(g.zone.bottom - g.zone.top >= l.body(RADII[k as keyof typeof RADII]) - 1e-9, `${at}: the sky body has its room`);
-        assert.ok(g.zone.bottom <= g.top - 16 + 1e-9 || g.zone.top >= g.bottom + 16 - 1e-9, `${at}: the sky body is clear of the words`);
-      }
-      if (k === 'welcome' || k === 'ready') {
-        // The words' middle about 40% of the way down.
-        assert.ok(Math.abs(g.centre / g.span - 0.4) < 0.02, `${at}: centred at ${(g.centre / g.span).toFixed(2)}`);
-      } else {
-        // Never more room above than below: a little above the middle, never top heavy nor low.
-        assert.ok(g.above <= g.below + 1e-9, `${at}: ${g.above} above, ${g.below} below`);
-        assert.ok(g.above >= 0.5 * g.below, `${at}: not crammed at the top (${g.above} above, ${g.below} below)`);
-      }
-    }
-    // The times stand clear above the setting sun.
-    assert.ok(l.steps.athan.bottom <= l.hillsTop - l.clear - 12 + 1e-9, `${p.name}: the times above the sun`);
-    assert.ok(l.face >= 56 && l.face <= l.colW - 8, `${p.name}: faces sized ${l.face}`);
+    const g = onboardingGrid({ width: p.w, height: p.h, insetTop: p.top, insetBottom: p.bottom, compact: p.h < 700, hillsH: Math.round(88 * (p.w / 390)), maghribClear: 100, words: WORDS });
+    assert.equal(g.chromeH, p.top + 44, `${p.name}: the top bar`);
+    assert.equal(g.bandTop, g.headTop + 152 + g.gap, `${p.name}: the band starts under the tallest words`);
+    assert.ok(g.gap >= 20, `${p.name}: at least xl between the words and the content`);
+    assert.ok(g.floor === g.hillsTop - g.gap && g.hillsTop < g.buttonTop, `${p.name}: the band stops above the hills`);
+    assert.equal(g.buttonTop, p.h - g.footerH);
   }
+});
+
+test('content sits in the middle of the band, with the sun or moon over it', () => {
+  const o = { bandTop: 300, floor: 600, hardFloor: 700, bodyGap: 12, setAt: 760 };
+  // Room for both: the pair centred, the body's slot clear of the content.
+  const both = stepGrid({ ...o, content: 160, body: 68 });
+  assert.equal(both.zone.top - 300, 600 - (both.contentTop + 160));
+  assert.equal(both.contentTop - both.zone.bottom, 12);
+  // No room for the body: the content centred, the body set behind the hills.
+  const full = stepGrid({ ...o, content: 260, body: 68 });
+  assert.equal(full.contentTop, 320);
+  assert.deepEqual(full.zone, { top: 760, bottom: 828 });
+  // Taller than the band: from its top.
+  assert.equal(stepGrid({ ...o, content: 340, body: 68 }).contentTop, 300);
+  // No content: the whole band is open sky.
+  assert.deepEqual(stepGrid({ ...o, content: 0, body: 68 }).zone, { top: 300, bottom: 600 });
+  // No body of its own (the setting sun): the sky under the content.
+  const dusk = stepGrid({ ...o, content: 160, body: 0 });
+  assert.equal(dusk.contentTop, 370);
+  assert.equal(dusk.zone.top, 542);
+});
+
+test('the reciters take four or five to a row, whichever gives bigger faces that fit', () => {
+  const at = (room: number) => galleryShape({ count: 10, width: 361, room, rowGap: 8, extra: 30, inset: 8, min: 56, max: 88 });
+  const roomy = at(400);
+  assert.equal(roomy.cols, 4);
+  assert.deepEqual(roomy.rows, [3, 4, 3]);
+  assert.ok(roomy.height <= 400);
+  const short = at(230);
+  assert.equal(short.cols, 5);
+  assert.deepEqual(short.rows, [5, 5]);
+  assert.ok(short.height <= 230);
+});
+
+test("the last words keep clear of Home's sun or moon", () => {
+  assert.equal(wordsClearOf({ top: 120, height: 80, body: null, gap: 20, limit: 600 }), 120);
+  assert.equal(wordsClearOf({ top: 120, height: 80, body: { top: 240, bottom: 280 }, gap: 20, limit: 600 }), 120);
+  assert.equal(wordsClearOf({ top: 120, height: 80, body: { top: 150, bottom: 190 }, gap: 20, limit: 600 }), 210);
+  assert.equal(wordsClearOf({ top: 120, height: 80, body: { top: 150, bottom: 190 }, gap: 20, limit: 250 }), 170);
 });
 
 test('reciters go by short names that fit a face\'s column', () => {

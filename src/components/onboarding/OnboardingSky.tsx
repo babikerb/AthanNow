@@ -16,6 +16,8 @@ interface Props {
   arc: number;
   /** The open sky the sun, moon and clouds keep to: the step's own, never under its words. */
   zone: { top: number; bottom: number };
+  /** Where the words and content are (pt): the stars and the milky way keep clear of them. */
+  keepClear?: { top: number; bottom: number }[];
   /**
    * Glide the sun to a new arc under the same sky (the Asr choice) over this long, rather than
    * putting it straight there. 0 puts it straight there.
@@ -53,6 +55,7 @@ interface Drawn {
   period: ScenePeriod;
   arc: number;
   zone: { top: number; bottom: number };
+  keepClear?: { top: number; bottom: number }[];
   blend?: SkyBlend | null;
   lights?: SkyLights;
   weather?: SkyWeather | null;
@@ -73,11 +76,11 @@ interface Layer {
  * where it ends, and the sun's own layer runs back along the arc to where it was and then home, all
  * on the native side.
  */
-function OnboardingSkyImpl({ stage, period, arc, zone, glideMs, width, height, clearTop, groundLift, blend, lights, weather, moon, fadeMs, reducedFadeMs, reduceMotion }: Props) {
+function OnboardingSkyImpl({ stage, period, arc, zone, keepClear, glideMs, width, height, clearTop, groundLift, blend, lights, weather, moon, fadeMs, reducedFadeMs, reduceMotion }: Props) {
   const [layers, setLayers] = useState<Layer[]>(() => [{ stage, v: new Animated.Value(1), drawn: null }]);
   const [seen, setSeen] = useState({ arc, period, stage });
   const [glide, setGlide] = useState<Glide | null>(null);
-  const live: Drawn = { period, arc, zone, blend, lights, weather };
+  const live: Drawn = { period, arc, zone, keepClear, blend, lights, weather };
   // What the sky on show was last drawn with: frozen into it as a new step's sky comes in.
   const liveRef = useRef(live);
 
@@ -156,6 +159,7 @@ function OnboardingSkyImpl({ stage, period, arc, zone, glideMs, width, height, c
               layout="full"
               clearTop={clearTop}
               zone={d.zone}
+              keepClear={d.keepClear}
               arc={d.arc}
               lights={onTop && glide ? undefined : d.lights}
               weather={d.weather}

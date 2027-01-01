@@ -18,7 +18,7 @@ import { useQibla } from '../hooks/useQibla';
 import { useStatusBarOverride } from '../hooks/useStatusBar';
 import { loadReciterPictures, useReciterPictures } from '../recitation/reciterPictures';
 import { DEFAULT_RECITER, getReciter, RECITERS } from '../recitation/reciters';
-import { arabicStyle, control, palette, space, TOUCH_TARGET, type as typeScale, type TypeVariant } from '../theme/theme';
+import { arabicStyle, palette, space, TOUCH_TARGET, type as typeScale, type TypeVariant } from '../theme/theme';
 import { playAthanPreview, stopAthanPreview } from '../utils/athanPreview';
 import { calcMethodForCountry } from '../utils/calcMethodDefaults';
 import { getNotificationPermissionState, requestNotificationPermissionState } from '../utils/notifications';
@@ -30,36 +30,36 @@ import { BackButton, ChoiceRow, EdgeSwipe, NAME_SCALE, ReciterTile, TextAction }
 import { playFatihah, preloadFatihahs, stopFatihah, type FatihahEvent } from './onboarding/fatihahPreview';
 import {
   compassUnder,
-  composeGroup,
-  faceSide,
   facingQibla,
+  galleryShape,
   homeArc,
   isCompact,
   KAABA,
   layoutOf,
   nextIndex,
+  onboardingGrid,
   periodNow,
   prevIndex,
-  rowsOf,
-  rowSizes,
   shortName,
   STEP_ARC,
   STEP_SKY,
   STEPS,
+  stepGrid,
   sunArc,
+  wordsClearOf,
   type Flow,
   type Step,
 } from './onboarding/logic';
 import { OnboardingSky } from './onboarding/OnboardingSky';
 import { SwapLine } from './onboarding/SwapLine';
-import { NotificationPreview, notificationPreviewHeight } from './onboarding/NotificationPreview';
+import { NotificationPreview } from './onboarding/NotificationPreview';
 import { useReciterChoice } from './onboarding/useReciterChoice';
 import { ReciterPicture } from './quran/ReciterPicture';
 import { hasNativeCompass, QiblaCompass, qiblaInk, skyFace, type CompassStatus } from './qibla/QiblaCompass';
 import type { ScenePeriod } from './SkyScene';
 import { useHomeSky } from './sky/homeSky';
 import { moonPhase } from './sky/moon';
-import { SCENES, SKY_TONES, SKY_TONES_STRONG } from './sky/palettes';
+import { HALO, SCENES, SKY_TONES, SKY_TONES_STRONG } from './sky/palettes';
 import { arcPoint, HILLS_UNITS } from './sky/SkyIllustration';
 
 /**
@@ -73,13 +73,14 @@ import { arcPoint, HILLS_UNITS } from './sky/SkyIllustration';
  *  prompt, on tap; hearing the athan)  6 Sound (with notifications on)  7 Reciter (reading the Quran;
  *  a tap plays them reciting Al-Fatihah)  8 Bismillah, on Home's own sky, and into the app.
  *
- * Three layouts. Statement (the welcome and the last word): the words alone, a little above the
- * middle, the sky over them as the stage. Instrument: the title at the top, the compass in the open
- * sky. Choice: the title and its rows, tiles or faces as one group, centred a little high between the
- * top bar and the button. The sun or moon takes the open sky the group leaves (composeGroup), so no
- * step is crammed at the top or heavy on the hills. The optional steps have a Skip that keeps
- * the usual choice. The whole flow is one fixed screen: nothing scrolls, and every block's room is
- * worked out from the type sizes before a step mounts.
+ * One grid for every step (onboardingGrid): Back and Skip in the top bar, the headline at the same
+ * place on every step, then a fixed band for the content down to the skyline, and the button pinned
+ * on the ground under it. Only the content changes between steps. A statement (the welcome and the
+ * last word) leaves the band to the sun or moon; the Qibla puts the sun at its top and the compass
+ * under it; a choice sits its rows, banners or faces in the middle of the band with the sun or moon's
+ * slot over them (stepGrid). Every step's words and content are laid out out of sight first, and the
+ * grid is placed from those, so nothing is estimated and nothing moves once it shows. The optional
+ * steps have a Skip that keeps the usual choice. The whole flow is one fixed screen: nothing scrolls.
  */
 
 // How far each kind of text grows with Dynamic Type.
@@ -91,18 +92,17 @@ const ASR_GLIDE_MS = 520;
 // The welcome's moon drifting up once (about 6 points: a hundredth of its arc near the horizon).
 const WELCOME_DRIFT_MS = 1200;
 const WELCOME_DRIFT_ARC = 0.01;
-// The words leaving: together, quickly, a little up (down going back).
-const LEAVE_MS = 140;
+// Steps cross-fade: the one leaving fades over this long as it settles a little up (down going back),
+// while the next fades in over XFADE_MS rising the same way, on the same spring.
+const LEAVE_MS = 280;
 const LEAVE_BY = space.sm;
-// The words arriving: from a little below (above going back), one after another.
-const ARRIVE_FROM = space.md;
+const XFADE_MS = 300;
+// The words arriving: from a little below (above going back), one after another, on one spring.
+const ARRIVE_FROM = space.sm;
 const ARRIVE_STAGGER = 60;
-// The tiles and faces after them, one after another.
-const ITEM_STAGGER = 45;
-const ITEM_FROM = space.lg;
-// Under Reduce Motion the words only crossfade.
-const REDUCED_OUT_MS = 100;
-const REDUCED_IN_MS = 200;
+// The tiles and faces after them, the same way.
+const ITEM_STAGGER = ARRIVE_STAGGER;
+const ITEM_FROM = space.sm;
 // Bismillah: the words go, then the whole layer fades away over Home's own sky.
 const BISMILLAH_FADE_MS = 600;
 // Before there's a place, the compass waits dimmed.
@@ -114,9 +114,8 @@ const NOTCH_AT = 0.05;
 const DIAL_BOTTOM = 0.92;
 // Never two haptics closer than this.
 const HAPTIC_GAP_MS = 300;
-// The reciters' faces: four to a row at most, in rows of three, four and three, never smaller than
-// they were at five to a row, nor bigger than this.
-const RECITER_COLS = 4;
+// The reciters' faces: four to a row (3, 4, 3) or five (5, 5), whichever gives the bigger faces in the
+// band (see galleryShape), never smaller or bigger than these.
 const FACE_MIN = space.huge + space.sm;
 const FACE_MAX = space.giant + space.xxl;
 // The welcome's greeting under its headline, in the mushaf's face.
@@ -124,15 +123,30 @@ const GREETING = 'السلام عليكم';
 // The reciter whose Al-Fatihah is on its way or being heard.
 type Preview = { id: string; state: 'loading' | 'playing' } | null;
 
+// The notification preview's two banners: as they are, a little tighter, tighter with the shorter ayah.
+type PreviewFit = 'full' | 'tight' | 'short';
+const PREVIEW_FITS: PreviewFit[] = ['full', 'tight', 'short'];
+
 type Notif = 'unknown' | 'undetermined' | 'asking' | 'granted' | 'denied';
+
+// One step, built: its words, its content, and its buttons.
+type Built = {
+  heads: Record<string, string>;
+  head: string;
+  lines: Record<string, string> | null;
+  line: string;
+  tabular: boolean;
+  headlineLabel: string;
+  object: React.ReactNode;
+  primary: { label: string; onPress: () => void; loading?: boolean };
+  secondary: { label: string; onPress: () => void } | null;
+};
 
 const SECOND_VOICE = 'qassas';
 // The schools under each Asr choice wrap rather than cut off.
 const ASR_DETAIL_LINES = 2;
-// Where a step's group sits between the top bar and the button: a choice with this share of the spare
-// room above it (a little above true centre), a statement's words with their middle this far down.
-const CHOICE_SPLIT = 0.45;
-const STATEMENT_AT = 0.4;
+// The words' measure: about thirty characters of the line under the headline, on every phone.
+const MEASURE = typeScale.scale.body.size * 16;
 
 // By the Kaaba every way faces it: no compass, no turning.
 const nearKaaba = (km: number) => km < 5;
@@ -177,14 +191,29 @@ export function Onboarding() {
   // Each step's words as they really laid out (the copy can wrap to a line more than the type sizes
   // promise): the layout makes room for the taller of the two, so nothing sits on the words.
   const [wordsSeen, setWordsSeen] = useState<Partial<Record<Step, number>>>({});
-  const noteWords = (s: Step, h: number) => setWordsSeen((m) => (Math.abs((m[s] ?? 0) - h) < 1 ? m : { ...m, [s]: Math.ceil(h) }));
+  const noteWords = (s: Step, h: number) => setWordsSeen((m) => (m[s] != null && Math.abs(m[s]! - h) < 1 ? m : { ...m, [s]: Math.ceil(h) }));
+  // And each step's rows, banners or faces, laid out ahead of time out of sight, so every step is
+  // placed from what's really there before it comes in (no estimates, nothing moving once it shows).
+  const [contentSeen, setContentSeen] = useState<Partial<Record<Step, number>>>({});
+  const noteContent = (s: Step, h: number) => setContentSeen((m) => (m[s] != null && Math.abs(m[s]! - h) < 1 ? m : { ...m, [s]: Math.ceil(h) }));
+  // The notification preview's two banners as they lay out: as they are, tighter, and tighter with the
+  // ayah's shorter line, to choose the first that fits above the setting sun.
+  const [previewSeen, setPreviewSeen] = useState<Partial<Record<PreviewFit, number>>>({});
+  const notePreview = (k: PreviewFit, h: number) => setPreviewSeen((m) => (m[k] != null && Math.abs(m[k]! - h) < 1 ? m : { ...m, [k]: Math.ceil(h) }));
+  // The screen has laid out: the first words come in once everything has been measured too.
+  const [laidOut, setLaidOut] = useState(false);
+  const started = useRef(false);
+  const startRef = useRef<() => void>(() => {});
   const [facing, setFacing] = useState(false);
   // Bismillah or Close pressed: the button's glass dissolves as the layer fades.
   const [ending, setEnding] = useState(false);
 
   // Three groups of words and controls: the headline, the line under it, the controls.
-  const op = useRef([0, 1, 2].map(() => new Animated.Value(0))).current;
-  const ty = useRef([0, 1, 2].map(() => new Animated.Value(0))).current;
+  // Two sets of them: the step coming in and the one going out cross-fade on screen together, each on
+  // its own set, in the same place on the grid. `cur` is the set on screen; `out` the step leaving.
+  const sets = useRef([0, 1].map(() => ({ op: [0, 1, 2].map(() => new Animated.Value(0)), ty: [0, 1, 2].map(() => new Animated.Value(0)) }))).current;
+  const [slots, setSlots] = useState<{ cur: number; out: { index: number; slot: number } | null }>({ cur: 0, out: null });
+  const { op } = sets[slots.cur];
   // The tiles and faces, each coming in after the one before.
   const itemOp = useRef(RECITERS.map(() => new Animated.Value(1))).current;
   const itemTy = useRef(RECITERS.map(() => new Animated.Value(0))).current;
@@ -205,7 +234,7 @@ export function Onboarding() {
 
   // The styles, made once: the same animated nodes for the whole flow, so a re-render never swaps
   // one mid-entrance.
-  const group = useMemo(() => [0, 1, 2].map((i) => (reduce ? { opacity: op[i] } : { opacity: op[i], transform: [{ translateY: ty[i] }] })), [reduce, op, ty]);
+  const groupSets = useMemo(() => sets.map((st) => [0, 1, 2].map((i) => (reduce ? { opacity: st.op[i] } : { opacity: st.op[i], transform: [{ translateY: st.ty[i] }] }))), [reduce, sets]);
   const itemStyle = useMemo(() => itemOp.map((v, i) => (reduce ? { opacity: v } : { opacity: v, transform: [{ translateY: itemTy[i] }] })), [reduce, itemOp, itemTy]);
   const skyScale = useMemo(() => leave.interpolate({ inputRange: [0, 1], outputRange: [1.03, 1] }), [leave]);
 
@@ -237,7 +266,10 @@ export function Onboarding() {
     if (!active) {
       // Ready for a replay: the words wait for the next first layout.
       entered.current = false;
-      op.forEach((v) => v.setValue(0));
+      started.current = false;
+      setLaidOut(false);
+      sets.forEach((st) => st.op.forEach((v) => v.setValue(0)));
+      setSlots({ cur: 0, out: null });
       return;
     }
     setIndex(0);
@@ -331,6 +363,8 @@ export function Onboarding() {
   // JavaScript; the sensor runs only on its step, once there's a place.
   const compassShown = active && step === 'qibla' && layout === 'instrument' && !byKaaba;
   const compassLive = compassShown && located;
+  // Drawn while the Qibla cross-fades out too; its sensor runs only while it's the step on screen.
+  const compassDrawn = compassShown || (active && !byKaaba && slots.out != null && STEPS[slots.out.index] === 'qibla');
   const qibla = useQibla(location.latitude, location.longitude, compassLive, !location.isManual, hasNativeCompass);
   const qiblaForDial = useMemo(() => ({ ...qibla, hasLocation: qibla.hasLocation && located }), [qibla, located]);
 
@@ -386,134 +420,100 @@ export function Onboarding() {
   };
   const toneOf = (i: number) => SCENES[periodOf(i)].full.tone;
 
-  // ---- Layout, worked out from the type sizes once for the flow (never measured mid-entrance) ----
+  // ---- Layout: one grid for every step, placed from the words and content as they laid out ----
   const compact = isCompact(height, fontScale);
   const headVariant: TypeVariant = compact ? 'title1' : 'display';
   const lineVariant: TypeVariant = compact ? 'subhead' : 'body';
-  const big = fontScale > SCALE.body;
-  const headLines = big ? 3 : 2;
-  const lineLines = big ? 3 : 2;
   const headGap = compact ? space.md : space.lg;
-  const wordsH = headLines * lineOf(headVariant) * Math.min(fontScale, SCALE.headline) + headGap + lineLines * lineOf(lineVariant) * Math.min(fontScale, SCALE.body);
   const gutter = t.spacing.xxl;
-  // The primary button, then the secondary's slot, kept even when empty so the button never moves.
-  const footerH = insets.bottom + t.spacing.lg + control.round + space.xxs + TOUCH_TARGET;
+  // The words' measure, the same on every step: about thirty characters of the line under the headline.
+  const measure = Math.min(width - 2 * gutter, MEASURE);
   const sceneScale = width / 390;
   const hillsH = Math.round(HILLS_UNITS * sceneScale);
-  const chromeH = insets.top + TOUCH_TARGET;
-  const contentTop = chromeH + (compact ? t.spacing.sm : t.spacing.xl);
-  const hillsTop = height - footerH - hillsH;
-  const wordsBottom = contentTop + Math.max(wordsH, wordsSeen.qibla ?? 0);
-  // The sun's band under the Qibla's words starts a clear gap below them.
-  const openTop = wordsBottom + t.spacing.xl;
-  const groundTop = height - footerH - space.sm;
+  // The setting sun stands on the skyline: this far above it is the top of its halo.
+  const maghribBody = SCENES.maghrib.body;
+  const maghribClear = (340 - HILLS_UNITS - (maghribBody.y - maghribBody.r * HALO.outer)) * sceneScale;
+  const grid = onboardingGrid({ width, height, insetTop: insets.top, insetBottom: insets.bottom, compact, hillsH, maghribClear, words: wordsSeen });
+  const { chromeH, footerH, buttonTop, headTop, bandTop } = grid;
   // The open sky a step's sun or moon needs, with a little room for the clouds around it.
   const bodyRoom = (p: ScenePeriod) => 2 * (SCENES[p].body.r * sceneScale + space.sm) + space.lg;
-  // The welcome's greeting under its headline.
-  const greetH = typeScale.arabic.ayah.line * Math.min(fontScale, SCALE.body) + space.xs;
-  // A statement's words as they read: one line of headline and one under it (two each with large text).
-  const statementLines = big ? 2 : 1;
-  const statementWordsH = statementLines * (lineOf(headVariant) * Math.min(fontScale, SCALE.headline) + lineOf(lineVariant) * Math.min(fontScale, SCALE.body)) + headGap;
-  const statementH = (s: Step) => Math.max(statementWordsH + (s === 'welcome' ? greetH : 0), wordsSeen[s] ?? 0);
-  // The group between the top bar and the button: the words, then (`groupGap` under them) the rows,
-  // tiles or faces; the sun or moon's slot is kept `skyGap` clear of it.
-  const groupTop = chromeH + t.spacing.sm;
-  const buttonTop = height - footerH;
-  // Never less than xl between the words and what's under them, on any size.
-  const groupGap = compact ? t.spacing.xl : t.spacing.xxl;
-  const skyGap = t.spacing.lg;
-
   const rowFs = Math.min(fontScale, SCALE.body);
-  const rowH = Math.max(TOUCH_TARGET, (lineOf('headline') + space.xxs + lineOf('footnote')) * rowFs + 2 * space.xs);
-  // The Asr rows: the first one's schools may wrap to a second line.
-  const asrH = 2 * rowH + (ASR_DETAIL_LINES - 1) * lineOf('footnote') * rowFs + space.xs;
-  // The reciters: faces four to a row at most, in rows of 3, 4, 3, as big as the room under the moon's
-  // slot and the words allows (down to the button's ground); names alone in two columns without the
-  // pictures. The faces' grid runs a little wider than the words, and the names are short ("Shuraim"),
-  // so each fits its column on one line.
-  const gridW = width - 2 * space.lg;
-  const colW = Math.floor(gridW / RECITER_COLS);
+  // The reciters' faces: as big as the band allows under the moon's slot, four or five to a row. The
+  // grid runs a little wider than the words, and the names are short ("Shuraim"), one line each.
   const nameH = lineOf('footnote') * Math.min(fontScale, NAME_SCALE);
-  const faceRows = rowSizes(RECITERS.length, RECITER_COLS);
   const tileExtra = 3 * space.xs + nameH;
-  // The line under the reciters' title is one line at the default text size (a name, or the hint).
-  const wordsHFor = (s: Step) => Math.max(s === 'reciter' && !big && fontScale <= 1 ? wordsH - (lineLines - 1) * lineOf(lineVariant) : wordsH, wordsSeen[s] ?? 0);
-  const faceRoom = groundTop - groupTop - bodyRoom(STEP_SKY.reciter) - skyGap - wordsHFor('reciter') - groupGap;
-  const face = faceSide({ room: faceRoom, rows: faceRows.length, rowGap: space.sm, extra: tileExtra, colW, inset: 2 * space.xs, min: FACE_MIN, max: FACE_MAX });
-  const faceRowH = face + tileExtra;
-  const nameRows = rowsOf(RECITERS.length, 2);
-  const galleryH = faces ? faceRows.length * faceRowH + (faceRows.length - 1) * space.sm : nameRows * TOUCH_TARGET + (nameRows - 1) * space.xs;
-  // The notification preview: both banners where they fit between the words and the setting sun, the
-  // athan's alone where they don't (never over the words).
-  const maghribBody = SCENES.maghrib.body;
-  const maghribClear = (340 - HILLS_UNITS - (maghribBody.y - maghribBody.r)) * sceneScale;
-  const athanRoom = hillsTop - maghribClear - space.md - groupTop;
-  const bannerCount: 1 | 2 = wordsHFor('athan') + groupGap + notificationPreviewHeight(rowFs, 2) <= athanRoom ? 2 : 1;
-  const previewH = notificationPreviewHeight(rowFs, bannerCount);
-  const objectH = (s: Step) =>
-    s === 'asr' ? asrH : s === 'sound' ? 3 * rowH + 2 * space.xs : s === 'athan' ? previewH : s === 'reciter' ? galleryH : 0;
-  // The setting sun sits on the skyline: the notification preview stands clear above it (maghribClear).
-  // Every step but the Qibla is one group (see composeGroup). A choice: the words and its rows, tiles
-  // or faces, a little above the middle, ending above the hills where they fit (over them only with
-  // large text or a short phone). The notification preview stands clear above the setting sun on the skyline,
-  // whose place is fixed. A statement: the words alone, their middle 40% of the way down. The sun or
-  // moon takes the open sky above the group, or under it when that's too low, or (the reciters on a
-  // short phone) up into the top bar's band between Back and Skip.
-  const groupFor = (s: Step) => {
-    if (layoutOf(s) === 'statement') {
-      const period = s === 'ready' ? homePeriod : STEP_SKY[s as Exclude<Step, 'ready'>];
-      return composeGroup({ top: groupTop, bottom: buttonTop, floor: hillsTop - t.spacing.xxl, height: statementH(s), centre: STATEMENT_AT, body: bodyRoom(period), gap: skyGap, skyFloor: hillsTop });
-    }
-    const obj = objectH(s);
-    const h = wordsHFor(s) + (obj ? groupGap + obj : 0);
+  const shape = galleryShape({ count: RECITERS.length, width: width - 2 * space.lg, room: grid.floor - bandTop - bodyRoom(STEP_SKY.reciter) - grid.bodyGap, rowGap: space.sm, extra: tileExtra, inset: 2 * space.xs, min: FACE_MIN, max: FACE_MAX });
+  const { face, colW } = shape;
+  const faceRows = shape.rows;
+  // The notification preview: both banners above the setting sun as they measured, else a little
+  // tighter, else with the ayah's shorter line; the athan's alone only where even that won't fit.
+  const athanRoom = grid.athanFloor - bandTop;
+  const fit = PREVIEW_FITS.find((k) => (previewSeen[k] ?? Infinity) <= athanRoom);
+  const bannerTight = fit !== 'full';
+  const bannerShort = fit === 'short';
+  const bannerCount: 1 | 2 = fit ? 2 : 1;
+  // Each choice step's content in the middle of the band, its sun or moon in a slot over it (see stepGrid).
+  const placeOf = (s: Step) => {
     const athan = s === 'athan';
-    const floor = athan ? hillsTop - maghribClear - space.md : groundTop;
-    const body = athan ? 0 : bodyRoom(STEP_SKY[s as Exclude<Step, 'ready'>]);
-    return composeGroup({ top: groupTop, bottom: buttonTop, floor, height: h, split: CHOICE_SPLIT, body, gap: skyGap, skyFloor: athan ? hillsTop - maghribClear : hillsTop, skyTop: insets.top });
+    const period = s === 'ready' ? homePeriod : STEP_SKY[s];
+    return stepGrid({
+      bandTop,
+      floor: athan ? grid.athanFloor : grid.floor,
+      hardFloor: athan ? grid.athanFloor : buttonTop - grid.gap,
+      content: layoutOf(s) === 'choice' ? (contentSeen[s] ?? 0) : 0,
+      body: athan ? 0 : bodyRoom(period),
+      bodyGap: grid.bodyGap,
+      setAt: buttonTop,
+    });
   };
-  const objectBottomFor = (s: Step) => (layoutOf(s) === 'choice' ? groupFor(s).bottom : groundTop);
-  const objectBottom = objectBottomFor(STEPS[index]);
-  // On Home's own sky the last words keep clear under where Home draws the sun or moon.
+  // On Home's own sky the last words stay at the headline's place unless Home's sun or moon is there.
   const readyArc = homeSky?.arc ?? (sunrise && maghrib ? homeArc(now, sunrise, maghrib) : 0.2);
-  const statementTop = (s: Step) => {
-    const own = groupFor(s).top;
+  const wordsTopOf = (s: Step) => {
     const home = s === 'ready' ? homeSky?.zone : undefined;
     const at = home ? arcPoint(homePeriod, readyArc, width, home) : null;
-    if (!at) return own;
-    const clear = at.y + SCENES[homePeriod].body.r * sceneScale + skyGap;
-    return Math.max(own, Math.min(clear, hillsTop - t.spacing.xxl - statementH(s)));
+    if (!at) return headTop;
+    const b = SCENES[homePeriod].body;
+    const reach = b.r * sceneScale * (b.kind === 'sun' ? HALO.outer : 1);
+    return wordsClearOf({ top: headTop, height: wordsSeen.ready ?? 0, body: { top: at.y - reach, bottom: at.y + reach }, gap: grid.gap, limit: grid.floor });
   };
-  const wordsTop = layout === 'choice' ? groupFor(step).top : layout === 'statement' ? statementTop(step) : contentTop;
-  // The instrument: a band of open sky for the sun under the words, then the compass. It's placed
-  // from where the sky really draws the sun (its lowest point), with clear sky under it before the
-  // notch, so the pointer never sits under the sun; the dial is as big as the rest of the sky allows
-  // (its square's empty edges may run past the words' margins), shrinking on a short phone.
+  // The instrument: the sun's slot at the top of the band, then the compass. It's placed from where
+  // the sky really draws the sun (its lowest point), with clear sky under it before the notch, so the
+  // pointer never sits under the sun; the dial is as big as the rest of the band allows (its square's
+  // empty edges may run past the words' margins), shrinking on a short phone.
   const sunBand = compact ? space.xxxl : space.giant;
   const sunGap = compact ? space.xxxl : space.giant;
-  const qiblaZone = { top: openTop, bottom: openTop + sunBand };
+  const qiblaZone = { top: bandTop, bottom: bandTop + sunBand };
   const qiblaSun = arcPoint(STEP_SKY.qibla, STEP_ARC.qibla, width, qiblaZone);
-  const sunBottom = (qiblaSun?.y ?? openTop) + SCENES[STEP_SKY.qibla].body.r * sceneScale;
-  const dialAt = compassUnder({ bodyBottom: sunBottom, gap: sunGap, floor: hillsTop - space.sm, width, margin: space.xl, notchAt: NOTCH_AT, bottomAt: DIAL_BOTTOM });
+  const sunBottom = (qiblaSun?.y ?? bandTop) + SCENES[STEP_SKY.qibla].body.r * sceneScale;
+  const dialAt = compassUnder({ bodyBottom: sunBottom, gap: sunGap, floor: grid.floor, width, margin: space.xl, notchAt: NOTCH_AT, bottomAt: DIAL_BOTTOM });
   const side = dialAt.side;
   const compassTop = dialAt.top;
 
   const zoneFor = (s: Step) => {
-    const z = (top: number, bottom: number) => ({ top, bottom: Math.max(top, bottom) });
-    switch (layoutOf(s)) {
-      // The last word is on Home's own sky, with Home's open sky (where Home publishes it ends).
-      case 'statement':
-        if (s === 'ready' && homeSky?.zone) return homeSky.zone;
-        return groupFor(s).zone;
-      case 'instrument':
-        return z(qiblaZone.top, qiblaZone.bottom);
-      case 'choice':
-        return groupFor(s).zone;
+    // The last word is on Home's own sky, with Home's open sky (where Home publishes it ends).
+    if (s === 'ready' && homeSky?.zone) return homeSky.zone;
+    return layoutOf(s) === 'instrument' ? qiblaZone : placeOf(s).zone;
+  };
+  // Where the stars and the milky way keep clear: the top bar, the words, the content or the compass.
+  const keepClearFor = (s: Step) => {
+    const top = wordsTopOf(s);
+    const bands = [
+      { top: insets.top, bottom: chromeH },
+      { top, bottom: top + (wordsSeen[s] ?? 0) },
+    ];
+    if (layoutOf(s) === 'choice') {
+      const at = placeOf(s).contentTop;
+      bands.push({ top: at, bottom: at + (contentSeen[s] ?? 0) });
     }
+    if (layoutOf(s) === 'instrument') bands.push({ top: compassTop, bottom: compassTop + side });
+    return bands;
   };
   const skyStep = STEPS[skyIndex];
   const zoneTop = zoneFor(skyStep).top;
   const zoneBottom = zoneFor(skyStep).bottom;
   const zone = useMemo(() => ({ top: zoneTop, bottom: zoneBottom }), [zoneTop, zoneBottom]);
+  const clearKey = JSON.stringify(keepClearFor(skyStep));
+  const keepClear = useMemo(() => JSON.parse(clearKey) as { top: number; bottom: number }[], [clearKey]);
 
   const skyPeriod = periodOf(skyIndex);
   const asrAt = asrTimes[settings.asrMadhab];
@@ -543,18 +543,33 @@ export function Onboarding() {
   const notificationsOn = notif === 'granted';
   const flow: Flow = { notificationsOn, recitation: !!reciter };
 
+  // The reciters' faces are decided before their step (they show together or not at all), so the
+  // grid has them measured and never changes shape while it's on screen.
+  useEffect(() => {
+    if (step !== 'reciter') setFaces(!!pictures);
+  }, [pictures, step]);
+
+  // The first words come in once the screen and every step's words and content have laid out.
+  const measured = STEPS.every((s) => wordsSeen[s] != null && (layoutOf(s) !== 'choice' || contentSeen[s] != null)) && PREVIEW_FITS.every((k) => previewSeen[k] != null);
+  useEffect(() => {
+    if (!active || !laidOut || !measured || started.current) return;
+    started.current = true;
+    startRef.current();
+  });
+
   if (!active) return null;
 
   // The words coming in: each group springs up a little (down going back) as it fades in, one after
   // another, with no wait before the first; then the tiles or faces, and the last screen's lines.
-  const arrive = (d: number, to: Step, done?: () => void) => {
+  const arrive = (set: (typeof sets)[number], d: number, to: Step, done?: () => void) => {
+    const { op, ty } = set;
     op.forEach((v) => v.setValue(0));
     ty.forEach((v) => v.setValue(reduce ? 0 : ARRIVE_FROM * d));
     const one = (i: number) =>
       reduce
-        ? Animated.timing(op[i], { toValue: 1, duration: REDUCED_IN_MS, useNativeDriver: true })
+        ? Animated.timing(op[i], { toValue: 1, duration: XFADE_MS, useNativeDriver: true })
         : Animated.parallel([
-            Animated.timing(op[i], { toValue: 1, duration: t.motion.duration.emphasis, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+            Animated.timing(op[i], { toValue: 1, duration: XFADE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
             Animated.spring(ty[i], { toValue: 0, ...t.motion.spring.gentle, useNativeDriver: true }),
           ]);
     Animated.stagger(reduce ? 0 : ARRIVE_STAGGER, [one(0), one(1), one(2)]).start(done);
@@ -563,7 +578,7 @@ export function Onboarding() {
       itemTy.forEach((v) => v.setValue(reduce ? 0 : ITEM_FROM * d));
       const item = (i: number) => {
         const delay = reduce ? 0 : 2 * ARRIVE_STAGGER + i * ITEM_STAGGER;
-        const fadeIn = Animated.timing(itemOp[i], { toValue: 1, delay, duration: reduce ? REDUCED_IN_MS : t.motion.duration.emphasis, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+        const fadeIn = Animated.timing(itemOp[i], { toValue: 1, delay, duration: XFADE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true });
         return reduce ? fadeIn : Animated.parallel([fadeIn, Animated.spring(itemTy[i], { toValue: 0, delay, ...t.motion.spring.gentle, useNativeDriver: true })]);
       };
       Animated.parallel(itemOp.map((_, i) => item(i))).start();
@@ -575,12 +590,15 @@ export function Onboarding() {
     focusHeadline();
   };
 
-  // The first words come in once the screen is laid out, with the moon drifting up once.
+  // The first words come in once everything is laid out, with the moon drifting up once.
   const firstLayout = () => {
     if (entered.current) return;
     entered.current = true;
     busy.current = true;
-    arrive(1, STEPS[0], () => arrived(STEPS[0]));
+    setLaidOut(true);
+  };
+  startRef.current = () => {
+    arrive(sets[slots.cur], 1, STEPS[0], () => arrived(STEPS[0]));
     if (!reduce) {
       setGlideMs(WELCOME_DRIFT_MS);
       setDrifted(true);
@@ -595,22 +613,28 @@ export function Onboarding() {
     if (playing) setPlaying(null);
     if (fatihah) setFatihah(null);
     if (glideRef.current) setGlideMs(0);
-    if (STEPS[to] === 'reciter') setFaces(!!pictures);
     const d = to > index ? 1 : -1;
-    // The sky moves in the same frame the words start to leave: never a blank sky. The new sky comes
-    // in over the old, which keeps its own sun and clouds as it goes.
+    // The sky, the step leaving and the step coming in all cross-fade together: the new sky comes in
+    // over the old (which keeps its own sun and clouds), the old step fades out on its set as it
+    // settles away, and the new one rises in on the other set. The old one takes no touches.
     setSkyIndex(to);
-    const ease = Easing.in(Easing.cubic);
-    const outs = op.map((v) => Animated.timing(v, { toValue: 0, duration: reduce ? REDUCED_OUT_MS : LEAVE_MS, easing: ease, useNativeDriver: true }));
-    const lifts = reduce ? [] : ty.map((v) => Animated.timing(v, { toValue: -LEAVE_BY * d, duration: LEAVE_MS, easing: ease, useNativeDriver: true }));
+    const outSlot = slots.cur;
+    const inSlot = 1 - outSlot;
+    const out = sets[outSlot];
+    setSlots({ cur: inSlot, out: { index, slot: outSlot } });
+    setIndex(to);
+    const ease = Easing.inOut(Easing.cubic);
+    const fades = out.op.map((v) => Animated.timing(v, { toValue: 0, duration: LEAVE_MS, easing: ease, useNativeDriver: true }));
+    const lifts = reduce ? [] : out.ty.map((v) => Animated.spring(v, { toValue: -LEAVE_BY * d, ...t.motion.spring.gentle, useNativeDriver: true }));
     // Leaving the Qibla, the compass goes with the words; it never fades in.
-    const compassOut = step === 'qibla' ? [Animated.timing(cOp, { toValue: 0, duration: reduce ? REDUCED_OUT_MS : LEAVE_MS, easing: ease, useNativeDriver: true })] : [];
-    Animated.parallel([...outs, ...lifts, ...compassOut]).start(() => {
-      // Full at once for the next time it shows.
+    const compassOut = step === 'qibla' ? [Animated.timing(cOp, { toValue: 0, duration: LEAVE_MS, easing: ease, useNativeDriver: true })] : [];
+    Animated.parallel([...fades, ...compassOut]).start(() => {
+      // Full at once for the next time it shows; the faded step goes.
       cOp.setValue(1);
-      setIndex(to);
-      arrive(d, STEPS[to], () => arrived(STEPS[to]));
+      setSlots((cur) => (cur.out?.slot === outSlot ? { ...cur, out: null } : cur));
     });
+    if (lifts.length) Animated.parallel(lifts).start();
+    arrive(sets[inSlot], d, STEPS[to], () => arrived(STEPS[to]));
   };
   const next = () => go(nextIndex(index, flow));
   const back = () => go(prevIndex(index, flow));
@@ -695,277 +719,289 @@ export function Onboarding() {
     if (playing !== id) togglePreview(id);
   };
 
-  // ---- The step ----
-  // The headline and the line under it each crossfade between a step's few sentences in place.
-  let heads: Record<string, string> = { only: '' };
-  let head = 'only';
-  let lines: Record<string, string> | null = null;
-  let line = 'only';
-  let tabular = false;
-  let headlineLabel = '';
-  let object: React.ReactNode = null;
-  let primary: { label: string; onPress: () => void; loading?: boolean } = { label: 'Continue', onPress: next };
-  let secondary: { label: string; onPress: () => void } | null = null;
+  // ---- The steps ----
+  // Every step is built each time: the one on screen, and all of them out of sight for measuring. The
+  // headline and the line under it each crossfade between a step's few sentences in place, the longest
+  // holding the room, so nothing moves as they change.
   const openCity = () => setCitySheet(true);
+  // What notifications bring, as lock screen banners: the next prayer's athan and the ayah of the day,
+  // at the time it comes (half an hour after Fajr, as the notifications schedule it).
+  const upcoming = (times?.listRows ?? []).filter((r) => r.id !== 'sunrise');
+  const nextPrayer = upcoming.find((r) => r.time.getTime() > now.getTime()) ?? upcoming[0];
+  const fajrAt = rowTime('fajr');
+  const previewOf = (count: 1 | 2, tight: boolean, short: boolean) => (
+    <NotificationPreview
+      prayer={nextPrayer?.label ?? 'Asr'}
+      ayahAt={fajrAt ? clock(new Date(fajrAt.getTime() + AYAH_AFTER_FAJR_MS)) : settings.use24Hour ? '06:00' : '6:00 AM'}
+      count={count}
+      tight={tight}
+      short={short}
+      tone={tone}
+      veil={veil}
+      fs={rowFs}
+      maxScale={SCALE.body}
+      ping={granted}
+    />
+  );
+  const build = (s: Step): Built => {
+    let heads: Record<string, string> = { only: '' };
+    let head = 'only';
+    let lines: Record<string, string> | null = null;
+    let line = 'only';
+    let tabular = false;
+    let headlineLabel = '';
+    let object: React.ReactNode = null;
+    let primary: { label: string; onPress: () => void; loading?: boolean } = { label: 'Continue', onPress: next };
+    let secondary: { label: string; onPress: () => void } | null = null;
 
-  switch (step) {
-    case 'welcome':
-      heads = { only: 'As Salamu Alaykum.' };
-      headlineLabel = 'As Salamu Alaykum.';
-      lines = { only: 'Welcome to MyDeen.' };
-      primary = { label: 'Get started', onPress: next };
-      if (mode === 'replay') secondary = { label: 'Close', onPress: () => end(false) };
-      break;
+    switch (s) {
+      case 'welcome':
+        heads = { only: 'As Salamu Alaykum.' };
+        headlineLabel = 'As Salamu Alaykum.';
+        lines = { only: 'Welcome to MyDeen.' };
+        primary = { label: 'Get started', onPress: next };
+        if (mode === 'replay') secondary = { label: 'Close', onPress: () => end(false) };
+        break;
 
-    case 'qibla': {
-      heads = { find: 'Find the Qibla.', found: 'Mecca is that way.', near: "You're by the Kaaba." };
-      head = byKaaba ? 'near' : located ? 'found' : 'find';
-      headlineLabel = heads[head];
-      if (byKaaba) {
-        lines = { only: `${location.city}. Every way faces it.` };
-      } else if (located) {
-        lines = { from: `From ${location.city}, ${formatDistance(km, location.countryCode)}.`, facing: "You're facing the Qibla." };
-        line = facing ? 'facing' : 'from';
-        tabular = true;
-      } else if (locationOff) {
-        lines = { only: 'Location is off. Pick your city instead.' };
-      } else if (status === 'error') {
-        lines = { only: "We couldn't find you just now. Try again, or choose a city." };
-      } else {
-        lines = { only: 'We use your location for your prayer times and the way to Mecca.' };
+      case 'qibla': {
+        heads = { find: 'Find the Qibla.', found: 'Mecca is that way.', near: "You're by the Kaaba." };
+        head = byKaaba ? 'near' : located ? 'found' : 'find';
+        headlineLabel = heads[head];
+        // Every sentence the step can show, so the words hold one size as the place is found.
+        lines = {
+          ask: 'Your location sets your prayer times and the way to Mecca.',
+          off: 'Location is off. Pick your city instead.',
+          error: "We couldn't find you just now. Try again, or choose a city.",
+          from: `From ${location.city}, ${formatDistance(km, location.countryCode)}.`,
+          facing: "You're facing the Qibla.",
+          near: `${location.city}. Every way faces it.`,
+        };
+        line = byKaaba ? 'near' : located ? (facing ? 'facing' : 'from') : locationOff ? 'off' : status === 'error' ? 'error' : 'ask';
+        tabular = located && !byKaaba;
+        if (located) {
+          secondary = { label: 'Choose a different city', onPress: openCity };
+        } else if (locationOff) {
+          primary = { label: 'Choose a city', onPress: openCity };
+          // Never a dead end (no location and no network for the city search): carry on, and Home asks again.
+          secondary = { label: 'Not now', onPress: next };
+        } else if (status === 'error') {
+          primary = { label: 'Choose a city', onPress: openCity };
+          secondary = { label: 'Try again', onPress: () => refreshLocation() };
+        } else {
+          primary = { label: 'Use my location', onPress: () => refreshLocation(), loading: status === 'loading' };
+          secondary = { label: 'Choose a city', onPress: openCity };
+        }
+        break;
       }
-      if (located) {
-        secondary = { label: 'Choose a different city', onPress: openCity };
-      } else if (locationOff) {
-        primary = { label: 'Choose a city', onPress: openCity };
-        // Never a dead end (no location and no network for the city search): carry on, and Home asks again.
-        secondary = { label: 'Not now', onPress: next };
-      } else if (status === 'error') {
-        primary = { label: 'Choose a city', onPress: openCity };
-        secondary = { label: 'Try again', onPress: () => refreshLocation() };
-      } else {
-        primary = { label: 'Use my location', onPress: () => refreshLocation(), loading: status === 'loading' };
-        secondary = { label: 'Choose a city', onPress: openCity };
-      }
-      break;
-    }
 
-    case 'asr': {
-      heads = { only: 'When do you\npray Asr?' };
-      headlineLabel = 'When do you pray Asr?';
-      lines = null;
-      const option = (m: AsrMadhab, title: string, detail: string) => (
-        <ChoiceRow
-          key={m}
-          title={title}
-          detail={detail}
-          detailLines={ASR_DETAIL_LINES}
-          trailing={asrTimes[m] ? clock(asrTimes[m]!) : undefined}
-          selected={settings.asrMadhab === m}
-          onPress={() => chooseAsr(m)}
-          tone={tone}
-          veil={veil}
-          compact={compact}
-        />
-      );
-      object = (
-        <View accessibilityRole="radiogroup" style={{ gap: space.xs }}>
-          {option('Standard', 'Earlier', "Shafi'i, Maliki, Hanbali")}
-          {option('Hanafi', 'Later', 'Hanafi')}
-        </View>
-      );
-      break;
-    }
-
-    case 'athan': {
-      heads = { ask: 'Turn on\nnotifications.', on: 'Notifications\nare on.' };
-      head = notif === 'granted' ? 'on' : 'ask';
-      headlineLabel = head === 'on' ? 'Notifications are on.' : 'Turn on notifications.';
-      lines = {
-        ask: 'For the athan at each prayer, your Quran goal and the ayah of the day.',
-        on: "You'll hear the athan at each prayer, with reminders for your Quran goal and the ayah of the day.",
-        off: "They're off for now. You can turn them on in Settings.",
-      };
-      line = notif === 'denied' ? 'off' : notif === 'granted' ? 'on' : 'ask';
-      // What they'll get, as lock screen banners: the next prayer's athan and the ayah of the day, at
-      // the time it comes (half an hour after Fajr, as the notifications schedule it).
-      const upcoming = (times?.listRows ?? []).filter((r) => r.id !== 'sunrise');
-      const nextPrayer = upcoming.find((r) => r.time.getTime() > now.getTime()) ?? upcoming[0];
-      const fajrAt = rowTime('fajr');
-      object = (
-        <NotificationPreview
-          prayer={nextPrayer?.label ?? 'Asr'}
-          ayahAt={fajrAt ? clock(new Date(fajrAt.getTime() + AYAH_AFTER_FAJR_MS)) : settings.use24Hour ? '06:00' : '6:00 AM'}
-          count={bannerCount}
-          tone={tone}
-          veil={veil}
-          fs={rowFs}
-          maxScale={SCALE.body}
-          ping={granted}
-        />
-      );
-      if (notif === 'granted') {
-        primary = { label: 'Continue', onPress: next };
-      } else if (notif === 'denied') {
-        primary = { label: 'Continue', onPress: next };
-        secondary = { label: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) };
-      } else {
-        // The label stays while the system asks: nothing of ours changes under its alert.
-        primary = { label: 'Turn on', onPress: askNotifications, loading: notif === 'unknown' };
-        secondary = { label: 'Not now', onPress: next };
-      }
-      break;
-    }
-
-    case 'sound': {
-      heads = { only: 'Choose\nyour athan.' };
-      headlineLabel = 'Choose your athan.';
-      lines = { tap: 'Tap one to hear it.', off: "Previews aren't available right now." };
-      line = previewsOff ? 'off' : 'tap';
-      const glyph = typeScale.scale.title2.size;
-      const play = (id: string, name: string) => {
-        const on = playing === id;
-        return (
-          <PressableScale
-            haptic="select"
-            onPress={() => {
-              tapped();
-              togglePreview(id);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={on ? `Stop ${name}` : `Play ${name}`}
-          >
-            <View style={styles.play}>
-              <SymbolView
-                name={on ? 'waveform' : 'play.circle.fill'}
-                size={glyph}
-                tintColor={tone.text}
-                animationSpec={on && !reduce ? { repeating: true, variableAnimationSpec: { iterative: true, dimInactiveLayers: true, reversing: true } } : undefined}
-                style={styles.playGlyph}
-              />
-            </View>
-          </PressableScale>
-        );
-      };
-      object = (
-        <View accessibilityRole="radiogroup" style={{ gap: space.xs }}>
+      case 'asr': {
+        heads = { only: 'When do you\npray Asr?' };
+        headlineLabel = 'When do you pray Asr?';
+        lines = null;
+        const option = (m: AsrMadhab, title: string, detail: string) => (
           <ChoiceRow
-            title="Notification only"
-            detail="No sound"
-            leading={
-              <View style={styles.play}>
-                <SymbolView name="bell.fill" size={glyph} tintColor={tone.text} style={styles.playGlyph} />
-              </View>
-            }
-            selected={selectedSound === 'silent'}
-            onPress={() => chooseSound('silent')}
+            key={m}
+            title={title}
+            detail={detail}
+            detailLines={ASR_DETAIL_LINES}
+            trailing={asrTimes[m] ? clock(asrTimes[m]!) : undefined}
+            selected={settings.asrMadhab === m}
+            onPress={() => chooseAsr(m)}
             tone={tone}
             veil={veil}
             compact={compact}
           />
-          {voices.map((v) => (
+        );
+        object = (
+          <View accessibilityRole="radiogroup" style={{ gap: space.xs }}>
+            {option('Standard', 'Earlier', "Shafi'i, Maliki, Hanbali")}
+            {option('Hanafi', 'Later', 'Hanafi')}
+          </View>
+        );
+        break;
+      }
+
+      case 'athan': {
+        heads = { ask: 'Turn on\nnotifications.', on: 'Notifications\nare on.' };
+        head = notif === 'granted' ? 'on' : 'ask';
+        headlineLabel = head === 'on' ? 'Notifications are on.' : 'Turn on notifications.';
+        lines = {
+          ask: 'For the athan at each prayer and the ayah of the day.',
+          on: "You'll get the athan at each prayer and the ayah of the day.",
+          off: "They're off for now. You can turn them on in Settings.",
+        };
+        line = notif === 'denied' ? 'off' : notif === 'granted' ? 'on' : 'ask';
+        // What they'll get, as lock screen banners: the next prayer's athan and the ayah of the day, at
+        // the time it comes (half an hour after Fajr, as the notifications schedule it).
+        object = previewOf(bannerCount, bannerTight, bannerShort);
+        if (notif === 'granted') {
+          primary = { label: 'Continue', onPress: next };
+        } else if (notif === 'denied') {
+          primary = { label: 'Continue', onPress: next };
+          secondary = { label: 'Open Settings', onPress: () => Linking.openSettings().catch(() => {}) };
+        } else {
+          // The label stays while the system asks: nothing of ours changes under its alert.
+          primary = { label: 'Turn on', onPress: askNotifications, loading: notif === 'unknown' };
+          secondary = { label: 'Not now', onPress: next };
+        }
+        break;
+      }
+
+      case 'sound': {
+        heads = { only: 'Choose\nyour athan.' };
+        headlineLabel = 'Choose your athan.';
+        lines = { tap: 'Tap one to hear it.', off: "Previews aren't available right now." };
+        line = previewsOff ? 'off' : 'tap';
+        const glyph = typeScale.scale.title2.size;
+        const play = (id: string, name: string) => {
+          const on = playing === id;
+          return (
+            <PressableScale
+              haptic="select"
+              onPress={() => {
+                tapped();
+                togglePreview(id);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={on ? `Stop ${name}` : `Play ${name}`}
+            >
+              <View style={styles.play}>
+                <SymbolView
+                  name={on ? 'waveform' : 'play.circle.fill'}
+                  size={glyph}
+                  tintColor={tone.text}
+                  animationSpec={on && !reduce ? { repeating: true, variableAnimationSpec: { iterative: true, dimInactiveLayers: true, reversing: true } } : undefined}
+                  style={styles.playGlyph}
+                />
+              </View>
+            </PressableScale>
+          );
+        };
+        object = (
+          <View accessibilityRole="radiogroup" style={{ gap: space.xs }}>
             <ChoiceRow
-              key={v.id}
-              title={v.region ? `Athan from ${v.region}` : 'Athan'}
-              detail={v.name}
-              leading={play(v.id, v.name)}
-              leadingAction={{ label: playing === v.id ? 'Stop preview' : 'Play preview', onPress: () => togglePreview(v.id) }}
-              selected={selectedSound === v.id}
-              onPress={() => chooseSound(v.id)}
+              title="Notification only"
+              detail="No sound"
+              leading={
+                <View style={styles.play}>
+                  <SymbolView name="bell.fill" size={glyph} tintColor={tone.text} style={styles.playGlyph} />
+                </View>
+              }
+              selected={selectedSound === 'silent'}
+              onPress={() => chooseSound('silent')}
               tone={tone}
               veil={veil}
-              hint="Selects it and plays a preview"
               compact={compact}
             />
-          ))}
-        </View>
-      );
-      break;
-    }
-
-    case 'reciter': {
-      heads = { only: 'Choose\nyour reciter.' };
-      headlineLabel = 'Choose your reciter.';
-      // The line asks for a tap, then is the chosen voice, full name, changing as a face is tapped.
-      lines = { tap: 'Tap one to hear Al-Fatihah.', off: "Previews aren't available right now.", ...Object.fromEntries(RECITERS.map((r) => [r.id, r.name])) };
-      const chosen = reciter ? getReciter(reciter.id).id : RECITERS[0].id;
-      line = fatihahOff ? 'off' : fatihah || tappedReciter.current ? chosen : 'tap';
-      // A tap chooses them and plays their Al-Fatihah; the one playing, tapped again, stops.
-      const pick = (id: string) => {
-        tapped();
-        tappedReciter.current = true;
-        if (reciter && id !== chosen) reciter.set(id);
-        if (fatihah?.id === id) {
-          stopFatihah();
-          setFatihah(null);
-          return;
-        }
-        hearFatihah(id);
-      };
-      const soundOf = (id: string) => (fatihah?.id === id ? fatihah.state : null);
-      if (faces) {
-        const rows = faceRows.map((n, r) => {
-          const from = faceRows.slice(0, r).reduce((a, b) => a + b, 0);
-          return RECITERS.slice(from, from + n).map((x, c) => ({ x, i: from + c }));
-        });
-        object = (
-          <View accessibilityRole="radiogroup" style={{ gap: space.sm }}>
-            {rows.map((row, r) => (
-              <View key={r} style={[styles.row, styles.centred]}>
-                {row.map(({ x, i }) => (
-                  <Animated.View key={x.id} style={itemStyle[i]}>
-                    <ReciterTile
-                      name={shortName(x.name)}
-                      label={x.name}
-                      picture={<ReciterPicture reciter={x} size={face} />}
-                      selected={x.id === chosen}
-                      onPress={() => pick(x.id)}
-                      tone={tone}
-                      veil={veil}
-                      accent={accent}
-                      face={face}
-                      width={colW}
-                      sound={soundOf(x.id)}
-                    />
-                  </Animated.View>
-                ))}
-              </View>
+            {voices.map((v) => (
+              <ChoiceRow
+                key={v.id}
+                title={v.region ? `Athan from ${v.region}` : 'Athan'}
+                detail={v.name}
+                leading={play(v.id, v.name)}
+                leadingAction={{ label: playing === v.id ? 'Stop preview' : 'Play preview', onPress: () => togglePreview(v.id) }}
+                selected={selectedSound === v.id}
+                onPress={() => chooseSound(v.id)}
+                tone={tone}
+                veil={veil}
+                hint="Selects it and plays a preview"
+                compact={compact}
+              />
             ))}
           </View>
         );
-      } else {
-        const halfW = (width - 2 * gutter - space.sm) / 2;
-        object = (
-          <View accessibilityRole="radiogroup" style={[styles.row, styles.wrap, { columnGap: space.sm, rowGap: space.xs }]}>
-            {RECITERS.map((x, i) => (
-              <Animated.View key={x.id} style={itemStyle[i]}>
-                <ReciterTile name={x.name} picture={null} selected={x.id === chosen} onPress={() => pick(x.id)} tone={tone} veil={veil} accent={accent} face={0} width={halfW} sound={soundOf(x.id)} />
-              </Animated.View>
-            ))}
-          </View>
-        );
+        break;
       }
-      break;
-    }
 
-    case 'ready':
-      heads = { only: 'Bismillah.' };
-      headlineLabel = 'Bismillah.';
-      lines = { only: 'MyDeen is ready for you.' };
-      primary = { label: 'Begin', onPress: () => end(true) };
-      break;
-  }
+      case 'reciter': {
+        heads = { only: 'Choose\nyour reciter.' };
+        headlineLabel = 'Choose your reciter.';
+        // The line asks for a tap, then is the chosen voice, full name, changing as a face is tapped.
+        lines = { tap: 'Tap one to hear Al-Fatihah.', off: "Previews aren't available right now.", ...Object.fromEntries(RECITERS.map((r) => [r.id, r.name])) };
+        const chosen = reciter ? getReciter(reciter.id).id : RECITERS[0].id;
+        line = fatihahOff ? 'off' : fatihah || tappedReciter.current ? chosen : 'tap';
+        // A tap chooses them and plays their Al-Fatihah; the one playing, tapped again, stops.
+        const pick = (id: string) => {
+          tapped();
+          tappedReciter.current = true;
+          if (reciter && id !== chosen) reciter.set(id);
+          if (fatihah?.id === id) {
+            stopFatihah();
+            setFatihah(null);
+            return;
+          }
+          hearFatihah(id);
+        };
+        const soundOf = (id: string) => (fatihah?.id === id ? fatihah.state : null);
+        if (faces) {
+          const rows = faceRows.map((n, r) => {
+            const from = faceRows.slice(0, r).reduce((a, b) => a + b, 0);
+            return RECITERS.slice(from, from + n).map((x, c) => ({ x, i: from + c }));
+          });
+          object = (
+            <View accessibilityRole="radiogroup" style={{ gap: space.sm }}>
+              {rows.map((row, r) => (
+                <View key={r} style={[styles.row, styles.centred]}>
+                  {row.map(({ x, i }) => (
+                    <Animated.View key={x.id} style={itemStyle[i]}>
+                      <ReciterTile
+                        name={shortName(x.name)}
+                        label={x.name}
+                        picture={<ReciterPicture reciter={x} size={face} />}
+                        selected={x.id === chosen}
+                        onPress={() => pick(x.id)}
+                        tone={tone}
+                        veil={veil}
+                        accent={accent}
+                        face={face}
+                        width={colW}
+                        sound={soundOf(x.id)}
+                      />
+                    </Animated.View>
+                  ))}
+                </View>
+              ))}
+            </View>
+          );
+        } else {
+          const halfW = (width - 2 * gutter - space.sm) / 2;
+          object = (
+            <View accessibilityRole="radiogroup" style={[styles.row, styles.wrap, { columnGap: space.sm, rowGap: space.xs }]}>
+              {RECITERS.map((x, i) => (
+                <Animated.View key={x.id} style={itemStyle[i]}>
+                  <ReciterTile name={x.name} picture={null} selected={x.id === chosen} onPress={() => pick(x.id)} tone={tone} veil={veil} accent={accent} face={0} width={halfW} sound={soundOf(x.id)} />
+                </Animated.View>
+              ))}
+            </View>
+          );
+        }
+        break;
+      }
+
+      case 'ready':
+        heads = { only: 'Bismillah.' };
+        headlineLabel = 'Bismillah.';
+        lines = { only: 'MyDeen is ready for you.' };
+        primary = { label: 'Begin', onPress: () => end(true) };
+        break;
+    }
+    return { heads, head, lines, line, tabular, headlineLabel, object, primary, secondary };
+  };
+  const built = Object.fromEntries(STEPS.map((x) => [x, build(x)])) as Record<Step, Built>;
+  const { primary, secondary } = built[step];
+
 
   // ---- The words ----
   const headMax = SCALE.headline;
   const lineMax = SCALE.body;
-  const words = (
-    <>
-      <Animated.View style={group[0]}>
-        <View ref={headRef} accessible accessibilityRole="header" accessibilityLabel={headlineLabel}>
-          <SwapLine key={`${step}-head`} lines={heads} current={head} color={tone.text} variant={headVariant} maxFontSizeMultiplier={headMax} />
+  // A step's words at the measure: live on screen (each group rising in turn), or still, for measuring.
+  const wordsOf = (b: Built, s: Step, live: boolean, g?: (typeof groupSets)[number]) => (
+    <View style={{ maxWidth: measure }}>
+      <Animated.View style={g ? g[0] : undefined}>
+        <View ref={live ? headRef : undefined} accessible={live} accessibilityRole={live ? 'header' : undefined} accessibilityLabel={b.headlineLabel}>
+          <SwapLine key={`${s}-head`} lines={b.heads} current={b.head} color={tone.text} variant={headVariant} maxFontSizeMultiplier={headMax} />
         </View>
-        {step === 'welcome' ? (
+        {s === 'welcome' ? (
           <Text
             variant="body"
             accessibilityLabel="As-salamu alaykum"
@@ -976,13 +1012,18 @@ export function Onboarding() {
           </Text>
         ) : null}
       </Animated.View>
-      {lines ? (
-        <Animated.View style={[group[1], { marginTop: headGap }]}>
-          <SwapLine key={`${step}-line`} lines={lines} current={line} color={tone.secondary} variant={lineVariant} maxFontSizeMultiplier={lineMax} tabular={tabular} />
+      {b.lines ? (
+        <Animated.View style={[g ? g[1] : null, { marginTop: headGap }]}>
+          <SwapLine key={`${s}-line`} lines={b.lines} current={b.line} color={tone.secondary} variant={lineVariant} maxFontSizeMultiplier={lineMax} tabular={b.tabular} />
         </Animated.View>
       ) : null}
-    </>
+    </View>
   );
+  // What's on screen: the step leaving (while it fades) under the step coming in.
+  const shownLayers = [...(slots.out && slots.out.index !== index ? [{ index: slots.out.index, slot: slots.out.slot, live: false }] : []), { index, slot: slots.cur, live: true }];
+  const hidden = (live: boolean) => (live ? {} : ({ pointerEvents: 'none', accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const));
+  // The faces' grid runs a little wider than the words.
+  const contentPad = (s: Step) => (s === 'reciter' && faces ? space.lg : gutter);
 
   const ink = qiblaInk(toneName, t.highContrast);
   const face0 = skyFace(periodOf(index), (compassTop + side / 2) / height);
@@ -1045,6 +1086,7 @@ export function Onboarding() {
           height={height}
           clearTop={chromeH}
           groundLift={footerH}
+          keepClear={keepClear}
           blend={onHomeSky ? homeSky?.blend : null}
           lights={onHomeSky ? homeSky?.lights : undefined}
           weather={null}
@@ -1056,7 +1098,7 @@ export function Onboarding() {
       </Animated.View>
 
       {/* The Qibla: the real compass, drawn straight on the sky in its open middle. */}
-      {compassShown && side > 0 ? (
+      {compassDrawn && side > 0 ? (
         <Animated.View
           pointerEvents="none"
           style={[styles.compass, { top: compassTop, left: (width - side) / 2, width: side, height: side, opacity: cOp }]}
@@ -1070,31 +1112,73 @@ export function Onboarding() {
       {/* Back on the left; Skip on the right on a step that has a default to keep. */}
       <View style={[styles.topBar, { paddingTop: insets.top, height: chromeH, paddingLeft: gutter - t.spacing.md, paddingRight: gutter - t.spacing.lg }]}>
         {showBack ? <BackButton onPress={back} color={tone.text} /> : <View style={styles.backSpace} />}
-        {skip ? (
-          <Animated.View style={group[0]}>
-            <TextAction label="Skip" onPress={pressSkip} color={tone.secondary} hint="Keeps the usual choice and moves on" />
-          </Animated.View>
-        ) : null}
+        <View pointerEvents="box-none" style={styles.skipSlot}>
+          {shownLayers.map((l) =>
+            skipFor(STEPS[l.index]) ? (
+              <Animated.View key={STEPS[l.index]} {...hidden(l.live)} style={[styles.skip, { opacity: sets[l.slot].op[0] }]}>
+                <TextAction label="Skip" onPress={l.live ? pressSkip : () => {}} color={tone.secondary} hint="Keeps the usual choice and moves on" />
+              </Animated.View>
+            ) : null,
+          )}
+        </View>
       </View>
 
-      {/* The step's words: alone under the sky on a statement, at the head of the group otherwise. */}
-      <View style={[styles.content, { top: wordsTop }, { paddingHorizontal: gutter }]} onLayout={(e) => noteWords(step, e.nativeEvent.layout.height)}>
-        {words}
+      {/* Every step's words and content, laid out out of sight: the grid is placed from these. */}
+      <View pointerEvents="none" style={styles.measure} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {STEPS.map((s) => (
+          <React.Fragment key={s}>
+            <View style={[styles.content, { top: 0, paddingHorizontal: gutter }]} onLayout={(e) => noteWords(s, e.nativeEvent.layout.height)}>
+              {wordsOf(built[s], s, false)}
+            </View>
+            {built[s].object ? (
+              <View style={[styles.content, { top: 0, paddingHorizontal: contentPad(s) }]} onLayout={(e) => noteContent(s, e.nativeEvent.layout.height)}>
+                {built[s].object}
+              </View>
+            ) : null}
+          </React.Fragment>
+        ))}
+        {PREVIEW_FITS.map((k) => (
+          <View key={k} style={[styles.content, { top: 0, paddingHorizontal: gutter }]} onLayout={(e) => notePreview(k, e.nativeEvent.layout.height)}>
+            {previewOf(2, k !== 'full', k === 'short')}
+          </View>
+        ))}
       </View>
 
-      {/* Rows, tiles, faces and the notification preview, at the foot of the group. */}
-      {object ? (
-        <Animated.View style={[styles.content, { bottom: height - objectBottom, paddingHorizontal: step === 'reciter' && faces ? space.lg : gutter }, group[2]]}>{object}</Animated.View>
-      ) : null}
+      {/* Each step on screen: its words, the headline at the same place on every step, and its rows,
+          faces or notification preview in the middle of the band. */}
+      {shownLayers.map((l) => {
+        const s = STEPS[l.index];
+        const b = built[s];
+        const g = groupSets[l.slot];
+        return (
+          <React.Fragment key={s}>
+            <View {...hidden(l.live)} style={[styles.content, { top: wordsTopOf(s), paddingHorizontal: gutter }]}>
+              {wordsOf(b, s, l.live, g)}
+            </View>
+            {b.object ? (
+              <Animated.View {...hidden(l.live)} style={[styles.content, { top: placeOf(s).contentTop, paddingHorizontal: contentPad(s) }, g[2]]}>
+                {b.object}
+              </Animated.View>
+            ) : null}
+          </React.Fragment>
+        );
+      })}
 
       {/* The buttons on the ink ground under the skyline (always the dark theme's, as the ground is).
           The glass itself never fades: its words change in place, and it dissolves on Start. */}
       <View style={[styles.footer, { height: footerH, paddingBottom: insets.bottom + t.spacing.lg, paddingHorizontal: gutter }]}>
         <SchemeOverride scheme="dark">
           <Button label={primary.label} onPress={pressPrimary} loading={primary.loading} shown={!ending} haptic="light" fullWidth />
-          <Animated.View style={[styles.secondary, group[2]]}>
-            {secondary && pressSecondary ? <TextAction label={secondary.label} onPress={pressSecondary} color={t.c.textSecondary} /> : null}
-          </Animated.View>
+          <View style={styles.secondary}>
+            {shownLayers.map((l) => {
+              const sec = l.live ? secondary : built[STEPS[l.index]].secondary;
+              return sec ? (
+                <Animated.View key={STEPS[l.index]} {...hidden(l.live)} style={[styles.secondaryLayer, { opacity: sets[l.slot].op[2] }]}>
+                  <TextAction label={sec.label} onPress={l.live && pressSecondary ? pressSecondary : () => {}} color={t.c.textSecondary} />
+                </Animated.View>
+              ) : null;
+            })}
+          </View>
         </SchemeOverride>
       </View>
 
@@ -1124,9 +1208,13 @@ const styles = StyleSheet.create({
   topBar: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.xs },
   backSpace: { width: TOUCH_TARGET, height: TOUCH_TARGET },
   content: { position: 'absolute', left: 0, right: 0 },
+  measure: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: 0 },
   compass: { position: 'absolute' },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' },
-  secondary: { height: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
+  secondary: { height: TOUCH_TARGET },
+  secondaryLayer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  skipSlot: { flex: 1, height: TOUCH_TARGET },
+  skip: { position: 'absolute', top: 0, right: 0 },
   row: { flexDirection: 'row' },
   wrap: { flexWrap: 'wrap' },
   centred: { justifyContent: 'center' },

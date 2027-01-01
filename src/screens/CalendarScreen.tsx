@@ -117,6 +117,7 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
   }, [rows.length, tableH, footerH, bottomPad, scale, column, t]);
 
   const scrollRef = useRef<ScrollView>(null);
+  const contentH = useRef(0);
   const scrollToToday = (animated: boolean) => {
     if (!fit.scrolls || !table || table.todayIndex < 0) return;
     scrollRef.current?.scrollTo({ y: Math.max(0, (table.todayIndex - 2) * fit.rowH), animated });
@@ -126,8 +127,11 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
   useEffect(() => {
     if (!table || !fit.scrolls) return;
     if (monthOffset === 0 && pendingToday.current) {
-      pendingToday.current = false;
-      scrollToToday(false);
+      // The rows may not be laid out yet; onContentSizeChange finishes the job once they are.
+      if (contentH.current > (table.todayIndex + 1) * fit.rowH) {
+        pendingToday.current = false;
+        scrollToToday(false);
+      }
     } else if (monthOffset !== 0) scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, [monthOffset, fit.scrolls, fit.rowH, table?.todayIndex]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -147,9 +151,9 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
   };
   React.useImperativeHandle(ref, () => ({ today: goToday }));
 
-  // Each time column's width: the full names (Sunrise, Maghrib) only where the longest fits whole,
-  // otherwise every label short, so the header is one size and nothing is cut.
-  const fullLabels = column >= FULL_LABEL_WIDTH * scale;
+  // The header always spells the prayers out (Sunrise, Maghrib). Where a column is narrower than the
+  // longest name needs, every label steps down together, so the header stays one size and nothing is cut.
+  const headSize = t.type('caption2').fontSize! * Math.min(1, column / (FULL_LABEL_WIDTH * scale));
   const cellText = { allowFontScaling: true, maxFontSizeMultiplier: TABLE_SCALE, numberOfLines: 1 } as const;
   const headerA11y = table ? `${monthTitle}, ${table.hijriEnglish}${place ? `, ${place}` : ''}` : monthTitle;
 
@@ -233,16 +237,16 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
       {/* The header band: the month with its arrows beside it, then the Hijri months it spans and the
           place, each on its own line, centred across the whole band (never under the arrows). */}
       <View
-        style={[styles.band, { marginHorizontal: gutter, backgroundColor: c.surface2, paddingVertical: compact ? t.spacing.xs : t.spacing.sm, paddingBottom: compact ? t.spacing.sm : t.spacing.md }]}
+        style={[styles.band, { marginHorizontal: gutter, backgroundColor: c.surface2, paddingHorizontal: t.spacing.xs, paddingVertical: compact ? t.spacing.xs : t.spacing.sm, paddingBottom: compact ? t.spacing.sm : t.spacing.md }]}
       >
         <View style={styles.inline}>
-          <IconButton name="chevron.left" label="Previous month" onPress={() => goMonth(-1)} />
+          <IconButton plain name="chevron.left" label="Previous month" onPress={() => goMonth(-1)} />
           <View style={styles.bandTitle} accessible accessibilityRole="header" accessibilityLabel={headerA11y}>
             <Text variant={compact ? 'title3' : 'title2'} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3} style={styles.center}>
               {monthTitle}
             </Text>
           </View>
-          <IconButton name="chevron.right" label="Next month" onPress={() => goMonth(1)} />
+          <IconButton plain name="chevron.right" label="Next month" onPress={() => goMonth(1)} />
         </View>
         <View style={[styles.bandLines, { paddingHorizontal: t.spacing.md, gap: t.spacing.xxs }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
           {table ? (
@@ -276,18 +280,26 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
           >
             {/* The date column goes unheaded, as on a printed sheet; every label in one size. */}
             <View style={[styles.cell, { flex: LEAD.date }]} />
-            <Text variant="caption2" color="textTertiary" {...cellText} style={[styles.cell, styles.center, styles.headText, { flex: LEAD.hijri }]}>
+            <Text variant="caption2" color="textTertiary" {...cellText} style={[styles.cell, styles.center, styles.headText, { flex: LEAD.hijri, fontSize: headSize }]}>
               Hijri
             </Text>
             {TABLE_PRAYERS.map((p) => (
-              <Text key={p.id} variant="caption2" color="textSecondary" {...cellText} style={[styles.cell, styles.timeCell, styles.center, styles.headText]}>
-                {fullLabels ? p.label : p.short}
+              <Text key={p.id} variant="caption2" color="textSecondary" {...cellText} adjustsFontSizeToFit minimumFontScale={0.9} style={[styles.cell, styles.timeCell, styles.center, styles.headText, { fontSize: headSize }]}>
+                {p.label}
               </Text>
             ))}
           </View>
 
           <View style={styles.flex} onLayout={(e) => setTableH(e.nativeEvent.layout.height)}>
-            <ScrollView ref={scrollRef} scrollEnabled={fit.scrolls} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: bottomPad }}>
+            <ScrollView ref={scrollRef} scrollEnabled={fit.scrolls} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: bottomPad }}
+              onContentSizeChange={(_, h) => {
+                contentH.current = h;
+                if (monthOffset === 0 && pendingToday.current && fit.scrolls && table && h > (table.todayIndex + 1) * fit.rowH) {
+                  pendingToday.current = false;
+                  scrollToToday(false);
+                }
+              }}
+            >
               {tableH > 0 ? rows.map(renderRow) : null}
               <View onLayout={(e) => setFooterH(e.nativeEvent.layout.height)}>
                 {occasions.length > 0 ? (

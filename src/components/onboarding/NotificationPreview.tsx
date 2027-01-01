@@ -7,10 +7,11 @@ import { radius, space, type as typeScale, type TypeVariant } from '../../theme/
 
 const ICON = require('../../../assets/icon.png');
 
-// How far each banner rises as the step comes in, and drops in from when notifications are turned on.
-const RISE = space.lg;
+// How far each banner rises as the step comes in (as the step's other content does), and drops in
+// from when notifications are turned on.
+const RISE = space.sm;
 const DROP = space.sm;
-const STAGGER_MS = 90;
+const STAGGER_MS = 60;
 // The one behind: a touch smaller and quieter, as iOS stacks them.
 const BEHIND_SCALE = 0.96;
 const BEHIND_OPACITY = 0.82;
@@ -18,16 +19,19 @@ const GAP = space.sm;
 
 const lineOf = (v: TypeVariant) => typeScale.scale[v].line;
 
-/** One banner's height at text scale `fs`: the app row, the title, the body, inside its padding. */
-const bannerHeight = (fs: number) => 2 * space.md + (lineOf('caption') + space.xxs + lineOf('headline') + lineOf('subhead')) * fs;
+/** A banner's padding above and below: a little less where the room is short. */
+const padOf = (tight: boolean) => (tight ? space.sm : space.md);
 
-/** The height `count` banners take (two, or one where the room is short), for the onboarding's layout. */
-export function notificationPreviewHeight(fs: number, count: 1 | 2 = 2) {
-  return count * bannerHeight(fs) + (count - 1) * GAP;
+/** One banner's height at text scale `fs`: the app row, the title, the body, inside its padding. */
+const bannerHeight = (fs: number, tight = false) => 2 * padOf(tight) + (lineOf('caption') + space.xxs + lineOf('headline') + lineOf('subhead')) * fs;
+
+/** The height `count` banners take (two, or one where the room is short), to decide how many fit. */
+export function notificationPreviewHeight(fs: number, count: 1 | 2 = 2, tight = false) {
+  return count * bannerHeight(fs, tight) + (count - 1) * GAP;
 }
 
 /** The ayah the second banner shows: a short one, with its meaning as the notification gives it. */
-export const PREVIEW_AYAH = { title: 'Ayah of the day', body: 'Indeed, with hardship comes ease. (94:6)' };
+export const PREVIEW_AYAH = { title: 'Ayah of the day', body: 'Indeed, with hardship comes ease. (94:6)', short: 'With hardship comes ease. (94:6)' };
 
 type Banner = { title: string; body: string; when: string };
 
@@ -41,6 +45,8 @@ export function NotificationPreview({
   prayer,
   ayahAt,
   count = 2,
+  tight = false,
+  short = false,
   tone,
   veil,
   fs,
@@ -51,6 +57,10 @@ export function NotificationPreview({
   /** When the ayah of the day arrives, as a clock ("5:52 AM"). */
   ayahAt: string;
   count?: 1 | 2;
+  /** Banners a little shorter, so both fit a short phone. */
+  tight?: boolean;
+  /** The ayah's shorter line, where even two lines of the whole one won't fit. */
+  short?: boolean;
   tone: { text: string; secondary: string };
   veil: string;
   fs: number;
@@ -88,7 +98,7 @@ export function NotificationPreview({
 
   const banners: Banner[] = [
     { title: prayer, body: `It's time for ${prayer}.`, when: 'now' },
-    { ...PREVIEW_AYAH, when: ayahAt },
+    { title: PREVIEW_AYAH.title, body: short ? PREVIEW_AYAH.short : PREVIEW_AYAH.body, when: ayahAt },
   ].slice(0, count);
   const styleFor = useMemo(
     () => [
@@ -105,7 +115,7 @@ export function NotificationPreview({
       style={{ gap: GAP }}
     >
       {banners.map((b, i) => (
-        <Animated.View key={b.title} style={[styles.banner, { backgroundColor: veil, minHeight: bannerHeight(fs) }, styleFor[i]]}>
+        <Animated.View key={b.title} style={[styles.banner, { backgroundColor: veil, minHeight: bannerHeight(fs, tight), paddingVertical: padOf(tight) }, styleFor[i]]}>
           <View style={styles.appRow}>
             <Image source={ICON} style={styles.icon} />
             <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={maxScale} style={[styles.flex, { color: tone.secondary }]}>
@@ -118,7 +128,7 @@ export function NotificationPreview({
           <Text variant="headline" numberOfLines={1} maxFontSizeMultiplier={maxScale} style={{ color: tone.text }}>
             {b.title}
           </Text>
-          <Text variant="subhead" numberOfLines={1} maxFontSizeMultiplier={maxScale} style={{ color: tone.text }}>
+          <Text variant="subhead" numberOfLines={2} maxFontSizeMultiplier={maxScale} style={{ color: tone.text }}>
             {b.body}
           </Text>
         </Animated.View>
@@ -128,7 +138,7 @@ export function NotificationPreview({
 }
 
 const styles = StyleSheet.create({
-  banner: { borderRadius: radius.card, borderCurve: 'continuous', paddingHorizontal: space.md, paddingVertical: space.md },
+  banner: { borderRadius: radius.card, borderCurve: 'continuous', paddingHorizontal: space.md },
   appRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginBottom: space.xxs },
   icon: { width: lineOf('caption'), height: lineOf('caption'), borderRadius: radius.xs },
   flex: { flex: 1 },

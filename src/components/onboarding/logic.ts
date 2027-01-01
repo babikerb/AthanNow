@@ -1,4 +1,8 @@
+import { controlTokens, spacingTokens } from '../../design/tokens.generated';
 import type { ScenePeriod } from '../sky/palettes';
+
+// The grid's spacing comes straight from the generated tokens: this module also runs under Node's
+// tests, where theme.ts (it pulls in React Native) can't be loaded.
 
 /**
  * The first-run setup as one day passing: each step has its own sky, from Fajr to the sky Home is
@@ -245,3 +249,112 @@ export const shortName = (name: string) => {
   const last = w.length <= 1 || w[0] === 'Abdul' ? name : w[w.length - 1];
   return last.replace(/^A[a-z]{1,2}-(?=[A-Z])/, '');
 };
+
+
+/** What the grid needs: the screen, the sky's geometry and every step's words and content as laid out. */
+export interface GridInput {
+  width: number;
+  height: number;
+  insetTop: number;
+  insetBottom: number;
+  /** A short phone or large text (see isCompact). */
+  compact: boolean;
+  /** The hills and skyline above the button's ground (pt). */
+  hillsH: number;
+  /** How far above the skyline the setting sun's top stands (pt). */
+  maghribClear: number;
+  /** Each step's words as laid out (pt): the tallest decides where the band starts, on every step. */
+  words: Partial<Record<Step, number>>;
+}
+
+/** The one grid every step is laid out on (pt, from the top of the screen). */
+export interface Grid {
+  /** The top bar: Back on the left, Skip on the right, the same on every step. */
+  chromeH: number;
+  /** The ink ground under the skyline: the button, and the slot under it for a second action. */
+  footerH: number;
+  buttonTop: number;
+  hillsTop: number;
+  /** The headline's top, the same on every step. */
+  headTop: number;
+  /** The content band: under the tallest step's words and `gap`, down to the skyline less `gap`. */
+  bandTop: number;
+  floor: number;
+  /** On the Maghrib sky the band stops above the setting sun on the skyline. */
+  athanFloor: number;
+  /** At least this between the words and the content, and the content and the skyline. */
+  gap: number;
+  /** Between the sun or moon's slot and the content under it. */
+  bodyGap: number;
+}
+
+export function onboardingGrid(i: GridInput): Grid {
+  const chromeH = i.insetTop + controlTokens.touch;
+  const footerH = i.insetBottom + spacingTokens.lg + controlTokens.button + controlTokens.touch;
+  const buttonTop = i.height - footerH;
+  const hillsTop = buttonTop - i.hillsH;
+  const headTop = chromeH + (i.compact ? spacingTokens.sm : spacingTokens.xl);
+  const gap = spacingTokens.xl;
+  const wordsMax = Math.max(0, ...STEPS.map((s) => i.words[s] ?? 0));
+  return {
+    chromeH,
+    footerH,
+    buttonTop,
+    hillsTop,
+    headTop,
+    bandTop: headTop + wordsMax + gap,
+    floor: hillsTop - gap,
+    athanFloor: hillsTop - i.maghribClear - spacingTokens.md,
+    gap,
+    bodyGap: spacingTokens.md,
+  };
+}
+
+/**
+ * One step on the grid. The content (`content` tall, as laid out; 0 for none) sits in the middle of
+ * the band, with the sun or moon's slot (`body` tall, `bodyGap` above the content) over it when both
+ * fit, so a step with little on it is never top heavy. Content taller than the band starts at its
+ * top and runs on to `hardFloor` at most. With no room left for the sun or moon, its slot goes down
+ * behind the hills (`setAt`), so it never sits behind the words or the content. With no content the
+ * whole band is its open sky.
+ */
+export function stepGrid(o: { bandTop: number; floor: number; hardFloor: number; content: number; body: number; bodyGap: number; setAt: number }): { contentTop: number; zone: { top: number; bottom: number } } {
+  const room = Math.max(0, o.floor - o.bandTop);
+  if (o.content <= 0) return { contentTop: o.bandTop, zone: { top: o.bandTop, bottom: o.bandTop + room } };
+  if (o.body > 0 && o.body + o.bodyGap + o.content <= room) {
+    const top = o.bandTop + (room - o.body - o.bodyGap - o.content) / 2;
+    return { contentTop: top + o.body + o.bodyGap, zone: { top, bottom: top + o.body } };
+  }
+  const contentTop = o.content <= room ? o.bandTop + (room - o.content) / 2 : o.bandTop;
+  const contentBottom = Math.min(o.hardFloor, contentTop + o.content);
+  if (o.body > 0) return { contentTop, zone: { top: o.setAt, bottom: o.setAt + o.body } };
+  // No sun or moon of its own (the setting sun keeps to the skyline): the sky under the content.
+  const under = contentBottom + o.bodyGap;
+  return { contentTop, zone: { top: under, bottom: Math.max(under, o.setAt) } };
+}
+
+/**
+ * The reciters' faces in the room they have: four to a row (3, 4, 3), or five (5, 5) where that
+ * gives bigger faces or four don't fit; each column `width / cols` wide (see faceSide).
+ */
+export function galleryShape(o: { count: number; width: number; room: number; rowGap: number; extra: number; inset: number; min: number; max: number }): { cols: number; colW: number; rows: number[]; face: number; height: number } {
+  const shapes = [4, 5].map((cols) => {
+    const rows = rowSizes(o.count, cols);
+    const colW = Math.floor(o.width / cols);
+    const face = faceSide({ room: o.room, rows: rows.length, rowGap: o.rowGap, extra: o.extra, colW, inset: o.inset, min: o.min, max: o.max });
+    return { cols, colW, rows, face, height: rows.length * (face + o.extra) + Math.max(0, rows.length - 1) * o.rowGap };
+  });
+  const fit = shapes.filter((g) => g.height <= o.room);
+  if (!fit.length) return shapes.reduce((a, b) => (b.height < a.height ? b : a));
+  return fit.reduce((a, b) => (b.face > a.face ? b : a));
+}
+
+/**
+ * The last step's words at the grid's headline top or, where Home's own sun or moon (`body`, its
+ * reach) would sit behind them there, `gap` under it (never ending past `limit`).
+ */
+export function wordsClearOf(o: { top: number; height: number; body: { top: number; bottom: number } | null; gap: number; limit: number }): number {
+  if (!o.body) return o.top;
+  if (o.body.bottom + o.gap <= o.top || o.body.top - o.gap >= o.top + o.height) return o.top;
+  return Math.max(o.top, Math.min(o.body.bottom + o.gap, o.limit - o.height));
+}
