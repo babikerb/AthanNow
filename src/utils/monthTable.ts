@@ -1,10 +1,10 @@
 import { importantDateFor } from './islamicDates';
-import { hijriParts } from './hijri';
+import { HIJRI_MONTHS, HIJRI_SHORT, hijriParts } from './hijri';
 import { getPrayerTimes } from './prayerEngine';
 
 /**
- * The month's timetable for the Calendar, as a masjid prints it: one row per day with the date (its
- * weekday and Hijri day under it), then the six times. Pure, so it can be tested without the app.
+ * The month's timetable for the Calendar, as a masjid prints it: one row per day with the date ("Fri 1",
+ * and under it the Hijri date with its month, "Rajab 23"), then the six times. Pure, so it can be tested without the app.
  */
 
 export const TABLE_PRAYERS = [
@@ -16,13 +16,13 @@ export const TABLE_PRAYERS = [
   { id: 'isha', label: 'Isha' },
 ] as const;
 
-/** The short form that marks the first day of a Hijri month in the table ("Sha 1"). */
-export const HIJRI_MARK = ['Muh', 'Saf', 'Rab I', 'Rab II', 'Jum I', 'Jum II', 'Raj', 'Sha', 'Ram', 'Shw', 'Dhq', 'Dhh'];
+/** The short form of each Hijri month, for when the full names don't fit the date column ("Sha 1"). */
+export const HIJRI_MARK = HIJRI_SHORT;
 
-/** Every label the date's line can hold on a Hijri month's first day ("Rab II 1" the widest). */
+/** Every short label a Hijri month's first day can take ("Rab II 1", "Dhul Q 1"). */
 export const HIJRI_MARK_LABELS = HIJRI_MARK.map((m) => `${m} 1`);
 
-/** The weekdays as the line under each date writes them, Sunday first. */
+/** The weekdays as each date writes them ("Fri 1"), Sunday first. */
 export const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 // Advance widths of the system font (SF Pro Text), in ems, rounded up a little so whatever is sized
@@ -56,7 +56,7 @@ export interface TableSizes {
   value: number;
   /** The column headers (caption): smaller than the times, so they never drive the times' size. */
   head: number;
-  /** The weekday and Hijri day line under the date's number (caption2), and its letter spacing. */
+  /** The weekday beside the day's number and the Hijri line under it (caption2), and its letter spacing. */
   small: number;
   smallTracking: number;
 }
@@ -71,10 +71,13 @@ export interface TableLayout {
   /** The header labels: always the prayers' full names, never cut short. */
   labels: string[];
   /**
-   * The date column: the day's number on top, and under it, smaller, the weekday and the Hijri day
-   * ("Fri 23"). Then each prayer's column, the times centred in it.
+   * The date column: the weekday and the day's number on top ("Fri 1"), and under it, smaller, the
+   * Hijri date with its month ("Rajab 23", or "Raj 23" where the full names would crowd the times).
+   * Then each prayer's column, the times centred in it.
    */
   date: number;
+  /** Whether the Hijri line spells the month in full ("Rajab 23") rather than short ("Raj 23"). */
+  hijriFull: boolean;
   columns: number[];
 }
 
@@ -103,32 +106,43 @@ export function widestTimes(times: readonly (readonly (string | undefined)[])[])
   });
 }
 
-/** The line under a day's number: its weekday and its Hijri day ("Fri 23", "Sat Sha 1"). */
-export function dateLine(weekday: string, hijriLabel: string): string {
-  return `${weekday} ${hijriLabel}`;
+/** A date's top line: its weekday, then its day of the month ("Fri 1"). */
+export function dateLine(weekday: string, day: number | string): string {
+  return `${weekday} ${day}`;
+}
+
+/** A date's Hijri line: its month, then its day ("Rajab 23", or short, "Raj 23"). */
+export function hijriLine(month: string, day: number): string {
+  return `${month} ${day}`.trim();
 }
 
 /** What the month's table holds, for sizing its columns: by default the widest it could ever hold. */
 export interface TableContent {
   /** The widest time in each prayer's column (see `widestTimes`). */
   times?: readonly string[];
-  /** The month's lines under the dates ("Fri 23", "Sat Sha 1"), see `dateLine`. */
-  dateLines?: readonly string[];
+  /** The month's Hijri lines with the months in full ("Rajab 23"), see `hijriLine`. */
+  hijriLines?: readonly string[];
+  /** The same lines with the months short ("Raj 23"). */
+  hijriShortLines?: readonly string[];
 }
 
-/** Without the month: any weekday beside any Hijri label, "Rab II 1" the widest. */
-const ANY_DATE_LINES = WEEKDAY_SHORT.flatMap((d) => [...HIJRI_MARK_LABELS, '30'].map((l) => dateLine(d, l)));
+/** Without the month: any Hijri month at its widest day. */
+const ANY_HIJRI_FULL = HIJRI_MONTHS.map((m) => hijriLine(m, 30));
+const ANY_HIJRI_SHORT = HIJRI_SHORT.map((m) => hijriLine(m, 30));
 
-function measureTable(k: number, base: TableSizes, labels: readonly string[], content: TableContent) {
+function measureTable(k: number, base: TableSizes, labels: readonly string[], content: TableContent, full: boolean) {
   const value = base.value * k;
   const head = base.head * k;
   const small = base.small * k;
   const smallTracking = base.smallTracking * k;
   const pad = TABLE_COLUMN_PAD;
-  // The date's number (semibold, as on every row) over its line, left-aligned: the column is the wider.
-  const number = estimateTextWidth('28', value, true);
-  const line = Math.max(...(content.dateLines ?? ANY_DATE_LINES).map((l) => estimateTextWidth(l, small, true, smallTracking)));
-  const date = Math.max(number, line, estimateTextWidth('Date', head)) + pad / 2;
+  // The top line: the widest weekday (small, with its space) beside the day's number (semibold, as on
+  // every row). Under it the Hijri line, left-aligned: the column is the wider of the two.
+  const weekday = Math.max(...WEEKDAY_SHORT.map((d) => estimateTextWidth(`${d} `, small, false, smallTracking)));
+  const top = weekday + estimateTextWidth('28', value, true);
+  const lines = full ? (content.hijriLines ?? ANY_HIJRI_FULL) : (content.hijriShortLines ?? ANY_HIJRI_SHORT);
+  const line = Math.max(0, ...lines.map((l) => estimateTextWidth(l, small, true, smallTracking)));
+  const date = Math.max(top, line, estimateTextWidth('Date', head)) + pad / 2;
   // Each column is the wider of its widest time at the times' size and its header at the header's. The
   // estimate runs a little over, and every row is set in the same weight, so a column is level top to bottom.
   const columns = labels.map((l, i) => Math.max(estimateTextWidth(content.times?.[i] ?? WIDEST_TIME, value), estimateTextWidth(l, head)) + pad);
@@ -136,16 +150,26 @@ function measureTable(k: number, base: TableSizes, labels: readonly string[], co
   return { value, head, small, smallTracking, date, columns, total };
 }
 
-function fitTable(avail: number, base: TableSizes, labels: readonly string[], content: TableContent) {
+function fitTable(avail: number, base: TableSizes, labels: readonly string[], content: TableContent, full: boolean) {
   let k = 1;
-  let m = measureTable(k, base, labels, content);
+  let m = measureTable(k, base, labels, content, full);
   if (m.total > avail) {
     k = Math.floor((avail / m.total) * 100) / 100;
-    m = measureTable(k, base, labels, content);
+    m = measureTable(k, base, labels, content, full);
     while (m.total > avail && k > 0.3) {
       k = Math.round((k - 0.01) * 100) / 100;
-      m = measureTable(k, base, labels, content);
+      m = measureTable(k, base, labels, content, full);
     }
+  }
+  return { k, m };
+}
+
+function fitWithHeaders(avail: number, base: TableSizes, labels: readonly string[], content: TableContent, full: boolean) {
+  let { k, m } = fitTable(avail, base, labels, content, full);
+  if (m.value < MIN_TIME_SIZE - 1e-9) {
+    // The full names crowd the times: the headers a little smaller, never shortened.
+    const head = Math.min(base.head, Math.max(MIN_HEAD_SIZE, base.head * HEAD_GIVE));
+    ({ k, m } = fitTable(avail, { ...base, head }, labels, content, full));
   }
   return { k, m };
 }
@@ -160,12 +184,11 @@ function fitTable(avail: number, base: TableSizes, labels: readonly string[], co
 export function layoutMonthTable(width: number, gutter: number, base: TableSizes, content: TableContent = {}): TableLayout {
   const avail = width - 2 * gutter;
   const labels = TABLE_PRAYERS.map((p) => p.label as string);
-  let { k, m } = fitTable(avail, base, labels, content);
-  if (m.value < MIN_TIME_SIZE - 1e-9) {
-    // The full names crowd the times: the headers a little smaller, never shortened.
-    const head = Math.min(base.head, Math.max(MIN_HEAD_SIZE, base.head * HEAD_GIVE));
-    ({ k, m } = fitTable(avail, { ...base, head }, labels, content));
-  }
+  // The Hijri months in full where that costs the times nothing, else short.
+  const short = fitWithHeaders(avail, base, labels, content, false);
+  const long = fitWithHeaders(avail, base, labels, content, true);
+  const hijriFull = long.m.value >= short.m.value - 1e-9 && long.m.head >= short.m.head - 1e-9;
+  const { k, m } = hijriFull ? long : short;
   const spare = Math.max(0, avail - m.total) / m.columns.length;
   return {
     fit: k,
@@ -175,6 +198,7 @@ export function layoutMonthTable(width: number, gutter: number, base: TableSizes
     smallTracking: m.smallTracking,
     labels,
     date: m.date,
+    hijriFull,
     columns: m.columns.map((c) => c + spare),
   };
 }
@@ -195,8 +219,11 @@ export interface MonthRow {
   hijriYear: string;
   /** "Sha 1" on the first day of a Hijri month, else the day alone. */
   hijriLabel: string;
-  /** The line under the day's number: "Fri 23", "Sat Sha 1". */
+  /** The date's top line: "Fri 1". */
   dateLine: string;
+  /** The Hijri date under it, the month in full ("Rajab 23") and short ("Raj 23"). */
+  hijriLine: string;
+  hijriLineShort: string;
   hijriMonthStart: boolean;
   occasion: string | null;
   times: Record<string, Date | undefined>;
@@ -253,7 +280,9 @@ export function buildMonthTable({ coords, year, month, calcMethod, asrMadhab, to
       hijriMonth: h.month,
       hijriYear: h.year,
       hijriLabel,
-      dateLine: dateLine(WEEKDAY_SHORT[date.getDay()], hijriLabel),
+      dateLine: dateLine(WEEKDAY_SHORT[date.getDay()], i + 1),
+      hijriLine: hijriLine(h.month, h.day),
+      hijriLineShort: hijriLine(h.short, h.day),
       hijriMonthStart,
       occasion: importantDateFor(date),
       times,

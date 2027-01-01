@@ -7,7 +7,7 @@ import { useTheme } from '../../design/theme';
 import { radius } from '../../theme/theme';
 import { lerp, smooth, type SkyBlend } from './blend';
 import { FOG_ALPHA, INK, MASK_SHOW, SCENES, ScenePeriod, SPARKLE_PATH, WEATHER } from './palettes';
-import { CANOPY, canopyCover, canopyDepth, canopyLayer, canopyLevels, canopyTones } from './canopy';
+import { CANOPY, canopyCover, canopyDepth, canopyLayer, canopyLevels, canopyTones, stormLevel, stormTones } from './canopy';
 import { CLOUD_SHAPES } from './cloudShapes';
 import { mix } from './blend';
 import { bodyReach, bodyVeil, Cloud, cloudBlend, skyDrain, skyGaps, starShare, cloudLook, cloudSet, cloudWidth, FRONT, GROUND_DROP, placeBodies, RIDGE_MID, RIDGE_NEAR, sameLightGrey, starLook, starPoints, type CloudLook, type DrawnBody } from './SkyIllustration';
@@ -121,6 +121,10 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepCl
     const l = canopyLayer(deepest, canopy, 0);
     return (l.base + (l.bottom - l.base) * 0.5) * s;
   })() : null;
+  // The clouds that drift match the weather: under rain, snow or a closed sky they are rain cloud, grey
+  // and low in contrast in the sky's own colour, never fair weather white.
+  const storm = weather ? stormLevel(weather.cloud, weather.fall) : 0;
+  const driftTones = weather ? stormTones(cloudLook(period, cloudBlend(period, blend, lights?.sun.h), Math.max(overcast, storm)), skyTop, storm) : cloudLook(scene.clouds ? period : lead, scene.clouds ? blend : null);
   // Under the bank, only a couple of lower clouds drift; without it, the overcast deck closes in as before.
   const drifting = canopy > 0 ? Math.min(cloudCount, 2) : cloudCount;
   const deck = weather && canopy === 0 ? smooth(0.7, 1, weather.cloud) : 0;
@@ -153,7 +157,7 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepCl
       {showSky && zone && clouds > 0 && drifting > 0 && (
         <View style={[StyleSheet.absoluteFill, { opacity: clouds }]}>
           {/* Overcast: the clouds close into a grey ceiling over the top of the sky. */}
-          {deck > 0 && <CloudDeck look={cloudLook(period, cloudBlend(period, blend, lights?.sun.h), overcast)} level={deck} width={width} s={s} zTop={zTop} zH={zH} bodies={bodies} />}
+          {deck > 0 && <CloudDeck look={driftTones} level={deck} width={width} s={s} zTop={zTop} zH={zH} bodies={bodies} />}
           {cloudSet(zTop, zH)
             .slice(0, drifting)
             // Far to near, so nearer clouds pass in front.
@@ -165,7 +169,7 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepCl
                 cloud={c}
                 clear={clearOf(c, bodies)}
                 s={s}
-                look={weather ? cloudLook(period, cloudBlend(period, blend, lights?.sun.h), overcast) : cloudLook(scene.clouds ? period : lead, scene.clouds ? blend : null)}
+                look={driftTones}
                 motion={motion}
               />
             ))}

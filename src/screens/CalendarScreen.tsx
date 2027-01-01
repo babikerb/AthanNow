@@ -39,11 +39,11 @@ export interface CalendarHandle {
 
 /**
  * A monthly prayer timetable, like the printed ones in a masjid: the whole month on one screen, one
- * row per day (the date's number over its weekday and Hijri day, then the six times) under a header
- * that stays put. The
+ * row per day (the date, "Fri 1", over its Hijri date with the month, "Rajab 23", then the six times)
+ * under a header that stays put. The
  * header band carries the Gregorian month large, its arrows beside it, and the Hijri months under it. Today
- * is tinted, the prayer in its time today sits in a quiet box (as on Home), and the first day of each Hijri month is
- * marked ("Sha 1"). Fridays are tinted and a hairline opens each week. Rows share the height down
+ * is tinted, the prayer in its time today sits in a quiet box (as on Home), and the first day of each Hijri
+ * month is in the accent. Fridays are tinted and a hairline opens each week. Rows share the height down
  * to a floor that keeps them apart, and below it the table scrolls. In a sheet (`inSheet`), the sheet carries the title and Today.
  */
 const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; inSheet?: boolean }>(function CalendarScreen({ onBack, inSheet }, ref) {
@@ -97,8 +97,9 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
   const occasions = rows.filter((r) => r.occasion);
   // One grid: every column is sized to the widest thing it holds this month, its widest time in the
   // body size (figures are tabular) or its header in the smaller caption size, so the headers never set
-  // the times' size. The date column stacks the day's number over its weekday and Hijri day, so the
-  // times get the width a Hijri column would take. Where that doesn't fit the width, the whole table
+  // the times' size. The date column stacks the weekday and day ("Fri 1") over the Hijri date with its
+  // month ("Rajab 23", short where the full names would crowd the times), so the times get the width a
+  // Hijri column would take. Where that doesn't fit the width, the whole table
   // steps down together, never one cell, and past a floor the headers get smaller (full names always).
   const grid = useMemo(() => {
     const value = t.type('body');
@@ -107,12 +108,13 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
     const head = t.type('caption');
     const small = t.type('caption2');
     const times = widestTimes(rows.map((r) => TABLE_PRAYERS.map((p) => (r.times[p.id] ? formatClockShort(r.times[p.id]!, use24Hour, tz) : undefined))));
-    const dateLines = rows.length ? [...new Set(rows.map((r) => r.dateLine))] : undefined;
+    const hijriLines = [...new Set(rows.map((r) => r.hijriLine))];
+    const hijriShortLines = [...new Set(rows.map((r) => r.hijriLineShort))];
     const layout = layoutMonthTable(
       width,
       gutter,
       { value: value.fontSize! * scale, head: head.fontSize! * scale, small: small.fontSize! * scale, smallTracking: Number(small.letterSpacing ?? 0) * scale },
-      rows.length ? { times, dateLines } : {},
+      rows.length ? { times, hijriLines, hijriShortLines } : {},
     );
     const lineOf = (size: number, v: typeof value) => (size * v.lineHeight!) / v.fontSize!;
     return {
@@ -223,17 +225,18 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
       >
         {/* The week's hairline drawn over the row's top edge, not as a border, so it never nudges the row's content. */}
         {weekStart ? <View style={[styles.weekLine, { backgroundColor: c.hairline }]} /> : null}
-        {/* The date's number, and under it, smaller, the weekday and the Hijri day ("Fri 23"); a new
-            Hijri month's first ("Sha 1") in the accent. */}
+        {/* The weekday, small and quiet, beside the day's number ("Fri 1"); under it the Hijri date
+            with its month ("Rajab 23"), a new Hijri month's first in the accent. Both left-aligned, the
+            pair centred on the row like the times. */}
         <View style={[styles.cell, styles.dateCell, { width: grid.date }]}>
           <Text variant="body" color={ink} {...cellText} style={[grid.valueText, styles.tabular, styles.dateNumber]}>
+            <Text variant="caption2" color={quiet} style={[grid.smallText, styles.tabular, styles.weekday]}>
+              {`${r.weekday} `}
+            </Text>
             {r.day}
           </Text>
-          <Text variant="caption2" color={quiet} {...cellText} style={[grid.smallText, styles.tabular]}>
-            {`${r.weekday} `}
-            <Text variant="caption2" color={r.hijriMonthStart || r.isToday ? 'accentText' : 'textTertiary'} style={[grid.smallText, styles.tabular]}>
-              {r.hijriLabel}
-            </Text>
+          <Text variant="caption2" color={r.hijriMonthStart || r.isToday ? 'accentText' : 'textTertiary'} {...cellText} style={[grid.smallText, styles.tabular]}>
+            {grid.hijriFull ? r.hijriLine : r.hijriLineShort}
           </Text>
         </View>
         {TABLE_PRAYERS.map((p, i) => {
@@ -484,6 +487,7 @@ const styles = StyleSheet.create({
   cell: { minWidth: 0 },
   dateCell: { flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center' },
   dateNumber: { fontWeight: '600' },
+  weekday: { fontWeight: '400' },
   timeCell: { alignSelf: 'stretch', alignItems: 'stretch', justifyContent: 'center' },
   center: { textAlign: 'center' },
   tabular: { fontVariant: ['tabular-nums'] },

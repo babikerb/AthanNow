@@ -110,5 +110,30 @@ export function canopyTones(look: { shade: string; body: string; lit: string }, 
   ];
 }
 
+/**
+ * How far the drifting clouds turn to rain cloud: all the way under rain, most of the way under snow
+ * (a lighter grey), and as a dry sky closes over; none under a lighter sky, which keeps its fair clouds.
+ */
+export const stormLevel = (cover: number, fall: 'none' | 'rain' | 'snow') => (fall === 'rain' ? 1 : fall === 'snow' ? 0.6 : smooth(0.85, 1, cover));
+
+/**
+ * Rain cloud's three tones (shade, body, lit): each pulled toward the sky overhead and darkened to no
+ * lighter than `maxL`, the lit tops first flattened into the body, so a wet sky's clouds are low
+ * contrast greys of its own colour, a little lighter than the bank above them.
+ */
+const STORM = [
+  { sky: 0.4, maxL: 0.075 },
+  { sky: 0.3, maxL: 0.11 },
+  { sky: 0.25, maxL: 0.15 },
+];
+
+/** A cloud's tones `level` of the way (stormLevel) to rain cloud under a sky whose top is `skyTop`. */
+export function stormTones<L extends { shade: string; body: string; lit: string }>(look: L, skyTop: string, level: number): L {
+  if (level <= 0) return look;
+  const flat = mix(look.lit, look.body, 0.5 * level);
+  const to = (hex: string, i: number) => mix(hex, capLight(mix(hex, skyTop, STORM[i].sky), STORM[i].maxL), level);
+  return { ...look, shade: to(look.shade, 0), body: to(look.body, 1), lit: to(flat, 2) };
+}
+
 /** The ink over the bank: the words that may sit on it are in this. */
 export const CANOPY_INK = SKY_TONES.light.text;

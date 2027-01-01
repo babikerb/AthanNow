@@ -545,10 +545,11 @@ struct RatingStars: View {
   }
 }
 
-/// The app as the App Store shows it: its icon, its name, and its rating with the count.
+/// The app as the App Store shows it: its icon, its name, and its average rating in stars (the count left out).
 struct StoreCard: View {
   let average: Double
   let averageLabel: String
+  /// Kept for the call site; not shown.
   let countLabel: String
   let iconURI: String?
   let palette: OnboardingPalette
@@ -579,10 +580,6 @@ struct StoreCard: View {
             .tokenFont(Theme.Size.subhead, .subheadline, weight: .semibold, digits: true)
             .foregroundColor(palette.text)
           RatingStars(average: average, color: palette.text)
-          Text(countLabel)
-            .tokenFont(Theme.Size.subhead, .subheadline, digits: true)
-            .foregroundColor(palette.secondary)
-            .padding(.leading, Theme.Space.xxs)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.8)
@@ -593,6 +590,6 @@ struct StoreCard: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(palette.veil))
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel("MyDeen on the App Store, rated \(averageLabel) out of 5, \(countLabel)")
+    .accessibilityLabel("MyDeen on the App Store, rated \(averageLabel) out of 5")
   }
 }

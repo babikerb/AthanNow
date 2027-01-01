@@ -1,7 +1,7 @@
 /**
  * The range test: what a round gives never runs into the next ayah, a short ayah is given whole, the
- * sheikh's spans stop where they should, the voice and the microphone never overlap, a round is scored
- * from what was heard, and every step of the test always has a way on.
+ * sheikh's spans stop where they should, the test plays no voice while the microphone listens, a round
+ * is scored from what was heard, and every step of the test always has a way on.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -94,29 +94,17 @@ test('an ayah without word timing in a timed passage comes whole as it begins', 
 
 const read = (f: string) => readFileSync(join(process.cwd(), f), 'utf8');
 
-test('the voice and the microphone never overlap, and nothing changes the audio session from JS', () => {
+test('the test has no voice of its own: nothing plays while the microphone listens', () => {
   const session = read('src/components/quran/RangeTestSession.tsx');
-  const voice = read('src/recitation/testVoice.ts');
-  // No player or audio mode of the session's own, and no reader player for "Listen".
-  for (const banned of ['expo-audio', 'createAudioPlayer', 'useAudioPlayer', 'setAudioModeAsync', 'playSurah(']) {
+  // No sheikh, no player and no audio session of the test's own: the microphone alone.
+  for (const banned of ['expo-audio', 'createAudioPlayer', 'useAudioPlayer', 'setAudioModeAsync', 'playSurah(', 'createTestVoice', 'testVoice', 'playClip', 'holdAudioSession']) {
     assert.ok(!session.includes(banned), `the session uses ${banned}`);
   }
-  // The voice: native (playClip), no expo-audio at all, never the audio mode; the microphone paused as
-  // it starts (its feed is shut natively while the clip plays).
+  // The voice module, where it's still had, never plays through expo-audio.
+  const voice = read('src/recitation/testVoice.ts');
   for (const banned of ['expo-audio', 'createAudioPlayer', 'setAudioModeAsync(', '.play()']) {
     assert.ok(!voice.includes(banned), `the voice uses ${banned}`);
   }
-  assert.ok(voice.includes('playClip(id, audio.url'), 'the voice plays natively');
-  assert.ok(voice.indexOf('quiet()') > 0 && voice.indexOf('quiet()') < voice.indexOf('playClip(id'), 'plays before the microphone is paused');
-  assert.ok(session.includes('quiet: () => followNow.current.stop()'));
-  // The session held natively for the whole test, let go of as it closes.
-  assert.ok(session.includes('holdAudioSession(true)') && session.includes('holdAudioSession(false)'));
-  // The voice paused before the microphone starts.
-  const begin = session.indexOf('followNow.current.begin(');
-  const effect = session.lastIndexOf('useEffect(', begin);
-  assert.ok(begin > 0 && session.lastIndexOf('voice.stop();', begin) > effect, 'the microphone starts with the voice playing');
-  // Never while the sheikh recites: the listening waits for him to end.
-  assert.ok(session.lastIndexOf('playing != null) return', begin) > effect, 'the microphone listens while the sheikh recites');
 });
 
 test('the test screen has no glass buttons, timers or locks', () => {

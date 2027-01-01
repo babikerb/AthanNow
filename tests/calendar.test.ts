@@ -40,23 +40,28 @@ test('another month has no today, and February has its own length', () => {
 });
 
 test('the table fits 320 to 430 points wide, times at one shared size the headers never drive', async () => {
-  const { dateLine, estimateTextWidth, HIJRI_MARK_LABELS, layoutMonthTable, MIN_TIME_SIZE, TABLE_PRAYERS, WEEKDAY_SHORT, widestTimes } = await import('../src/utils/monthTable.ts');
-  // Every month's first is short ("Ram 1", "Rab II 1"), so the line under the date stays narrow.
+  const { dateLine, estimateTextWidth, hijriLine, HIJRI_MARK, HIJRI_MARK_LABELS, layoutMonthTable, MIN_TIME_SIZE, TABLE_PRAYERS, WEEKDAY_SHORT, widestTimes } = await import('../src/utils/monthTable.ts');
+  const { HIJRI_MONTHS } = await import('../src/utils/hijri.ts');
+  // Every month's short form is short ("Ram 1", "Rab II 1"), so the Hijri line can always stay narrow.
   for (const l of HIJRI_MARK_LABELS) assert.ok(l.length <= 8, l);
-  assert.equal(dateLine('Fri', '23'), 'Fri 23');
+  assert.equal(dateLine('Fri', 23), 'Fri 23');
+  assert.equal(hijriLine('Rajab', 23), 'Rajab 23');
   // The widest time per column, figures as zeros: a 12 hour month where Dhuhr and Isha reach two digits.
   const times = widestTimes([
     ['6:22', '7:58', '12:09', '2:01', '4:12', '5:51'],
     ['5:02', '6:40', '11:58', '3:11', '7:30', '10:05'],
   ]);
   assert.deepEqual(times, ['0:00', '0:00', '00:00', '0:00', '0:00', '00:00']);
-  const lines = (hijri: string[]) => WEEKDAY_SHORT.flatMap((d) => hijri.map((l) => dateLine(d, l)));
+  const lines = (months: number[]) => ({
+    hijriLines: months.flatMap((m) => [1, 29, 30].map((d) => hijriLine(HIJRI_MONTHS[m], d))),
+    hijriShortLines: months.flatMap((m) => [1, 29, 30].map((d) => hijriLine(HIJRI_MARK[m], d))),
+  });
   const months = [
-    { name: 'a typical month', content: { times, dateLines: lines(['Sha 1', '29', '30']) } },
-    { name: 'a Rabi II month', content: { times, dateLines: lines(['Rab II 1', '29', '30']) } },
-    { name: 'the widest it could hold', content: {} as { times?: string[]; dateLines?: string[] } },
+    { name: 'a typical month', content: { times, ...lines([6, 7]) } },
+    { name: 'a Rabi II month', content: { times, ...lines([3, 4]) } },
+    { name: 'the widest it could hold', content: {} as { times?: string[]; hijriLines?: string[]; hijriShortLines?: string[] } },
   ];
-  const anyLines = lines([...HIJRI_MARK_LABELS, '30']);
+  const anyLines = lines(HIJRI_MONTHS.map((_, i) => i));
   for (const { name, content } of months) {
     for (const scale of [1, 1.2]) {
       let last = 0;
@@ -84,9 +89,10 @@ test('the table fits 320 to 430 points wide, times at one shared size the header
           assert.ok(g.columns[i] >= estimateTextWidth(content.times?.[i] ?? '00:00', g.value), `${at} ${p.id} time`);
           assert.ok(g.columns[i] >= estimateTextWidth(g.labels[i], g.head), `${at} ${g.labels[i]}`);
         });
-        // The date column holds "28" over the month's widest weekday and Hijri day line.
-        assert.ok(g.date >= estimateTextWidth('28', g.value, true), at);
-        for (const l of content.dateLines ?? anyLines) assert.ok(g.date >= estimateTextWidth(l, g.small, true, g.smallTracking), `${at} ${l}`);
+        // The date column holds the widest weekday beside "28", over the month's widest Hijri line.
+        for (const d of WEEKDAY_SHORT) assert.ok(g.date >= estimateTextWidth(`${d} `, g.small, false, g.smallTracking) + estimateTextWidth('28', g.value, true), `${at} ${d}`);
+        const hijri = g.hijriFull ? (content.hijriLines ?? anyLines.hijriLines) : (content.hijriShortLines ?? anyLines.hijriShortLines);
+        for (const l of hijri) assert.ok(g.date >= estimateTextWidth(l, g.small, true, g.smallTracking), `${at} ${l}`);
         assert.ok(g.date >= estimateTextWidth('Date', g.head), at);
         // Wider screens never set the table smaller.
         assert.ok(g.value >= last - 1e-9, at);
@@ -111,9 +117,13 @@ test('the table fits 320 to 430 points wide, times at one shared size the header
   assert.ok(at320.value >= 12 - 1e-9, `320: ${at320.value}`);
 });
 
-test('each row carries the line under its date, the weekday then the Hijri day', () => {
+test('each row carries its date, the weekday then the day, and its Hijri date with the month', () => {
   const table = buildMonthTable({ coords: london, year: 2027, month: 0, calcMethod: 'MuslimWorldLeague', asrMadhab: 'Shafi', today: new Date(2027, 0, 13, 12) });
-  for (const r of table.rows) assert.equal(r.dateLine, `${r.weekday} ${r.hijriLabel}`);
+  for (const r of table.rows) {
+    assert.equal(r.dateLine, `${r.weekday} ${r.day}`);
+    assert.equal(r.hijriLine, `${r.hijriMonth} ${r.hijriDay}`);
+  }
   const start = table.rows.find((r) => r.hijriMonthStart)!;
-  assert.equal(start.dateLine, `${start.weekday} Sha 1`);
+  assert.equal(start.hijriLine, 'Shaban 1');
+  assert.equal(start.hijriLineShort, 'Sha 1');
 });

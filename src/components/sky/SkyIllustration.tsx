@@ -439,8 +439,12 @@ export function skyDrain(period: ScenePeriod, blend: SkyBlend | null | undefined
   return grey * (blend ? lerp(at(period), at(blend.to), blend.colorK) : at(period));
 }
 
-/** How much the sun and moon are veiled by the weather: a little, never lost. */
-export const bodyVeil = (weather: SkyWeather) => Math.max(0.7, 1 - 0.3 * smooth(0.55, 1, weather.cloud) - 0.25 * weather.fog) * (1 - 0.6 * smooth(0.9, 1, weather.cloud));
+/**
+ * How much of the sun and moon the weather leaves: veiled a little through broken cloud, gone as the
+ * sky closes over, and never through rain or snow (an overcast sky shows no disc).
+ */
+export const bodyVeil = (weather: SkyWeather) =>
+  weather.fall !== 'none' ? 0 : Math.max(0.7, 1 - 0.3 * smooth(0.55, 1, weather.cloud) - 0.25 * weather.fog) * (1 - smooth(0.85, 0.95, weather.cloud));
 
 /** How much of the starry sky shows through the weather: a few stars in the gaps under all but total cover. */
 export const skyGaps = (weather: SkyWeather | null | undefined) =>

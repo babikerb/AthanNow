@@ -938,6 +938,19 @@ func canopyTones(_ look: SkyCloudLook, _ skyTop: SkyRGB) -> [SkyRGB] {
   ]
 }
 
+/// How far the drifting clouds turn to rain cloud (canopy.ts stormLevel): all the way under rain, most
+/// of the way under snow (a lighter grey), and as a dry sky closes over.
+func stormLevel(_ wx: SkyWeather) -> Double { wx.fall == "rain" ? 1 : wx.fall == "snow" ? 0.6 : smooth(0.85, 1, wx.cloud) }
+
+/// A cloud's tones `level` of the way to rain cloud (canopy.ts stormTones): pulled toward the sky
+/// overhead and darkened, the lit tops flattened into the body first, low contrast greys of the sky's own colour.
+func stormTones(_ look: SkyCloudLook, _ skyTop: SkyRGB, _ level: Double) -> SkyCloudLook {
+  if level <= 0 { return look }
+  let flat = look.lit.mix(look.body, 0.5 * level)
+  func to(_ v: SkyRGB, _ sky: Double, _ maxL: Double) -> SkyRGB { v.mix(v.mix(skyTop, sky).capped(maxL), level) }
+  return SkyCloudLook(shade: to(look.shade, 0.4, 0.075), body: to(look.body, 0.3, 0.11), lit: to(flat, 0.25, 0.15), alpha: look.alpha)
+}
+
 /// One cloud laid out in the open sky (scene units): (x, y) the left end of its base.
 struct SkyCloudPlace {
   let x: CGFloat
@@ -1298,7 +1311,8 @@ struct SkyFullView: View {
       let grey = skyDrain(period, fade, weather)
       // A few stars show in the gaps under all but total cover; the moon glows through thin cover.
       let clear = weather.map { max(1 - $0.cloud * 1.1 - $0.fog, 0.6 * (1 - smooth(0.92, 1, $0.cloud)) * (1 - $0.fog)) } ?? 1
-      let veil = weather.map { max(0.7, 1 - 0.3 * smooth(0.55, 1, $0.cloud) - 0.25 * $0.fog) * (1 - 0.6 * smooth(0.9, 1, $0.cloud)) } ?? 1
+      // None through rain or snow, and gone as the sky closes over (SkyIllustration.tsx bodyVeil).
+      let veil = weather.map { $0.fall == "rain" || $0.fall == "snow" ? 0 : max(0.7, 1 - 0.3 * smooth(0.55, 1, $0.cloud) - 0.25 * $0.fog) * (1 - smooth(0.85, 0.95, $0.cloud)) } ?? 1
       let milky = milkyLevel(scene.starOpacity + ((next ?? scene).starOpacity - scene.starOpacity) * k) * milkyClear(weather)
       let places = zone.map { bodyPlaces($0, w, h) } ?? []
       ZStack {
@@ -1404,7 +1418,10 @@ struct SkyFullView: View {
     if shown > 0, count > 0, area.width > 0, area.height > 0 {
       let overcast = weather.map { smooth(0.5, 1, $0.cloud) } ?? 0
       let lead = k < 0.5 || fade == nil ? period : fade!.to
-      let look = weather != nil ? cloudLook(period, cloudFade(period, fade, lights?.sun.h), overcast: overcast) : cloudLook(scene.clouds ? period : lead, scene.clouds ? fade : nil, overcast: 0)
+      // Under rain, snow or a closed sky, rain cloud in the sky's own greys (SkyLife.tsx driftTones).
+      let storm = weather.map { stormLevel($0) } ?? 0
+      let top = SKY_TOP[period] ?? SKY_TOP["night"]!
+      let look = weather != nil ? stormTones(cloudLook(period, cloudFade(period, fade, lights?.sun.h), overcast: max(overcast, storm)), top.mix(top.sameLightGrey, skyDrain(period, fade, weather)), storm) : cloudLook(scene.clouds ? period : lead, scene.clouds ? fade : nil, overcast: 0)
       let s = area.width / 390
       let t = CGAffineTransform(translationX: area.minX, y: area.minY).scaledBy(x: s, y: s)
       // A cloud fades as it nears the sun or moon (SkyLife.tsx clearOf), so neither is ever behind one.

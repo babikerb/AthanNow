@@ -226,13 +226,16 @@ export async function storeSaved(list: SavedRange[]): Promise<void> {
   await AsyncStorage.setItem(SAVED_KEY, JSON.stringify(list)).catch(() => {});
 }
 
-/** The last range tested, else the last pages of Juz 30 (Az-Zalzalah to An-Nas), as Tarteel starts. */
-export async function loadLast(): Promise<TestRange> {
+/** The last range chosen to be tested, if there is one. */
+export async function loadLast(): Promise<TestRange | null> {
   try {
     const raw = await AsyncStorage.getItem(LAST_KEY);
-    if (raw) return JSON.parse(raw) as TestRange;
+    if (raw) {
+      const r = JSON.parse(raw) as TestRange;
+      if (r && Array.isArray(r.surahs) && Array.isArray(r.juz) && Array.isArray(r.pages) && !isEmpty(r)) return r;
+    }
   } catch {}
-  return { surahs: Array.from({ length: 16 }, (_, i) => 99 + i), juz: [], pages: [] };
+  return null;
 }
 
 export async function storeLast(r: TestRange): Promise<void> {

@@ -1322,6 +1322,7 @@ ${follow.debug.heard || "(nothing yet)"}`}
         onClose={closeRange}
         onStart={startRange}
         onClosed={rangeClosed}
+        currentSurah={surah?.id}
       />
       <RangeTestSession range={testing} onClose={closeTest} />
       </ReaderTheme>
