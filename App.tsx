@@ -27,6 +27,7 @@ import { Fraunces_600SemiBold } from '@expo-google-fonts/fraunces/600SemiBold';
 import { LaunchSplash, SPLASH_BG } from './src/components/LaunchSplash';
 import { Onboarding } from './src/components/Onboarding';
 import { navigateToTab, navigationRef } from './src/navigation/navigationRef';
+import { tabStack } from './src/navigation/TabStack';
 import { requestOpenAyah, requestOpenGoals } from './src/navigation/openAyah';
 
 // Side-effect import: defines the background-refresh task at module scope so the
@@ -52,10 +53,18 @@ import SettingsTab from './src/screens/SettingsScreen';
 
 // Each tab on its own: one that fails to draw says so, and the others carry on.
 const AthanScreen = guarded(AthanTab, 'Home');
-const MushafScreen = guarded(MushafTab, 'Quran');
+// Quran and Settings are lists, so each sits in its own native stack under the native large title that
+// collapses as the list scrolls (navigation/TabStack). Home and Qibla are the sky, full screen with no
+// bar; the mushaf is drawn over the Quran tab's own screen (its bar hidden while reading) and is never
+// pushed, so no back swipe can close it or fight its page turns.
+const MushafScreen = tabStack('Quran', 'Quran', guarded(MushafTab, 'Quran'), {
+  // Never a back swipe on the Quran tab: the reader turns its pages with horizontal swipes.
+  gestureEnabled: false,
+  fullScreenGestureEnabled: false,
+});
 const QiblaScreen = guarded(QiblaTab, 'Qibla');
 const ExploreScreen = guarded(ExploreTab, 'Explore');
-const SettingsScreen = guarded(SettingsTab, 'Settings');
+const SettingsScreen = tabStack('Settings', 'Settings', guarded(SettingsTab, 'Settings'));
 // The Search tab is never shown: a tap on it opens search over the screen you're on.
 const NoScreen = () => null;
 import { noteAppOpened } from './src/utils/review';

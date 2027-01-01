@@ -22,6 +22,11 @@ export interface ScreenContainerProps {
   onRefresh?: () => void;
   /** Keep the title row fixed at the top while the content scrolls (like Calendar). */
   sticky?: boolean;
+  /**
+   * Under a native stack's large-title bar (navigation/TabStack): no header of its own, and the system
+   * insets the list under the bar so the title collapses as it scrolls.
+   */
+  nativeHeader?: boolean;
   /** Reserve space for the tab bar at the bottom. Default true. */
   tabBarInset?: boolean;
   contentStyle?: StyleProp<ViewStyle>;
@@ -29,7 +34,7 @@ export interface ScreenContainerProps {
 }
 
 /** Screen shell: ink background, safe areas, 20pt gutters, optional large title, keyboard-aware scrolling. */
-export function ScreenContainer({ title, subtitle, right, actions, scroll = true, sticky, refreshing, onRefresh, tabBarInset = true, contentStyle, children }: ScreenContainerProps) {
+export function ScreenContainer({ title, subtitle, right, actions, scroll = true, sticky, nativeHeader, refreshing, onRefresh, tabBarInset = true, contentStyle, children }: ScreenContainerProps) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const tabBarClear = useTabBarClearance();
@@ -68,6 +73,26 @@ export function ScreenContainer({ title, subtitle, right, actions, scroll = true
       <View style={[{ flex: 1, backgroundColor: t.c.bg }, pad, { paddingBottom: bottom }, contentStyle]}>
         {header}
         {children}
+      </View>
+    );
+  }
+  if (nativeHeader) {
+    return (
+      <View style={{ flex: 1, backgroundColor: t.c.bg }}>
+        <ScrollView
+          style={{ flex: 1 }}
+          scrollIndicatorInsets={indicator}
+          contentContainerStyle={[{ paddingHorizontal: gutter, paddingBottom: bottom }, contentStyle]}
+          // The bar's height and the status bar come from the system, so the large title tracks the list.
+          contentInsetAdjustmentBehavior="automatic"
+          automaticallyAdjustKeyboardInsets
+          keyboardDismissMode="interactive"
+          keyboardShouldPersistTaps="handled"
+          refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={t.c.textSecondary} /> : undefined}
+        >
+          {children}
+        </ScrollView>
+        {fade}
       </View>
     );
   }

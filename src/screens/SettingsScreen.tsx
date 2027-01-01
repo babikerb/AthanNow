@@ -222,7 +222,8 @@ export default function SettingsScreen() {
 
   return (
     <>
-      <ScreenContainer title="Settings" sticky>
+      {/* The title is the native large title of the tab's stack (App.tsx, navigation/TabStack). */}
+      <ScreenContainer nativeHeader>
         {/* As the Settings app: few groups under their headers, each row led by its quiet glyph, the words short. */}
         <LocationNudge style={{ marginTop: dt.spacing.md, marginBottom: dt.spacing.md }} />
         <SectionHeader title="Prayer times" first />
