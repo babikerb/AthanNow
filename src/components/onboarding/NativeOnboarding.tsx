@@ -24,7 +24,9 @@ import { formatClock, localDayAnchor } from '../../utils/time';
 import { formatDistance } from '../../utils/units';
 import { LocationSheet } from '../LocationSheet';
 import type { ScenePeriod } from '../SkyScene';
+import type { SkyLights } from '../sky/skyStage';
 import { useHomeSky } from '../sky/homeSky';
+import { useSkyWeather } from '../sky/weather';
 import { moonPhase } from '../sky/moon';
 import { HALO, SCENES, SKY_TONES, SKY_TONES_STRONG } from '../sky/palettes';
 import { useAppStoreRating } from './appStoreRating';
@@ -45,9 +47,11 @@ void HAFS_FONT;
  * with notifications on), Choose your athan (only with the athan on), Bismillah. The reciter isn't
  * asked: the Quran tab keeps its default until it's changed there.
  *
- * The sky is one composed scene for the whole flow: Home's sky for the time of day, its sun or moon
- * low in a band of open sky over the hills, just above the buttons, with the words and content kept
- * above that band on every screen.
+ * The sky tours the day as the flow goes on: each step has a time of its own, in the day's order
+ * (before dawn, sunrise, midday, the afternoon, sunset, night), its sun or moon low in a band of open
+ * sky over the hills, just above the buttons, with the words and content kept above that band on every
+ * screen. The last step fades into the real sky where the user is, now, with its weather: the sky Home
+ * then shows.
  */
 
 type Step = 'welcome' | 'location' | 'times' | 'notifications' | 'kinds' | 'athan' | 'bismillah';
@@ -59,8 +63,8 @@ const LEAVE_MS = 500;
 const HOME_WAIT_MS = 900;
 // Coming in: the sky draws first, as at any launch, and the words fade in over it just after.
 const CONTENT_IN_MS = 280;
-// The sky's own crossfade, where a screen's sky changes at all (the lists, which take its band).
-const SKY_FADE_MS = 700;
+// The sky's crossfade from one step's time of day to the next.
+const SKY_FADE_MS = 800;
 const DAY_MS = 86_400_000;
 // The five prayers, each with its athan (sunrise, not a prayer, has its own switch).
 const PRAYERS: PrayerKey[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
@@ -68,6 +72,25 @@ const PRAYERS: PrayerKey[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 const nearKaaba = (km: number) => km < 5;
 // The app's icon for the App Store card on the welcome step.
 const APP_ICON = Image.resolveAssetSource(require('../../../assets/icon.png'))?.uri;
+
+/**
+ * Each step's sky until the last, in the order of the day, with its sun and moon placed as Home places
+ * the real ones (across the open sky by `x`, up it by `h`, sized to fit): before dawn the moon low in
+ * the west, the sun just up in the east, high at midday, lower in the afternoon, just set at sunset
+ * (the lists, which take the sun's band), the moon up at night. A skipped step's sky is never shown;
+ * the last step takes the real sky.
+ */
+const TOUR: Record<Exclude<Step, 'bismillah'>, { period: ScenePeriod; lights: SkyLights }> = {
+  welcome: { period: 'fajr', lights: { sun: { x: 0.05, h: -0.16 }, moon: { x: 0.86, h: 0.4 } } },
+  location: { period: 'sunrise', lights: { sun: { x: 0.1, h: 0.32 }, moon: { x: 0.9, h: -1 } } },
+  times: { period: 'dhuhr', lights: { sun: { x: 0.5, h: 1 }, moon: { x: 0.9, h: -1 } } },
+  notifications: { period: 'asr', lights: { sun: { x: 0.76, h: 0.62 }, moon: { x: 0.1, h: -1 } } },
+  kinds: { period: 'maghrib', lights: { sun: { x: 0.92, h: -0.06 }, moon: { x: 0.1, h: -1 } } },
+  athan: { period: 'isha', lights: { sun: { x: 0.5, h: -0.5 }, moon: { x: 0.2, h: 0.5 } } },
+};
+const TOUR_ORDER = Object.keys(TOUR) as Exclude<Step, 'bismillah'>[];
+// The tour's open band is sized as Home's for its sun (a midday sun's), which the lights fit themselves to.
+const TOUR_BAND: ScenePeriod = 'dhuhr';
 
 /** "rgba(242,237,246,0.78)" or "#RRGGBB" as "#RRGGBBAA", for the native side. */
 function hex8(c: string): string {
@@ -214,11 +237,17 @@ export function NativeOnboarding() {
   const skyMaghrib = skyTime('maghrib');
   const clock = useCallback((d: Date) => formatClock(d, settings.use24Hour, tz), [settings.use24Hour, tz]);
 
-  // ---- The sky: Home's, as it is now ----
-  // Calm and clear for the time of day, with no weather at all: the setup's sky never clouds over or
-  // starts to rain as a place comes in, and Home's weather fades in only once the setup is done.
-  const period: ScenePeriod = homeSky?.period ?? (skyTimes ? periodNow(now, skyTimes.currentPrayer, skyTime(skyTimes.currentPrayer)) : 'isha');
-  const arc = homeSky?.arc ?? (skySunrise && skyMaghrib ? homeArc(now, skySunrise, skyMaghrib) : 0.2);
+  // ---- The sky: a tour of the day, then Home's as it is now ----
+  // The real sky where the user is: the period and arc Home has (or would have), and its weather.
+  const realPeriod: ScenePeriod = homeSky?.period ?? (skyTimes ? periodNow(now, skyTimes.currentPrayer, skyTime(skyTimes.currentPrayer)) : 'isha');
+  const realArc = homeSky?.arc ?? (skySunrise && skyMaghrib ? homeArc(now, skySunrise, skyMaghrib) : 0.2);
+  // The same forecast Home reads (and caches), asked for once the place is known, so it's in by the last step.
+  const ownWeather = useSkyWeather(location.latitude, location.longitude, active && !homeSky && hasRestored && settings.accessibility.skyWeather && (!isDefault || step === 'bismillah'));
+  const tour = step === 'bismillah' ? null : TOUR[step];
+  // Calm and clear through the tour; only the last step's sky has the weather.
+  const period: ScenePeriod = tour?.period ?? realPeriod;
+  const arc = tour ? 0.5 : realArc;
+  const skyWeather = tour ? null : homeSky ? homeSky.weather ?? null : ownWeather;
   // A new place (chosen, or found) brings its own sky in as a step's does: the new one fades in over
   // the last, sun, moon and colours together, never a cut.
   const placeKey = `${location.latitude.toFixed(2)},${location.longitude.toFixed(2)}`;
@@ -244,15 +273,24 @@ export function NativeOnboarding() {
   const footerTop = height - foot - control.button - space.sm - TOUCH_TARGET;
   // The sun or moon's band: just above the buttons, as tall as its arc needs and no taller, so it sits
   // low over the hills with the clouds round it. The words and content keep above it on every screen.
-  const body = SCENES[period].body;
-  const reach = body.kind === 'sun' ? body.r * HALO.outer : body.r * 1.25;
-  const pad = body.r + 6;
-  const over = Math.max(0, reach - pad) * s;
-  const zoneBottom = footerTop - space.md - over;
-  const zoneTop = zoneBottom - 2 * pad * s - space.xl;
-  // The setting sun stands on the skyline instead: the words keep above its halo.
-  const maghribTop = height - ((340 - body.y) * s + groundLift) - reach * s;
-  const contentFloor = Math.round(period === 'maghrib' ? maghribTop - space.md : zoneTop - over - space.sm);
+  const bandOf = (p: ScenePeriod) => {
+    const body = SCENES[p].body;
+    const reach = body.kind === 'sun' ? body.r * HALO.outer : body.r * 1.25;
+    const pad = body.r + 6;
+    const over = Math.max(0, reach - pad) * s;
+    const bottom = footerTop - space.md - over;
+    const top = bottom - 2 * pad * s - space.xl;
+    // The setting sun stands on the skyline instead: the words keep above its halo.
+    const maghribTop = height - ((340 - body.y) * s + groundLift) - reach * s;
+    return { pad, top, bottom, floor: p === 'maghrib' ? maghribTop - space.md : top - over - space.sm };
+  };
+  const band = bandOf(tour ? TOUR_BAND : period);
+  const pad = band.pad;
+  const zoneTop = band.top;
+  const zoneBottom = band.bottom;
+  // One floor for the whole flow, above the tour's band and the real sky's, so the words never move as
+  // the sky changes from step to step.
+  const contentFloor = Math.round(Math.min(bandOf(TOUR_BAND).floor, bandOf(realPeriod).floor));
   // The lists (which notifications, the athan's voices) reach down to the buttons, the sun or moon
   // moved away below for them.
   const skyDown = step === 'kinds' || step === 'athan';
@@ -495,9 +533,10 @@ export function NativeOnboarding() {
   return (
     <Animated.View style={[StyleSheet.absoluteFill, styles.root, { backgroundColor: ground, opacity: leave }]} accessibilityViewIsModal>
       <OnboardingSky
-        stage={place.current.n * 2 + (skyDown ? 1 : 0)}
+        stage={tour ? TOUR_ORDER.indexOf(step as Exclude<Step, 'bismillah'>) : TOUR_ORDER.length + place.current.n}
         period={period}
         arc={arc}
+        lights={tour?.lights}
         zone={zone}
         glideMs={0}
         width={width}
@@ -506,8 +545,8 @@ export function NativeOnboarding() {
         groundLift={groundLift}
         skyReach={skyReach}
         keepClear={keepClear}
-        blend={homeSky?.blend}
-        weather={null}
+        blend={tour ? null : homeSky?.blend}
+        weather={skyWeather}
         moon={moon}
         fadeMs={SKY_FADE_MS}
         reducedFadeMs={t.motion.duration.reducedFade}

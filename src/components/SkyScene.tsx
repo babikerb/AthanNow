@@ -228,8 +228,8 @@ function SkyScene({ period, width, height, clearTop, layout, zone, keepClear, mi
                     <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} arc={own.arc} lights={own.lights} weather={l.weather} groundLift={groundLift} blend={at} moon={today} part="bodies" />
                   </Animated.View>
                 </View>
-                {/* The hills and the skyline in front, still, with any fog lying over them. */}
-                <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} groundLift={groundLift} blend={at} moon={today} part="ground" />
+                {/* The hills and the skyline in front, still, seen through the weather, with any fog lying over them. */}
+                <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} groundLift={groundLift} blend={at} moon={today} weather={l.weather} part="ground" />
                 <SkyLife
                   layer="ground"
                   period={l.period}

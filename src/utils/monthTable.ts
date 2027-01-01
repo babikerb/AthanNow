@@ -1,11 +1,12 @@
 import { importantDateFor } from './islamicDates';
 import { HIJRI_MONTHS, HIJRI_SHORT, hijriParts } from './hijri';
 import { getPrayerTimes } from './prayerEngine';
+import { spacingTokens as space } from '../design/tokens.generated';
 
 /**
  * The month's timetable for the Calendar, as a masjid prints it: one line per day, each thing in its own
- * column, the day's number, the weekday ("Fri"), the Hijri date ("Raj 23"), then the six times. Pure, so
- * it can be tested without the app.
+ * column, the date (the weekday "Fri" and the day's number in one cell), the Hijri date ("Raj 23"), then
+ * the six times. Pure, so it can be tested without the app.
  */
 
 export const TABLE_PRAYERS = [
@@ -71,10 +72,15 @@ export interface TableLayout {
   smallTracking: number;
   /** The header labels over the times: always the prayers' full names, never cut short. */
   labels: string[];
-  /** The date column: the day's number, right-aligned so 1 and 28 line up on their right edge. */
+  /**
+   * The date's one cell, under "Date": the weekday short and quiet at its left, the day's number at its
+   * right, so the weekdays line up on the left and the numbers on the right ("Fri      1").
+   */
   date: number;
-  /** The weekday's column ("Fri"). */
+  /** Inside the date's cell: the weekday's width ("Wed", the widest). */
   weekday: number;
+  /** Inside the date's cell: the day's number's width ("28", the widest). */
+  number: number;
   /** The Hijri date's column, the month always short ("Raj 23"). */
   hijri: number;
   /** Whether the Hijri date spells the month in full ("Rajab 23"): never now, the times get the room. */
@@ -83,12 +89,18 @@ export interface TableLayout {
   columns: number[];
 }
 
-/** Air inside each column, half either side, so neighbouring values never touch. */
-export const TABLE_COLUMN_PAD = 2;
-/** Air inside the date's three columns: they're set tight, so the times get the room. */
-export const DATE_COLUMN_PAD = 2;
+/** The least air between two neighbouring times, half either side of each: they never read as one string. */
+export const TABLE_COLUMN_PAD = space.sm;
+/** The least air between two neighbouring headers: they're smaller than the times, so they sit closer. */
+export const HEAD_COLUMN_PAD = space.xs;
+/** The air after the date's cell, between the day's number and the Hijri date. */
+export const DATE_COLUMN_PAD = space.sm;
+/** The air after the Hijri date: Fajr's own half of the times' air makes up the rest. */
+export const HIJRI_COLUMN_PAD = space.xs;
+/** Inside the date's cell, the least air between the weekday and the day's number. */
+export const DATE_INNER_GAP = space.xxs;
 /** The times aim to stay at least this size. */
-export const MIN_TIME_SIZE = 15;
+export const MIN_TIME_SIZE = 14.5;
 /** The smallest the headers go, and how far below their own size, to keep the times up. */
 export const MIN_HEAD_SIZE = 10;
 const HEAD_GIVE = 0.82;
@@ -120,12 +132,8 @@ export function hijriLine(month: string, day: number): string {
   return `${month} ${day}`.trim();
 }
 
-/**
- * The headers over the date's three columns: none over the day's number and weekday (they read as a date
- * on their own), "Hijri" over the Hijri date. They never set a column's width ("Hijri" in the header size
- * is narrower than any Hijri date).
- */
-export const DATE_HEADS = ['', '', 'Hijri'] as const;
+/** The headers over the date's two columns: "Date" over the weekday and number, "Hijri" over the Hijri date. */
+export const DATE_HEADS = ['Date', 'Hijri'] as const;
 
 /** The width the day's number is set in, so 1 and 28 line up on their right edge: the widest, "28". */
 export function dateNumberWidth(value: number): number {
@@ -151,18 +159,33 @@ function measureTable(k: number, base: TableSizes, labels: readonly string[], co
   const head = base.head * k;
   const small = base.small * k;
   const smallTracking = base.smallTracking * k;
-  const pad = TABLE_COLUMN_PAD;
-  // As narrow as they hold: the day's number (semibold, the times' size) at its widest, "28"; the widest
-  // weekday and the month's widest Hijri date (regular, small). Their headers never widen them.
-  const date = dateNumberWidth(value) + DATE_COLUMN_PAD;
-  const weekday = Math.max(...WEEKDAY_SHORT.map((d) => estimateTextWidth(d, small, false, smallTracking))) + DATE_COLUMN_PAD;
+  // As narrow as they hold: the date's cell the widest weekday (regular, small) beside the day's number
+  // at its widest, "28" (semibold, the times' size); the Hijri column the month's widest Hijri date.
+  // Each at least as wide as its header.
+  const number = dateNumberWidth(value);
+  const weekday = Math.max(...WEEKDAY_SHORT.map((d) => estimateTextWidth(d, small, false, smallTracking)));
+  const date = Math.max(weekday + DATE_INNER_GAP + number, estimateTextWidth(DATE_HEADS[0], head)) + DATE_COLUMN_PAD;
   const lines = full ? (content.hijriLines ?? ANY_HIJRI_FULL) : (content.hijriShortLines ?? ANY_HIJRI_SHORT);
-  const hijri = Math.max(estimateTextWidth(DATE_HEADS[2], head), ...lines.map((l) => estimateTextWidth(l, small, false, smallTracking))) + DATE_COLUMN_PAD;
-  // Each column is the wider of its widest time at the times' size and its header at the header's. The
-  // estimate runs a little over, and every row is set in the same weight, so a column is level top to bottom.
-  const columns = labels.map((l, i) => Math.max(estimateTextWidth(content.times?.[i] ?? WIDEST_TIME, value), estimateTextWidth(l, head)) + pad);
-  const total = date + weekday + hijri + columns.reduce((a, b) => a + b, 0);
-  return { value, head, small, smallTracking, date, weekday, hijri, columns, total };
+  const hijri = Math.max(estimateTextWidth(DATE_HEADS[1], head), ...lines.map((l) => estimateTextWidth(l, small, false, smallTracking))) + HIJRI_COLUMN_PAD;
+  // Each column holds its widest time with the times' air. The estimate runs a little over, and every row
+  // is set in the same weight, so a column is level top to bottom.
+  const columns = labels.map((_, i) => estimateTextWidth(content.times?.[i] ?? WIDEST_TIME, value) + TABLE_COLUMN_PAD);
+  // The headers are centred over their columns, so a long one ("Sunrise") may reach past its column's
+  // edge into a short neighbour's spare room ("Fajr"), never into its neighbour's header. Where two would
+  // come closer than the headers' air, both columns widen. The end columns hold their headers whole.
+  const heads = labels.map((l) => estimateTextWidth(l, head));
+  const last = columns.length - 1;
+  columns[0] = Math.max(columns[0], heads[0] + HEAD_COLUMN_PAD);
+  columns[last] = Math.max(columns[last], heads[last] + HEAD_COLUMN_PAD);
+  for (let i = 0; i < last; i++) {
+    const short = (heads[i] + heads[i + 1]) / 2 + HEAD_COLUMN_PAD - (columns[i] + columns[i + 1]) / 2;
+    if (short > 0) {
+      columns[i] += short;
+      columns[i + 1] += short;
+    }
+  }
+  const total = date + hijri + columns.reduce((a, b) => a + b, 0);
+  return { value, head, small, smallTracking, date, weekday, number, hijri, columns, total };
 }
 
 function fitTable(avail: number, base: TableSizes, labels: readonly string[], content: TableContent, full: boolean) {
@@ -192,8 +215,8 @@ function fitWithHeaders(avail: number, base: TableSizes, labels: readonly string
 }
 
 /**
- * The table's columns for a width: every column sized to the widest thing it holds (its widest time, or
- * its header in the smaller header size). Where that doesn't fit, the headers get smaller first (their
+ * The table's columns for a width: every column sized to the widest thing it holds (its widest time with
+ * clear air, its header centred over it). Where that doesn't fit, the headers get smaller first (their
  * full names always), then the whole table steps down together by one factor, never a single cell. What's left over is shared by the
  * six time columns. Pass the month's `content` to size the columns to what it really holds.
  */
@@ -212,6 +235,7 @@ export function layoutMonthTable(width: number, gutter: number, base: TableSizes
     labels,
     date: m.date,
     weekday: m.weekday,
+    number: m.number,
     hijri: m.hijri,
     hijriFull: false,
     columns: m.columns.map((c) => c + spare),

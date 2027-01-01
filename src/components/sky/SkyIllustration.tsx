@@ -2,6 +2,7 @@ import React, { memo, useId } from 'react';
 import Svg, { Circle, ClipPath, Defs, G, LinearGradient, Mask, Path, Rect, Stop } from 'react-native-svg';
 
 import { lerp, mix, mixStops, smooth, type SkyBlend } from './blend';
+import { stormLevel } from './canopy';
 import { CLOUD_SHAPES } from './cloudShapes';
 import { litAngle, moonPath, NEW_MOON, type MoonPhase } from './moon';
 import { CLOUDS, CRATERS, HALO, INK, MILKY, MILKY_CLOUD, MILKY_DUST, MILKY_WAY, milkyFrame, milkyPath, MOON, NIGHT_PERIODS, OVERCAST_DRAIN, SCENES, ScenePeriod, SPARKLE_PATH, SPARKLE_SIZE, STAR_FIELD, STAR_KINDS, SUNS, WEATHER } from './palettes';
@@ -454,6 +455,50 @@ export const skyGaps = (weather: SkyWeather | null | undefined) =>
 /** How many of the stars show through the weather (a share): fewer as the sky fills, none only under total cover. */
 export const starShare = (weather: SkyWeather | null | undefined) => (weather ? 1 - 0.6 * smooth(0.35, 0.95, weather.cloud) : 1);
 
+/**
+ * How far the weather veils the hills: as far as the clouds turn to rain cloud (stormLevel: rain,
+ * snow, a closed sky), or as thick as the fog is. None in fair weather.
+ */
+export const hillLevel = (weather: SkyWeather | null | undefined) => (weather ? Math.max(stormLevel(weather.cloud, weather.fall), weather.fog) : 0);
+
+// The hills seen through rain, far to near: how much of their colour drains, how much darker they go
+// (toward the front hill's ink), and how far they fade into the sky by the horizon, the far one most.
+const HILL_WET = [
+  { drain: 0.75, dim: 0.16, haze: 0.45 },
+  { drain: 0.7, dim: 0.22, haze: 0.28 },
+  { drain: 0.65, dim: 0.3, haze: 0.14 },
+];
+// The haze lying over the hills (at most this solid), and how far (authored units) each ridge's
+// edge is feathered up into what is behind it.
+const HILL_HAZE = 0.32;
+const HILL_FEATHER = 1.4;
+
+/**
+ * The three ridges' colours under weather `level` (hillLevel): drained (by night far less, as the sky
+ * is), darker, and leaning into `haze`, the sky's colour just behind the far ridge. Fair weather keeps them.
+ */
+export function hillTones(ridges: string[], haze: string, level: number, drainK: number): string[] {
+  if (level <= 0) return ridges;
+  return ridges.map((c, i) => {
+    const w = HILL_WET[Math.min(i, HILL_WET.length - 1)];
+    const drained = mix(c, sameLightGrey(c), w.drain * drainK * level);
+    return mix(mix(drained, INK, w.dim * level), haze, w.haze * level);
+  });
+}
+
+/** The colour of a gradient (stops as drawn) at `at` (0..1). */
+function colorAt(stops: [string, number][], at: number): string {
+  if (at <= stops[0][1]) return stops[0][0];
+  for (let i = 1; i < stops.length; i++) {
+    const [c, o] = stops[i];
+    if (at <= o) {
+      const [pc, po] = stops[i - 1];
+      return mix(pc, c, o > po ? (at - po) / (o - po) : 1);
+    }
+  }
+  return stops[stops.length - 1][0];
+}
+
 function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'band', zone, arc, groundLift = 0, blend, moon, lights, weather, part = 'all', bodies: withBodies = true, bleed = 0, keepClear, calm = false, skyReach = 0 }: Props) {
   const scene = SCENES[period];
   const next = layout === 'full' && blend ? SCENES[blend.to] : null;
@@ -485,7 +530,15 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
   const drawBodies = part === 'bodies' || (drawSky && withBodies);
   const b = full && (drawSky || part === 'bodies') ? bleed / s : 0;
   const ridges = scene.ridges.length === 3 ? scene.ridges : next?.ridges.length === 3 ? next.ridges : null;
-  const ridgeColor = (i: number) => (scene.ridges.length === 3 && next?.ridges.length === 3 ? mix(scene.ridges[i]!, next.ridges[i]!, k) : ridges![i]!);
+  const fairRidge = (i: number) => (scene.ridges.length === 3 && next?.ridges.length === 3 ? mix(scene.ridges[i]!, next.ridges[i]!, k) : ridges![i]!);
+  // Under rain, snow, fog or a closed sky the hills are seen through the weather: greyer, darker and
+  // fading into the sky by the horizon, the farther the more, under a light haze that softens them.
+  const wet = full && drawGround && ridges ? hillLevel(weather) : 0;
+  const groundAt = shift + (full ? GROUND_DROP : 0);
+  const haze = wet > 0 ? colorAt(stops, Math.min(1, (groundAt + 206) / (vbH + reach))) : '';
+  const drainOf = (p: ScenePeriod) => (NIGHT_PERIODS.includes(p) ? OVERCAST_DRAIN.night : OVERCAST_DRAIN.day);
+  const wetRidges = wet > 0 ? hillTones([0, 1, 2].map(fairRidge), haze, wet, next ? lerp(drainOf(period), drainOf(blend!.to), colorK) : drainOf(period)) : null;
+  const ridgeColor = (i: number) => (wetRidges ? wetRidges[i] : fairRidge(i));
   const ridgeOpacity = !next ? 1 : scene.ridges.length !== 3 ? k : next.ridges.length !== 3 ? 1 - smooth(0.45, 0.9, k) : 1;
   // The scene's own few clouds in the band layout.
   const cloud = cloudLook(period);
@@ -572,9 +625,25 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
         )}
         {ridges && (
           <G opacity={ridgeOpacity}>
-            <Path d={RIDGE_FAR} fill={ridgeColor(0)} />
-            <Path d={RIDGE_MID} fill={ridgeColor(1)} />
-            <Path d={RIDGE_NEAR} fill={ridgeColor(2)} />
+            {[RIDGE_FAR, RIDGE_MID, RIDGE_NEAR].map((d, i) => (
+              <React.Fragment key={i}>
+                {/* In the wet, a fainter copy just above each edge feathers it into what is behind. */}
+                {wet > 0 && <Path d={d} fill={ridgeColor(i)} opacity={0.5 * wet} transform={`translate(0 ${-HILL_FEATHER})`} />}
+                <Path d={d} fill={ridgeColor(i)} />
+              </React.Fragment>
+            ))}
+            {wet > 0 && (
+              <>
+                <Defs>
+                  <LinearGradient id={`haze${id}`} x1="0" y1="0" x2="0" y2="1">
+                    <Stop offset={0} stopColor={haze} stopOpacity={0} />
+                    <Stop offset={0.3} stopColor={haze} stopOpacity={HILL_HAZE * wet} />
+                    <Stop offset={1} stopColor={haze} stopOpacity={0} />
+                  </LinearGradient>
+                </Defs>
+                <Rect x={-1} y={190} width={392} height={116} fill={`url(#haze${id})`} />
+              </>
+            )}
           </G>
         )}
         <Path d={FRONT} fill={INK} />
