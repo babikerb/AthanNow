@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Linking, StyleSheet, useWindowDimensions } from 'react-native';
+import { Animated, Easing, Image, Linking, StyleSheet, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { OnboardingView, type OnboardingActionType } from 'onboarding';
 // The Quran reader registers KFGQPC Hafs as its module is created: importing it makes sure that has
@@ -14,6 +14,7 @@ import { useTheme } from '../../design/theme';
 import { resolvePalette } from '../../design/tokens';
 import { distanceKm } from '../../hooks/useLocation';
 import { useStatusBarOverride } from '../../hooks/useStatusBar';
+import { useTabBarHeight } from '../../hooks/useTabBarHeight';
 import { control, palette, space, TOUCH_TARGET } from '../../theme/theme';
 import { playAthanPreview, stopAthanPreview } from '../../utils/athanPreview';
 import { calcMethodForCountry } from '../../utils/calcMethodDefaults';
@@ -26,6 +27,7 @@ import type { ScenePeriod } from '../SkyScene';
 import { useHomeSky } from '../sky/homeSky';
 import { moonPhase } from '../sky/moon';
 import { HALO, SCENES, SKY_TONES, SKY_TONES_STRONG } from '../sky/palettes';
+import { useAppStoreRating } from './appStoreRating';
 import { DEFAULT_MINUTES_BEFORE, GROUND_SHOW, homeArc, KAABA, notificationSamples, periodNow } from './logic';
 import { PREVIEW_AYAH } from './NotificationPreview';
 import { OnboardingSky } from './OnboardingSky';
@@ -53,6 +55,8 @@ type Notif = 'unknown' | 'undetermined' | 'asking' | 'granted' | 'denied';
 
 // Leaving: the whole setup fades away over Home.
 const LEAVE_MS = 500;
+// Coming in: the sky draws first, as at any launch, and the words fade in over it just after.
+const CONTENT_IN_MS = 280;
 // The sky's own crossfade, where a screen's sky changes at all (the lists, which take its band).
 const SKY_FADE_MS = 700;
 const DAY_MS = 86_400_000;
@@ -60,6 +64,8 @@ const DAY_MS = 86_400_000;
 const PRAYERS: PrayerKey[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 // By the Kaaba every way faces it.
 const nearKaaba = (km: number) => km < 5;
+// The app's icon for the App Store card on the welcome step.
+const APP_ICON = Image.resolveAssetSource(require('../../../assets/icon.png'))?.uri;
 
 /** "rgba(242,237,246,0.78)" or "#RRGGBB" as "#RRGGBBAA", for the native side. */
 function hex8(c: string): string {
@@ -88,21 +94,51 @@ export function NativeOnboarding() {
   const [now] = useState(() => new Date());
   const leave = useRef(new Animated.Value(1)).current;
   const leaving = useRef(false);
+  // The words and the city sheet mount once the sky is on screen, then fade in.
+  const [contentIn, setContentIn] = useState(false);
+  const contentFade = useRef(new Animated.Value(0)).current;
+  const tabBarHeight = useTabBarHeight();
   // The reminder before each prayer's minutes, kept while it's off, to turn back on at.
   const lastMinutes = useRef(DEFAULT_MINUTES_BEFORE);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      // Closed: the next run starts again from the sky alone.
+      setContentIn(false);
+      return;
+    }
     setStep('welcome');
     setRun((n) => n + 1);
     setNotif('unknown');
     leaving.current = false;
     leave.setValue(1);
+    setContentIn(false);
+    contentFade.setValue(0);
+    // Two frames: the first draws the sky alone, the next brings the setup in over it.
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => setContentIn(true));
+    });
     getNotificationPermissionState()
       .then((p) => setNotif(p.status === 'granted' ? 'granted' : p.canAskAgain ? 'undetermined' : 'denied'))
       .catch(() => setNotif('undetermined'));
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
+
+  useEffect(() => {
+    if (!contentIn) return;
+    const run = Animated.timing(contentFade, { toValue: 1, duration: t.reduceMotion ? t.motion.duration.reducedFade : CONTENT_IN_MS, easing: Easing.out(Easing.quad), useNativeDriver: true });
+    run.start();
+    return () => run.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contentIn]);
+
+  // The App Store card on the welcome step: the last rating seen at once, the store's as it answers.
+  const rating = useAppStoreRating(active);
 
   useEffect(
     () => () => {
@@ -136,9 +172,9 @@ export function NativeOnboarding() {
   // The next prayer, for the last step: sunrise is a time, not a prayer, so before it, Dhuhr.
   const ready = useMemo(() => {
     if (!times) return null;
-    if (times.nextPrayer !== 'Sunrise') return { label: times.nextPrayer, time: times.nextPrayerTime };
+    if (times.nextPrayer !== 'Sunrise') return { id: times.nextPrayer.toLowerCase(), label: times.nextPrayer, time: times.nextPrayerTime };
     const dhuhr = times.listRows.find((r) => r.id === 'dhuhr');
-    return dhuhr ? { label: dhuhr.label, time: dhuhr.time } : null;
+    return dhuhr ? { id: dhuhr.id, label: dhuhr.label, time: dhuhr.time } : null;
   }, [times]);
   const asrTimes = useMemo(() => {
     const asrFor = (m: AsrMadhab) => {
@@ -171,6 +207,9 @@ export function NativeOnboarding() {
   const s = width / 390;
   const chromeH = insets.top + TOUCH_TARGET;
   const groundLift = Math.round(GROUND_SHOW * s);
+  // The skyline sits lower than Home's (over the tab bar there): the sky's colours run on under the
+  // edge by the difference, so the glow over the hills is Home's and shows no band above them.
+  const skyReach = Math.max(0, (homeSky?.groundLift ?? tabBarHeight) - groundLift);
   const foot = insets.bottom > 0 ? insets.bottom + space.md : space.lg;
   const footerTop = height - foot - control.button - space.sm - TOUCH_TARGET;
   // The sun or moon's band: just above the buttons, as tall as its arc needs and no taller, so it sits
@@ -339,8 +378,8 @@ export function NativeOnboarding() {
     }
   };
 
-  // ---- What the native side shows ----
-  const samples = notificationSamples({
+  // ---- What the native side shows (built once it's mounted: the first frame is the sky alone) ----
+  const samples = !contentIn ? [] : notificationSamples({
     now,
     prayers: (times?.listRows ?? []).filter((r) => r.id !== 'sunrise').map((r) => ({ ...r, arabic: getCelestialConfig(r.id).arabicName })),
     fajr: rowTime('fajr'),
@@ -354,7 +393,7 @@ export function NativeOnboarding() {
   const unitAt = distance.lastIndexOf(' ');
   const distanceValue = unitAt > 0 ? distance.slice(0, unitAt) : distance;
   const distanceUnit = unitAt > 0 ? distance.slice(unitAt + 1) : undefined;
-  const state = JSON.stringify({
+  const state = !contentIn ? '' : JSON.stringify({
     mode,
     insetTop: insets.top,
     insetBottom: insets.bottom,
@@ -384,9 +423,12 @@ export function NativeOnboarding() {
     previewsOff,
     kinds,
     athanOn,
+    readyId: ready?.id,
     readyPrayer: ready?.label,
     readyTime: ready ? clock(ready.time) : undefined,
     readyLabel: isDefault ? 'Next prayer in Mecca' : 'Next prayer',
+    rating: rating ?? undefined,
+    appIcon: APP_ICON,
   });
 
   if (!active) return null;
@@ -403,6 +445,7 @@ export function NativeOnboarding() {
         height={height}
         clearTop={chromeH}
         groundLift={groundLift}
+        skyReach={skyReach}
         keepClear={keepClear}
         blend={homeSky?.blend}
         weather={null}
@@ -411,8 +454,12 @@ export function NativeOnboarding() {
         reducedFadeMs={t.motion.duration.reducedFade}
         reduceMotion={t.reduceMotion}
       />
-      <OnboardingView key={run} state={state} onAction={onAction} style={StyleSheet.absoluteFill} />
-      <LocationSheet visible={citySheet} onClose={() => setCitySheet(false)} />
+      {contentIn && (
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: contentFade }]}>
+          <OnboardingView key={run} state={state} onAction={onAction} style={StyleSheet.absoluteFill} />
+        </Animated.View>
+      )}
+      {contentIn && <LocationSheet visible={citySheet} onClose={() => setCitySheet(false)} />}
     </Animated.View>
   );
 }

@@ -495,3 +495,104 @@ struct Greeting: View {
       }
   }
 }
+
+// MARK: - The App Store card
+
+/// The app's icon from the file the app sends (assets/icon.png in the bundle), made small once; the
+/// bundle's own icon if that can't be read.
+enum StoreIcon {
+  private static var cache: [String: UIImage] = [:]
+
+  static func image(_ uri: String?, side: CGFloat) -> UIImage? {
+    guard let uri, !uri.isEmpty else { return AppIconImage.image }
+    if let hit = cache[uri] { return hit }
+    let filePath: String?
+    if uri.hasPrefix("file://") {
+      filePath = URL(string: uri)?.path
+    } else if uri.hasPrefix("/") {
+      filePath = uri
+    } else {
+      filePath = nil
+    }
+    guard let path = filePath, let full = UIImage(contentsOfFile: path) else { return AppIconImage.image }
+    let px = side * UIScreen.main.scale
+    let small = full.preparingThumbnail(of: CGSize(width: px, height: px)) ?? full
+    cache[uri] = small
+    return small
+  }
+}
+
+/// Five stars for a rating out of 5: whole, half or empty, as the App Store draws them.
+struct RatingStars: View {
+  let average: Double
+  let color: Color
+
+  var body: some View {
+    HStack(spacing: Theme.Space.xxs) {
+      ForEach(0..<5, id: \.self) { i in
+        Image(systemName: symbol(i))
+      }
+    }
+    .tokenFont(Theme.Size.caption, .caption)
+    .foregroundColor(color)
+  }
+
+  private func symbol(_ i: Int) -> String {
+    let left = average - Double(i)
+    if left >= 0.75 { return "star.fill" }
+    if left >= 0.25 { return "star.leadinghalf.filled" }
+    return "star"
+  }
+}
+
+/// The app as the App Store shows it: its icon, its name, and its rating with the count.
+struct StoreCard: View {
+  let average: Double
+  let averageLabel: String
+  let countLabel: String
+  let iconURI: String?
+  let palette: OnboardingPalette
+
+  private var side: CGFloat { Theme.Space.huge }
+
+  var body: some View {
+    HStack(spacing: Theme.Space.md) {
+      Group {
+        if let image = StoreIcon.image(iconURI, side: side) {
+          Image(uiImage: image).resizable().scaledToFill()
+        } else {
+          Image(systemName: "moon.stars.fill")
+            .foregroundColor(palette.onAccent)
+            .frame(width: side, height: side)
+            .background(palette.accent)
+        }
+      }
+      .frame(width: side, height: side)
+      .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
+
+      VStack(alignment: .leading, spacing: Theme.Space.xxs) {
+        Text("MyDeen")
+          .tokenFont(Theme.Size.headline, .headline, weight: .semibold)
+          .foregroundColor(palette.text)
+        HStack(spacing: Theme.Space.xs) {
+          Text(averageLabel)
+            .tokenFont(Theme.Size.subhead, .subheadline, weight: .semibold, digits: true)
+            .foregroundColor(palette.text)
+          RatingStars(average: average, color: palette.text)
+          Text(countLabel)
+            .tokenFont(Theme.Size.subhead, .subheadline, digits: true)
+            .foregroundColor(palette.secondary)
+            .padding(.leading, Theme.Space.xxs)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+      }
+      Spacer(minLength: 0)
+    }
+    .padding(Theme.Space.md)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(palette.veil))
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("MyDeen on the App Store, rated \(averageLabel) out of 5, \(countLabel)")
+  }
+}

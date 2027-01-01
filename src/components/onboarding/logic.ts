@@ -512,3 +512,29 @@ export function notificationSamples(o: {
   }
   return out;
 }
+
+/** The app's rating on the App Store, as the welcome card shows it. */
+export interface StoreRating {
+  /** 0..5, as the store gives it. */
+  average: number;
+  /** "4.3" */
+  averageLabel: string;
+  /** "6 ratings", "1.2K ratings" */
+  countLabel: string;
+}
+
+/** The count as the App Store writes it: "1 rating", "86 ratings", "1.2K ratings", "3M ratings". */
+export function ratingCountLabel(n: number): string {
+  const short = (v: number, unit: string) => `${(Math.floor(v * 10) / 10).toFixed(1).replace(/\.0$/, '')}${unit}`;
+  const figure = n >= 1_000_000 ? short(n / 1_000_000, 'M') : n >= 1000 ? short(n / 1000, 'K') : String(n);
+  return `${figure} ${n === 1 ? 'rating' : 'ratings'}`;
+}
+
+/** The iTunes lookup's first result as a rating, or null where there are no ratings yet. */
+export function storeRating(result: { averageUserRating?: unknown; userRatingCount?: unknown } | null | undefined): StoreRating | null {
+  const average = Number(result?.averageUserRating);
+  const count = Math.round(Number(result?.userRatingCount));
+  if (!Number.isFinite(average) || !Number.isFinite(count) || count < 1 || average <= 0) return null;
+  const clamped = Math.min(5, Math.max(0, average));
+  return { average: Math.round(clamped * 10) / 10, averageLabel: clamped.toFixed(1), countLabel: ratingCountLabel(count) };
+}

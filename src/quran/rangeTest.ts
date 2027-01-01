@@ -1,7 +1,7 @@
 import type { AyahRef } from './ranges';
 
-// The pure parts of a range test: what a round gives at its start, what skip does, and the round's
-// states and their ways out. No React, no native calls: tested on their own (tests/rangeTest.test.ts).
+// The pure parts of a range test: what a round gives at its start, how a round is scored, and the
+// test's steps as a reducer. No React, no native calls: tested on their own (tests/rangeTest.test.ts).
 
 /** The words given at the start of each round, to recite on from. */
 export const HINT = 3;
@@ -16,7 +16,7 @@ export function givenCount(ayahWords: number): number {
   return ayahWords <= SHORT_AYAH ? ayahWords : HINT;
 }
 
-/** Whether a word is a short ayah's, to be shown whole when peeked at rather than a word at a time. */
+/** Whether an ayah is short enough to be given whole. */
 export const isShortAyah = (ayahWords: number) => ayahWords > 0 && ayahWords <= SHORT_AYAH;
 
 type Word = { surah: number; ayah: number; pos: number; end: boolean };
@@ -31,154 +31,99 @@ export function givenWords(words: Word[], start: AyahRef, count: number): boolea
   return words.map((w) => !w.end && w.surah === start.surah && w.ayah === start.ayah && given++ < count);
 }
 
-/** How long each word of a skipped round takes to be written in without the voice: steady, and slow
- *  enough to read. */
-export const REVEAL_WORD_MS = 350;
-/** And each of a round's opening words, without the voice. */
-export const LEAD_WORD_MS = 300;
-
-/** How many of a round's opening words show a step on: a word more, or with Reduce Motion all of them. */
-export const stepOpening = (n: number, given: number, reduceMotion: boolean) => (reduceMotion ? given : Math.min(given, Math.max(0, n) + 1));
-
-/** How the sheikh's voice ended: said to its end, stopped (skip, close), or given up on (no
- *  recording, or the watchdog: no progress from the player for VOICE_WATCHDOG_MS). */
+/** How the sheikh's voice ended: said to its end, stopped, or given up on (no recording, no progress). */
 export type Said = 'done' | 'stopped' | 'failed';
-/** Playback that reports no progress for this long is given up on for the round. */
-export const VOICE_WATCHDOG_MS = 3000;
 
-/** What follows the voice: every word in (`all`), the rest written in without it, a word at a time
- *  from where it got to (`silent`), or nothing (it was stopped: whatever stopped it moves on). */
-export function afterVoice(said: Said): 'all' | 'silent' | 'none' {
-  return said === 'done' ? 'all' : said === 'failed' ? 'silent' : 'none';
-}
+/** How a round went. `slips`: stretches of words missed or wrong; `at`: the first word slipped on. */
+export type Result = {
+  kind: 'clean' | 'missed' | 'wrong' | 'skipped';
+  slips: number;
+  missed: number;
+  wrong: number;
+  at?: AyahRef & { word: number };
+};
+export const SKIPPED: Result = { kind: 'skipped', slips: 0, missed: 0, wrong: 0 };
+
+/** What the microphone made of one word of the passage, as the follower reports it. */
+export type Heard = 'todo' | 'ok' | 'unsure' | 'missed' | 'wrong';
+type HeardWord = { surah: number; ayah: number; pos: number; heard: Heard };
 
 /**
- * A skipped round's words written in, one at a time, as the sheikh recites them (or by themselves).
- * `kept`: what already showed when skip was tapped (the opening given, the words said, the
- * words peeked at); `order`: the rest, in the order they're printed; `n`: how many of those are in.
+ * A round scored once it's revealed, from the passage's words in order and what was heard of each.
+ * Words never reached after the last one heard (revealed part way) count as missed; nothing heard at
+ * all is a round not recited (`skipped`). `marked`: which words show as slips.
  */
-export type Reveal = { kept: Set<number>; order: number[]; n: number };
-
-/** A reveal begun from the words of a round and which of them already show. End markers aren't
- *  words: they always show, and are never written in. */
-export function startReveal(words: Word[], shown: boolean[]): Reveal {
-  const kept = new Set<number>();
-  const order: number[] = [];
+export function scoreRound(words: HeardWord[]): { result: Result; marked: boolean[] } {
+  let last = -1;
   words.forEach((w, k) => {
-    if (w.end) return;
-    if (shown[k]) kept.add(k);
-    else order.push(k);
+    if (w.heard !== 'todo') last = k;
   });
-  return { kept, order, n: 0 };
+  if (last < 0) return { result: SKIPPED, marked: words.map(() => false) };
+  const kinds = words.map((w, k): 'missed' | 'wrong' | null => (w.heard === 'missed' || w.heard === 'wrong' ? w.heard : w.heard === 'todo' && k > last ? 'missed' : null));
+  let missed = 0, wrong = 0, slips = 0;
+  let at: Result['at'];
+  kinds.forEach((kind, k) => {
+    if (!kind) return;
+    if (kind === 'missed') missed++;
+    else wrong++;
+    if (kinds[k - 1] !== kind) slips++;
+    if (!at) at = { surah: words[k].surah, ayah: words[k].ayah, word: words[k].pos };
+  });
+  return { result: { kind: wrong ? 'wrong' : missed ? 'missed' : 'clean', slips, missed, wrong, at }, marked: kinds.map(Boolean) };
 }
 
-/** The reveal a step on: a word more, or with Reduce Motion every word at once. Never past its end. */
-export const stepReveal = (r: Reveal, reduceMotion: boolean): Reveal => ({ ...r, n: reduceMotion ? r.order.length : Math.min(r.order.length, r.n + 1) });
-
-/** The reveal as far as the voice has got: every word to be written in up to and with word `word` of
- *  `ayah` (WHOLE_AYAH: all of it). Never back. */
-export function revealTo(r: Reveal, words: Word[], ayah: number, word: number): Reveal {
-  let n = r.n;
-  while (n < r.order.length) {
-    const w = words[r.order[n]];
-    if (!w || w.ayah > ayah || (w.ayah === ayah && w.pos > word)) break;
-    n++;
-  }
-  return n === r.n ? r : { ...r, n };
-}
-
-/** Whether every word of the round is in. */
-export const revealDone = (r: Reveal) => r.n >= r.order.length;
-
-/** Whether a word of the round shows in the reveal. */
-export function revealed(r: Reveal, k: number): boolean {
-  if (r.kept.has(k)) return true;
-  const at = r.order.indexOf(k);
-  return at >= 0 && at < r.n;
+/** A round's end in a word or two: "Clean", "2 missed", "2 missed, 1 wrong", "Skipped". */
+export function resultLabel(r: Result): string {
+  if (r.kind === 'skipped') return 'Skipped';
+  if (r.kind === 'clean') return 'Clean';
+  return [r.missed ? `${r.missed} missed` : '', r.wrong ? `${r.wrong} wrong` : ''].filter(Boolean).join(', ');
 }
 
 /**
- * Where a round is.
- * - `loading`: its passage still coming (or the test's rounds).
- * - `counting`: the count before it, 5 to 1.
- * - `leading`: its opening words being given, one by one, with the sheikh's voice where it plays.
- * - `listening`: the reciter's turn (the microphone starting, on, or failed: skip is the way on).
- * - `revealing`: skipped, the microphone off, the rest of its words written in as the sheikh recites
- *   them (by themselves, if the voice can't be had or stalls).
- * - `showing`: over, its words all there to read over before the next.
- * - `stuck`: its words couldn't be had at all: try again, or close.
+ * Where the test is. A round is `loading` (its passage still coming), `reciting` (its opening shown,
+ * the rest hidden, the microphone listening) or `revealed` (the whole passage shown, marked). `id`
+ * names this run of the test, bumped by `start`, so a late answer for an earlier run is ignored.
+ * The test is over once `round` reaches `total`.
  */
-export type RoundPhase = 'loading' | 'counting' | 'leading' | 'listening' | 'revealing' | 'showing' | 'stuck';
+export type TestState = { id: number; total: number; round: number; phase: 'loading' | 'reciting' | 'revealed'; results: Result[] };
 
-/** What happens to a round: the user's skip, or what the round itself comes to. */
-export type RoundEvent =
-  | 'skip'
-  | 'loaded'
-  | 'failedToLoad'
-  | 'retry'
-  | 'counted'
-  | 'ledIn'
-  /** The reciter recited to the passage's end. */
-  | 'recited'
-  /** A skipped round's words are all written in. */
-  | 'revealed'
-  /** The voice gave up (the watchdog): the words go on without it, the phase as it was. */
-  | 'stalled'
-  /** The pause after a round is over. */
-  | 'rested';
+export type TestEvent =
+  | { type: 'start'; total: number }
+  | { type: 'loaded'; id: number; round: number }
+  | { type: 'reveal' }
+  /** On from a round revealed, with how it went (scored from the hearing once the microphone has
+   *  stopped, its marks final). */
+  | { type: 'next'; result: Result }
+  | { type: 'skip' };
+
+export const INITIAL: TestState = { id: 0, total: 0, round: 0, phase: 'loading', results: [] };
+
+export const isFinished = (s: TestState) => s.total > 0 && s.round >= s.total;
+
+const onward = (s: TestState, result: Result): TestState => ({ ...s, results: [...s.results.slice(0, s.round), result], round: s.round + 1, phase: 'loading' });
 
 /**
- * What a press of skip does. Nothing during the count (there's nothing to skip yet) or while the
- * page is still coming. In a round: listening stops and its words are written in. Already being
- * written in, or over: on to the next round, at once.
+ * The test a step on. Nothing here waits or locks: each event applies to the state as it is, and one
+ * that doesn't apply (a late `loaded`, `next` before the reveal) leaves it as it was. Every round can
+ * always move on: Skip before the reveal, Next after it.
  */
-export function skipAction(phase: RoundPhase): 'none' | 'next' | 'reveal' {
-  switch (phase) {
-    case 'counting':
-    case 'loading':
-    case 'stuck':
-      return 'none';
-    case 'revealing':
-    case 'showing':
-      return 'next';
-    case 'leading':
-    case 'listening':
-      return 'reveal';
+export function testStep(s: TestState, e: TestEvent): TestState {
+  if (e.type === 'start') return { id: s.id + 1, total: Math.max(0, e.total), round: 0, phase: 'loading', results: [] };
+  if (isFinished(s)) return s;
+  switch (e.type) {
+    case 'loaded':
+      return e.id === s.id && e.round === s.round && s.phase === 'loading' ? { ...s, phase: 'reciting' } : s;
+    case 'reveal':
+      return s.phase === 'reciting' ? { ...s, phase: 'revealed' } : s;
+    case 'next':
+      return s.phase === 'revealed' ? onward(s, e.result) : s;
+    case 'skip':
+      return s.phase === 'revealed' ? s : onward(s, SKIPPED);
   }
 }
 
-/** Where a round goes from where it is, or `next` (on to the next round, or the end). Anything that
- *  doesn't apply leaves it where it is. Closing the test is always open, from every phase. */
-export function roundStep(phase: RoundPhase, event: RoundEvent): RoundPhase | 'next' {
-  if (event === 'skip') {
-    const a = skipAction(phase);
-    return a === 'next' ? 'next' : a === 'reveal' ? 'revealing' : phase;
-  }
-  switch (phase) {
-    case 'loading':
-      return event === 'loaded' ? 'counting' : event === 'failedToLoad' ? 'stuck' : phase;
-    case 'stuck':
-      return event === 'retry' ? 'loading' : phase;
-    case 'counting':
-      return event === 'counted' ? 'leading' : phase;
-    case 'leading':
-      return event === 'ledIn' ? 'listening' : phase;
-    case 'listening':
-      return event === 'recited' ? 'showing' : phase;
-    case 'revealing':
-      return event === 'revealed' ? 'showing' : phase;
-    case 'showing':
-      return event === 'rested' ? 'next' : phase;
-  }
-}
-
-/** The phase a round is in, from what the screen holds. */
-export function roundPhase(s: { stuck: boolean; hasRound: boolean; counting: boolean; showing: boolean; revealing: boolean; leading: boolean }): RoundPhase {
-  if (s.stuck) return 'stuck';
-  if (!s.hasRound) return 'loading';
-  if (s.counting) return 'counting';
-  if (s.showing) return 'showing';
-  if (s.revealing) return 'revealing';
-  if (s.leading) return 'leading';
-  return 'listening';
+/** What can be tapped now: never nothing while a round is open. */
+export function actionsOf(s: TestState): { reveal: boolean; skip: boolean; next: boolean } {
+  if (isFinished(s) || s.total === 0) return { reveal: false, skip: false, next: false };
+  return { reveal: s.phase === 'reciting', skip: s.phase !== 'revealed', next: s.phase === 'revealed' };
 }

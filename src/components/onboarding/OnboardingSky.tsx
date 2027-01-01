@@ -27,6 +27,8 @@ interface Props {
   height: number;
   clearTop: number;
   groundLift: number;
+  /** How far (pt) past the bottom edge the sky's colours run: Home's skyline lift less this one's. */
+  skyReach?: number;
   blend?: SkyBlend | null;
   lights?: SkyLights;
   weather?: SkyWeather | null;
@@ -69,14 +71,14 @@ interface Layer {
 }
 
 /**
- * Onboarding's sky, mounted for the whole flow, calm behind the words (no milky way, a soft horizon). Each step's sky is a layer of its own: a new one fades
+ * Onboarding's sky, mounted for the whole flow, calm behind the words (no milky way), its horizon over the hills as Home's is. Each step's sky is a layer of its own: a new one fades
  * in over the last, which stays opaque underneath and keeps the zone, sun and clouds it was drawn
  * with, so nothing of the old step's sky ever jumps into the new step's words. Only the Asr choice,
  * which keeps the same sky, glides the sun to the chosen time: the sky is drawn once with the sun
  * where it ends, and the sun's own layer runs back along the arc to where it was and then home, all
  * on the native side.
  */
-function OnboardingSkyImpl({ stage, period, arc, zone, keepClear, glideMs, width, height, clearTop, groundLift, blend, lights, weather, moon, fadeMs, reducedFadeMs, reduceMotion }: Props) {
+function OnboardingSkyImpl({ stage, period, arc, zone, keepClear, glideMs, width, height, clearTop, groundLift, skyReach, blend, lights, weather, moon, fadeMs, reducedFadeMs, reduceMotion }: Props) {
   const [layers, setLayers] = useState<Layer[]>(() => [{ stage, v: new Animated.Value(1), drawn: null }]);
   const [seen, setSeen] = useState({ arc, period, stage });
   const [glide, setGlide] = useState<Glide | null>(null);
@@ -169,6 +171,7 @@ function OnboardingSkyImpl({ stage, period, arc, zone, keepClear, glideMs, width
               fadeMs={fadeMs}
               windowsLit
               calm
+              skyReach={skyReach}
               sunShift={onTop ? (glide?.shift ?? STILL) : STILL}
             />
           </Animated.View>

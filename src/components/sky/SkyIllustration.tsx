@@ -63,8 +63,13 @@ interface Props {
   moon?: MoonPhase;
   /** Full layout: where text sits over the sky (pt); the milky way fades out behind it. */
   keepClear?: { top: number; bottom: number }[];
-  /** Full layout: a calm sky behind words (onboarding): no milky way, the horizon's glow softened. */
+  /** Full layout: a calm sky behind words (onboarding): no milky way. */
   calm?: boolean;
+  /**
+   * Full layout: how far (pt) past the bottom edge the sky's colours run. A skyline set lower than
+   * Home's (onboarding) passes the difference, so the glow over the hills is Home's own.
+   */
+  skyReach?: number;
 }
 
 /** A grey as light as `hex` is (by its luminance), for draining colour from the sky. */
@@ -444,15 +449,7 @@ export const skyGaps = (weather: SkyWeather | null | undefined) =>
 /** How many of the stars show through the weather (a share): fewer as the sky fills, none only under total cover. */
 export const starShare = (weather: SkyWeather | null | undefined) => (weather ? 1 - 0.6 * smooth(0.35, 0.95, weather.cloud) : 1);
 
-/** A calm sky's horizon: below `from` (a share down the sky) its glow eases toward the sky over it, by up to `k`. */
-const SOFT_HORIZON = { from: 0.78, k: 0.5 };
-/** The sky's stops with the glow along the horizon softened, for a calm sky. */
-export function softHorizon(stops: [string, number][]): [string, number][] {
-  const over = stops.filter(([, o]) => o <= SOFT_HORIZON.from).pop()?.[0] ?? stops[0][0];
-  return stops.map(([c, o]) => [o > SOFT_HORIZON.from ? mix(c, over, SOFT_HORIZON.k * smooth(SOFT_HORIZON.from, 1, o)) : c, o]);
-}
-
-function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'band', zone, arc, groundLift = 0, blend, moon, lights, weather, part = 'all', bodies: withBodies = true, bleed = 0, keepClear, calm = false }: Props) {
+function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'band', zone, arc, groundLift = 0, blend, moon, lights, weather, part = 'all', bodies: withBodies = true, bleed = 0, keepClear, calm = false, skyReach = 0 }: Props) {
   const scene = SCENES[period];
   const next = layout === 'full' && blend ? SCENES[blend.to] : null;
   const k = next ? blend!.k : 0;
@@ -468,11 +465,12 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
   const sun = sunLook(period, next ? blend : null);
 
   const drawn: [string, number][] = full ? (next ? mixStops(scene.full.sky, next.full.sky, colorK, k) : scene.full.sky) : scene.sky.map((c, i) => [c, i / (scene.sky.length - 1)]);
-  const clear = full && calm ? softHorizon(drawn) : drawn;
   // Cloud and fog drain the colour from the sky without making it lighter or darker, so the text on it
   // reads as well as ever; by night they leave it navy.
   const grey = full ? skyDrain(period, next ? blend : null, weather) : 0;
-  const stops: [string, number][] = grey > 0 ? clear.map(([c, o]) => [mix(c, sameLightGrey(c), grey), o]) : clear;
+  const stops: [string, number][] = grey > 0 ? drawn.map(([c, o]) => [mix(c, sameLightGrey(c), grey), o]) : drawn;
+  // The colours run this far under the bottom edge (authored units), hidden by the ground.
+  const reach = full ? Math.max(0, skyReach) / s : 0;
   if (full && weather) {
     const veil = bodyVeil(weather);
     bodies = bodies.map((b) => ({ ...b, opacity: b.opacity * veil }));
@@ -512,7 +510,7 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
       {drawSky && (
         <>
           <Rect x={-b} y={-400} width={390 + 2 * b} height={vbH + 400 + b} fill={stops[0][0]} />
-          <Rect x={-b} y={0} width={390 + 2 * b} height={vbH + b} fill={`url(#sky${id})`} />
+          <Rect x={-b} y={0} width={390 + 2 * b} height={vbH + b + reach} fill={`url(#sky${id})`} />
         </>
       )}
 

@@ -46,8 +46,6 @@ interface Props {
   /** Where the sun and moon are (as the illustration's): the clouds keep clear of them. */
   arc?: number;
   lights?: SkyLights;
-  /** A calm sky behind words (onboarding): no mist lying in bands, no shooting star. */
-  calm?: boolean;
 }
 
 /**
@@ -62,7 +60,7 @@ interface Props {
  * on (and go off) one by one. Every animation runs on the native driver. With Reduce Motion they hold still (lights and mist
  * still show), and nothing moves while Home is off screen.
  */
-function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepClear, canopyTo, windowsLit, blend, weather, layer = 'all', arrival = 0, still: hold = false, paused = false, arc, lights, calm = false }: Props) {
+function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepClear, canopyTo, windowsLit, blend, weather, layer = 'all', arrival = 0, still: hold = false, paused = false, arc, lights }: Props) {
   const scene = SCENES[period];
   const next = blend ? SCENES[blend.to] : scene;
   const k = blend ? blend.k : 0;
@@ -91,7 +89,7 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepCl
   const windDrift = weather ? (0.6 + Math.min(weather.wind, 12) / 8) * (weather.windEast < -0.2 ? -1 : 1) : 1;
   // Sunrise mist in the valley; real fog lies over the hills in bands of its own.
   // It gathers late in the fade into sunrise and thins out early in the fade out of it.
-  const mist = calm ? 0 : (1 - (weather?.fog ?? 0)) * (period === 'sunrise' ? (blend ? 1 - smooth(0, 0.6, k) : 1) : blend?.to === 'sunrise' ? smooth(0.4, 1, k) : 0);
+  const mist = (1 - (weather?.fog ?? 0)) * (period === 'sunrise' ? (blend ? 1 - smooth(0, 0.6, k) : 1) : blend?.to === 'sunrise' ? smooth(0.4, 1, k) : 0);
   const night = lead === 'isha' || lead === 'night' || lead === 'fajr';
   const wet = !!weather && weather.fall !== 'none';
   const birds = wet ? 0 : weight(period === 'maghrib', blend ? blend.to === 'maghrib' : period === 'maghrib');
@@ -146,7 +144,7 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepCl
           const level = starLevel(i);
           return level > 0 ? <Star key={i} index={i} x={st.x} y={st.y} r={st.r} s={s} opacity={st.o * level} motion={motion} /> : null;
         })}
-      {showSky && zone && !calm && openSky > 0.4 && (lead === 'isha' || lead === 'night') && <ShootingStar width={width} top={clearTop} bottom={zone.bottom} motion={motion} />}
+      {showSky && zone && openSky > 0.4 && (lead === 'isha' || lead === 'night') && <ShootingStar width={width} top={clearTop} bottom={zone.bottom} motion={motion} />}
       {/* Rain and snow come down out of the clouds (behind them) all the way down the screen, behind
           the words and the hills, fading out as they near the ground. */}
       {showSky && zone && weather && weather.fall !== 'none' && (

@@ -352,3 +352,17 @@ test('the reciters can be held to three a row, with real gaps', () => {
   assert.equal(g.colW, Math.floor((345 - 2 * 12) / 3));
   assert.ok(g.face <= g.colW - 8);
 });
+
+test('the App Store rating reads as the store writes it, and none without ratings', async () => {
+  const { ratingCountLabel, storeRating } = await import('../src/components/onboarding/logic.ts');
+  assert.equal(ratingCountLabel(1), '1 rating');
+  assert.equal(ratingCountLabel(6), '6 ratings');
+  assert.equal(ratingCountLabel(999), '999 ratings');
+  assert.equal(ratingCountLabel(1000), '1K ratings');
+  assert.equal(ratingCountLabel(1250), '1.2K ratings');
+  assert.equal(ratingCountLabel(3_400_000), '3.4M ratings');
+  assert.deepEqual(storeRating({ averageUserRating: 4.33333, userRatingCount: 6 }), { average: 4.3, averageLabel: '4.3', countLabel: '6 ratings' });
+  assert.equal(storeRating({ averageUserRating: 0, userRatingCount: 0 }), null);
+  assert.equal(storeRating({}), null);
+  assert.equal(storeRating(null), null);
+});

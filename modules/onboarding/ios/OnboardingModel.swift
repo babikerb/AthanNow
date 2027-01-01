@@ -77,6 +77,16 @@ struct OnboardingKind: Decodable, Identifiable {
   var on: Bool
 }
 
+/// The app's rating on the App Store, for the card on the welcome step.
+struct OnboardingRating: Decodable {
+  /// 0 to 5, for the stars.
+  var average: Double?
+  /// "4.3"
+  var averageLabel: String?
+  /// "6 ratings", "1.2K ratings"
+  var countLabel: String?
+}
+
 struct OnboardingState: Decodable {
   var mode: String?
   var insetTop: Double?
@@ -108,10 +118,16 @@ struct OnboardingState: Decodable {
   /// The athan is on for at least one prayer: its voice is asked.
   var athanOn: Bool?
   var readyLine: String?
-  /// The next prayer where the user is, its time, and the label over them ("Next prayer").
+  /// The next prayer where the user is (its id, "dhuhr"), its name, its time, and the label over
+  /// them ("Next prayer").
+  var readyId: String?
   var readyPrayer: String?
   var readyTime: String?
   var readyLabel: String?
+  /// The App Store rating, once one has been seen (none before the app has ratings).
+  var rating: OnboardingRating?
+  /// The app's icon as a file the bundle holds (assets/icon.png), for the App Store card.
+  var appIcon: String?
 }
 
 // MARK: - The model
