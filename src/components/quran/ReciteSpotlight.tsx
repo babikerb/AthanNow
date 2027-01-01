@@ -186,9 +186,9 @@ function Popover({
               {RECITE_AI_LINE}
             </Text>
           </View>
-          {/* Got it as the app's own filled button, like every other button. */}
+          {/* Got it as a plain filled capsule: the system glass isn't drawn in this modal. */}
           <View style={{ marginTop: t.spacing.md, flexDirection: 'row', justifyContent: 'flex-end' }}>
-            <Button label="Got it" variant="primary" compact fit={false} onPress={onClose} />
+            <Button label="Got it" variant="primary" solid compact fit={false} onPress={onClose} />
           </View>
         </Card>
         {/* The pointer, its tip on the mic's centre. */}

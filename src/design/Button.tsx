@@ -33,9 +33,12 @@ export interface ButtonProps {
   /** Off, the words keep their size rather than shrinking to fit: for a short word in a popover, where
    *  a shrink-to-fit label can be measured taller than it is and stretch what holds it. */
   fit?: boolean;
+  /** A plain filled capsule, no glass: for a modal or a card over another surface, where the system
+   *  glass isn't drawn and only the words would show. */
+  solid?: boolean;
 }
 
-export function Button({ label, onPress, variant = 'primary', icon, leading, loading, disabled, fullWidth, accessibilityHint, compact, shown = true, style, haptic = 'none', fit = true }: ButtonProps) {
+export function Button({ label, onPress, variant = 'primary', icon, leading, loading, disabled, fullWidth, accessibilityHint, compact, shown = true, style, haptic = 'none', fit = true, solid = false }: ButtonProps) {
   const t = useTheme();
   const inactive = disabled || loading;
   const fg: TextColor = variant === 'primary' ? 'onAccent' : variant === 'destructive' ? 'danger' : variant === 'ghost' ? 'accentText' : 'text';
@@ -55,6 +58,39 @@ export function Button({ label, onPress, variant = 'primary', icon, leading, loa
     </Animated.View>
   );
   const inner = { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: t.spacing.sm, paddingHorizontal: compact ? t.spacing.md : t.spacing.xl } as const;
+
+  // A plain filled capsule in the accent, where glass can't be drawn.
+  if (solid && variant !== 'ghost') {
+    return (
+      <PressableScale
+        onPress={onPress}
+        disabled={inactive}
+        haptic={haptic}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint={accessibilityHint}
+        accessibilityState={{ disabled: !!inactive, busy: !!loading }}
+        style={[{ alignSelf: fullWidth ? 'stretch' : 'flex-start' }, style]}
+      >
+        {({ pressed }) => (
+          <View
+            style={[
+              inner,
+              {
+                minHeight: compact ? controlTokens.touch : controlTokens.button,
+                borderRadius: radius.pill,
+                borderCurve: 'continuous',
+                backgroundColor: variant === 'primary' ? t.c.accent : t.c.surface2,
+                opacity: pressed ? 0.8 : 1,
+              },
+            ]}
+          >
+            {content}
+          </View>
+        )}
+      </PressableScale>
+    );
+  }
 
   // A word alone, no surface: the quiet action beside another.
   if (variant === 'ghost') {

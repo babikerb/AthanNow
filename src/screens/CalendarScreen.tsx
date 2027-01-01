@@ -243,7 +243,7 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
           return (
             <View key={p.id} style={[styles.cell, styles.timeCell, { width: grid.columns[i] }]}>
               <View style={boxed ? [styles.currentBox, { backgroundColor: c.surface3, height: fit.rowH - space.xs }] : styles.plainFill}>
-                <Text variant="subhead" color={color} {...cellText} style={[grid.valueText, styles.center, styles.tabular, strong]}>
+                <Text variant="subhead" color={color} {...cellText} adjustsFontSizeToFit minimumFontScale={0.85} style={[grid.valueText, styles.center, styles.tabular, strong]}>
                   {time ? formatClockShort(time, use24Hour, tz) : ''}
                 </Text>
               </View>
@@ -491,7 +491,7 @@ const styles = StyleSheet.create({
   semibold: { fontWeight: '600' },
   bold: { fontWeight: '700' },
   // Today's prayer in its time, in a quiet box.
-  currentBox: { alignSelf: 'stretch', justifyContent: 'center', marginHorizontal: space.xxs, borderRadius: radius.xs, borderCurve: 'continuous' },
+  currentBox: { alignSelf: 'stretch', justifyContent: 'center', marginHorizontal: -space.xxs, borderRadius: radius.xs, borderCurve: 'continuous' },
   plainFill: { alignSelf: 'stretch', justifyContent: 'center' },
   notice: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

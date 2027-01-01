@@ -62,6 +62,9 @@ const LEAVE_MS = 180;
 const LEAVE_SPARE_MS = 220;
 /** The watchdog's limits: the results shown past this, or a skipped round recited past this, move on. */
 const STUCK_SHOWING_MS = 9000;
+/** How small a long passage may be set to fit the page, and the margin taken off each try. */
+const MIN_FIT = 0.55;
+const FIT_STEP = 0.02;
 const STUCK_REVEAL_MS = 150000;
 /** The count before each round, a number a second. */
 const COUNT_FROM = 5;
@@ -222,6 +225,9 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   // The page between rounds: the words fade out, and the next come on an empty one.
   const page = React.useRef(new Animated.Value(1)).current;
   const going = React.useRef(false);
+  // How much a long passage is set down to fit the page, anew each round.
+  const [fit, setFit] = React.useState(1);
+  useEffect(() => setFit(1), [index]);
   // The round's words couldn't be had: said so, with a way to try again.
   const [stuck, setStuck] = useState(false);
   // A round skipped: the rest of its words being written in by themselves.
@@ -804,7 +810,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   // its place: the words given and the words said show, each ayah's end marker always, and the words still to
   // come are a ruled line to write on. Nothing moves as words come. Every word is the same colour,
   // whoever said it; a slip is red; the line of the next word to say is a little stronger than the rest.
-  const size = arabicStyle('ayahLarge').fontSize as number;
+  const size = (arabicStyle('ayahLarge').fontSize as number) * fit;
   const words = (() => {
     const list = round?.words ?? [];
     // The round's page still coming: its lines' shape, the words fading in over it when they arrive.
@@ -987,7 +993,15 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       ) : (
         <View style={{ flex: 1, paddingHorizontal: t.spacing.lg, paddingBottom: insets.bottom + t.spacing.md }}>
           <Animated.View style={{ flex: 1, opacity: page }}>
-            <ScrollView ref={scroller} onLayout={(e) => (layout.current.view = e.nativeEvent.layout.height)} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingVertical: t.spacing.lg }} showsVerticalScrollIndicator={false}>
+            <ScrollView
+              ref={scroller}
+              onLayout={(e) => (layout.current.view = e.nativeEvent.layout.height)}
+              // A passage taller than the page is set smaller until it fits, never scrolled part out of sight.
+              onContentSizeChange={(_, h) => {
+                const view = layout.current.view;
+                if (view > 0 && h > view + 1) setFit((f) => (f <= MIN_FIT ? f : Math.max(MIN_FIT, (f * view) / h - FIT_STEP)));
+              }}
+              style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingVertical: t.spacing.lg }} showsVerticalScrollIndicator={false}>
               {stuck ? (
                 <View style={{ alignItems: 'center', gap: t.spacing.lg, paddingHorizontal: t.spacing.xl }}>
                   <SymbolView name="wifi.slash" size={EMPTY_GLYPH_SIZE} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
@@ -1022,6 +1036,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
             <GlassButton
               // One word a tap, from the word after those already showing (the opening words given).
               onPress={peek}
+              eager
               disabled={!canPeek}
               label="Peek at the next word"
               style={roundControl}
@@ -1042,6 +1057,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
             </View>
             <GlassButton
               onPress={skip}
+              eager
               disabled={!canSkip}
               label={reveal || showing ? 'On to the next round' : 'Skip this round'}
               hint={reveal || showing ? undefined : 'Writes in the rest of the round first. Tap again to move on.'}

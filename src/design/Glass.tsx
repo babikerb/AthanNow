@@ -79,8 +79,12 @@ export function GlassButton({
   tint,
   onLongPress,
   longPressLabel,
+  eager,
 }: {
   onPress: () => void;
+  /** Acts as the finger comes down, not as it lifts: the interactive glass's own response can cancel
+   *  a press before it lifts, and a control that must never miss (the range test's skip) can't wait. */
+  eager?: boolean;
   /** Holding it does something more; VoiceOver offers it as an action named `longPressLabel`. */
   onLongPress?: () => void;
   longPressLabel?: string;
@@ -97,7 +101,8 @@ export function GlassButton({
       <AnimatedPressable
         disabled={disabled}
         accessibilityState={{ disabled }}
-        onPress={onPress}
+        onPress={eager ? undefined : onPress}
+        onPressIn={eager ? onPress : undefined}
         onLongPress={
           onLongPress
             ? () => {

@@ -133,6 +133,13 @@ export function NativeOnboarding() {
       return null;
     }
   }, [coords, dayKey, settings.calcMethod, settings.asrMadhab, now]);
+  // The next prayer, for the last step: sunrise is a time, not a prayer, so before it, Dhuhr.
+  const ready = useMemo(() => {
+    if (!times) return null;
+    if (times.nextPrayer !== 'Sunrise') return { label: times.nextPrayer, time: times.nextPrayerTime };
+    const dhuhr = times.listRows.find((r) => r.id === 'dhuhr');
+    return dhuhr ? { label: dhuhr.label, time: dhuhr.time } : null;
+  }, [times]);
   const asrTimes = useMemo(() => {
     const asrFor = (m: AsrMadhab) => {
       try {
@@ -377,8 +384,8 @@ export function NativeOnboarding() {
     previewsOff,
     kinds,
     athanOn,
-    readyPrayer: times?.nextPrayer,
-    readyTime: times ? clock(times.nextPrayerTime) : undefined,
+    readyPrayer: ready?.label,
+    readyTime: ready ? clock(ready.time) : undefined,
     readyLabel: isDefault ? 'Next prayer in Mecca' : 'Next prayer',
   });
 
