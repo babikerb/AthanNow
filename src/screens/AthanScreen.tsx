@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Easing, Linking, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type TextStyle } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, Easing, Linking, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type StyleProp, type TextStyle } from 'react-native';
 import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -46,20 +46,41 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // Away in the background this long and the sky is drawn afresh on return.
 const SKY_REDRAW_AFTER_MS = 30 * 60 * 1000;
 
-/** "7h 32m", "32m", then "9m 05s" in the last ten minutes and "45s" in the last one. Rounds up, so it
- *  never reads 0 before the athan. */
-function countdownText(now: Date, at: Date): string {
-  const ms = at.getTime() - now.getTime();
-  if (ms < 60000) return `${Math.max(1, Math.ceil(ms / 1000))}s`;
-  if (ms < 10 * 60000) {
-    const secs = Math.ceil(ms / 1000);
-    return `${Math.floor(secs / 60)}m ${String(secs % 60).padStart(2, '0')}s`;
-  }
-  const mins = Math.ceil(ms / 60000);
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  return h > 0 ? (m > 0 ? `${h}h ${m}m` : `${h}h`) : `${m}m`;
+/** A clock's countdown: "3:45:12", "45:12" under an hour, "0:09" in the last minute. Hours carry no
+ *  leading zero. Rounds up, so it never reads 0:00 before the athan. */
+export function countdownClock(ms: number): string {
+  const secs = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = String(secs % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
+
+/** The hero's live countdown, nested in its line. It ticks on its own each second and redraws only
+ *  itself, so the page around it keeps its minute refresh. Still while Home is away or the app is in
+ *  the background (`running`). */
+const CountdownTick = React.memo(function CountdownTick({ at, offsetMs, running, style, maxScale }: { at: number; offsetMs: number; running: boolean; style: StyleProp<TextStyle>; maxScale: number }) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!running) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const t0 = Date.now();
+      setNowMs(t0);
+      // On the second's turn, so it steps evenly.
+      timer = setTimeout(tick, 1000 - (t0 % 1000) + 5);
+    };
+    tick();
+    return () => clearTimeout(timer);
+  }, [running]);
+  const left = at - (nowMs + offsetMs);
+  if (left <= 0) return null;
+  return (
+    <Text variant="title3" maxFontSizeMultiplier={maxScale} style={style}>
+      {`  ${countdownClock(left)}`}
+    </Text>
+  );
+});
 
 // Home is one fixed screen while text is up to this factor; past it (the accessibility sizes) the page
 // scrolls instead, and text grows up to 3 (screens/homeLayout).
@@ -111,6 +132,8 @@ export default function AthanScreen() {
   // The open sky between the chrome and the hero, where the sun or moon travels (pt, screen coords).
   const [zone, setZone] = useState<{ top: number; bottom: number } | null>(null);
   const [topH, setTopH] = useState(0);
+  // The foot of the city and month buttons (pt): the overcast bank overhead fades out by here, above the dates.
+  const [pillsBottom, setPillsBottom] = useState(0);
   const [ayahH, setAyahH] = useState(0);
   // Where each prayer's row is in the list, for the box behind the current one.
   const [rowSpots, setRowSpots] = useState<Record<string, BoxSpot>>({});
@@ -155,9 +178,9 @@ export default function AthanScreen() {
     const sub = AppState.addEventListener('change', (state) => setActive(state === 'active'));
     return () => sub.remove();
   }, []);
-  // It ticks when something on Home changes: each second in the last ten minutes before a prayer
-  // (the countdown shows seconds), otherwise when the countdown's minute or the clock's minute turns.
-  // Not a redraw of the whole page every second for nothing.
+  // The page ticks when something on it changes: when the clock's minute turns, or the minute counted
+  // to the next prayer (so it turns over right on the athan). The hero's seconds tick on their own
+  // (CountdownTick): not a redraw of the whole page every second.
   const nextAt = useRef(0);
   useEffect(() => {
     if (!focused || !active) return;
@@ -166,10 +189,7 @@ export default function AthanScreen() {
       const t0 = Date.now();
       setNow(new Date(t0));
       const left = nextAt.current - t0;
-      const delay =
-        left > 0 && left <= 10 * 60000 + 1000
-          ? 1000 - (t0 % 1000) + 5
-          : Math.min(60000 - (t0 % 60000), left > 0 ? left % 60000 || 60000 : 60000) + 5;
+      const delay = Math.min(60000 - (t0 % 60000), left > 0 ? left % 60000 || 60000 : 60000) + 5;
       timer = setTimeout(tick, delay);
     };
     tick();
@@ -304,7 +324,7 @@ export default function AthanScreen() {
     const when = formatClock(prayerData.nextPrayerTime, use24Hour, tz);
     const tomorrow = !prayerData.listRows.some((r) => r.id === prayerData.nextPrayer.toLowerCase() && r.time > now);
     const left = minutesToNext < 1 ? 'less than a minute' : `${h > 0 ? `${h} hour${h === 1 ? '' : 's'}${m > 0 ? ' ' : ''}` : ''}${m > 0 || h === 0 ? `${m} minute${m === 1 ? '' : 's'}` : ''}`;
-    return `${prayerLabel(prayerData.nextPrayer.toLowerCase(), prayerData.nextPrayerTime, tz)} in ${left}, at ${when}${tomorrow ? ' tomorrow' : ''}`;
+    return `${prayerLabel(prayerData.nextPrayer.toLowerCase(), prayerData.nextPrayerTime, tz)} at ${when}${tomorrow ? ' tomorrow' : ''}, in ${left}`;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [minutesToNext, prayerData?.nextPrayer, use24Hour, tz]);
 
@@ -439,9 +459,6 @@ export default function AthanScreen() {
   const nextRowIdx = nextIdx;
   const isNow = nextPrayerTime.getTime() <= now.getTime();
   const heroName = prayerLabel(nextPrayer.toLowerCase(), nextPrayerTime, tz);
-  // After Isha the next prayer is tomorrow's Fajr while the list is still today's (whose Fajr has
-  // passed, a minute or so apart): the hero says so.
-  const heroTomorrow = nextIdx < 0;
   const quiet = !isNow && !t.highContrast && nextPrayerTime.getTime() - now.getTime() <= QUIET_MS;
 
 
@@ -521,6 +538,7 @@ export default function AthanScreen() {
   })();
   const ink = { color: tone.text };
   const ink2 = { color: tone.secondary };
+  const countdownInk = [ink2, styles.countdown];
   // The buttons' ground: a veil of the sky, light on a bright sky, dark on a night one.
   // The tone is the ink's: light ink on a dark sky, so the glass is the dark one, as the app's others.
   const glassScheme = toneName === 'light' ? 'dark' : 'light';
@@ -534,7 +552,7 @@ export default function AthanScreen() {
   return (
     <View style={[styles.container, { backgroundColor: SCENES[period].full.sky[0][0] }]}>
       <View style={[StyleSheet.absoluteFill, skyHidden && styles.hidden]}>
-        <SkyScene key={skyKey} period={period} width={winW} height={winH} layout="full" clearTop={chromeH} zone={zone ?? undefined} milkyClear={milkyClear} arc={arc} lights={lights} weather={weather} arrival={arrival} groundLift={groundLift} instant={debugSwitch} blend={blend} moon={moon} still={skyHidden || !active} />
+        <SkyScene key={skyKey} period={period} width={winW} height={winH} layout="full" clearTop={chromeH} zone={zone ?? undefined} milkyClear={milkyClear} canopyTo={pillsBottom || undefined} arc={arc} lights={lights} weather={weather} arrival={arrival} groundLift={groundLift} instant={debugSwitch} blend={blend} moon={moon} still={skyHidden || !active} />
       </View>
 
       <HomePage scroll={scroll} minHeight={winH} ready={topH > 0 && ayahH > 0}>
@@ -547,7 +565,13 @@ export default function AthanScreen() {
             setTopH((v) => (Math.abs(v - h) < 1 ? v : h));
           }}
         >
-          <View style={styles.chrome}>
+          <View
+            style={styles.chrome}
+            onLayout={(e) => {
+              const b = Math.round(e.nativeEvent.layout.y + e.nativeEvent.layout.height);
+              setPillsBottom((v) => (Math.abs(v - b) < 1 ? v : b));
+            }}
+          >
             {/* The app's glass, in the sky's light or dark, as the reader's buttons. */}
             <SchemeOverride scheme={glassScheme}>
               {hasRestored ? (
@@ -644,12 +668,12 @@ export default function AthanScreen() {
             >
               {heroName}
             </Text>
-            {/* One line, never wrapped: its clock time (and "tomorrow" when it's tomorrow's, as after
-                Isha, while the list below is still today's), then how long in the quieter ink. Fixed-width
-                figures, so it doesn't jiggle as it counts. */}
+            {/* One line, never wrapped: its clock time, then a live countdown in the quieter ink (no
+                "tomorrow" after Isha: the countdown already says how far; VoiceOver still hears it).
+                Fixed-width figures, so it doesn't jiggle as it counts. */}
             <Text maxFontSizeMultiplier={maxScale} variant="title3" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={[ink, styles.countdown]}>
-              {isNow ? 'Now' : `${formatClock(nextPrayerTime, use24Hour, tz)}${heroTomorrow ? ' tomorrow' : ''}`}
-              {isNow ? null : <Text variant="title3" maxFontSizeMultiplier={maxScale} style={[ink2, styles.countdown]}>{`  in ${countdownText(now, nextPrayerTime)}`}</Text>}
+              {isNow ? 'Now' : formatClock(nextPrayerTime, use24Hour, tz)}
+              {isNow ? null : <CountdownTick at={nextPrayerTime.getTime()} offsetMs={devShift * 60000} running={focused && active} style={countdownInk} maxScale={maxScale} />}
             </Text>
           </View>
           {ramadan && <RamadanRing status={ramadan} text={tone.text} secondary={tone.secondary} track={tone.track} accent={tone.text} />}

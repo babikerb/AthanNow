@@ -13,9 +13,8 @@ export type OnboardingActionType =
   | 'asr'
   | 'requestNotifications'
   | 'openSettings'
+  | 'notify'
   | 'sound'
-  | 'reminderBefore'
-  | 'reciter'
   | 'skip'
   | 'finish';
 

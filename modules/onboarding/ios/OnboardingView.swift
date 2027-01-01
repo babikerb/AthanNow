@@ -81,8 +81,8 @@ struct OnboardingContainer: View {
   private func contentFloor(for step: OnboardingStep, height: CGFloat, footerH: CGFloat) -> CGFloat {
     let s = model.state
     let limit = height - footerH - Theme.Space.lg
-    // The lists (voices, reciters) reach down to the buttons: the sky's sun or moon is moved away for them.
-    let wanted = step == .reciter || step == .athan ? (s.reciterFloor ?? s.contentFloor) : s.contentFloor
+    // The lists (the kinds, the voices) reach down to the buttons: the sky's sun or moon is moved away for them.
+    let wanted = step == .kinds || step == .athan ? (s.listFloor ?? s.contentFloor) : s.contentFloor
     guard let w = wanted, w > 0 else { return limit }
     return min(limit, CGFloat(w))
   }
@@ -108,12 +108,12 @@ struct OnboardingContainer: View {
       }
       Spacer(minLength: 0)
       switch model.step {
-      case .location where !(model.state.location?.located ?? false):
+      case .location where !model.showsPlace:
         TopTextButton(label: "Not now", hint: "Uses Mecca's times until you set your city", palette: palette) {
           model.send("skipLocation", "")
           model.next()
         }
-      case .athan, .reciter:
+      case .athan:
         TopTextButton(label: "Skip", hint: "Keeps the usual choice and moves on", palette: palette) { model.skip() }
       default:
         EmptyView()
@@ -139,7 +139,7 @@ struct OnboardingContainer: View {
       return (Action(label: "Get started") { m.next() }, m.isReplay ? Action(label: "Close") { m.finish(complete: false) } : nil)
     case .location:
       let loc = s.location
-      if loc?.located ?? false {
+      if m.showsPlace {
         return (next, Action(label: "Change city") { m.send("openCity", "") })
       }
       if loc?.off ?? false {
@@ -153,9 +153,8 @@ struct OnboardingContainer: View {
     case .times:
       return (next, Action(label: "Change city") { m.send("openCity", "") })
     case .notifications:
+      if m.showsGranted { return (next, nil) }
       switch s.notif {
-      case "granted":
-        return (next, nil)
       case "denied":
         return (next, Action(label: "Open Settings") { m.send("openSettings", "") })
       default:
@@ -163,7 +162,7 @@ struct OnboardingContainer: View {
         return (Action(label: "Turn on notifications", loading: waiting) { m.send("requestNotifications", "") },
                 Action(label: "Not now") { m.next() })
       }
-    case .athan, .reciter:
+    case .kinds, .athan:
       return (next, nil)
     case .bismillah:
       return (Action(label: "Begin") { m.finish(complete: true) }, nil)
@@ -196,8 +195,8 @@ struct OnboardingContainer: View {
       case .location: LocationStep(model: model, palette: palette, compact: compact)
       case .times: TimesStep(model: model, palette: palette, compact: compact)
       case .notifications: NotificationsStep(model: model, palette: palette, compact: compact)
+      case .kinds: KindsStep(model: model, palette: palette, compact: compact)
       case .athan: AthanStep(model: model, palette: palette, compact: compact)
-      case .reciter: ReciterStep(model: model, palette: palette, compact: compact)
       case .bismillah: BismillahStep(model: model, palette: palette, compact: compact)
       }
     }

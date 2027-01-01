@@ -18,7 +18,7 @@ export const EXPLORE_ENABLED = false;
  * `nativeHeader`, components/quran/QuranHome). False puts back the app's own fixed header
  * (design/ScreenHeader) on both, exactly as before.
  */
-export const NATIVE_LARGE_TITLES = true;
+export const NATIVE_LARGE_TITLES = false;
 
 /**
  * First-run setup as a native SwiftUI flow (modules/onboarding, hosted by

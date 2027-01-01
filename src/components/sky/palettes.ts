@@ -5,6 +5,8 @@
 export type ScenePeriod = 'fajr' | 'sunrise' | 'dhuhr' | 'asr' | 'maghrib' | 'isha' | 'night';
 
 export const INK = '#121316';
+/** A mask's full strength (white shows what it masks), for the fades drawn with a mask. Not a colour on screen. */
+export const MASK_SHOW = '#FFFFFF';
 
 export type Body =
   | { kind: 'crescent'; x: number; y: number; r: number; color: string; waning?: boolean }

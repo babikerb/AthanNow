@@ -63,6 +63,8 @@ interface Props {
   moon?: MoonPhase;
   /** Full layout: where text sits over the sky (pt); the milky way fades out behind it. */
   keepClear?: { top: number; bottom: number }[];
+  /** Full layout: a calm sky behind words (onboarding): no milky way, the horizon's glow softened. */
+  calm?: boolean;
 }
 
 /** A grey as light as `hex` is (by its luminance), for draining colour from the sky. */
@@ -442,7 +444,15 @@ export const skyGaps = (weather: SkyWeather | null | undefined) =>
 /** How many of the stars show through the weather (a share): fewer as the sky fills, none only under total cover. */
 export const starShare = (weather: SkyWeather | null | undefined) => (weather ? 1 - 0.6 * smooth(0.35, 0.95, weather.cloud) : 1);
 
-function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'band', zone, arc, groundLift = 0, blend, moon, lights, weather, part = 'all', bodies: withBodies = true, bleed = 0, keepClear }: Props) {
+/** A calm sky's horizon: below `from` (a share down the sky) its glow eases toward the sky over it, by up to `k`. */
+const SOFT_HORIZON = { from: 0.78, k: 0.5 };
+/** The sky's stops with the glow along the horizon softened, for a calm sky. */
+export function softHorizon(stops: [string, number][]): [string, number][] {
+  const over = stops.filter(([, o]) => o <= SOFT_HORIZON.from).pop()?.[0] ?? stops[0][0];
+  return stops.map(([c, o]) => [o > SOFT_HORIZON.from ? mix(c, over, SOFT_HORIZON.k * smooth(SOFT_HORIZON.from, 1, o)) : c, o]);
+}
+
+function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'band', zone, arc, groundLift = 0, blend, moon, lights, weather, part = 'all', bodies: withBodies = true, bleed = 0, keepClear, calm = false }: Props) {
   const scene = SCENES[period];
   const next = layout === 'full' && blend ? SCENES[blend.to] : null;
   const k = next ? blend!.k : 0;
@@ -457,7 +467,8 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
   let bodies = placeBodies({ period, width, height, clearTop, layout, zone, arc, lights, groundLift, blend });
   const sun = sunLook(period, next ? blend : null);
 
-  const clear: [string, number][] = full ? (next ? mixStops(scene.full.sky, next.full.sky, colorK, k) : scene.full.sky) : scene.sky.map((c, i) => [c, i / (scene.sky.length - 1)]);
+  const drawn: [string, number][] = full ? (next ? mixStops(scene.full.sky, next.full.sky, colorK, k) : scene.full.sky) : scene.sky.map((c, i) => [c, i / (scene.sky.length - 1)]);
+  const clear = full && calm ? softHorizon(drawn) : drawn;
   // Cloud and fog drain the colour from the sky without making it lighter or darker, so the text on it
   // reads as well as ever; by night they leave it navy.
   const grey = full ? skyDrain(period, next ? blend : null, weather) : 0;
@@ -479,7 +490,7 @@ function SkyIllustrationImpl({ period, width, height, clearTop = 0, layout = 'ba
   const phase = moon ?? { fraction: 0.18, litRight: !(scene.body.kind === 'crescent' && scene.body.waning) };
   // The night's milky way, as starry as the sky is, hidden by cloud and fog as the stars are.
   const starOp = lerp(scene.starOpacity, next ? next.starOpacity : scene.starOpacity, k);
-  const milky = full ? milkyLevel(starOp) * milkyClear(weather) : 0;
+  const milky = full && !calm ? milkyLevel(starOp) * milkyClear(weather) : 0;
   // It keeps above the foot of the open sky, so it never lies behind the words under it.
   const milkyTop = zone ? zone.top / s : 0;
   const milkyBottom = zone ? zone.bottom / s : 0;

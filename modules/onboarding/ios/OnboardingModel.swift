@@ -9,15 +9,16 @@ final class OnboardingProps: ExpoSwiftUI.ViewProps {
   var onAction = EventDispatcher()
 }
 
-/// The setup's screens, in order. The athan is only asked once notifications are on, the reciter only
-/// in a build with the Quran tab.
+/// The setup's screens, in order. Which notifications, and the athan's voice, only once notifications
+/// are on; the voice only with the athan on.
 enum OnboardingStep: String, CaseIterable {
   case welcome
   case location
   case times
   case notifications
+  /// Which notifications the user wants, one switch for each kind.
+  case kinds
   case athan
-  case reciter
   case bismillah
 }
 
@@ -67,13 +68,13 @@ struct OnboardingVoice: Decodable, Identifiable {
   var region: String?
 }
 
-struct OnboardingReciter: Decodable, Identifiable {
+/// One kind of notification, with its switch: "Before each prayer", "10 min".
+struct OnboardingKind: Decodable, Identifiable {
   var id: String
-  /// Their full name, on two lines ("Abdul Basit\nAbdul Samad").
-  var name: String
-  /// Their full name on one line, for VoiceOver.
   var label: String
-  var picture: String?
+  /// Its value, beside the label: a time, or the minutes before.
+  var detail: String?
+  var on: Bool
 }
 
 struct OnboardingState: Decodable {
@@ -81,9 +82,9 @@ struct OnboardingState: Decodable {
   var insetTop: Double?
   var insetBottom: Double?
   /// How far down (pt from the top) each screen's words and content may reach: above the sky's open
-  /// band, where the sun or moon sits. The reciters may run lower on a short phone (their own floor).
+  /// band, where the sun or moon sits. The lists (the kinds, the voices) reach lower (their own floor).
   var contentFloor: Double?
-  var reciterFloor: Double?
+  var listFloor: Double?
   var colors: OnboardingColors?
   var location: OnboardingLocation?
   /// Today's five prayers where the user is, with both Asr times.
@@ -102,15 +103,10 @@ struct OnboardingState: Decodable {
   /// The voice whose preview is playing.
   var playing: String?
   var previewsOff: Bool?
-  var reminderBefore: Bool?
-  var reminderMinutes: Int?
-  var recitation: Bool?
-  var reciters: [OnboardingReciter]?
-  var reciter: String?
-  /// The reciter being heard, and whether their recitation has started ("loading", "playing").
-  var hearing: String?
-  var hearingState: String?
-  var fatihahOff: Bool?
+  /// The kinds of notification, each with its switch.
+  var kinds: [OnboardingKind]?
+  /// The athan is on for at least one prayer: its voice is asked.
+  var athanOn: Bool?
   var readyLine: String?
   /// The next prayer where the user is, its time, and the label over them ("Next prayer").
   var readyPrayer: String?
@@ -131,9 +127,13 @@ final class OnboardingModel: ObservableObject {
   @Published private(set) var ending = false
   /// The Asr choice, at once; the app's own value takes over when it arrives.
   @Published var asr = "Standard"
+  /// A place was already set, and notifications already on, as their screens came in: only then do
+  /// they show it (a place found or notifications allowed on the screen moves on at once instead).
+  @Published private(set) var locatedOnArrival = false
+  @Published private(set) var grantedOnArrival = false
 
   /// Sends `{ type, value }` to the app. Types: step, requestLocation, openCity, skipLocation, asr,
-  /// requestNotifications, openSettings, sound, reminderBefore, reciter, skip, finish.
+  /// requestNotifications, openSettings, notify ("<kind>:on" or "<kind>:off"), sound, skip, finish.
   var send: (String, String) -> Void = { _, _ in }
   var reduceMotion = false
   private var moving = false
@@ -146,8 +146,8 @@ final class OnboardingModel: ObservableObject {
 
   func isShown(_ s: OnboardingStep) -> Bool {
     switch s {
-    case .athan: return state.notif == "granted"
-    case .reciter: return state.recitation ?? false
+    case .kinds: return state.notif == "granted"
+    case .athan: return state.notif == "granted" && (state.athanOn ?? true)
     default: return true
     }
   }
@@ -163,6 +163,11 @@ final class OnboardingModel: ObservableObject {
 
   var isReplay: Bool { state.mode == "replay" }
 
+  /// The place is set and was as its screen came in: the screen shows it, with Continue.
+  var showsPlace: Bool { locatedOnArrival && (state.location?.located ?? false) }
+  /// Notifications are on and were as their screen came in: the screen offers Continue.
+  var showsGranted: Bool { grantedOnArrival && state.notif == "granted" }
+
   func apply(_ json: String) {
     guard json != lastJSON else { return }
     lastJSON = json
@@ -177,21 +182,25 @@ final class OnboardingModel: ObservableObject {
       announced = true
       send("step", step.rawValue)
     }
-    // A place just found (the phone's, or a city chosen), on its own screen: on to its prayer times,
-    // which say where they're for. Not on the first state (a replay opens already located).
-    if !first && step == .location && !wasLocated && (next.location?.located ?? false) {
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-        guard let self, self.step == .location else { return }
-        self.next()
-      }
+    // A place just found (the phone's, or a city chosen), on its own screen: straight on to its
+    // prayer times, which say where they're for. Not on the first state (a replay opens located).
+    if !first && step == .location && !locatedOnArrival && !wasLocated && (next.location?.located ?? false) {
+      advance(from: .location)
     }
-    // Notifications just turned on, on their own screen: on to the athan.
-    if step == .notifications && !wasGranted && next.notif == "granted" {
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
-        guard let self, self.step == .notifications else { return }
-        self.next()
-      }
+    // Notifications just allowed, on their own screen: straight on to which ones.
+    if step == .notifications && !grantedOnArrival && !wasGranted && next.notif == "granted" {
+      advance(from: .notifications)
     }
+  }
+
+  /// On from `from` as soon as the screen can move (a move still under way finishes first).
+  private func advance(from s: OnboardingStep) {
+    guard step == s, !ending else { return }
+    if moving {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.advance(from: s) }
+      return
+    }
+    next()
   }
 
   func next() {
@@ -228,6 +237,8 @@ final class OnboardingModel: ObservableObject {
     moving = true
     // The direction is set a frame ahead, so the screen leaving takes it with it.
     forward = goingOn
+    if target == .location { locatedOnArrival = state.location?.located ?? false }
+    if target == .notifications { grantedOnArrival = state.notif == "granted" }
     DispatchQueue.main.async { [weak self] in
       guard let self else { return }
       withAnimation(self.reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.35, dampingFraction: 0.85)) {

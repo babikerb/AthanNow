@@ -69,7 +69,7 @@ interface Layer {
 }
 
 /**
- * Onboarding's sky, mounted for the whole flow. Each step's sky is a layer of its own: a new one fades
+ * Onboarding's sky, mounted for the whole flow, calm behind the words (no milky way, a soft horizon). Each step's sky is a layer of its own: a new one fades
  * in over the last, which stays opaque underneath and keeps the zone, sun and clouds it was drawn
  * with, so nothing of the old step's sky ever jumps into the new step's words. Only the Asr choice,
  * which keeps the same sky, glides the sun to the chosen time: the sky is drawn once with the sun
@@ -168,6 +168,7 @@ function OnboardingSkyImpl({ stage, period, arc, zone, keepClear, glideMs, width
               moon={moon}
               fadeMs={fadeMs}
               windowsLit
+              calm
               sunShift={onTop ? (glide?.shift ?? STILL) : STILL}
             />
           </Animated.View>

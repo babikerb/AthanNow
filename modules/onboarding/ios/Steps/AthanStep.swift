@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The athan's voice: each by name, then where it's from, and Silent. A tap chooses it and plays it
-/// (again, it stops). One switch for the reminder before each prayer; the rest are in Settings.
+/// (again, it stops).
 struct AthanStep: View {
   @ObservedObject var model: OnboardingModel
   let palette: OnboardingPalette
@@ -13,16 +13,14 @@ struct AthanStep: View {
     StepScaffold(title: "Choose your athan", line: line, palette: palette, compact: compact) { room in
       let gap = Theme.Space.sm
       let minRow = Theme.Control.touch + Theme.Space.md
-      let toggleH = Theme.Control.touch + Theme.Space.md
-      // As many voices as fit above the switch, with Silent always there; never scrolled.
-      let fits = Int(((room.height - toggleH - gap) + gap) / (minRow + gap))
+      // As many voices as fit, with Silent always there; never scrolled.
+      let fits = Int((room.height + gap) / (minRow + gap))
       let voices = Array((s.voices ?? []).prefix(max(1, fits - 1)))
       VStack(spacing: gap) {
         ForEach(voices) { v in
           option(id: v.id, title: v.name, detail: v.region, symbol: nil)
         }
         option(id: "silent", title: "Silent", detail: nil, symbol: "bell.slash.fill")
-        reminderRow(minHeight: toggleH)
       }
       .selectionTick(s.sound ?? "")
     }
@@ -68,27 +66,5 @@ struct AthanStep: View {
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     .accessibilityHint(id == "silent" ? "Notifications come without a sound" : (playing ? "Stops the preview" : "Chooses it and plays a preview"))
-  }
-
-  private func reminderRow(minHeight: CGFloat) -> some View {
-    let s = model.state
-    let minutes = s.reminderMinutes ?? 10
-    return Toggle(isOn: Binding(get: { s.reminderBefore ?? true }, set: { model.send("reminderBefore", $0 ? "on" : "off") })) {
-      HStack(alignment: .firstTextBaseline, spacing: Theme.Space.sm) {
-        Text("Reminder")
-          .tokenFont(Theme.Size.body, .body)
-          .foregroundColor(palette.text)
-        Text("\(minutes) min before")
-          .tokenFont(Theme.Size.subhead, .subheadline, digits: true)
-          .foregroundColor(palette.secondary)
-      }
-      .lineLimit(1)
-      .minimumScaleFactor(0.85)
-    }
-    .tint(palette.accent)
-    .padding(.horizontal, Theme.Space.lg)
-    .frame(maxWidth: .infinity, minHeight: minHeight)
-    .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(palette.veil))
-    .selectionTick(s.reminderBefore ?? true)
   }
 }

@@ -60,6 +60,9 @@ const GO_ON_SPARE_MS = 300;
 /** Closing: the cover's fade, then closed whether or not it reports back. */
 const LEAVE_MS = 180;
 const LEAVE_SPARE_MS = 220;
+/** The watchdog's limits: the results shown past this, or a skipped round recited past this, move on. */
+const STUCK_SHOWING_MS = 9000;
+const STUCK_REVEAL_MS = 150000;
 /** The count before each round, a number a second. */
 const COUNT_FROM = 5;
 const COUNT_STEP_MS = 1000;
@@ -617,6 +620,20 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
   useEffect(() => {
     if (range) diag(`phase: ${phase} (round ${index + 1}, follow ${follow.phase.kind}${going.current ? ', moving on' : ''})`);
   }, [phase, follow.phase.kind]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A watchdog: a round left in one step far longer than that step can take (the results shown past
+  // their moment, a skipped round past its longest recitation, moving on that never finished) is logged
+  // and moved on, so the test can never stay frozen whatever held it up.
+  useEffect(() => {
+    if (!range || finished) return;
+    const limit = phase === 'showing' ? STUCK_SHOWING_MS : phase === 'revealing' ? STUCK_REVEAL_MS : 0;
+    if (!limit) return;
+    const timer = setTimeout(() => {
+      diag(`watchdog: ${phase} for ${limit} ms (round ${index + 1}${going.current ? ', moving on' : ''}), on to the next`);
+      going.current = false;
+      goOnNow.current(showing ?? SKIPPED);
+    }, limit);
+    return () => clearTimeout(timer);
+  }, [phase, index, range, finished]); // eslint-disable-line react-hooks/exhaustive-deps
   // What shows of the round right now (worked out with its words below): where a reveal starts from.
   const shownNow = React.useRef<boolean[]>([]);
   // A double tap is one tap: the second would skip the round's words before they're read.

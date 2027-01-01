@@ -9,18 +9,16 @@ import { HAFS_FONT } from 'quran-reader';
 import { ATHAN_VOICES, athanVoice, DEFAULT_ATHAN_VOICE } from '../../config/athanVoices';
 import { useLocation } from '../../context/LocationContext';
 import { useOnboarding } from '../../context/OnboardingContext';
-import { AsrMadhab, DEFAULT_SETTINGS, useSettings } from '../../context/SettingsContext';
+import { AsrMadhab, useSettings, type PrayerKey } from '../../context/SettingsContext';
 import { useTheme } from '../../design/theme';
 import { resolvePalette } from '../../design/tokens';
 import { distanceKm } from '../../hooks/useLocation';
 import { useStatusBarOverride } from '../../hooks/useStatusBar';
-import { loadReciterPictures, useReciterPictures } from '../../recitation/reciterPictures';
-import { DEFAULT_RECITER, getReciter, RECITERS } from '../../recitation/reciters';
 import { control, palette, space, TOUCH_TARGET } from '../../theme/theme';
 import { playAthanPreview, stopAthanPreview } from '../../utils/athanPreview';
 import { calcMethodForCountry } from '../../utils/calcMethodDefaults';
 import { getNotificationPermissionState, requestNotificationPermissionState } from '../../utils/notifications';
-import { getCelestialConfig, getPrayerTimes } from '../../utils/prayerEngine';
+import { getCelestialConfig, getPrayerTimes, lastThirdStart } from '../../utils/prayerEngine';
 import { formatClock, localDayAnchor } from '../../utils/time';
 import { formatDistance } from '../../utils/units';
 import { LocationSheet } from '../LocationSheet';
@@ -28,11 +26,9 @@ import type { ScenePeriod } from '../SkyScene';
 import { useHomeSky } from '../sky/homeSky';
 import { moonPhase } from '../sky/moon';
 import { HALO, SCENES, SKY_TONES, SKY_TONES_STRONG } from '../sky/palettes';
-import { playFatihah, preloadFatihahs, stopFatihah, type FatihahEvent } from './fatihahPreview';
-import { DEFAULT_MINUTES_BEFORE, fullName, GROUND_SHOW, homeArc, KAABA, nameLines, notificationSamples, periodNow } from './logic';
+import { DEFAULT_MINUTES_BEFORE, GROUND_SHOW, homeArc, KAABA, notificationSamples, periodNow } from './logic';
 import { PREVIEW_AYAH } from './NotificationPreview';
 import { OnboardingSky } from './OnboardingSky';
-import { useReciterChoice } from './useReciterChoice';
 
 void HAFS_FONT;
 
@@ -43,23 +39,25 @@ void HAFS_FONT;
  * location and recitation stores the React Native setup (Onboarding.tsx) writes.
  *
  * The flow: Welcome (السلام عليكم written out), Where do you pray (location, a city, or Mecca), Prayer
- * times (with when Asr begins), Hear the athan (notifications, asked on tap), Choose your athan (only
- * with notifications on), Choose a reciter (with the Quran tab), Bismillah.
+ * times (with when Asr begins), Notifications (asked on tap), Choose notifications (which kinds, only
+ * with notifications on), Choose your athan (only with the athan on), Bismillah. The reciter isn't
+ * asked: the Quran tab keeps its default until it's changed there.
  *
  * The sky is one composed scene for the whole flow: Home's sky for the time of day, its sun or moon
  * low in a band of open sky over the hills, just above the buttons, with the words and content kept
  * above that band on every screen.
  */
 
-type Step = 'welcome' | 'location' | 'times' | 'notifications' | 'athan' | 'reciter' | 'bismillah';
+type Step = 'welcome' | 'location' | 'times' | 'notifications' | 'kinds' | 'athan' | 'bismillah';
 type Notif = 'unknown' | 'undetermined' | 'asking' | 'granted' | 'denied';
 
 // Leaving: the whole setup fades away over Home.
 const LEAVE_MS = 500;
-// The sky's own crossfade, where a screen's sky changes at all (the reciters on a short phone).
+// The sky's own crossfade, where a screen's sky changes at all (the lists, which take its band).
 const SKY_FADE_MS = 700;
-// Below this height the reciters' faces take the sky's band too, and the sun or moon sets for them.
-const RECITERS_TALL = 760;
+const DAY_MS = 86_400_000;
+// The five prayers, each with its athan (sunrise, not a prayer, has its own switch).
+const PRAYERS: PrayerKey[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 // By the Kaaba every way faces it.
 const nearKaaba = (km: number) => km < 5;
 
@@ -80,22 +78,16 @@ export function NativeOnboarding() {
   const settings = useSettings();
   const { location, status, permission, hasRestored, refreshLocation, isDefault } = useLocation();
   const homeSky = useHomeSky();
-  const reciter = useReciterChoice();
-  const pictures = useReciterPictures();
 
   const [step, setStep] = useState<Step>('welcome');
   const [run, setRun] = useState(0);
   const [notif, setNotif] = useState<Notif>('unknown');
   const [playing, setPlaying] = useState<string | null>(null);
   const [previewsOff, setPreviewsOff] = useState(false);
-  const [hearing, setHearing] = useState<{ id: string; state: 'loading' | 'playing' } | null>(null);
-  const [fatihahOff, setFatihahOff] = useState(false);
   const [citySheet, setCitySheet] = useState(false);
   const [now] = useState(() => new Date());
   const leave = useRef(new Animated.Value(1)).current;
   const leaving = useRef(false);
-  // An Al-Fatihah has been heard on this run: the reciters' screen plays Alafasy by himself only once.
-  const heard = useRef(false);
   // The reminder before each prayer's minutes, kept while it's off, to turn back on at.
   const lastMinutes = useRef(DEFAULT_MINUTES_BEFORE);
 
@@ -104,9 +96,6 @@ export function NativeOnboarding() {
     setStep('welcome');
     setRun((n) => n + 1);
     setNotif('unknown');
-    setHearing(null);
-    setFatihahOff(false);
-    heard.current = false;
     leaving.current = false;
     leave.setValue(1);
     getNotificationPermissionState()
@@ -115,17 +104,9 @@ export function NativeOnboarding() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
-  const wantsQuran = !!reciter;
-  useEffect(() => {
-    if (!active || !wantsQuran) return;
-    void loadReciterPictures();
-    preloadFatihahs(RECITERS);
-  }, [active, wantsQuran]);
-
   useEffect(
     () => () => {
       stopAthanPreview();
-      stopFatihah();
     },
     [],
   );
@@ -196,44 +177,69 @@ export function NativeOnboarding() {
   // The setting sun stands on the skyline instead: the words keep above its halo.
   const maghribTop = height - ((340 - body.y) * s + groundLift) - reach * s;
   const contentFloor = Math.round(period === 'maghrib' ? maghribTop - space.md : zoneTop - over - space.sm);
-  const recitersLow = height < RECITERS_TALL;
-  // The lists (the athan's voices; the reciters, on a shorter phone) reach down to the buttons, the sun
-  // or moon moved away below for them.
-  const skyDown = step === 'athan' || (step === 'reciter' && recitersLow);
-  const reciterFloor = Math.round(skyDown ? footerTop - space.lg : contentFloor);
+  // The lists (which notifications, the athan's voices) reach down to the buttons, the sun or moon
+  // moved away below for them.
+  const skyDown = step === 'kinds' || step === 'athan';
+  const listFloor = Math.round(skyDown ? footerTop - space.lg : contentFloor);
   const zone = useMemo(
     () => (skyDown ? { top: height + space.xxl, bottom: height + space.xxl + 2 * pad * s } : { top: zoneTop, bottom: zoneBottom }),
     [skyDown, height, pad, s, zoneTop, zoneBottom],
   );
-  const floorNow = skyDown ? reciterFloor : contentFloor;
+  const floorNow = skyDown ? listFloor : contentFloor;
   const keepClear = useMemo(() => [{ top: 0, bottom: floorNow }], [floorNow]);
 
   // ---- Previews ----
-  const hearFatihah = useCallback((id: string) => {
-    setFatihahOff(false);
-    playFatihah(getReciter(id), (e: FatihahEvent) => {
-      if (e === 'loading' || e === 'playing') {
-        if (e === 'playing') heard.current = true;
-        setHearing({ id, state: e });
-      } else {
-        setHearing(null);
-        if (e === 'failed') setFatihahOff(true);
-      }
-    });
-  }, []);
   const stopAll = useCallback(() => {
     stopAthanPreview();
-    stopFatihah();
     setPlaying(null);
-    setHearing(null);
   }, []);
 
-  const chosenReciter = reciter ? getReciter(reciter.id).id : DEFAULT_RECITER.id;
   const voice = athanVoice(settings.notifications.athanVoice);
   const sound = settings.notifications.athanSound ? voice.id : 'silent';
   const n = settings.notifications;
   if (n.reminderMinutesBefore > 0) lastMinutes.current = n.reminderMinutesBefore;
   const keepDefaults = mode === 'initial';
+  const athanOn = PRAYERS.some((k) => n.athanEnabled[k]);
+
+  // Which notifications: each kind the app sends, with its value (a time today, or the minutes before).
+  const fajr = rowTime('fajr');
+  const tahajjudAt = useMemo(() => {
+    if (!maghrib) return null;
+    try {
+      const tomorrow = localDayAnchor(new Date(dayKey + DAY_MS), tz);
+      const nextFajr = getPrayerTimes(coords, tomorrow, settings.calcMethod, settings.asrMadhab).listRows.find((r) => r.id === 'fajr')?.time;
+      return nextFajr ? lastThirdStart(maghrib, nextFajr) : null;
+    } catch {
+      return null;
+    }
+  }, [maghrib, dayKey, tz, coords, settings.calcMethod, settings.asrMadhab]);
+  const kinds = [
+    { id: 'athan', label: 'Athan', on: athanOn },
+    // Reminders come only with a prayer's athan.
+    ...(athanOn ? [{ id: 'reminder', label: 'Before each prayer', detail: `${lastMinutes.current} min`, on: n.reminderMinutesBefore > 0 }] : []),
+    { id: 'sunrise', label: 'Sunrise', detail: sunrise ? clock(sunrise) : undefined, on: n.athanEnabled.sunrise },
+    { id: 'tahajjud', label: 'Tahajjud', detail: tahajjudAt ? clock(tahajjudAt) : undefined, on: n.tahajjudEnabled },
+    { id: 'ayah', label: 'Ayah of the day', detail: fajr ? clock(new Date(fajr.getTime() + 30 * 60_000)) : undefined, on: n.ayahEnabled },
+  ];
+  const setKind = (id: string, on: boolean) => {
+    switch (id) {
+      case 'athan':
+        settings.updateNotifications({ athanEnabled: { ...n.athanEnabled, ...Object.fromEntries(PRAYERS.map((k) => [k, on])) } as Record<PrayerKey, boolean> });
+        return;
+      case 'reminder':
+        settings.updateNotifications({ reminderMinutesBefore: on ? lastMinutes.current : 0 });
+        return;
+      case 'sunrise':
+        settings.updateNotifications({ athanEnabled: { ...n.athanEnabled, sunrise: on } });
+        return;
+      case 'tahajjud':
+        settings.updateNotifications({ tahajjudEnabled: on });
+        return;
+      case 'ayah':
+        settings.updateNotifications({ ayahEnabled: on });
+        return;
+    }
+  };
 
   const askNotifications = async () => {
     setNotif('asking');
@@ -268,13 +274,7 @@ export function NativeOnboarding() {
           stopAthanPreview();
           setPlaying(null);
         }
-        if (to !== 'reciter') {
-          stopFatihah();
-          setHearing(null);
-        }
         setStep(to);
-        // The reciters' screen: the chosen voice (Alafasy unless changed) recites once by itself.
-        if (to === 'reciter' && !heard.current) hearFatihah(chosenReciter);
         return;
       }
       case 'requestLocation':
@@ -292,6 +292,12 @@ export function NativeOnboarding() {
       case 'requestNotifications':
         void askNotifications();
         return;
+      case 'notify': {
+        // "<kind>:on" or "<kind>:off"
+        const at = value.lastIndexOf(':');
+        if (at > 0) setKind(value.slice(0, at), value.slice(at + 1) === 'on');
+        return;
+      }
       case 'openSettings':
         Linking.openSettings().catch(() => {});
         return;
@@ -315,23 +321,10 @@ export function NativeOnboarding() {
         setPlaying(ok ? value : null);
         return;
       }
-      case 'reminderBefore':
-        settings.updateNotifications({ reminderMinutesBefore: value === 'on' ? lastMinutes.current : 0 });
-        return;
-      case 'reciter':
-        if (reciter && value !== chosenReciter) reciter.set(value);
-        if (hearing?.id === value) {
-          stopFatihah();
-          setHearing(null);
-          return;
-        }
-        hearFatihah(value);
-        return;
       case 'skip':
         stopAll();
         if (!keepDefaults) return;
-        if (value === 'athan') settings.updateNotifications({ athanSound: true, athanVoice: DEFAULT_ATHAN_VOICE, reminderMinutesBefore: DEFAULT_SETTINGS.notifications.reminderMinutesBefore });
-        if (value === 'reciter' && reciter && reciter.id !== DEFAULT_RECITER.id) reciter.set(DEFAULT_RECITER.id);
+        if (value === 'athan') settings.updateNotifications({ athanSound: true, athanVoice: DEFAULT_ATHAN_VOICE });
         return;
       case 'finish':
         end(value === 'complete');
@@ -359,7 +352,7 @@ export function NativeOnboarding() {
     insetTop: insets.top,
     insetBottom: insets.bottom,
     contentFloor,
-    reciterFloor,
+    listFloor,
     colors: { text: hex8(tone.text), secondary: hex8(tone.secondary), accent: hex8(accentPalette.accent), onAccent: hex8(accentPalette.onAccent), veil: hex8(veil) },
     location: {
       status: status === 'denied' ? 'idle' : status,
@@ -382,14 +375,8 @@ export function NativeOnboarding() {
     sound,
     playing,
     previewsOff,
-    reminderBefore: n.reminderMinutesBefore > 0,
-    reminderMinutes: lastMinutes.current,
-    recitation: wantsQuran,
-    reciters: RECITERS.map((r) => ({ id: r.id, name: nameLines(fullName(r)), label: fullName(r), picture: pictures?.[r.id] })),
-    reciter: chosenReciter,
-    hearing: hearing?.id,
-    hearingState: hearing?.state,
-    fatihahOff,
+    kinds,
+    athanOn,
     readyPrayer: times?.nextPrayer,
     readyTime: times ? clock(times.nextPrayerTime) : undefined,
     readyLabel: isDefault ? 'Next prayer in Mecca' : 'Next prayer',

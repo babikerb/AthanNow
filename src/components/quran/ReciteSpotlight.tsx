@@ -186,9 +186,9 @@ function Popover({
               {RECITE_AI_LINE}
             </Text>
           </View>
-          {/* A row exactly one touch target tall: the button can't lend the card any height of its own. */}
-          <View style={{ height: TOUCH_TARGET, marginTop: t.spacing.xs, overflow: 'hidden', flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', marginRight: -t.spacing.lg }}>
-            <Button label="Got it" variant="ghost" fit={false} onPress={onClose} style={{ alignSelf: 'center' }} />
+          {/* Got it as the app's own filled button, like every other button. */}
+          <View style={{ marginTop: t.spacing.md, flexDirection: 'row', justifyContent: 'flex-end' }}>
+            <Button label="Got it" variant="primary" compact fit={false} onPress={onClose} />
           </View>
         </Card>
         {/* The pointer, its tip on the mic's centre. */}

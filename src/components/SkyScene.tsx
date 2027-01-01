@@ -27,6 +27,8 @@ interface Props {
   keepClear?: { top: number; bottom: number }[];
   /** Full layout: where the milky way alone fades out (pt), leaving the stars as they are; else `keepClear`. */
   milkyClear?: { top: number; bottom: number }[];
+  /** Full layout: the lowest the overcast bank overhead may hang (pt), so it fades out above the words under it. */
+  canopyTo?: number;
   /** Full layout: 0..1 position of the sun or moon along its arc. */
   arc?: number;
   /** Full layout: the real sun and moon. */
@@ -56,6 +58,11 @@ interface Props {
    * values welcome) on the sky on show. Lets a caller glide them without redrawing the sky.
    */
   sunShift?: { x: Animated.Value | Animated.AnimatedInterpolation<number> | number; y: Animated.Value | Animated.AnimatedInterpolation<number> | number };
+  /**
+   * Full layout: a calm sky behind words (onboarding): no milky way, no mist or shooting star, and
+   * a softer glow along the horizon. Home keeps its full sky.
+   */
+  calm?: boolean;
 }
 
 /** What a sky draws its sun and moon from; a sky being left keeps its own. */
@@ -84,7 +91,7 @@ interface Layer {
  * next sky in place, so the prayer itself passes without a change. A period change with no blend behind it crossfades
  * the whole illustration once (shortened under Reduce Motion) and snaps if the app has just resumed.
  */
-function SkyScene({ period, width, height, clearTop, layout, zone, keepClear, milkyClear, arc, lights, weather, arrival, groundLift, instant, fadeMs, windowsLit, blend, moon, still, sunShift }: Props) {
+function SkyScene({ period, width, height, clearTop, layout, zone, keepClear, milkyClear, canopyTo, arc, lights, weather, arrival, groundLift, instant, fadeMs, windowsLit, blend, moon, still, sunShift, calm }: Props) {
   const { motion, reduceMotion } = useTheme();
   const recentlyResumed = useResumeSnap();
   const nextId = useRef(1);
@@ -177,8 +184,8 @@ function SkyScene({ period, width, height, clearTop, layout, zone, keepClear, mi
               <>
                 {/* The sky, its sun and moon, stars, clouds and birds: still however the phone moves. */}
                 <View style={StyleSheet.absoluteFill}>
-                  <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} keepClear={milkyClear ?? keepClear} arc={own.arc} lights={own.lights} weather={weather} groundLift={groundLift} blend={at} moon={today} part="sky" bodies={false} />
-                  <SkyLife layer="sky" period={l.period} width={width} height={height} clearTop={clearTop ?? 0} groundLift={groundLift ?? 0} zone={zone} keepClear={keepClear} blend={at} weather={weather} still={still} paused={!top} arc={own.arc} lights={own.lights} />
+                  <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} keepClear={milkyClear ?? keepClear} arc={own.arc} lights={own.lights} weather={weather} groundLift={groundLift} blend={at} moon={today} part="sky" bodies={false} calm={calm} />
+                  <SkyLife layer="sky" period={l.period} width={width} height={height} clearTop={clearTop ?? 0} groundLift={groundLift ?? 0} zone={zone} keepClear={keepClear} canopyTo={canopyTo} blend={at} weather={weather} still={still} paused={!top} arc={own.arc} lights={own.lights} calm={calm} />
                   {/* The sun and moon on a layer of their own over the clouds (which fade away round
                       them), so neither is ever lost behind one; a glide moves this layer on the
                       native side and redraws nothing. */}
@@ -202,6 +209,7 @@ function SkyScene({ period, width, height, clearTop, layout, zone, keepClear, mi
                   arrival={top ? arrival : 0}
                   still={still}
                   paused={!top}
+                  calm={calm}
                 />
               </>
             ) : (

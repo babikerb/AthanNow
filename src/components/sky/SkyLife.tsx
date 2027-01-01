@@ -1,12 +1,12 @@
 import { NavigationContext } from '@react-navigation/native';
 import React, { memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
-import Svg, { ClipPath, Defs, G, Path, Rect } from 'react-native-svg';
+import Svg, { ClipPath, Defs, G, LinearGradient, Mask, Path, Rect, Stop } from 'react-native-svg';
 
 import { useTheme } from '../../design/theme';
 import { radius } from '../../theme/theme';
 import { lerp, smooth, type SkyBlend } from './blend';
-import { FOG_ALPHA, INK, SCENES, ScenePeriod, SPARKLE_PATH, WEATHER } from './palettes';
+import { FOG_ALPHA, INK, MASK_SHOW, SCENES, ScenePeriod, SPARKLE_PATH, WEATHER } from './palettes';
 import { CANOPY, canopyCover, canopyDepth, canopyLayer, canopyLevels, canopyTones } from './canopy';
 import { CLOUD_SHAPES } from './cloudShapes';
 import { mix } from './blend';
@@ -26,6 +26,8 @@ interface Props {
   zone?: { top: number; bottom: number };
   /** Where text sits over the sky (pt): no star shows there. */
   keepClear?: { top: number; bottom: number }[];
+  /** The lowest the bank overhead may hang (pt): it fades out by here, above the words under it. */
+  canopyTo?: number;
   /** Windows come lit with the buildings (no Maghrib fade-in). */
   windowsLit?: boolean;
   /** Part-way to the next prayer's sky: what leaves fades out, what arrives fades in. */
@@ -44,6 +46,8 @@ interface Props {
   /** Where the sun and moon are (as the illustration's): the clouds keep clear of them. */
   arc?: number;
   lights?: SkyLights;
+  /** A calm sky behind words (onboarding): no mist lying in bands, no shooting star. */
+  calm?: boolean;
 }
 
 /**
@@ -58,7 +62,7 @@ interface Props {
  * on (and go off) one by one. Every animation runs on the native driver. With Reduce Motion they hold still (lights and mist
  * still show), and nothing moves while Home is off screen.
  */
-function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepClear, windowsLit, blend, weather, layer = 'all', arrival = 0, still: hold = false, paused = false, arc, lights }: Props) {
+function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepClear, canopyTo, windowsLit, blend, weather, layer = 'all', arrival = 0, still: hold = false, paused = false, arc, lights, calm = false }: Props) {
   const scene = SCENES[period];
   const next = blend ? SCENES[blend.to] : scene;
   const k = blend ? blend.k : 0;
@@ -87,7 +91,7 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepCl
   const windDrift = weather ? (0.6 + Math.min(weather.wind, 12) / 8) * (weather.windEast < -0.2 ? -1 : 1) : 1;
   // Sunrise mist in the valley; real fog lies over the hills in bands of its own.
   // It gathers late in the fade into sunrise and thins out early in the fade out of it.
-  const mist = (1 - (weather?.fog ?? 0)) * (period === 'sunrise' ? (blend ? 1 - smooth(0, 0.6, k) : 1) : blend?.to === 'sunrise' ? smooth(0.4, 1, k) : 0);
+  const mist = calm ? 0 : (1 - (weather?.fog ?? 0)) * (period === 'sunrise' ? (blend ? 1 - smooth(0, 0.6, k) : 1) : blend?.to === 'sunrise' ? smooth(0.4, 1, k) : 0);
   const night = lead === 'isha' || lead === 'night' || lead === 'fajr';
   const wet = !!weather && weather.fall !== 'none';
   const birds = wet ? 0 : weight(period === 'maghrib', blend ? blend.to === 'maghrib' : period === 'maghrib');
@@ -102,8 +106,8 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepCl
   const zH = zone ? Math.max(0, zone.bottom - zone.top) / s : 0;
   // The sun and moon, so no cloud ever sits over either: a cloud fades as it nears one.
   // The bank of cloud overhead, hung from the top of the sky down toward the words (never past the
-  // top of the open sky, nor onto any text kept clear), as deep as the sky is cloudy.
-  const roomTop = zone ? Math.min(zone.top, ...(keepClear ?? []).map((b) => b.top).filter((t) => t > 8)) : 0;
+  // top of the open sky, nor onto any text kept clear, nor below `canopyTo`), as deep as the sky is cloudy.
+  const roomTop = zone ? Math.min(zone.top, canopyTo ?? zone.top, ...(keepClear ?? []).map((b) => b.top).filter((t) => t > 8)) : 0;
   const cover = canopyCover(weather?.cloud ?? 0, !!weather && weather.fall !== 'none');
   // Into the open sky only where it is the open sky (no text kept clear above it).
   const canopy = showSky && zone ? canopyDepth(cover, roomTop / s, roomTop < zone.top ? 0 : zH) : 0;
@@ -142,7 +146,7 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepCl
           const level = starLevel(i);
           return level > 0 ? <Star key={i} index={i} x={st.x} y={st.y} r={st.r} s={s} opacity={st.o * level} motion={motion} /> : null;
         })}
-      {showSky && zone && openSky > 0.4 && (lead === 'isha' || lead === 'night') && <ShootingStar width={width} top={clearTop} bottom={zone.bottom} motion={motion} />}
+      {showSky && zone && !calm && openSky > 0.4 && (lead === 'isha' || lead === 'night') && <ShootingStar width={width} top={clearTop} bottom={zone.bottom} motion={motion} />}
       {/* Rain and snow come down out of the clouds (behind them) all the way down the screen, behind
           the words and the hills, fading out as they near the ground. */}
       {showSky && zone && weather && weather.fall !== 'none' && (
@@ -632,6 +636,9 @@ function Canopy({ depth, levels, tones, alpha, s, dir, motion }: { depth: number
   );
 }
 
+/** Down each layer of the bank, the share at which it starts to thin away to nothing at its foot. */
+const CANOPY_FADE_FROM = 0.45;
+
 function CanopyLayer({ i, depth, tone, opacity, s, dir, motion }: { i: number; depth: number; tone: string; opacity: number; s: number; dir: number; motion: Motion }) {
   const l = CANOPY[i];
   const p = useCycle(motion, l.period);
@@ -643,12 +650,26 @@ function CanopyLayer({ i, depth, tone, opacity, s, dir, motion }: { i: number; d
   return (
     <Animated.View style={{ position: 'absolute', left: -bleed * s, top: 0, width: W * s, height: H * s, opacity, transform: [{ translateX: x }] }}>
       <Svg width={W * s} height={H * s} viewBox={`${-bleed} 0 ${W} ${H}`}>
-        {/* Its flat body down from the top, and the heaps along its foot, turned over, overlapping it a little so no seam shows. */}
-        <Rect x={-bleed} y={0} width={W} height={base + 0.6} fill={tone} />
-        {puffs.map((p, j) => {
-          const c = CLOUD_SHAPES[p.v];
-          return <Path key={j} d={c.lit} transform={`translate(${p.x} ${base}) scale(${p.w / c.aspect} ${-p.h})`} fill={tone} />;
-        })}
+        {/* It thins away down its lower part, so its foot is a soft fade and never a hard scalloped
+            edge across the words under it (functional, as the reader's edge fade). */}
+        <Defs>
+          <LinearGradient id={`canopyFade${i}`} x1={0} y1={0} x2={0} y2={H} gradientUnits="userSpaceOnUse">
+            <Stop offset={0} stopColor={MASK_SHOW} stopOpacity={1} />
+            <Stop offset={CANOPY_FADE_FROM} stopColor={MASK_SHOW} stopOpacity={1} />
+            <Stop offset={1} stopColor={MASK_SHOW} stopOpacity={0} />
+          </LinearGradient>
+          <Mask id={`canopyMask${i}`} maskUnits="userSpaceOnUse" x={-bleed} y={0} width={W} height={H}>
+            <Rect x={-bleed} y={0} width={W} height={H} fill={`url(#canopyFade${i})`} />
+          </Mask>
+        </Defs>
+        <G mask={`url(#canopyMask${i})`}>
+          {/* Its flat body down from the top, and the heaps along its foot, turned over, overlapping it a little so no seam shows. */}
+          <Rect x={-bleed} y={0} width={W} height={base + 0.6} fill={tone} />
+          {puffs.map((p, j) => {
+            const c = CLOUD_SHAPES[p.v];
+            return <Path key={j} d={c.lit} transform={`translate(${p.x} ${base}) scale(${p.w / c.aspect} ${-p.h})`} fill={tone} />;
+          })}
+        </G>
       </Svg>
     </Animated.View>
   );
