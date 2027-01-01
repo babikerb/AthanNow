@@ -24,6 +24,7 @@ import { drawsFlowHead, QuranReader, type ReaderAction, type WordRef } from "qur
 import React, {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -448,15 +449,23 @@ function Reader({ display }: { display: Display }) {
     if (RECITATION_ENABLED && canFollow && focused) prepareModelInBackground();
   }, [focused]);
   useEffect(() => {
-    const off = (
-      navigation as unknown as {
-        addListener: (e: string, f: () => void) => () => void;
-      }
-    ).addListener("tabPress", () => {
+    // The tab press is the tab navigator's event: this screen is the first of the tab's own stack.
+    const tabs = (navigation.getParent() ?? navigation) as unknown as {
+      addListener: (e: string, f: () => void) => () => void;
+    };
+    const off = tabs.addListener("tabPress", () => {
       if (focused) closeReader();
     });
     return off;
   }, [navigation, focused, closeReader]);
+
+  // The mushaf and the test are drawn over this screen, full screen: the native bar (its large title and
+  // search) goes while either is open, so nothing stands over the page. Neither is a pushed screen, so
+  // there's no back swipe to close them or to fight the reader's page turns: their own close is the way out.
+  const overlaid = reading || !!testing;
+  useLayoutEffect(() => {
+    navigation.setOptions({ headerShown: !overlaid } as object);
+  }, [navigation, overlaid]);
 
   // The screen stays on while the mushaf is open (if chosen), and sleeps as usual elsewhere.
   useEffect(() => {
