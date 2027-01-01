@@ -18,23 +18,23 @@ import { GoalRings } from './GoalRings';
 import { ScrollFade, useScrollFadeRoom } from '../../design/ScrollFade';
 
 /**
- * The goal, simply: how many pages a day, with today's ring and streak, and a reminder if wanted.
+ * The goal, simply: how many pages a day, with today's ring beside the count, and a reminder if wanted.
  * Pages count when ticked off here: all of today's at once, or a page at a time. The reminders bring
  * the reader back to tick them off.
  */
 function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean; onClose: () => void; progress: QuranProgress; dark: boolean }) {
   const t = useTheme();
   const fadeRoom = useScrollFadeRoom();
-  const { goal, setGoal, readToday, fraction, done, streak, countRead } = progress;
+  const { goal, setGoal, readToday, fraction, done, countRead } = progress;
   const [blocked, setBlocked] = useState(false);
 
   useEffect(() => {
     if (visible && goal?.reminder) getNotificationPermissionState().then((p) => setBlocked(p.status !== 'granted')).catch(() => {});
   }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Turning the goal off ends the streak, so it asks first.
+  // Turning the goal off asks first.
   const confirmTurnOff = () =>
-    Alert.alert('Turn off your goal?', streak > 0 ? `Your ${streak}-day streak ends.` : undefined, [
+    Alert.alert('Turn off your goal?', undefined, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Turn off', style: 'destructive', onPress: () => setGoal(null) },
     ]);
@@ -63,23 +63,24 @@ function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean
   const headline = !goal ? 'Read a little every day' : done ? 'Done for today' : `${Math.max(0, goal.pages - readToday)} ${goal.pages - readToday === 1 ? 'page' : 'pages'} to go`;
   const detail = !goal
     ? 'Pick how much.'
-    : `${Math.min(readToday, goal.pages)} of ${goal.pages} ${goal.pages === 1 ? 'page' : 'pages'} today${streak > 1 ? `. ${streak} days in a row` : ''}`;
+    : `${Math.min(readToday, goal.pages)} of ${goal.pages} ${goal.pages === 1 ? 'page' : 'pages'} today`;
 
   return (
     <Sheet visible={visible} onClose={onClose} title="Goal" size="large">
       <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingBottom: fadeRoom }}>
-        <View style={{ alignItems: 'center', gap: t.spacing.sm, paddingTop: t.spacing.md, paddingBottom: t.spacing.lg }}>
+        {/* Today at a glance: the ring beside the count, as a line of the sheet rather than a scoreboard. */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.md, paddingBottom: t.spacing.sm }}>
           {goal ? (
-            <GoalRings progress={[fraction]} size={space.giant * 2} dark={dark} />
+            <GoalRings progress={[fraction]} size={space.huge} dark={dark} />
           ) : (
-            <SymbolView name="book.pages.fill" size={glyph.state} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
+            <SymbolView name="book.pages" size={glyph.state} tintColor={t.c.textSecondary} style={{ width: space.xxxl, height: space.xxxl }} />
           )}
-          <Text variant="title3" header style={{ textAlign: 'center', marginTop: t.spacing.sm }}>
-            {headline}
-          </Text>
-          <Text variant="subhead" color="textSecondary" style={{ textAlign: 'center' }}>
-            {detail}
-          </Text>
+          <View style={{ flex: 1 }} accessible accessibilityRole="header" accessibilityLabel={`${headline}. ${detail}`}>
+            <Text variant="title3">{headline}</Text>
+            <Text variant="subhead" color="textSecondary" style={{ marginTop: t.spacing.xxs }}>
+              {detail}
+            </Text>
+          </View>
         </View>
 
         {goal ? (
@@ -139,9 +140,9 @@ function GoalsSheetBody({ visible, onClose, progress, dark }: { visible: boolean
               ) : null}
               {goal.reminder ? (
                 <ListRow
-                  title="Streak reminder"
-                  subtitle="Late in the evening, if today isn't ticked off"
-                  accessory={<Toggle label="Streak reminder" value={goal.streakReminder !== false} onValueChange={(on) => setGoal({ ...goal, streakReminder: on })} />}
+                  title="Evening reminder"
+                  subtitle="If today isn't ticked off yet"
+                  accessory={<Toggle label="Evening reminder" value={goal.streakReminder !== false} onValueChange={(on) => setGoal({ ...goal, streakReminder: on })} />}
                 />
               ) : null}
               {goal.reminder && blocked ? <ListRow title="Notifications are off" value="Settings" onPress={() => Linking.openSettings().catch(() => {})} /> : null}

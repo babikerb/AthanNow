@@ -227,26 +227,13 @@ struct ReaderContext {
   }
 }
 
-/// The current word's bubble: Liquid Glass on iOS 26, frosted material before it.
-struct GlassBubble: View {
-  let dark: Bool
+/// The current word's bubble: a flat capsule in the page's highlight (the recited colour, or the app's
+/// accent), as soft as the lozenge the pages draw. No glass, no material, no stroke over scripture.
+struct RecitedBubble: View {
+  let theme: ReaderTheme
 
   var body: some View {
-    if #available(iOS 26.0, *) {
-#if compiler(>=6.2)
-      Capsule().fill(Color.white.opacity(0.001)).glassEffect(.regular, in: Capsule())
-#else
-      fallback
-#endif
-    } else {
-      fallback
-    }
-  }
-
-  private var fallback: some View {
-    Capsule()
-      .fill(.ultraThinMaterial)
-      .overlay(Capsule().stroke(Color.white.opacity(dark ? 0.18 : 0.7), lineWidth: 0.6))
+    Capsule().fill(theme.highlight.opacity(theme.dark ? 0.26 : 0.16))
   }
 }
 

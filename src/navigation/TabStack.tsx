@@ -1,13 +1,20 @@
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import React, { useMemo } from 'react';
+import { Platform } from 'react-native';
+import { TabBarScroll } from 'tab-bar-scroll';
 
+import { NATIVE_LARGE_TITLES } from '../config/features';
 import { useTheme } from '../design/theme';
+
+export { NATIVE_LARGE_TITLES };
 
 const Stack = createNativeStackNavigator();
 
+/** iOS 26 and later: the bars are Liquid Glass, and the list runs under them with the system's scroll edge effect. */
+const LIQUID_GLASS = Platform.OS === 'ios' && parseInt(String(Platform.Version), 10) >= 26;
+
 /**
  * The stack's look for anything pushed onto it: the system's bar in the page's colours, no shadow.
- * The tab's own first screen has no native bar (see tabStack).
  */
 function useStackOptions(): NativeStackNavigationOptions {
   const t = useTheme();
@@ -25,22 +32,66 @@ function useStackOptions(): NativeStackNavigationOptions {
 }
 
 /**
- * A tab's own native stack, its first screen drawing its own header (design/ScreenHeader): the title
- * fixed on the page's ground with a hairline once the list runs under it, the list below it.
+ * The tab's first screen under the system's large title (NATIVE_LARGE_TITLES), as the Settings app:
+ * the title on the page's ground, collapsing into the bar as the list scrolls.
  *
- * Build 122 had the native large-title bar here (transparent, collapsing on scroll). Inside the
- * SwiftUI tab view (react-native-bottom-tabs) the bar never picked up the list: the large title stayed
- * put over the rows, the rows ran up under the status bar with no bar behind them, and on iOS 26 a bar
- * colour can't be given with a large title (the title goes invisible). Not reliable without a device,
- * so the tab draws its own header again. Anything pushed later still gets the system's back button
- * and edge swipe.
+ * - Translucent (the content runs under the bar) with no bar colour: a colour with a large title
+ *   makes the title invisible on iOS 26, and the stack makes a large-title bar translucent anyway.
+ * - iOS 26: no blur, the system's scroll edge effect under the glass (the two overlap if both are set).
+ *   Before 26: the system's bar material once the list runs under it, clear while the large title shows.
+ * - The screen's list must link to the bar: LargeTitleScroll round a ScrollView with
+ *   contentInsetAdjustmentBehavior="automatic" and no top padding of its own (the system insets it).
+ */
+function useLargeTitleOptions(): NativeStackNavigationOptions {
+  const t = useTheme();
+  return useMemo<NativeStackNavigationOptions>(
+    () => ({
+      headerShown: true,
+      headerLargeTitleEnabled: true,
+      headerTransparent: true,
+      headerStyle: undefined,
+      headerBlurEffect: LIQUID_GLASS ? undefined : t.scheme === 'dark' ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight',
+      headerLargeStyle: { backgroundColor: 'transparent' },
+      headerLargeTitleShadowVisible: false,
+      // The hairline under the collapsed bar, as the system draws it (before iOS 26; none on glass).
+      headerShadowVisible: true,
+      headerTintColor: t.c.accentText,
+      headerTitleStyle: { color: t.c.text },
+      headerLargeTitleStyle: { color: t.c.text },
+    }),
+    [t.scheme, t.c],
+  );
+}
+
+/**
+ * Round a screen's one ScrollView under the native large title: tells the navigation bar that this is
+ * the list it follows (the large title collapses, the scroll edge effect tracks it). UIKit can't find
+ * it on its own through react-native-bottom-tabs' SwiftUI wrapper, which is why build 122's title
+ * stayed put. Nothing at all when NATIVE_LARGE_TITLES is off. Keep the ScrollView its first child.
+ */
+export function LargeTitleScroll({ children }: { children: React.ReactNode }) {
+  if (!NATIVE_LARGE_TITLES) return <>{children}</>;
+  return (
+    <TabBarScroll navigationBar collapsable={false} style={{ flex: 1 }}>
+      {children}
+    </TabBarScroll>
+  );
+}
+
+/**
+ * A tab's own native stack. With NATIVE_LARGE_TITLES its first screen has the system's large-title
+ * bar (useLargeTitleOptions); without it the bar is hidden and the screen draws its own header
+ * (design/ScreenHeader: the title fixed on the page's ground, a hairline once the list runs under it).
+ * Anything pushed later gets the system's back button and edge swipe.
  */
 export function tabStack(name: string, title: string, Screen: React.ComponentType<object>, options?: NativeStackNavigationOptions) {
   function TabStackScreen() {
     const screenOptions = useStackOptions();
+    const largeTitle = useLargeTitleOptions();
+    const root = NATIVE_LARGE_TITLES ? largeTitle : { headerShown: false };
     return (
       <Stack.Navigator screenOptions={screenOptions}>
-        <Stack.Screen name={`${name}Root`} component={Screen} options={{ title, headerShown: false, ...options }} />
+        <Stack.Screen name={`${name}Root`} component={Screen} options={{ title, ...root, ...options }} />
       </Stack.Navigator>
     );
   }

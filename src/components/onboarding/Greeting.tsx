@@ -1,10 +1,10 @@
+import MaskedView from '@react-native-masked-view/masked-view';
 import React, { useMemo } from 'react';
-import { Animated, View } from 'react-native';
-import Svg, { Defs, G, LinearGradient, Mask, Path, Rect, Stop } from 'react-native-svg';
+import { Animated, StyleSheet, View } from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
+import Svg, { Path } from 'react-native-svg';
 
 import { GREETING_BOX, GREETING_CONTOURS, GREETING_WORD_BREAK } from './greetingPaths';
-
-const AnimatedRect = Animated.createAnimatedComponent(Rect);
 
 // The pen's soft edge, as a share of the width (a few points on a phone).
 const FEATHER = 0.03;
@@ -27,43 +27,56 @@ export function penAt(p: number): number {
   return GREETING_WORD_BREAK * (1 - (p - t1 - LIFT) / (moving - t1));
 }
 
+const STEPS = 24;
+const PROGRESS = Array.from({ length: STEPS + 1 }, (_, i) => i / STEPS);
+
 /**
  * السلام عليكم in Aref Ruqaa, written out already inked: as `progress` goes from 0 to 1 a soft edge
  * sweeps right to left and the filled letters appear behind it, the first word, a breath, then the
  * second. At 1 it is simply the greeting. No outline at any point.
+ *
+ * All on the native side: the filled letters are drawn once, under a native mask whose soft-edged
+ * band slides left on a native translate. Nothing is redrawn while it writes, so nothing else on
+ * screen can make it stutter. `progress` must be native-driven.
  */
 export function Greeting({ width, color, progress }: { width: number; color: string; progress: Animated.Value }) {
   const height = greetingHeight(width);
   const W = GREETING_BOX.width;
   const H = GREETING_BOX.height;
-  const F = W * FEATHER;
-  // The mask's left edge, in the box's units: past the right end (nothing shown) to past the left.
-  const x = useMemo(() => {
-    const steps = 24;
-    const inputRange = Array.from({ length: steps + 1 }, (_, i) => i / steps);
-    const outputRange = inputRange.map((p) => (p >= 1 ? -F : penAt(p) * (W + F) - F));
-    outputRange[0] = W;
-    return progress.interpolate({ inputRange, outputRange, extrapolate: 'clamp' });
-  }, [progress, W, F]);
-  return (
-    <View style={{ width, height }}>
+  const F = width * FEATHER;
+  const ink = useMemo(
+    () => (
       <Svg width={width} height={height} viewBox={`0 0 ${W} ${H}`}>
-        <Defs>
-          <LinearGradient id="greeting-pen" x1="0" y1="0" x2="1" y2="0">
-            <Stop offset="0" stopColor="#fff" stopOpacity={0} />
-            <Stop offset={String(F / (W + 2 * F))} stopColor="#fff" stopOpacity={1} />
-            <Stop offset="1" stopColor="#fff" stopOpacity={1} />
-          </LinearGradient>
-          <Mask id="greeting-ink" maskUnits="userSpaceOnUse" x="0" y="0" width={W} height={H}>
-            <AnimatedRect x={x} y={0} width={W + 2 * F} height={H} fill="url(#greeting-pen)" />
-          </Mask>
-        </Defs>
-        <G mask="url(#greeting-ink)">
-          {GREETING_CONTOURS.map((c, i) => (
-            <Path key={i} d={c.d} fill={color} />
-          ))}
-        </G>
+        {GREETING_CONTOURS.map((c, i) => (
+          <Path key={i} d={c.d} fill={color} />
+        ))}
       </Svg>
+    ),
+    [width, height, color, W, H],
+  );
+  // The band's left end (pt): its soft edge starts past the right end (nothing shown) and its solid
+  // part ends past the left (all of it shown).
+  const x = useMemo(
+    () => progress.interpolate({ inputRange: PROGRESS, outputRange: PROGRESS.map((p) => penAt(p) * (width + F) - F), extrapolate: 'clamp' }),
+    [progress, width, F],
+  );
+  // Only the mask's alpha counts: clear ahead of the pen, the ink's own opaque colour behind it.
+  const mask = (
+    <View style={{ width, height }}>
+      <Animated.View style={[styles.band, { width: width + 2 * F, height, transform: [{ translateX: x }] }]}>
+        <LinearGradient colors={['transparent', color]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ width: F, height }} />
+        <View style={[styles.solid, { height, backgroundColor: color }]} />
+      </Animated.View>
     </View>
   );
+  return (
+    <MaskedView style={{ width, height }} maskElement={mask}>
+      {ink}
+    </MaskedView>
+  );
 }
+
+const styles = StyleSheet.create({
+  band: { position: 'absolute', top: 0, left: 0, flexDirection: 'row' },
+  solid: { flex: 1 },
+});

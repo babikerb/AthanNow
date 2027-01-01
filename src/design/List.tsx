@@ -111,7 +111,12 @@ export function ListRow({ title, subtitle, detail, icon, tile, leading, value, a
   const stack = !!value && !accessory && fontScale >= STACK_FONT_SCALE;
   // A switch at the end: VoiceOver reads the row as the switch alone, its title as the switch's label
   // and its line under as the hint, rather than the words and then the switch again.
-  const toggle = React.isValidElement<React.ComponentProps<typeof Toggle>>(accessory) && accessory.type === Toggle ? accessory : null;
+  // (Known as a Toggle, or as anything shaped like one: a value and its onValueChange.)
+  const toggle =
+    React.isValidElement<React.ComponentProps<typeof Toggle>>(accessory) &&
+    (accessory.type === Toggle || (typeof accessory.props.value === 'boolean' && typeof accessory.props.onValueChange === 'function'))
+      ? accessory
+      : null;
   const end = toggle ? React.cloneElement(toggle, { label: toggle.props.label || title, hint: toggle.props.hint ?? subtitle }) : accessory;
   const body = (pressed: boolean) => (
     <View
@@ -125,7 +130,7 @@ export function ListRow({ title, subtitle, detail, icon, tile, leading, value, a
         backgroundColor: pressed ? t.c.surface2 : 'transparent',
       }}
     >
-      {leading}
+      {toggle && leading ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{leading}</View> : leading}
       {icon && tile ? (
         <View style={{ width: TILE, height: TILE, borderRadius: radius.sm, borderCurve: 'continuous', backgroundColor: tile, alignItems: 'center', justifyContent: 'center' }}>
           <SymbolView name={icon} size={type.scale.body.size} weight="medium" tintColor={palette.tiles.glyph} style={{ width: space.xl, height: space.xl }} />

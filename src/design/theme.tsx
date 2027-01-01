@@ -15,6 +15,8 @@ export interface Theme {
   reduceMotion: boolean;
   /** iOS Bold Text, or the app's own. */
   boldText: boolean;
+  /** iOS Reduce Transparency: surfaces that would let what's behind them show through are drawn solid. */
+  reduceTransparency: boolean;
   /** Mutable copy of a stage's gradient stops (top -> bottom), safe to hand to LinearGradient. */
   skyColors: (stage: SkyStage) => string[];
   /** RN text style for a type variant. */
@@ -46,6 +48,7 @@ export function ThemeProvider({
   const [systemContrast, setHighContrast] = useState(false);
   const [systemMotion, setReduceMotion] = useState(false);
   const [systemBold, setBold] = useState(false);
+  const [reduceTransparency, setReduceTransparency] = useState(false);
   const highContrast = systemContrast || strongContrast;
   const reduceMotion = systemMotion || calm;
   const boldText = systemBold || bold;
@@ -58,18 +61,21 @@ export function ThemeProvider({
     const sub2 = AccessibilityInfo.addEventListener('reduceMotionChanged', (v) => setReduceMotion(!!v));
     AccessibilityInfo.isBoldTextEnabled().then((v) => alive && setBold(!!v)).catch(() => {});
     const sub3 = AccessibilityInfo.addEventListener('boldTextChanged', (v) => setBold(!!v));
+    AccessibilityInfo.isReduceTransparencyEnabled().then((v) => alive && setReduceTransparency(!!v)).catch(() => {});
+    const sub4 = AccessibilityInfo.addEventListener('reduceTransparencyChanged', (v) => setReduceTransparency(!!v));
     return () => {
       alive = false;
       sub.remove();
       sub2.remove();
       sub3.remove();
+      sub4.remove();
     };
   }, []);
 
   const scheme: ColorScheme = preference === 'system' ? (system === 'light' ? 'light' : 'dark') : preference;
   const value = useMemo<Theme>(
-    () => ({ scheme, highContrast, c: resolvePalette(scheme, highContrast), spacing, radii, motion, reduceMotion, boldText, skyColors: (stage) => [...skyStages[stage].colors], type: textStyle }),
-    [scheme, highContrast, reduceMotion, boldText],
+    () => ({ scheme, highContrast, c: resolvePalette(scheme, highContrast), spacing, radii, motion, reduceMotion, boldText, reduceTransparency, skyColors: (stage) => [...skyStages[stage].colors], type: textStyle }),
+    [scheme, highContrast, reduceMotion, boldText, reduceTransparency],
   );
   return <ThemeCtx.Provider value={value}>{children}</ThemeCtx.Provider>;
 }

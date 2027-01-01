@@ -135,6 +135,15 @@ export function NotificationPreview({
           return next;
         });
       });
+      // With the swap, not only once it finishes: the one coming in is always the kind after the one
+      // going, so a swap cut short never brings the same kind round twice.
+      setShows((s) => {
+        const want = (s[front] + 1) % n;
+        if (s[back] === want) return s;
+        const next: [number, number] = [s[0], s[1]];
+        next[back] = want;
+        return next;
+      });
       setFront(back);
     }, reduce ? HOLD_REDUCED_MS : HOLD_MS);
     return () => clearTimeout(timer);

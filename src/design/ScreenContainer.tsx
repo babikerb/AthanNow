@@ -3,6 +3,7 @@ import { Animated, RefreshControl, ScrollView, View, useWindowDimensions, type S
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTabBarClearance, useTabBarHeight } from '../hooks/useTabBarHeight';
+import { LargeTitleScroll, NATIVE_LARGE_TITLES } from '../navigation/TabStack';
 import { ScreenHeader, useHeaderScroll, type HeaderAction } from './ScreenHeader';
 import { ScrollFade } from './ScrollFade';
 import { Text } from './Text';
@@ -22,6 +23,12 @@ export interface ScreenContainerProps {
   onRefresh?: () => void;
   /** Keep the title row fixed at the top while the content scrolls (like Calendar). */
   sticky?: boolean;
+  /**
+   * Under the tab stack's native large title (navigation/TabStack), when NATIVE_LARGE_TITLES is on: no
+   * header of its own, and the system insets the list under the bar so the title collapses as it
+   * scrolls. With the flag off, the screen falls back to its own header (title, sticky) as before.
+   */
+  nativeHeader?: boolean;
   /** Reserve space for the tab bar at the bottom. Default true. */
   tabBarInset?: boolean;
   contentStyle?: StyleProp<ViewStyle>;
@@ -29,7 +36,7 @@ export interface ScreenContainerProps {
 }
 
 /** Screen shell: ink background, safe areas, 20pt gutters, optional large title, keyboard-aware scrolling. */
-export function ScreenContainer({ title, subtitle, right, actions, scroll = true, sticky, refreshing, onRefresh, tabBarInset = true, contentStyle, children }: ScreenContainerProps) {
+export function ScreenContainer({ title, subtitle, right, actions, scroll = true, sticky, nativeHeader, refreshing, onRefresh, tabBarInset = true, contentStyle, children }: ScreenContainerProps) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const tabBarClear = useTabBarClearance();
@@ -68,6 +75,29 @@ export function ScreenContainer({ title, subtitle, right, actions, scroll = true
       <View style={[{ flex: 1, backgroundColor: t.c.bg }, pad, { paddingBottom: bottom }, contentStyle]}>
         {header}
         {children}
+      </View>
+    );
+  }
+  if (nativeHeader && NATIVE_LARGE_TITLES) {
+    // The ScrollView is the screen's first view (no header, no wrapper but the bar's link), with the
+    // system's insets and no top padding of its own: the large title sits above it and collapses with it.
+    return (
+      <View style={{ flex: 1, backgroundColor: t.c.bg }}>
+        <LargeTitleScroll>
+          <ScrollView
+            style={{ flex: 1 }}
+            scrollIndicatorInsets={indicator}
+            contentContainerStyle={[{ paddingHorizontal: gutter, paddingBottom: bottom }, contentStyle]}
+            contentInsetAdjustmentBehavior="automatic"
+            automaticallyAdjustKeyboardInsets
+            keyboardDismissMode="interactive"
+            keyboardShouldPersistTaps="handled"
+            refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={t.c.textSecondary} /> : undefined}
+          >
+            {children}
+          </ScrollView>
+        </LargeTitleScroll>
+        {fade}
       </View>
     );
   }

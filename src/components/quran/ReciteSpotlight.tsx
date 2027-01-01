@@ -9,10 +9,10 @@ import { Text } from '../../design/Text';
 import { SchemeOverride, useTheme } from '../../design/theme';
 import { motion, radius, space, TOUCH_TARGET } from '../../theme/theme';
 
-export const RECITE_AI_TITLE = 'Recite to check yourself';
-const RECITE_AI_LINE = 'Tap the mic to test this page or a range. It listens on your phone, and like any AI it can mishear a word, so check the mushaf when something looks off.';
+export const RECITE_AI_TITLE = 'AI checks your recitation';
+const RECITE_AI_LINE = 'Tap the mic and recite. AI listens and marks each word. It can get one wrong, so double check with the mushaf.';
 /** The same note, under Reader settings. */
-export const RECITE_AI_NOTE = 'Recitation is checked on your phone. It can mishear a word, so check the mushaf when something looks off.';
+export const RECITE_AI_NOTE = 'AI on your phone checks your recitation. It can get a word wrong, so double check with the mushaf.';
 
 /** Where the mic is on screen: its centre and its width, in window points. */
 export interface MicSpot {

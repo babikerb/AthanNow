@@ -26,6 +26,7 @@ import { Skeleton, SkeletonGroup } from '../design/Skeleton';
 import { SchemeOverride, useTheme } from '../design/theme';
 import { Glass, GLASS_FORM_MS, GlassButton } from '../design/Glass';
 import { useNotificationScheduler } from '../hooks/useNotificationScheduler';
+import { anyNotificationEnabled, getNotificationPermissionState } from '../utils/notifications';
 import { useFocusedStatusBar } from '../hooks/useStatusBar';
 import { useTabBarClearance, useTabBarHeight } from '../hooks/useTabBarHeight';
 import { getCelestialConfig, getHijriDate, getPrayerTimes, prayerLabel } from '../utils/prayerEngine';
@@ -41,6 +42,8 @@ const DEBUG_PERIODS: ScenePeriod[] = ['fajr', 'sunrise', 'dhuhr', 'asr', 'maghri
 // Representative arc positions when previewing a scene out of its real time.
 const DEBUG_ARC: Record<ScenePeriod, number> = { fajr: 0.92, sunrise: 0.08, dhuhr: 0.5, asr: 0.78, maghrib: 1, isha: 0.18, night: 0.55 };
 const DAY_MS = 24 * 60 * 60 * 1000;
+// Away in the background this long and the sky is drawn afresh on return.
+const SKY_REDRAW_AFTER_MS = 30 * 60 * 1000;
 
 /** "7h 32m", "32m", then "9m 05s" in the last ten minutes and "45s" in the last one. Rounds up, so it
  *  never reads 0 before the athan. */
@@ -66,7 +69,8 @@ const DATE_STACK_SCALE = 1.15;
 /** The sky's glass capsules (Home's city and month, Qibla's city): their words and glyph, shared so they never drift. */
 export const SKY_PILL_TEXT: TextStyle = { fontWeight: '600', flexShrink: 1 };
 export const SKY_PILL_GLYPH = typeScale.scale.subhead.size;
-const LARGE_MAX_SCALE = 2;
+// The page scrolls there, so rows and times grow a long way.
+const LARGE_MAX_SCALE = 3;
 // In the last minutes the page goes quiet: only the next prayer keeps its full strength.
 const QUIET_MS = 5 * 60 * 1000;
 // Where dark text gives way to light (or the reverse), it waits for half of the sky's finish.
@@ -90,12 +94,17 @@ export default function AthanScreen() {
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [ayahOpen, setAyahOpen] = useState(false);
   const ayahToday = useAyahOfTheDay(t.scheme === 'dark');
-  // The sky is drawn afresh whenever the app comes back to the front: after a long while away iOS
-  // can hand it back blank.
+  // The sky is drawn afresh when the app comes back after a long while in the background (iOS can
+  // hand it back blank then). Not after Control Center, Face ID or a quick switch: that would be a cut.
   const [skyKey, setSkyKey] = useState(0);
   useEffect(() => {
+    let away: number | null = null;
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') setSkyKey((k) => k + 1);
+      if (state === 'background') away = Date.now();
+      else if (state === 'active') {
+        if (away != null && Date.now() - away >= SKY_REDRAW_AFTER_MS) setSkyKey((k) => k + 1);
+        away = null;
+      }
     });
     return () => sub.remove();
   }, []);
@@ -271,7 +280,7 @@ export default function AthanScreen() {
     }
     if (t.reduceMotion) return;
     heroIn.setValue(0);
-    Animated.spring(heroIn, { toValue: 1, damping: 18, stiffness: 120, mass: 1, useNativeDriver: true }).start();
+    Animated.spring(heroIn, { toValue: 1, ...t.motion.spring.gentle, useNativeDriver: true }).start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [heroKey]);
 
@@ -303,6 +312,24 @@ export default function AthanScreen() {
   // GlassButton taps on its own: no second haptic here.
   const openLocation = () => setLocationSheetOpen(true);
 
+  // Whether iOS blocks the athans (notifications denied while some are on in Settings), checked again
+  // each time the app comes back to the front.
+  const wantsAthans = anyNotificationEnabled(settings);
+  const [athansBlocked, setAthansBlocked] = useState(false);
+  useEffect(() => {
+    if (!active || !wantsAthans) {
+      if (!wantsAthans) setAthansBlocked(false);
+      return;
+    }
+    let alive = true;
+    getNotificationPermissionState()
+      .then(({ status }) => alive && setAthansBlocked(status === 'denied'))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [active, wantsAthans]);
+
   const locationSheet = <LocationSheet visible={locationSheetOpen} onClose={() => setLocationSheetOpen(false)} />;
 
   // Layout. One screen, never scrolling. The sky fills it, with the hills and skyline sitting on
@@ -322,7 +349,8 @@ export default function AthanScreen() {
   const gutter = winW <= 375 ? t.spacing.lg : t.spacing.xl;
   // Everything above the open sky (the buttons, the dates, the ayah line) as it was last laid out;
   // until then, worked out from the type sizes.
-  const topEstimate = insets.top + t.spacing.sm + TOUCH_TARGET + t.spacing.md + typeScale.scale.footnote.line * fs;
+  const trustEstimate = isDefault || athansBlocked ? t.spacing.md + typeScale.scale.footnote.line * fs : 0;
+  const topEstimate = insets.top + t.spacing.sm + TOUCH_TARGET + t.spacing.md + typeScale.scale.footnote.line * fs + trustEstimate;
   // The clouds keep clear of the whole top block, the date line included (Qibla follows via publishHomeSky).
   const chromeH = topH > 0 ? topH : topEstimate;
   // The ayah of the day, and the least room kept above it (the even share of what's left over).
@@ -427,8 +455,17 @@ export default function AthanScreen() {
 
   // Unresolved states never pass Mecca off as the user's city.
   const unresolved = !!location && !location.isManual && hasRestored;
+  // One steady line under the dates for what most needs fixing, fixed in one tap; nothing when all is well.
+  type Trust = { kind: 'place' | 'athans'; text: string; glyph: 'location.slash' | 'bell.slash'; hint: string; onPress: () => void };
+  const trust: Trust | null =
+    hasRestored && (isDefault || (unresolved && status === 'denied'))
+      ? { kind: 'place', text: `Times for ${cityName}, set your city`, glyph: 'location.slash', hint: 'Opens the city picker', onPress: openLocation }
+      : athansBlocked
+        ? { kind: 'athans', text: 'Athans are off in iOS', glyph: 'bell.slash', hint: 'Opens Settings to turn on notifications', onPress: () => Linking.openSettings().catch(() => {}) }
+        : null;
   type Notice = { text: string; actions: { label: string; onPress: () => void }[] };
-  const stateNotice: Notice | null = !unresolved
+  // The place's own states are the trust line's to say when it shows one.
+  const stateNotice: Notice | null = trust?.kind === 'place' ? null : !unresolved
     ? travelMismatch
       ? {
           text: `Your phone is on ${travelMismatch} time, but times are for ${cityName}.`,
@@ -505,7 +542,7 @@ export default function AthanScreen() {
   return (
     <View style={[styles.container, { backgroundColor: SCENES[period].full.sky[0][0] }]}>
       <View style={[StyleSheet.absoluteFill, skyHidden && styles.hidden]}>
-        <SkyScene key={skyKey} period={period} width={winW} height={winH} layout="full" clearTop={chromeH} zone={zone ?? undefined} arc={arc} lights={lights} weather={weather} arrival={arrival} groundLift={groundLift} instant={debugSwitch} blend={blend} moon={moon} still={skyHidden} />
+        <SkyScene key={skyKey} period={period} width={winW} height={winH} layout="full" clearTop={chromeH} zone={zone ?? undefined} arc={arc} lights={lights} weather={weather} arrival={arrival} groundLift={groundLift} instant={debugSwitch} blend={blend} moon={moon} still={skyHidden || !active} />
       </View>
 
       <HomePage scroll={scroll} minHeight={winH} ready={topH > 0 && ayahH > 0}>
@@ -553,6 +590,21 @@ export default function AthanScreen() {
               {hijri}
             </Text>
           </View>
+          {trust ? (
+            <Pressable
+              onPress={withTap(trust.onPress)}
+              accessibilityRole="button"
+              accessibilityLabel={trust.text}
+              accessibilityHint={trust.hint}
+              hitSlop={{ top: space.md, bottom: space.md }}
+              style={({ pressed }) => [styles.trust, pressed && styles.pressed]}
+            >
+              <SymbolView name={trust.glyph} size={typeScale.scale.footnote.size} weight="medium" tintColor={tone.secondary} style={{ width: typeScale.scale.footnote.size, height: typeScale.scale.footnote.size }} />
+              <Text variant="footnote" maxFontSizeMultiplier={maxScale} style={[ink2, styles.flexShrink]}>
+                {trust.text}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
 
         {/* Open sky for the sun or moon. */}
@@ -584,7 +636,7 @@ export default function AthanScreen() {
 
         {/* Hero: which prayer is next and how long until it. */}
         <View style={{ paddingHorizontal: gutter }}>
-          {/* Two lines: the prayer, then how long until it. Its clock time is in the list below, in its box. */}
+          {/* Two lines: the prayer, then how long until it and its clock time. */}
           <Animated.View
             style={{ flexDirection: 'row', alignItems: 'center', gap: t.spacing.lg, opacity: heroIn, transform: [{ translateY: heroIn.interpolate({ inputRange: [0, 1], outputRange: [space.lg, 0] }) }] }}
           >
@@ -594,7 +646,7 @@ export default function AthanScreen() {
             </Text>
             {/* No heavier than the name above it, and its figures a fixed width so it doesn't jiggle as it counts. */}
             <Text maxFontSizeMultiplier={maxScale} variant="title2" style={[ink, styles.countdown]}>
-              {isNow ? 'Now' : `in ${countdownText(now, nextPrayerTime)}`}
+              {isNow ? 'Now' : `in ${countdownText(now, nextPrayerTime)}, at ${formatClock(nextPrayerTime, use24Hour, tz)}`}
             </Text>
           </View>
           {ramadan && <RamadanRing status={ramadan} text={tone.text} secondary={tone.secondary} track={tone.track} accent={tone.text} />}
@@ -602,7 +654,7 @@ export default function AthanScreen() {
         </View>
 
         <View>
-          {/* Today's prayers. The one whose time it is sits in a soft box (the next is named above), passed ones fade back. */}
+          {/* Today's prayers. The one whose time it is sits in a soft box, the next (named above) is in the strong ink, passed ones fade back. */}
           <View style={[{ paddingHorizontal: gutter, paddingTop: t.spacing.lg }, panel]}>
             {/* The box behind the prayer whose time it is, gliding on to the next as it comes in. */}
             <PrayerBox spot={boxSpot} color={veil} inset={gutter - space.sm} still={t.reduceMotion} />
@@ -616,6 +668,8 @@ export default function AthanScreen() {
               const besideBox = boxedIdx >= 0 && (i === boxedIdx || i === boxedIdx - 1);
               const name = prayerLabel(row.id, row.time, tz);
               const strength = isCurrent ? ink : isPast ? ink3 : quiet && !isNext ? ink2 : ink;
+              // The next prayer reads strongest: full ink, a heavier weight.
+              const weight = isNext ? styles.strong : roomy ? styles.regular : null;
               return (
                 <View
                   key={row.id}
@@ -633,14 +687,14 @@ export default function AthanScreen() {
                   ]}
                 >
                   <View style={styles.rowLabel}>
-                    <Text maxFontSizeMultiplier={maxScale} variant={roomy ? 'title3' : 'body'} style={[strength, roomy && styles.regular]}>
+                    <Text maxFontSizeMultiplier={maxScale} variant={roomy ? 'title3' : 'body'} style={[strength, weight]}>
                       {name}
                     </Text>
                     <Text variant="footnote" maxFontSizeMultiplier={maxScale} numberOfLines={1} style={[ink3, arabicStyle('caption'), { lineHeight: typeScale.arabic.caption.line * fs }]}>
                       {getCelestialConfig(row.id).arabicName}
                     </Text>
                   </View>
-                  <Text maxFontSizeMultiplier={maxScale} variant={roomy ? 'title3' : 'body'} style={[strength, roomy && styles.regular, styles.figures]}>
+                  <Text maxFontSizeMultiplier={maxScale} variant={roomy ? 'title3' : 'body'} style={[strength, weight, styles.figures]}>
                     {time}
                   </Text>
                 </View>
@@ -681,17 +735,11 @@ export default function AthanScreen() {
           >
           <View style={[styles.ayahTeaser, quiet && !t.highContrast && styles.quiet]}>
             <View style={[styles.flex, { gap: space.xs }]}>
-              {/* The reference is never cut short: it goes under the label when there isn't room beside it. */}
-              <View style={styles.ayahLabel}>
-                <Text variant="caption" numberOfLines={1} style={[ink2, styles.ayahLabelText, styles.caps]}>
-                  Ayah of the day
-                </Text>
-                <Text variant="caption" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[ink2, styles.figures]}>
-                  {`${ayahToday.title} ${ayahToday.ref}`}
-                </Text>
-              </View>
-              {/* The start of its meaning, to draw a tap. */}
-              <Text variant="footnote" numberOfLines={2} style={ink}>
+              {/* Where it's from ("Luqman 31:33"), then the start of its meaning, to draw a tap. */}
+              <Text variant="caption" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={maxScale} style={[ink2, styles.figures]}>
+                {`${ayahToday.title} ${ayahToday.ref}`}
+              </Text>
+              <Text variant="footnote" numberOfLines={2} maxFontSizeMultiplier={maxScale} style={ink}>
                 {/* The translator's added words read without their brackets in a preview. */}
                 {ayahToday.translation.replace(/[\[\]]/g, '')}
               </Text>
@@ -711,9 +759,9 @@ export default function AthanScreen() {
           {loadingLayer}
         </Animated.View>
       ) : null}
-      {/* What Home has to say (a new city, location off), floating over the top for a moment: it
-          never moves the page. */}
-      <HomeToast notice={notice} top={insets.top + t.spacing.sm} gutter={gutter} scheme={glassScheme} onGone={() => setMovedTo(null)} />
+      {/* What Home has to say (a new city, a time zone that doesn't match), floating for a moment under
+          the top block, so it never covers the city or the month: it never moves the page. */}
+      <HomeToast notice={notice} top={topBlock + t.spacing.sm} gutter={gutter} scheme={glassScheme} onGone={() => setMovedTo(null)} />
       {locationSheet}
       <AyahOfTheDaySheet
         visible={ayahOpen}
@@ -921,10 +969,9 @@ const styles = StyleSheet.create({
   dateLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: space.md },
   dateStack: { gap: space.xxs },
   countdown: { fontWeight: '600', fontVariant: ['tabular-nums'] },
-  ayahLabel: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.sm },
-  // As Weather heads its modules: small capitals in the quieter ink, the reference beside it in plain weight.
-  caps: { textTransform: 'uppercase' },
-  ayahLabelText: { fontWeight: '600', fontVariant: ['tabular-nums'] },
+  strong: { fontWeight: '600' },
+  trust: { flexDirection: 'row', alignItems: 'center', gap: space.xs, alignSelf: 'flex-start' },
+  pressed: { opacity: 0.6 },
   chrome: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: space.md },
   skyButton: { height: TOUCH_TARGET, paddingHorizontal: space.lg, borderRadius: radius.pill },
   quiet: { opacity: 0.72 },

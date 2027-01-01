@@ -10,3 +10,12 @@ export const RECITATION_ENABLED = true;
  * src/explore). Off for the first release: the tab isn't there, and nothing of it is fetched or run.
  */
 export const EXPLORE_ENABLED = false;
+
+/**
+ * The Quran and Settings tabs under the system's navigation bar: the large title that collapses into
+ * the bar as the list scrolls, the scroll edge effect (iOS 26) or the blurred bar (before), and on the
+ * Quran tab the system search bar under the title (navigation/TabStack, design/ScreenContainer
+ * `nativeHeader`, components/quran/QuranHome). False puts back the app's own fixed header
+ * (design/ScreenHeader) on both, exactly as before.
+ */
+export const NATIVE_LARGE_TITLES = true;

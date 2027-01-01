@@ -4,7 +4,7 @@
  * the compass under it. Kept to one line, shrinking a little rather than wrapping.
  */
 import { useEffect, useRef } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { Animated, Easing, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { Text } from '../../design/Text';
 import { useTheme, type TypeVariant } from '../../theme/theme';
@@ -24,6 +24,8 @@ const MIN_SCALE = 0.8;
 
 export function QiblaWords<K extends string>({ lines, current, color, variant, maxFontSizeMultiplier, tabular }: Props<K>) {
   const t = useTheme();
+  // At large text sizes a sentence may take two lines rather than shrink out of reach.
+  const large = useWindowDimensions().fontScale > 1.35;
   const keys = Object.keys(lines) as K[];
   const values = useRef(new Map<K, Animated.Value>()).current;
   const valueOf = (k: K) => {
@@ -53,7 +55,7 @@ export function QiblaWords<K extends string>({ lines, current, color, variant, m
   const text = (s: string) => (
     <Text
       variant={variant}
-      numberOfLines={1}
+      numberOfLines={large ? 2 : 1}
       adjustsFontSizeToFit
       minimumFontScale={MIN_SCALE}
       maxFontSizeMultiplier={maxFontSizeMultiplier}

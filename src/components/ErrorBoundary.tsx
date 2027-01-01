@@ -29,7 +29,7 @@ function Fallback({ onRetry }: { onRetry: () => void }) {
   const t = useTheme();
   return (
     <View style={{ flex: 1, backgroundColor: t.c.bg }}>
-      <ErrorState fill title="This screen didn't load" line="The rest of the app is fine." onRetry={onRetry} />
+      <ErrorState fill title="This screen didn't load" onRetry={onRetry} />
     </View>
   );
 }

@@ -39,9 +39,11 @@ const NOTE_RESERVE = TOUCH_TARGET + space.md * 2;
 const DIAL_GAP = space.xxxl;
 // Clear sky kept between the compass's drawing and the hills.
 const HILLS_GAP = space.sm;
-// The onboarding's Qibla step's type: the headline, then the line under it, never past these sizes.
-const HEAD_MAX_SCALE = 1.15;
-const LINE_MAX_SCALE = 1.2;
+// The headline, then the line under it, grow with the text up to twice its size; the dial gives way.
+const HEAD_MAX_SCALE = 2;
+const LINE_MAX_SCALE = 2;
+// From this text size the type steps down a size, as the onboarding's Qibla step.
+const COMPACT_SCALE = 1.2;
 // On the tab, the Kaaba is white on a solid badge of its own hue, so it reads on night and day skies alike.
 const BADGE: QiblaBadge = { fill: palette.tiles.green, glyph: palette.tiles.glyph };
 
@@ -62,6 +64,7 @@ const HEADS = {
   right: 'Turn right.',
   left: 'Turn left.',
   facing: 'Facing the Qibla.',
+  // Without a compass, the way in words (see heads below).
   way: 'Mecca is that way.',
   find: 'Find the Qibla.',
   near: "You're by the Kaaba.",
@@ -257,6 +260,8 @@ export default function QiblaScreen() {
             : turn > 0
               ? 'right'
               : 'left';
+  // Without a working compass the headline gives the way in words.
+  const heads: Record<HeadKey, string> = located ? { ...HEADS, way: `Mecca is to the ${cardinalWord(qibla.qiblaBearing)}.` } : HEADS;
   const lastHead = useRef<HeadKey>('way');
   if (freshHead) lastHead.current = freshHead;
   const head = freshHead ?? lastHead.current;
@@ -267,9 +272,10 @@ export default function QiblaScreen() {
     if (!focused || head === spokenHead.current) return;
     const timer = setTimeout(() => {
       spokenHead.current = head;
-      if (head !== 'left' && head !== 'right' && head !== 'facing') AccessibilityInfo.announceForAccessibility(HEADS[head]);
+      if (head !== 'left' && head !== 'right' && head !== 'facing') AccessibilityInfo.announceForAccessibility(heads[head]);
     }, 1000);
     return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [head, focused]);
 
   // Which note is at the foot, if any.
@@ -281,7 +287,7 @@ export default function QiblaScreen() {
   const gutter = width <= 375 ? space.lg : space.xl;
 
   // The onboarding's type, smaller on a short phone or with large text, as there.
-  const compact = height < 700 || fontScale > LINE_MAX_SCALE;
+  const compact = height < 700 || fontScale > COMPACT_SCALE;
   const headVariant: TypeVariant = compact ? 'title1' : 'display';
   const lineVariant: TypeVariant = compact ? 'subhead' : 'body';
   const headGap = compact ? space.md : space.lg;
@@ -318,7 +324,9 @@ export default function QiblaScreen() {
   const room = Math.max(0, dialBottom - dialTop);
   const dialAcross = (width - gutter * 2) / DIAL_REACH_X;
   const dialDown = room / DIAL_REACH_Y;
-  const dialSize = Math.round(Math.max(width * 0.5, Math.min(dialAcross, dialDown, QIBLA_COMPASS_SIZE * 1.5)));
+  // Never under half the width, except at the accessibility text sizes, where the words come first.
+  const fitted = Math.min(dialAcross, dialDown, QIBLA_COMPASS_SIZE * 1.5);
+  const dialSize = Math.round(Math.max(fontScale > FIXED_MAX_SCALE ? 0 : width * 0.5, fitted));
 
   // The sky where the Kaaba rides the top of the ring (where it is when you face it): the Kaaba is cut
   // in it on its solid badge.
@@ -334,7 +342,7 @@ export default function QiblaScreen() {
   const miles = located ? formatDistance(qibla.distanceKm, location?.countryCode) : '';
   const lines = {
     from: byKaaba ? `${cityName ?? 'Here'}. Every way faces it.` : cityName ? `From ${cityName}, ${miles}.` : `${miles} to Mecca.`,
-    none: error ? 'It depends on where you are.' : 'Finding where you are.',
+    none: error ? "Set your city and we'll point the way." : 'Finding where you are.',
   };
   const line: keyof typeof lines = located ? 'from' : 'none';
 
@@ -374,7 +382,7 @@ export default function QiblaScreen() {
                     tintColor={ink.text}
                     style={{ width: space.lg, height: space.lg }}
                   />
-                  <Text variant="subhead" numberOfLines={1} style={[textOn, SKY_PILL_TEXT]}>
+                  <Text variant="subhead" numberOfLines={1} maxFontSizeMultiplier={1.6} style={[textOn, SKY_PILL_TEXT]}>
                     {cityLabel}
                   </Text>
                 </View>
@@ -395,10 +403,10 @@ export default function QiblaScreen() {
         style={{ paddingHorizontal: gutter }}
         accessible
         accessibilityRole="header"
-        accessibilityLabel={`${HEADS[head]} ${lines[line]}`}
+        accessibilityLabel={`${heads[head]} ${lines[line]}`}
         onLayout={onHeroLayout}
       >
-        <QiblaWords lines={HEADS} current={head} color={ink.text} variant={headVariant} maxFontSizeMultiplier={HEAD_MAX_SCALE} />
+        <QiblaWords lines={heads} current={head} color={ink.text} variant={headVariant} maxFontSizeMultiplier={HEAD_MAX_SCALE} />
         <View style={{ marginTop: headGap }}>
           <QiblaWords lines={lines} current={line} color={ink.secondary} variant={lineVariant} maxFontSizeMultiplier={LINE_MAX_SCALE} tabular />
         </View>
@@ -438,13 +446,14 @@ export default function QiblaScreen() {
           <NoteCard note={note} scheme={glassScheme}>
             {note === 'none' ? (
               <Text variant="footnote" maxFontSizeMultiplier={FIXED_MAX_SCALE}>
-                This device has no compass. Hold it with the top pointing north; the Qibla is{' '}
-                {qibla.toleranceDeg >= 30 ? 'in every direction from here' : `to the ${cardinalWord(qibla.qiblaBearing)}`}.
+                {qibla.toleranceDeg >= 30
+                  ? 'This device has no compass, and every way faces the Kaaba from here.'
+                  : `This device has no compass. Use the sun or a known landmark to find ${cardinalWord(qibla.qiblaBearing)}.`}
               </Text>
             ) : note === 'stalled' ? (
               <View style={styles.noteRow}>
                 <Text variant="footnote" maxFontSizeMultiplier={FIXED_MAX_SCALE} style={styles.flex}>
-                  The compass isn’t answering. Check it in Apple’s Compass app, then try again.
+                  The compass isn’t answering. Use the sun or a known landmark for now, or try again.
                 </Text>
                 <Button label="Try again" variant="secondary" compact onPress={tryAgain} />
               </View>

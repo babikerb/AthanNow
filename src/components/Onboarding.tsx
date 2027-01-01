@@ -92,7 +92,7 @@ import { arcPoint, HILLS_UNITS } from './sky/SkyIllustration';
  */
 
 // How far each kind of text grows with Dynamic Type.
-const SCALE = { headline: 1.15, body: 1.2, footnote: 1.3 };
+const SCALE = { headline: 2, body: 2, footnote: 2 };
 // The sky's own crossfade between steps (shorter than Home's slow one: a step is a moment).
 const SKY_FADE_MS = 700;
 // The sun gliding to the chosen Asr time.
@@ -166,7 +166,7 @@ export function Onboarding() {
   const insets = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
   const settings = useSettings();
-  const { location, status, permission, hasRestored, refreshLocation } = useLocation();
+  const { location, status, permission, hasRestored, refreshLocation, isDefault } = useLocation();
   const homeSky = useHomeSky();
   const reciter = useReciterChoice();
   const pictures = useReciterPictures();
@@ -607,7 +607,7 @@ export function Onboarding() {
   startRef.current = () => {
     arrive(sets[slots.cur], 1, STEPS[0], () => arrived(STEPS[0]));
     if (reduce) pen.setValue(1);
-    else Animated.timing(pen, { toValue: 1, duration: GREETING_DRAW_MS, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start();
+    else Animated.timing(pen, { toValue: 1, duration: GREETING_DRAW_MS, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }).start();
     if (!reduce) {
       setGlideMs(WELCOME_DRIFT_MS);
       setDrifted(true);
@@ -787,12 +787,12 @@ export function Onboarding() {
       }
 
       case 'qibla': {
-        heads = { find: 'Find the Qibla.', found: 'Mecca is that way.', near: "You're by the Kaaba." };
+        heads = { find: 'Where are you?', found: 'Mecca is that way.', near: "You're by the Kaaba." };
         head = byKaaba ? 'near' : located ? 'found' : 'find';
         headlineLabel = heads[head];
         // Every sentence the step can show, so the words hold one size as the place is found.
         lines = {
-          ask: 'Your location sets your prayer times and the way to Mecca.',
+          ask: 'Your prayer times, and the Qibla from where you stand.',
           off: 'Location is off. Pick your city instead.',
           error: "We couldn't find you just now. Try again, or choose a city.",
           from: `From ${location.city}, ${formatDistance(km, location.countryCode)}.`,
@@ -818,8 +818,8 @@ export function Onboarding() {
       }
 
       case 'asr': {
-        heads = { only: 'When do you\npray Asr?' };
-        headlineLabel = 'When do you pray Asr?';
+        heads = { only: 'Your Asr time.' };
+        headlineLabel = 'Your Asr time.';
         lines = null;
         const option = (m: AsrMadhab, title: string, detail: string) => (
           <ChoiceRow
@@ -845,7 +845,7 @@ export function Onboarding() {
       }
 
       case 'athan': {
-        heads = { ask: 'Turn on\nnotifications.', on: 'Notifications\nare on.' };
+        heads = { ask: 'Turn on notifications.', on: 'Notifications are on.' };
         head = notif === 'granted' ? 'on' : 'ask';
         headlineLabel = head === 'on' ? 'Notifications are on.' : 'Turn on notifications.';
         lines = {
@@ -870,7 +870,7 @@ export function Onboarding() {
       }
 
       case 'reminders': {
-        heads = { only: 'Which\nreminders?' };
+        heads = { only: 'Which reminders?' };
         headlineLabel = 'Which reminders?';
         lines = null;
         // On the sky's own scheme, so the group reads as the Settings app's on it. One short line each;
@@ -908,7 +908,7 @@ export function Onboarding() {
       }
 
       case 'sound': {
-        heads = { only: 'Choose\nyour athan.' };
+        heads = { only: 'Choose your athan.' };
         headlineLabel = 'Choose your athan.';
         // There are more athans in Settings: said on the line, so the rows keep their room.
         lines = { tap: 'Tap one to hear it. More in Settings.', off: "Previews aren't available right now. More in Settings." };
@@ -941,8 +941,7 @@ export function Onboarding() {
         object = (
           <View accessibilityRole="radiogroup" style={{ gap: space.xs }}>
             <ChoiceRow
-              title="Notification only"
-              detail="No sound"
+              title="Silent"
               leading={
                 <View style={styles.play}>
                   <SymbolView name="bell.fill" size={glyph} tintColor={tone.text} style={styles.playGlyph} />
@@ -957,8 +956,8 @@ export function Onboarding() {
             {voices.map((v) => (
               <ChoiceRow
                 key={v.id}
-                title={v.region ? `Athan from ${v.region}` : 'Athan'}
-                detail={v.name}
+                title={v.name}
+                detail={v.region}
                 leading={play(v.id, v.name)}
                 leadingAction={{ label: playing === v.id ? 'Stop preview' : 'Play preview', onPress: () => togglePreview(v.id) }}
                 selected={selectedSound === v.id}
@@ -975,7 +974,7 @@ export function Onboarding() {
       }
 
       case 'reciter': {
-        heads = { only: 'Whose\nrecitation?' };
+        heads = { only: 'Whose recitation?' };
         headlineLabel = 'Whose recitation?';
         // The line asks for a tap, then is the chosen voice, full name, changing as a face is tapped.
         lines = { tap: 'Tap one to hear Al-Fatihah.', off: "Previews aren't available right now.", ...Object.fromEntries(RECITERS.map((r) => [r.id, r.name])) };
@@ -1047,7 +1046,7 @@ export function Onboarding() {
         heads = { only: 'Bismillah.' };
         headlineLabel = 'Bismillah.';
         // Something real to go on with: the next prayer, at its time where they are.
-        lines = { only: times ? `${times.nextPrayer} is at ${clock(times.nextPrayerTime)}.` : 'MyDeen is ready for you.' };
+        lines = { only: isDefault ? 'Times are for Mecca until you set your city.' : times ? `${times.nextPrayer} is at ${clock(times.nextPrayerTime)}.` : 'MyDeen is ready for you.' };
         primary = { label: 'Begin', onPress: () => end(true) };
         break;
     }

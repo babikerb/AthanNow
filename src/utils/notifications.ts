@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { athanVoice } from '../config/athanVoices';
 import { PrayerKey, Settings } from '../context/SettingsContext';
-import { getPrayerTimes, lastThirdStart, prayerLabel } from './prayerEngine';
+import { getCelestialConfig, getPrayerTimes, lastThirdStart, prayerLabel } from './prayerEngine';
 import { ayahText } from 'quran-reader';
 import { ayahForDate, readingRef } from '../components/quran/AyahOfTheDay';
 import { getSurah } from '../data/surahs';
@@ -235,11 +235,12 @@ async function rescheduleNotificationsImpl(coords: Coords, settings: Settings): 
       const clock = formatClock(time, settings.use24Hour, coords.timezone);
       const label = prayerLabel(key, time, coords.timezone);
       if (key !== 'sunrise') {
-        if (mins > 0) add({ title: `${label} in ${mins} min`, body: `${label} is at ${clock}.`, interruptionLevel: 'timeSensitive' }, reminderAt);
+        if (mins > 0) add({ title: `${label} in ${mins} min`, body: `At ${clock}.`, interruptionLevel: 'timeSensitive' }, reminderAt);
         add(
           {
-            title: `${label} at ${clock}`,
-            body: `Time to offer ${label} prayer.`,
+            // The name, and under it the name in Arabic: the time is the moment it arrives.
+            title: label,
+            body: getCelestialConfig(key).arabicName,
             sound: notifications.athanSound ? athanVoice(notifications.athanVoice).file : undefined,
             interruptionLevel: 'timeSensitive',
           },

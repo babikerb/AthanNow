@@ -148,22 +148,22 @@ export function useQuranProgress(): QuranProgress {
     const list: GoalReminderPlan[] = [
       {
         id: 'daily',
-        title: 'Your reading',
-        body: `Read ${pagesLabel(goal.pages).toLowerCase()} today, then tick off today in your goal.`,
+        title: "Today's pages",
+        body: `${pagesLabel(goal.pages)} to read, then tick off in your goal.`,
         hour: goal.reminder.hour,
         minute: goal.reminder.minute,
         skipDay,
         data,
       },
     ];
-    // The streak reminder: late in the evening (an hour and a half after the reminder, from 9 PM, by
+    // The evening reminder (stored as the streak reminder): late in the evening (an hour and a half after the reminder, from 9 PM, by
     // 11:30 PM at the latest), if the day still isn't ticked off.
     if (goal.streakReminder !== false) {
       const at = Math.min(23 * 60 + 30, Math.max(21 * 60, goal.reminder.hour * 60 + goal.reminder.minute + 90));
       list.push({
         id: 'streak',
-        title: 'Keep your streak',
-        body: "Today ends at midnight. Read and tick off today's pages to keep it going.",
+        title: "Today's pages",
+        body: 'Still time to read before the day ends.',
         hour: Math.floor(at / 60),
         minute: at % 60,
         skipDay,

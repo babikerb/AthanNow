@@ -24,6 +24,7 @@ import { drawsFlowHead, QuranReader, type ReaderAction, type WordRef } from "qur
 import React, {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -91,10 +92,10 @@ import {
   useRecitation,
   useRecitationWord,
 } from "../recitation/RecitationProvider";
-import { RECITATION_ENABLED } from "../config/features";
+import { NATIVE_LARGE_TITLES, RECITATION_ENABLED } from "../config/features";
 import { hasListeningOrb, ListeningOrb } from "recitation-mic";
 import { canFollow, useFollowAlong, type FollowPhase, type FollowView } from "../recitation/follow/useFollowAlong";
-import { prepareModelInBackground } from "../recitation/follow/model";
+import { modelDownloaded, prepareModelInBackground } from "../recitation/follow/model";
 import { darkPalette, lightPalette } from "../theme/colors";
 import { juzForPage } from "../utils/mushaf";
 import { RangeTestSheet } from "../components/quran/RangeTestSheet";
@@ -461,6 +462,13 @@ function Reader({ display }: { display: Display }) {
   // The mushaf and the test are drawn over this screen, full screen, over its own header too. Neither is
   // a pushed screen, so there's no back swipe to close them or to fight the reader's page turns: their
   // own close is the way out.
+  // Under the native large title (NATIVE_LARGE_TITLES) the stack's bar, its title and search, goes while
+  // either is open, so nothing stands over the page. With the flag off the bar is always hidden.
+  const overlaid = reading || !!testing;
+  useLayoutEffect(() => {
+    if (!NATIVE_LARGE_TITLES) return;
+    navigation.setOptions({ headerShown: !overlaid } as object);
+  }, [navigation, overlaid]);
 
   // The screen stays on while the mushaf is open (if chosen), and sleeps as usual elsewhere.
   useEffect(() => {
@@ -675,20 +683,17 @@ function Reader({ display }: { display: Display }) {
 
   const onAction = useCallback(
     (action: ReaderAction, surah: number, ayah: number, onPage: number) => {
+      // Picks from the system's menu: it gives its own feedback, so none of ours here.
       if (action === "meaning") {
-        haptic.select();
         setMeaningAyah({ surah, ayah });
       } else if (action === "play") {
-        haptic.light();
         if (r.repeat === "ayah") r.setRepeat("off");
         playFrom({ surah, ayah }, onPage);
       } else if (action === "repeat") {
-        haptic.light();
         r.setRepeat("ayah");
         playFrom({ surah, ayah }, onPage);
       } else if (action === "recite") {
         // Following the reader's recitation from this ayah.
-        haptic.light();
         if (r.isPlaying) r.pause();
         setFromMemory(true);
         follow.clear();
@@ -696,7 +701,6 @@ function Reader({ display }: { display: Display }) {
       } else if (action === "bookmark") {
         markPage(onPage);
       } else if (action === "unbookmark") {
-        haptic.light();
         clearPage(onPage);
       }
     },
@@ -1326,7 +1330,9 @@ function followLabel(phase: FollowPhase, view: FollowView | null): string | null
   const n = view?.mistakes ?? 0;
   const toCheck = n === 1 ? "1 mistake" : `${n} mistakes`;
   switch (phase.kind) {
+    // The first time, the listener is fetched once (the size isn't known here, so it isn't said).
     case "downloading":
+      return "Getting the listener ready";
     case "preparing":
       return "Getting ready";
     case "listening":
@@ -1334,7 +1340,8 @@ function followLabel(phase: FollowPhase, view: FollowView | null): string | null
     case "denied":
       return "Microphone is off. Tap for Settings";
     case "error":
-      return "Couldn't listen. Tap to try again";
+      // Failing before the listener was ever set up is almost always being offline.
+      return modelDownloaded() ? "Couldn't listen. Tap to try again" : "Connect to the internet once to set up listening.";
     default:
       return n ? toCheck : null;
   }

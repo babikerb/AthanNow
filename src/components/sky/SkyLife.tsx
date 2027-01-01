@@ -39,6 +39,8 @@ interface Props {
   arrival?: number;
   /** Hold everything still (as under Reduce Motion), e.g. while the sky is hidden. */
   still?: boolean;
+  /** A sky being faded out under the next: nothing runs, and everything stays just where it was. */
+  paused?: boolean;
   /** Where the sun and moon are (as the illustration's): the clouds keep clear of them. */
   arc?: number;
   lights?: SkyLights;
@@ -56,7 +58,7 @@ interface Props {
  * on (and go off) one by one. Every animation runs on the native driver. With Reduce Motion they hold still (lights and mist
  * still show), and nothing moves while Home is off screen.
  */
-function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepClear, windowsLit, blend, weather, layer = 'all', arrival = 0, still: hold = false, arc, lights }: Props) {
+function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepClear, windowsLit, blend, weather, layer = 'all', arrival = 0, still: hold = false, paused = false, arc, lights }: Props) {
   const scene = SCENES[period];
   const next = blend ? SCENES[blend.to] : scene;
   const k = blend ? blend.k : 0;
@@ -65,6 +67,7 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepCl
   const { reduceMotion } = useTheme();
   const focused = useFocusedSafe();
   const still = reduceMotion || !focused || hold;
+  const motion: Motion = still ? 'still' : paused ? 'paused' : 'run';
   // Fewer stars as the sky fills, but some in the gaps under all but total cover.
   const starCount = Math.round(Math.max(scene.stars, next.stars) * starShare(weather));
   const stars = useMemo(() => starPoints(starCount, width, height, clearTop, groundLift), [starCount, width, height, clearTop, groundLift]);
@@ -123,20 +126,27 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepCl
     () => (layer === 'ground' || !zone ? [] : placeBodies({ period, width, height, clearTop, layout: 'full', zone, arc, lights, groundLift, blend }).map((b) => ({ ...b, opacity: b.opacity * (weather ? bodyVeil(weather) : 1) }))),
     [layer, period, width, height, clearTop, zone, arc, lights, groundLift, blend, weather],
   );
+  // The flock flies once for each prayer that comes in: started only by the sky on top, never again
+  // when the sky is drawn afresh or Home comes back into focus, and gone once it has crossed.
+  const [flying, setFlying] = useState(0);
+  useEffect(() => {
+    if (!showGround || paused || arrival <= 0 || arrival === lastFlight) return;
+    lastFlight = arrival;
+    if (!still) setFlying(arrival);
+  }, [arrival, paused, still, showGround]);
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       {showSky &&
-        stars.map((st, i) => (
-          <View key={i} style={[StyleSheet.absoluteFill, { opacity: starLevel(i) }]}>
-            <Star index={i} x={st.x} y={st.y} r={st.r} s={s} opacity={st.o} still={still} />
-          </View>
-        ))}
-      {showSky && zone && openSky > 0.4 && (lead === 'isha' || lead === 'night') && <ShootingStar width={width} top={clearTop} bottom={zone.bottom} still={still} />}
+        stars.map((st, i) => {
+          const level = starLevel(i);
+          return level > 0 ? <Star key={i} index={i} x={st.x} y={st.y} r={st.r} s={s} opacity={st.o * level} motion={motion} /> : null;
+        })}
+      {showSky && zone && openSky > 0.4 && (lead === 'isha' || lead === 'night') && <ShootingStar width={width} top={clearTop} bottom={zone.bottom} motion={motion} />}
       {/* Rain and snow come down out of the clouds (behind them) all the way down the screen, behind
           the words and the hills, fading out as they near the ground. */}
       {showSky && zone && weather && weather.fall !== 'none' && (
-        <Falling kind={weather.fall} level={weather.fallLevel} windEast={weather.windEast * Math.min(1, weather.wind / 8)} width={width} top={fallTop ?? zone.top + (zone.bottom - zone.top) * 0.3} bottom={height} night={night} still={still} />
+        <Falling kind={weather.fall} level={weather.fallLevel} windEast={weather.windEast * Math.min(1, weather.wind / 8)} width={width} top={fallTop ?? zone.top + (zone.bottom - zone.top) * 0.3} bottom={height} night={night} motion={motion} />
       )}
       {showSky && zone && clouds > 0 && drifting > 0 && (
         <View style={[StyleSheet.absoluteFill, { opacity: clouds }]}>
@@ -154,35 +164,38 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepCl
                 clear={clearOf(c, bodies)}
                 s={s}
                 look={weather ? cloudLook(period, cloudBlend(period, blend, lights?.sun.h), overcast) : cloudLook(scene.clouds ? period : lead, scene.clouds ? blend : null)}
-                still={still}
+                motion={motion}
               />
             ))}
         </View>
       )}
-      {canopy > 0 && cloudTones && <Canopy depth={canopy} levels={canopyShown} tones={canopyTones(cloudTones, skyTop)} alpha={cloudTones.alpha} s={s} dir={windDrift < 0 ? -1 : 1} still={still} />}
+      {canopy > 0 && cloudTones && <Canopy depth={canopy} levels={canopyShown} tones={canopyTones(cloudTones, skyTop)} alpha={cloudTones.alpha} s={s} dir={windDrift < 0 ? -1 : 1} motion={motion} />}
       {showSky && zone && dayBirds > 0 && (
         <View style={[StyleSheet.absoluteFill, { opacity: dayBirds }]}>
-          <Birds width={width} y={zone.top + (zone.bottom - zone.top) * 0.45} still={still} count={3} pause={lead === 'sunrise' ? 25000 : 50000} />
+          <Birds width={width} y={zone.top + (zone.bottom - zone.top) * 0.45} motion={motion} count={3} pause={lead === 'sunrise' ? 25000 : 50000} />
         </View>
       )}
       {showGround && mist > 0 && (
         <View style={[StyleSheet.absoluteFill, { opacity: mist }]}>
-          <Mist s={s} shift={shift} still={still} />
+          <Mist s={s} shift={shift} motion={motion} />
         </View>
       )}
       {showGround && birds > 0 && (
         <View style={[StyleSheet.absoluteFill, { opacity: birds }]}>
-          <Birds width={width} y={(shift + 170) * s} still={still} />
+          <Birds width={width} y={(shift + 170) * s} motion={motion} />
         </View>
       )}
-      {showGround && arrival > 0 && zone && <TakeOff key={arrival} width={width} from={(shift + 262) * s} to={zone.top} still={still} />}
-      {showGround && weather && weather.fog > 0 && <Fog color={WEATHER.fog[night ? 'night' : 'day']} level={weather.fog} width={width} height={height} s={s} shift={shift} still={still} />}
+      {showGround && flying > 0 && zone && <TakeOff key={flying} width={width} from={(shift + 262) * s} to={zone.top} motion={motion} onDone={() => setFlying(0)} />}
+      {showGround && weather && weather.fog > 0 && <Fog color={WEATHER.fog[night ? 'night' : 'day']} level={weather.fog} width={width} height={height} s={s} shift={shift} />}
     </View>
   );
 }
 
 // How far (pt) a star keeps from text over the sky.
 const STAR_CLEAR = 8;
+// Phones this narrow (pt) or narrower draw at most this many drops or flakes.
+const SMALL_SCREEN = 375;
+const SMALL_SCREEN_DROPS = 48;
 
 export const SkyLife = memo(SkyLifeImpl);
 
@@ -202,6 +215,58 @@ function useFocusedSafe() {
   return focused;
 }
 
+/** The last prayer's arrival a flock flew for, across remounts of the sky. */
+let lastFlight = 0;
+
+/** Running, held still at rest (Reduce Motion, off screen), or paused just where it is (a sky fading out). */
+type Motion = 'run' | 'still' | 'paused';
+
+/**
+ * A 0 to 1 cycle every `ms`, for an interpolation to shape: one linear timing looped on the native
+ * side, so nothing is restarted from JS each cycle. Still, it rests at 0; paused, it holds where it is.
+ * Started again part-way (a change of speed), it first finishes the cycle it was in, so nothing jumps.
+ */
+function useCycle(motion: Motion, ms: number, delay = 0) {
+  const p = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (motion === 'paused') return;
+    if (motion === 'still') {
+      p.setValue(0);
+      return;
+    }
+    let cancelled = false;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const cycle = Animated.loop(Animated.timing(p, { toValue: 1, duration: ms, easing: Easing.linear, useNativeDriver: true }));
+    p.stopAnimation((at) => {
+      if (cancelled) return;
+      if (at > 0 && at < 1) {
+        Animated.timing(p, { toValue: 1, duration: (1 - at) * ms, easing: Easing.linear, useNativeDriver: true }).start(({ finished }) => {
+          if (!finished || cancelled) return;
+          p.setValue(0);
+          cycle.start();
+        });
+        return;
+      }
+      p.setValue(0);
+      if (delay > 0) t = setTimeout(() => !cancelled && cycle.start(), delay);
+      else cycle.start();
+    });
+    return () => {
+      cancelled = true;
+      if (t) clearTimeout(t);
+      cycle.stop();
+      p.stopAnimation();
+    };
+  }, [motion, ms, delay, p]);
+  return p;
+}
+
+// A sine wave over one cycle, sampled finely enough that the native side's straight segments never show.
+const WAVE_IN = Array.from({ length: 25 }, (_, i) => i / 24);
+const WAVE = WAVE_IN.map((u) => (1 - Math.cos(2 * Math.PI * u)) / 2);
+/** `from` at the start and end of the cycle and `to` half way, eased in and out (as Easing.inOut(Easing.sin) there and back). */
+const wave = (p: Animated.Value, from: number, to: number) => p.interpolate({ inputRange: WAVE_IN, outputRange: WAVE.map((w) => from + (to - from) * w) });
+
 /**
  * How much of a cloud shows beside the sun and moon: none over either (the sun's halo included), all
  * of it a little way off, in between as it nears. Over the whole of its sway, so it never drifts in.
@@ -218,27 +283,11 @@ function clearOf(c: { x: number; y: number; w: number; h: number; drift: number 
   }, 1);
 }
 
-function Star({ index, x, y, r, s, opacity, still }: { index: number; x: number; y: number; r: number; s: number; opacity: number; still: boolean }) {
-  const v = useRef(new Animated.Value(opacity)).current;
-  useEffect(() => {
-    if (still) {
-      v.setValue(opacity);
-      return;
-    }
-    // Each star keeps its own slow rhythm so the field shimmers rather than pulsing together.
-    const half = 1100 + ((index * 373) % 1700);
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(v, { toValue: opacity * 0.2, duration: half, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(v, { toValue: opacity, duration: half, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      ]),
-    );
-    const t = setTimeout(() => loop.start(), (index * 211) % 2600);
-    return () => {
-      clearTimeout(t);
-      loop.stop();
-    };
-  }, [still, opacity, index, v]);
+/** One star, its level (how much the sky shows it) on its own small view, twinkling down and back. */
+function Star({ index, x, y, r, s, opacity, motion }: { index: number; x: number; y: number; r: number; s: number; opacity: number; motion: Motion }) {
+  // Each star keeps its own slow rhythm so the field shimmers rather than pulsing together.
+  const p = useCycle(motion, 2 * (1100 + ((index * 373) % 1700)), (index * 211) % 2600);
+  const v = useMemo(() => wave(p, opacity, opacity * 0.2), [p, opacity]);
   const look = starLook(index);
   if (look.kind === 0) {
     const d = Math.max(1.6, r * 2.2);
@@ -256,23 +305,9 @@ function Star({ index, x, y, r, s, opacity, still }: { index: number; x: number;
 }
 
 /** One full-layout cloud, swaying slowly sideways; `clear` of it shows (it fades away from the sun and moon). */
-function DriftingCloud({ cloud, clear, s, look, still }: { cloud: ReturnType<typeof cloudSet>[number]; clear: number; s: number; look: ReturnType<typeof cloudLook>; still: boolean }) {
-  const x = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (still) {
-      x.setValue(0);
-      return;
-    }
-    const half = cloud.period / 2;
-    const sway = Animated.loop(
-      Animated.sequence([
-        Animated.timing(x, { toValue: cloud.drift * s, duration: half, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(x, { toValue: 0, duration: half, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      ]),
-    );
-    sway.start();
-    return () => sway.stop();
-  }, [still, cloud.drift, cloud.period, s, x]);
+function DriftingCloud({ cloud, clear, s, look, motion }: { cloud: ReturnType<typeof cloudSet>[number]; clear: number; s: number; look: ReturnType<typeof cloudLook>; motion: Motion }) {
+  const p = useCycle(motion, cloud.period);
+  const x = useMemo(() => wave(p, 0, cloud.drift * s), [p, cloud.drift, s]);
   const { alpha } = look;
   // A box around the cloud (its soft rim included) in scene units, drawn at screen scale.
   const bx = cloud.x - cloud.h * 0.2;
@@ -299,23 +334,23 @@ const FLOCK = [
 ];
 const FLOCK_W = 110;
 
+// A bird's wingbeat over one cycle of nine beats: three flaps (each closing the wings to a quarter
+// and opening them again over two beats), then a glide of three.
+const FLAP_IN: number[] = [];
+const FLAP_OUT: number[] = [];
+for (let f = 0; f < 3; f++) {
+  for (let j = 0; j < 8; j++) {
+    FLAP_IN.push((f * 2 + (2 * j) / 8) / 9);
+    FLAP_OUT.push(1 - 0.75 * WAVE[j * 3]);
+  }
+}
+FLAP_IN.push(6 / 9, 1);
+FLAP_OUT.push(1, 1);
+
 /** One bird: two wings as a single stroke, closing and opening. */
-function Bird({ w, beat, still }: { w: number; beat: number; still: boolean }) {
-  const wing = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    if (still) {
-      wing.setValue(1);
-      return;
-    }
-    // A few beats, then a short glide.
-    const flap = Animated.sequence([
-      Animated.timing(wing, { toValue: 0.25, duration: beat, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      Animated.timing(wing, { toValue: 1, duration: beat, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-    ]);
-    const loop = Animated.loop(Animated.sequence([flap, flap, flap, Animated.delay(beat * 3)]));
-    loop.start();
-    return () => loop.stop();
-  }, [still, beat, wing]);
+function Bird({ w, beat, motion }: { w: number; beat: number; motion: Motion }) {
+  const p = useCycle(motion, beat * 9);
+  const wing = useMemo(() => p.interpolate({ inputRange: FLAP_IN, outputRange: FLAP_OUT }), [p]);
   const h = w * 0.5;
   return (
     <Animated.View style={{ width: w, height: h, transform: [{ scaleY: wing }] }}>
@@ -327,28 +362,17 @@ function Bird({ w, beat, still }: { w: number; beat: number; still: boolean }) {
 }
 
 /** A small flock heading home across the sunset, low enough to pass the sun and the minarets. */
-function Birds({ width, y, still, count = FLOCK.length, pause = 14000 }: { width: number; y: number; still: boolean; count?: number; pause?: number }) {
-  const x = useRef(new Animated.Value(width)).current;
-  useEffect(() => {
-    if (still) return;
-    x.setValue(width);
-    const fly = Animated.loop(
-      Animated.sequence([
-        Animated.delay(3000),
-        Animated.timing(x, { toValue: -FLOCK_W, duration: 21000, easing: Easing.linear, useNativeDriver: true }),
-        Animated.timing(x, { toValue: width, duration: 0, useNativeDriver: true }),
-        Animated.delay(pause),
-      ]),
-    );
-    fly.start();
-    return () => fly.stop();
-  }, [still, width, x, pause]);
-  if (still) return null;
+function Birds({ width, y, motion, count = FLOCK.length, pause = 14000 }: { width: number; y: number; motion: Motion; count?: number; pause?: number }) {
+  // Three seconds' wait, 21 across, then `pause` out of sight: one cycle.
+  const total = 24000 + pause;
+  const p = useCycle(motion, total);
+  const x = useMemo(() => p.interpolate({ inputRange: [0, 3000 / total, 24000 / total, 1], outputRange: [width, width, -FLOCK_W, -FLOCK_W] }), [p, total, width]);
+  if (motion === 'still') return null;
   return (
     <Animated.View style={{ position: 'absolute', left: 0, top: y, width: FLOCK_W, height: 40, transform: [{ translateX: x }] }}>
       {FLOCK.slice(0, count).map((b, i) => (
         <View key={i} style={{ position: 'absolute', left: b.x, top: 14 + b.y }}>
-          <Bird w={b.w} beat={b.beat} still={still} />
+          <Bird w={b.w} beat={b.beat} motion={motion} />
         </View>
       ))}
     </Animated.View>
@@ -356,7 +380,8 @@ function Birds({ width, y, still, count = FLOCK.length, pause = 14000 }: { width
 }
 
 /** A thin streak across the night sky every 35 to 60 seconds, gone in under a second. */
-function ShootingStar({ width, top, bottom, still }: { width: number; top: number; bottom: number; still: boolean }) {
+function ShootingStar({ width, top, bottom, motion }: { width: number; top: number; bottom: number; motion: Motion }) {
+  const still = motion !== 'run';
   const p = useRef(new Animated.Value(0)).current;
   const [spot, setSpot] = useState({ x: width * 0.6, y: top + 30 });
   useEffect(() => {
@@ -378,7 +403,7 @@ function ShootingStar({ width, top, bottom, still }: { width: number; top: numbe
       p.stopAnimation();
     };
   }, [still, width, top, bottom, p]);
-  if (still) return null;
+  if (motion === 'still') return null;
   const L = 86;
   return (
     <Animated.View
@@ -406,41 +431,17 @@ function ShootingStar({ width, top, bottom, still }: { width: number; top: numbe
  * Sunrise mist: soft bands of fog lying between the hills, drifting slowly and breathing a little.
  * Drawn with soft-edged radial fills at low opacity.
  */
-function Mist({ s, shift, still }: { s: number; shift: number; still: boolean }) {
-  const a = useRef(new Animated.Value(0)).current;
-  const b = useRef(new Animated.Value(0)).current;
-  const breathe = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    if (still) {
-      a.setValue(0);
-      b.setValue(0);
-      breathe.setValue(1);
-      return;
-    }
-    const sway = (v: Animated.Value, dx: number, ms: number) =>
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(v, { toValue: dx * s, duration: ms, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-          Animated.timing(v, { toValue: 0, duration: ms, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        ]),
-      );
-    const loops = [
-      sway(a, 30, 22000),
-      sway(b, -24, 27000),
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(breathe, { toValue: 0.7, duration: 9000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-          Animated.timing(breathe, { toValue: 1, duration: 9000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        ]),
-      ),
-    ];
-    loops.forEach((l) => l.start());
-    return () => loops.forEach((l) => l.stop());
-  }, [still, s, a, b, breathe]);
+function Mist({ s, shift, motion }: { s: number; shift: number; motion: Motion }) {
+  const pa = useCycle(motion, 44000);
+  const pb = useCycle(motion, 54000);
+  const pBreathe = useCycle(motion, 18000);
+  const a = useMemo(() => wave(pa, 0, 30 * s), [pa, s]);
+  const b = useMemo(() => wave(pb, 0, -24 * s), [pb, s]);
+  const breathe = useMemo(() => wave(pBreathe, 1, 0.7), [pBreathe]);
 
   // Bands in scene units: one along the far ridge, one in the lower valley, each long flat capsules
   // laid over one another in two tones.
-  const band = (cy: number, rx: number, ry: number, opacity: number, v: Animated.Value, key: string) => {
+  const band = (cy: number, rx: number, ry: number, opacity: number, v: Animated.AnimatedInterpolation<number>, key: string) => {
     const left = (195 - rx - 40) * s;
     const top = (cy + shift - ry) * s;
     const w = (rx * 2 + 80) * s;
@@ -516,32 +517,40 @@ function dropLook(rain: boolean, p: (typeof DROPS)[number], level: number) {
  * driver) at its own speed and offset, so it never falls as one sheet. Held still (Reduce Motion), they
  * stay where they are in their fall, fainter.
  */
-function Falling({ kind, level, windEast, width, top, bottom, night, still }: { kind: 'rain' | 'snow'; level: number; windEast: number; width: number; top: number; bottom: number; night: boolean; still: boolean }) {
+function Falling({ kind, level, windEast, width, top, bottom, night, motion }: { kind: 'rain' | 'snow'; level: number; windEast: number; width: number; top: number; bottom: number; night: boolean; motion: Motion }) {
   const span = bottom - top;
   if (span < 40) return null;
-  const count = Math.min(DROPS.length, Math.round(kind === 'rain' ? 40 + 56 * level : 18 + 40 * level));
+  // Fewer on a small phone, where the older chips are.
+  const most = width <= SMALL_SCREEN ? SMALL_SCREEN_DROPS : DROPS.length;
+  const count = Math.min(most, Math.round(kind === 'rain' ? 40 + 56 * level : 18 + 40 * level));
   // A slant even in still air, so rain never reads as straight lines; with the wind, its way.
   const slant = Math.abs(windEast) < 0.15 ? 0.1 : Math.max(-0.26, Math.min(0.26, windEast * 0.26));
   const tones = WEATHER.rain[night ? 'night' : 'day'];
   return (
     <>
       {DROPS.slice(0, count).map((p, i) => (
-        <Drop key={i} kind={kind} p={p} level={level} color={kind === 'rain' ? (p.z >= 0.5 ? tones.near : tones.far) : p.z >= 0.5 ? WEATHER.snow : WEATHER.snowDot} slant={slant} windEast={windEast} width={width} top={top} span={span} still={still} />
+        <Drop key={i} kind={kind} p={p} level={level} color={kind === 'rain' ? (p.z >= 0.5 ? tones.near : tones.far) : p.z >= 0.5 ? WEATHER.snow : WEATHER.snowDot} slant={slant} windEast={windEast} width={width} top={top} span={span} motion={motion} />
       ))}
     </>
   );
 }
 
-function Drop({ kind, p, level, color, slant, windEast, width, top, span, still }: { kind: 'rain' | 'snow'; p: (typeof DROPS)[number]; level: number; color: string; slant: number; windEast: number; width: number; top: number; span: number; still: boolean }) {
+function Drop({ kind, p, level, color, slant, windEast, width, top, span, motion }: { kind: 'rain' | 'snow'; p: (typeof DROPS)[number]; level: number; color: string; slant: number; windEast: number; width: number; top: number; span: number; motion: Motion }) {
   const v = useRef(new Animated.Value(p.d)).current;
   const rain = kind === 'rain';
+  const still = motion !== 'run';
   const look = dropLook(rain, p, level);
+  // A new reading of how hard it's coming down changes how each drop looks at once, but its speed
+  // only when it next starts falling: the drops never all restart together.
+  const speed = useRef(look.speed);
+  speed.current = look.speed;
   useEffect(() => {
-    if (still) {
+    if (motion === 'paused') return;
+    if (motion === 'still') {
       v.setValue(p.d);
       return;
     }
-    const ms = (span / look.speed) * 1000;
+    const ms = (span / speed.current) * 1000;
     v.setValue(0);
     const fall = Animated.loop(Animated.timing(v, { toValue: 1, duration: ms, easing: Easing.linear, useNativeDriver: true }));
     const t = setTimeout(() => fall.start(), p.d * ms);
@@ -549,7 +558,7 @@ function Drop({ kind, p, level, color, slant, windEast, width, top, span, still 
       clearTimeout(t);
       fall.stop();
     };
-  }, [p, v, span, still, look.speed]);
+  }, [p, v, span, motion]);
   const dx = rain ? span * Math.tan(slant) : windEast * 30;
   // Near flakes swing wider as they drift down.
   const sway = rain ? 0 : p.z >= 0.5 ? 7 : 3;
@@ -615,32 +624,18 @@ function CloudDeck({ look, level, width, s, zTop, zH, bodies }: { look: CloudLoo
  * The bank of cloud overhead (canopy.ts): its three layers far to near, each one flat tone, swaying
  * slowly on the wind on its own (native driver), the nearest least.
  */
-function Canopy({ depth, levels, tones, alpha, s, dir, still }: { depth: number; levels: number[]; tones: [string, string, string]; alpha: number; s: number; dir: number; still: boolean }) {
+function Canopy({ depth, levels, tones, alpha, s, dir, motion }: { depth: number; levels: number[]; tones: [string, string, string]; alpha: number; s: number; dir: number; motion: Motion }) {
   return (
     <>
-      {[2, 1, 0].map((i) => (levels[i] > 0 ? <CanopyLayer key={i} i={i} depth={depth} tone={tones[i]} opacity={levels[i] * Math.max(alpha, 0.94)} s={s} dir={i === 1 ? -dir : dir} still={still} /> : null))}
+      {[2, 1, 0].map((i) => (levels[i] > 0 ? <CanopyLayer key={i} i={i} depth={depth} tone={tones[i]} opacity={levels[i] * Math.max(alpha, 0.94)} s={s} dir={i === 1 ? -dir : dir} motion={motion} /> : null))}
     </>
   );
 }
 
-function CanopyLayer({ i, depth, tone, opacity, s, dir, still }: { i: number; depth: number; tone: string; opacity: number; s: number; dir: number; still: boolean }) {
+function CanopyLayer({ i, depth, tone, opacity, s, dir, motion }: { i: number; depth: number; tone: string; opacity: number; s: number; dir: number; motion: Motion }) {
   const l = CANOPY[i];
-  const x = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (still) {
-      x.setValue(0);
-      return;
-    }
-    const half = l.period / 2;
-    const sway = Animated.loop(
-      Animated.sequence([
-        Animated.timing(x, { toValue: l.drift * dir * s, duration: half, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(x, { toValue: 0, duration: half, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      ]),
-    );
-    sway.start();
-    return () => sway.stop();
-  }, [still, l.drift, l.period, dir, s, x]);
+  const p = useCycle(motion, l.period);
+  const x = useMemo(() => wave(p, 0, l.drift * dir * s), [p, l.drift, dir, s]);
   const bleed = l.drift + 12;
   const { base, bottom, puffs } = useMemo(() => canopyLayer(i, depth, bleed), [i, depth, bleed]);
   const W = 390 + 2 * bleed;
@@ -671,31 +666,17 @@ const FOG_FRINGE = 7;
 
 /**
  * Fog: a gentle veil over the sky, thickening toward the hills, and flat banks lying in the valleys
- * between them, each with a fainter fringe, slowly thickening and thinning.
+ * between them, each with a fainter fringe. Held still: fading a whole screen of it in and out costs
+ * every frame for a change no one sees.
  */
-function Fog({ color, level, width, height, s, shift, still }: { color: string; level: number; width: number; height: number; s: number; shift: number; still: boolean }) {
-  const breathe = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    if (still) {
-      breathe.setValue(1);
-      return;
-    }
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(breathe, { toValue: 0.8, duration: 12000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(breathe, { toValue: 1, duration: 12000, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [still, breathe]);
+function Fog({ color, level, width, height, s, shift }: { color: string; level: number; width: number; height: number; s: number; shift: number }) {
   // A bank: everything from `top` down, less the ridge in front (even-odd), so it lies behind that ridge.
   const bank = (top: number, front: string) => `M-20 ${top} H410 V340 H-20 Z ${front}`;
   return (
     <>
       {/* A faint flat veil over the whole sky. */}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: color, opacity: 0.08 * level }]} />
-      <Animated.View style={[StyleSheet.absoluteFill, { opacity: breathe }]}>
+      <View style={StyleSheet.absoluteFill}>
         <Svg width={width} height={height} viewBox={`0 ${-shift} 390 ${height / s}`}>
           {FOG_BANDS.map((b, i) => (
             <G key={i}>
@@ -712,7 +693,7 @@ function Fog({ color, level, width, height, s, shift, still }: { color: string; 
             </G>
           ))}
         </Svg>
-      </Animated.View>
+      </View>
     </>
   );
 }
@@ -743,18 +724,25 @@ const LIFT = [
 ];
 
 /** As a prayer comes in by day: a flock rises off the hills, climbing and growing as it nears, and
- *  is gone off the right of the sky in about seven seconds. Once, on the native driver. */
-function TakeOff({ width, from, to, still }: { width: number; from: number; to: number; still: boolean }) {
+ *  is gone off the right of the sky in about seven seconds. Once, on the native driver; `onDone`
+ *  when it has gone (or is held still), so it is taken away. */
+function TakeOff({ width, from, to, motion, onDone }: { width: number; from: number; to: number; motion: Motion; onDone: () => void }) {
   const vs = useRef(LIFT.map(() => new Animated.Value(0))).current;
+  const done = useRef(onDone);
+  done.current = onDone;
   useEffect(() => {
-    if (still) return;
+    if (motion === 'paused') return;
+    if (motion === 'still') {
+      done.current();
+      return;
+    }
     const run = Animated.parallel(
       vs.map((v, i) => Animated.sequence([Animated.delay(LIFT[i].lag), Animated.timing(v, { toValue: 1, duration: 6800, easing: Easing.in(Easing.quad), useNativeDriver: true })])),
     );
-    run.start();
+    run.start(({ finished }) => finished && done.current());
     return () => run.stop();
-  }, [still, vs]);
-  if (still) return null;
+  }, [motion, vs]);
+  if (motion === 'still') return null;
   const rise = Math.max(80, from - to);
   return (
     <>
@@ -776,7 +764,7 @@ function TakeOff({ width, from, to, still }: { width: number; from: number; to: 
               ],
             }}
           >
-            <Bird w={b.w} beat={b.beat} still={false} />
+            <Bird w={b.w} beat={b.beat} motion={motion === 'paused' ? 'paused' : 'run'} />
           </Animated.View>
         );
       })}

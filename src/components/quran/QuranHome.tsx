@@ -1,13 +1,17 @@
 import { SymbolView } from "expo-symbols";
 import { hasSearchBar, pageImageFile, SearchBar } from "quran-reader";
-import React, { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useNavigation } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import React, { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Animated, Image, Text as RNText, useWindowDimensions, View } from "react-native";
+import type { SearchBarCommands } from "react-native-screens";
 
 import { getSurah, SURAHS, type Surah } from "../../data/surahs";
 import { surahForPage } from "../../data/surahPages";
 import { Caption, Card } from "../../design/Card";
 import { EmptyState } from "../../design/EmptyState";
 import { ListGroup, ListRow } from "../../design/List";
+import { IconButton, IconTarget } from "../../design/IconButton";
 import { PressableScale } from "../../design/PressableScale";
 import { ScreenHeader, useHeaderScroll, type HeaderAction } from "../../design/ScreenHeader";
 import { SegmentedControl } from "../../design/SegmentedControl";
@@ -18,6 +22,7 @@ import { glyph } from "../../design/tokens";
 import { type Bookmark } from "../../hooks/useBookmarks";
 import { BookmarkList, bookmarkTitle, NoBookmarks } from "../BookmarkSheet";
 import { useTabBarClearance } from "../../hooks/useTabBarHeight";
+import { LargeTitleScroll, NATIVE_LARGE_TITLES } from "../../navigation/TabStack";
 import { firstAyahOnPage, pageForAyah, surahsOnPage } from "../../quran/pageLayout";
 import type { QuranProgress } from "../../quran/useQuranProgress";
 import { useRecitation } from "../../recitation/RecitationProvider";
@@ -91,16 +96,67 @@ function QuranHomeBody({
   const juzs = useMemo(() => (query ? JUZ.filter((j) => juzMatches(j, query)) : JUZ), [query]);
   const marked = useMemo(() => (query ? bookmarks.filter((b) => fold(`${b.surahName} ${b.name ?? ''} ${bookmarkTitle(b)}`).includes(fold(query)) || String(b.page) === query) : bookmarks), [bookmarks, query]);
   const [clearNonce, setClearNonce] = useState(0);
-  const searchAyahs = () => {
-    onSearch(query);
+  const navigation = useNavigation<NativeStackNavigationProp<Record<string, undefined>>>();
+  const searchBar = useRef<SearchBarCommands>(null);
+  const searchAyahs = (text = query) => {
+    onSearch(text);
     setClearNonce((n) => n + 1);
+    searchBar.current?.clearText();
+    searchBar.current?.blur();
     setTyped("");
   };
+  const searchAyahsRef = useRef(searchAyahs);
+  searchAyahsRef.current = searchAyahs;
+
+  // Under the native large title (NATIVE_LARGE_TITLES): the goal at the bar's trailing end (glass on
+  // iOS 26), and the system's search bar under the title, narrowing the list as it's typed in, or
+  // searching every ayah on Search. With the flag off, ScreenHeader and the in-list search bar below.
+  const goalPages = goal?.pages;
+  const goalHint = goal ? `${progress.done ? "Done today" : `${progress.readToday} of ${goalPages} pages today`}. Opens your goal` : "Sets a reading goal";
+  useLayoutEffect(() => {
+    if (!NATIVE_LARGE_TITLES) return;
+    navigation.setOptions({
+      headerRight: () =>
+        goal ? (
+          <PressableScale onPress={onOpenGoals} accessibilityRole="button" accessibilityLabel="Goal" accessibilityHint={goalHint}>
+            <IconTarget>
+              <GoalRings progress={[progress.fraction]} size={space.xl + space.xxs} stroke={glyph.ringStroke} dark={dark} />
+            </IconTarget>
+          </PressableScale>
+        ) : (
+          <IconButton plain name="target" label="Goal" hint={goalHint} onPress={onOpenGoals} />
+        ),
+    });
+  }, [navigation, goal, goalHint, progress.fraction, dark, onOpenGoals]);
+  const bookmarksTab = tab === "bookmarks";
+  useLayoutEffect(() => {
+    if (!NATIVE_LARGE_TITLES) return;
+    navigation.setOptions({
+      headerSearchBarOptions: {
+        ref: searchBar,
+        placeholder: bookmarksTab ? "Search bookmarks" : "Search the Quran",
+        // Under the large title and there to stay, as the pinned field was.
+        placement: "stacked",
+        hideWhenScrolling: false,
+        obscureBackground: false,
+        autoCapitalize: "none",
+        tintColor: t.c.accentText,
+        textColor: t.c.text,
+        onChangeText: (e) => setTyped(e.nativeEvent.text),
+        onCancelButtonPress: () => setTyped(""),
+        onSearchButtonPress: (e) => {
+          const text = e.nativeEvent.text.trim();
+          if (!bookmarksTab && text) searchAyahsRef.current(text);
+        },
+      },
+    });
+  }, [navigation, bookmarksTab, t.c.accentText, t.c.text]);
 
   return (
     <View style={{ flex: 1, backgroundColor: t.c.bg }}>
       {/* The title stays put on its own ground, the goal at its end as a floating glass button (today's
           ring in it); a hairline comes in under it once the list runs beneath. */}
+      {NATIVE_LARGE_TITLES ? null : (
       <ScreenHeader
         title="Quran"
         scrolled={scrolled}
@@ -116,13 +172,17 @@ function QuranHomeBody({
             : { icon: "target", label: "Goal", hint: "Sets a reading goal", onPress: onOpenGoals },
         ]}
       />
+      )}
 
+      {/* With the native large title, the list is the screen's first view with the system's insets, so
+          the title collapses with it; nothing is pinned over it (the search is in the bar). */}
+      <LargeTitleScroll>
       <Animated.ScrollView
         onScroll={onScroll}
         scrollEventThrottle={16}
-        stickyHeaderIndices={[1]}
+        stickyHeaderIndices={NATIVE_LARGE_TITLES ? undefined : [1]}
         contentContainerStyle={{ paddingBottom: tabBarClear }}
-        contentInsetAdjustmentBehavior="never"
+        contentInsetAdjustmentBehavior={NATIVE_LARGE_TITLES ? "automatic" : "never"}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -134,7 +194,7 @@ function QuranHomeBody({
         {/* Stays at the top as the list scrolls under it: which list (surahs, juz or bookmarks), then the
             system's search bar for it (its minimal style has its own margins, so it's lined up with the
             gutter by taking them back). A group's worth of air above keeps it apart from where you left off. */}
-        <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.xl, paddingBottom: hasSearchBar ? 0 : t.spacing.sm, backgroundColor: t.c.bg }}>
+        <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.xl, paddingBottom: hasSearchBar && !NATIVE_LARGE_TITLES ? 0 : t.spacing.sm, backgroundColor: t.c.bg }}>
           <SegmentedControl<Tab>
             options={[
               { value: "surah", label: "Surah" },
@@ -144,7 +204,7 @@ function QuranHomeBody({
             value={tab}
             onChange={setTab}
           />
-          {hasSearchBar ? (
+          {hasSearchBar && !NATIVE_LARGE_TITLES ? (
             <SearchBar
               placeholder={tab === "bookmarks" ? "Search bookmarks" : "Search the Quran"}
               tint={t.c.accentText}
@@ -159,7 +219,7 @@ function QuranHomeBody({
         <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.sm, gap: t.spacing.xl }}>
           {query && tab !== "bookmarks" ? (
             <ListGroup>
-              <ListRow icon="text.magnifyingglass" title={`Search every ayah for “${query}”`} onPress={searchAyahs} />
+              <ListRow icon="text.magnifyingglass" title={`Search every ayah for “${query}”`} onPress={() => searchAyahs()} />
             </ListGroup>
           ) : null}
           {/* All three lists stay built, the one chosen shown: switching is instant, with nothing to
@@ -204,6 +264,7 @@ function QuranHomeBody({
           </View>
         </View>
       </Animated.ScrollView>
+      </LargeTitleScroll>
       {/* The list fades out under the floating tab bar rather than running behind it. */}
       <ScrollFade over="tabBar" />
     </View>
@@ -233,11 +294,14 @@ function juzMatches(j: (typeof JUZ)[number], query: string): boolean {
 /** Nothing in the list matches what's typed. */
 function NoMatch({ what, query }: { what: string; query: string }) {
   const t = useTheme();
+  // A number past the last one: how many there are, rather than a name it isn't.
+  const n = Number(fold(query.replace(/^juz\s*/i, "")));
+  const count = /^\d+$/.test(fold(query.replace(/^juz\s*/i, ""))) && (what === "surah" ? n > 114 || n < 1 : what === "juz" ? n > 30 || n < 1 : false);
   return (
     <EmptyState
       glyph="magnifyingglass"
-      title={`No ${what} called “${query}”`}
-      line={what !== "bookmark" ? "Search every ayah for it above." : undefined}
+      title={count ? (what === "surah" ? "There are 114 surahs." : "There are 30 juz.") : `No ${what} called “${query}”`}
+      line={what !== "bookmark" && !count ? "Search every ayah for it above." : undefined}
       style={{ paddingVertical: t.spacing.xxl }}
     />
   );
@@ -342,9 +406,10 @@ function ContinueRow({ pageColors, lastPage, started, ready, onContinue, onOpenP
         </View>
         {ready ? (
           <FadeIn style={{ flex: 1 }}>
-            <Caption>{caption}</Caption>
+            {/* Only while a recitation plays: otherwise the name leads, the card itself saying what it's for. */}
+            {listening ? <Caption>{caption}</Caption> : null}
             {/* The name at title3, as Books heads what you're reading: the card's one strong line. */}
-            <Text variant="title3" style={{ marginTop: t.spacing.xs }}>
+            <Text variant="title3" style={listening ? { marginTop: t.spacing.xs } : undefined}>
               {names}
             </Text>
             <Text variant="subhead" color="textSecondary" style={{ marginTop: t.spacing.xxs, fontVariant: ["tabular-nums"] }}>

@@ -52,6 +52,12 @@ struct AyahSheet: View {
   let close: () -> Void
 
   @State private var copied = false
+  /// The title's size (type.title2), scaled as the system's Title 2.
+  @ScaledMetric(relativeTo: .title2) private var titleSize: CGFloat = Theme.Size.title2
+  /// The header row at least as tall as the reader's round controls (control.roundLarge).
+  @ScaledMetric(relativeTo: .body) private var headerHeight: CGFloat = Theme.Control.roundLarge
+  /// The ayah's leading, grown with its text.
+  @ScaledMetric(relativeTo: .body) private var ayahLeading: CGFloat = Theme.Arabic.ayah.line - Theme.Arabic.ayah.size
 
   private var meaning: String { MushafStore.shared.translation(word.surah, word.ayah) }
   private var arabic: String { MushafStore.shared.ayahText[word.surah * 1000 + word.ayah] ?? "" }
@@ -71,8 +77,8 @@ struct AyahSheet: View {
               // The ayah itself first, in the mushaf's Hafs, set right; its meaning under it.
               if !arabic.isEmpty {
                 Text(arabic)
-                  .font(.custom(Theme.Arabic.family, size: Theme.Arabic.ayah.size))
-                  .lineSpacing(Theme.Arabic.ayah.line - Theme.Arabic.ayah.size)
+                  .font(.custom(Theme.Arabic.family, size: Theme.Arabic.ayah.size, relativeTo: .body))
+                  .lineSpacing(ayahLeading)
                   .foregroundColor(look.text)
                   .multilineTextAlignment(.trailing)
                   .fixedSize(horizontal: false, vertical: true)
@@ -82,7 +88,7 @@ struct AyahSheet: View {
                   .textSelection(.enabled)
               }
               Text(meaning)
-                .font(.system(size: Theme.Size.body))
+                .font(.body)
                 .foregroundColor(look.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -123,13 +129,13 @@ struct AyahSheet: View {
     HStack(alignment: .center, spacing: Theme.Space.sm) {
       VStack(alignment: .leading, spacing: 0) {
         Text("\(title) \(word.surah):\(word.ayah)")
-          .font(.system(size: Theme.Size.title2, weight: .bold))
+          .font(.system(size: titleSize, weight: .bold))
           .tracking(-0.2)
           .foregroundColor(look.text)
           .lineLimit(1)
           .minimumScaleFactor(0.8)
         Text("Page \(page)")
-          .font(.system(size: Theme.Size.footnote))
+          .font(.footnote)
           .foregroundColor(look.secondary)
       }
       .accessibilityElement(children: .combine)
@@ -140,7 +146,7 @@ struct AyahSheet: View {
     .padding(.horizontal, Theme.Space.xl)
     .padding(.top, Theme.Space.xl)
     .padding(.bottom, Theme.Space.md)
-    .frame(minHeight: 52)
+    .frame(minHeight: headerHeight)
   }
 }
 
@@ -154,7 +160,7 @@ private struct SheetSection<Content: View>: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       Text(title)
-        .font(.system(size: Theme.Size.footnote))
+        .font(.footnote)
         .foregroundColor(look.secondary)
         .accessibilityAddTraits(.isHeader)
         .padding(.horizontal, Theme.Space.lg)
@@ -188,31 +194,32 @@ private struct SheetRow: View {
   let look: SheetLook
   var chevron = true
   let action: () -> Void
+  /// The symbol's box, and the least a row is to tap (the app's TOUCH_TARGET), both growing with the text.
+  @ScaledMetric(relativeTo: .body) private var symbolBox: CGFloat = Theme.Space.xxl
+  @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = Theme.Control.touch
 
   var body: some View {
-    Button {
-      UISelectionFeedbackGenerator().selectionChanged()
-      action()
-    } label: {
+    // No haptic on a plain tap: only a finished copy gives one (with its own success feedback).
+    Button(action: action) {
       HStack(spacing: Theme.Space.md) {
         Image(systemName: symbol)
           .symbolRenderingMode(.hierarchical)
-          .font(.system(size: Theme.Size.body))
+          .font(.body)
           .foregroundColor(look.secondary)
-          .frame(width: Theme.Space.xxl, height: Theme.Space.xxl)
+          .frame(width: symbolBox, height: symbolBox)
         Text(title)
-          .font(.system(size: Theme.Size.body))
+          .font(.body)
           .foregroundColor(look.text)
           .frame(maxWidth: .infinity, alignment: .leading)
         if chevron {
           Image(systemName: "chevron.right")
-            .font(.system(size: Theme.Size.footnote, weight: .semibold))
+            .font(.footnote.weight(.semibold))
             .foregroundColor(look.glyph)
         }
       }
       .padding(.horizontal, Theme.Space.lg)
       .padding(.vertical, Theme.Space.md)
-      .frame(minHeight: 44)
+      .frame(minHeight: rowHeight)
       .contentShape(Rectangle())
     }
     .buttonStyle(RowPress(color: look.pressed))
@@ -235,13 +242,15 @@ private struct RoundGlassButton: View {
   let label: String
   let ink: Color
   let action: () -> Void
+  /// The app's TOUCH_TARGET, growing with the text.
+  @ScaledMetric(relativeTo: .body) private var size: CGFloat = Theme.Control.touch
 
   var body: some View {
     Button(action: action) {
       Image(systemName: symbol)
-        .font(.system(size: Theme.Size.headline, weight: .semibold))
+        .font(.headline)
         .foregroundColor(ink)
-        .frame(width: 44, height: 44)
+        .frame(width: size, height: size)
         .modifier(RoundGlass(ink: ink))
     }
     .buttonStyle(PressFade())

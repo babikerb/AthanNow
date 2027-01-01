@@ -102,6 +102,9 @@ function SkyScene({ period, width, height, clearTop, layout, zone, keepClear, ar
   const lastLit = useRef<Lit>({ arc, lights });
   const litBefore = lastLit.current;
 
+  // Layers fully drawn (the first, a snap, or a fade that finished): a new fade may drop what lies under one.
+  const opaque = useRef(new Set<number>([0]));
+
   useEffect(() => () => layersRef.current.forEach((l) => l.v.stopAnimation()), []);
 
   useEffect(() => {
@@ -119,19 +122,33 @@ function SkyScene({ period, width, height, clearTop, layout, zone, keepClear, ar
     }
     if (instant || recentlyResumed()) {
       layersRef.current.forEach((l) => l.v.stopAnimation());
-      setLayers([{ id: nextId.current++, period, v: new Animated.Value(1) }]);
+      const id = nextId.current++;
+      opaque.current = new Set([id]);
+      setLayers([{ id, period, v: new Animated.Value(1) }]);
       return;
     }
     // The new scene fades in over the old one, which stays opaque underneath so nothing flashes through.
+    // A fade still under way is held where it is (its timing stopped, so it can't finish and drop the
+    // newer layer), and kept along with everything down to the last fully drawn layer under it.
+    const cur = layersRef.current;
+    cur.forEach((l) => l.v.stopAnimation());
+    let floor = cur.length - 1;
+    while (floor > 0 && !opaque.current.has(cur[floor].id)) floor--;
     const layer: Layer = { id: nextId.current++, period, v: new Animated.Value(0), arrived: arriving };
-    setLayers([...layersRef.current.slice(-1).map((l) => ({ ...l, left: from, lit: l.lit ?? lit })), layer]);
+    setLayers([...cur.slice(floor).map((l) => (l.lit ? l : { ...l, left: from, lit })), layer]);
     Animated.timing(layer.v, {
       toValue: 1,
       duration: reduceMotion ? motion.duration.reducedFade : arriving ? FINISH_MS : fadeMs ?? motion.duration.skyCrossfade,
       easing: Easing.inOut(Easing.cubic),
       useNativeDriver: true,
     }).start(({ finished }) => {
-      if (finished) setLayers((cur) => cur.filter((l) => l.id === layer.id));
+      if (!finished) return;
+      opaque.current.add(layer.id);
+      // Only what lies under it goes; a newer layer fading in over it stays. Never none.
+      setLayers((now) => {
+        const kept = now.filter((l) => l.id >= layer.id);
+        return kept.length ? kept : now;
+      });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [period]);
@@ -149,7 +166,9 @@ function SkyScene({ period, width, height, clearTop, layout, zone, keepClear, ar
         const at = current ? blend : l.left ?? reached;
         // Its own sun and moon too: a new step's arc never moves the sky it is leaving.
         const own = l.lit ?? (current ? { arc, lights } : litBefore);
-        const shift = sunShift && current && l === layers[layers.length - 1] ? sunShift : null;
+        const top = l === layers[layers.length - 1];
+        const shift = sunShift && current && top ? sunShift : null;
+        // Only the sky on top runs its life; one being faded out under it is paused where it is.
         return (
           <Animated.View key={l.id} style={[StyleSheet.absoluteFill, { opacity: l.v }]}>
             {layout === 'full' ? (
@@ -157,7 +176,7 @@ function SkyScene({ period, width, height, clearTop, layout, zone, keepClear, ar
                 {/* The sky, its sun and moon, stars, clouds and birds: still however the phone moves. */}
                 <View style={StyleSheet.absoluteFill}>
                   <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} keepClear={keepClear} arc={own.arc} lights={own.lights} weather={weather} groundLift={groundLift} blend={at} moon={today} part="sky" bodies={false} />
-                  <SkyLife layer="sky" period={l.period} width={width} height={height} clearTop={clearTop ?? 0} groundLift={groundLift ?? 0} zone={zone} keepClear={keepClear} blend={at} weather={weather} still={still} arc={own.arc} lights={own.lights} />
+                  <SkyLife layer="sky" period={l.period} width={width} height={height} clearTop={clearTop ?? 0} groundLift={groundLift ?? 0} zone={zone} keepClear={keepClear} blend={at} weather={weather} still={still} paused={!top} arc={own.arc} lights={own.lights} />
                   {/* The sun and moon on a layer of their own over the clouds (which fade away round
                       them), so neither is ever lost behind one; a glide moves this layer on the
                       native side and redraws nothing. */}
@@ -178,8 +197,9 @@ function SkyScene({ period, width, height, clearTop, layout, zone, keepClear, ar
                   windowsLit={windowsLit || l.arrived}
                   blend={at}
                   weather={weather}
-                  arrival={arrival}
+                  arrival={top ? arrival : 0}
                   still={still}
+                  paused={!top}
                 />
               </>
             ) : (

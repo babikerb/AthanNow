@@ -52,7 +52,7 @@ export function TextAction({ label, onPress, color, hint, inline }: { label: str
     >
       {({ pressed }) => (
         <View style={[styles.textActionInner, inline && styles.inlineInner, { opacity: pressed ? 0.6 : 1 }]}>
-          <Text variant="subhead" maxFontSizeMultiplier={1.3} style={{ color, fontWeight: '600', textAlign: inline ? 'left' : 'center' }}>
+          <Text variant="subhead" maxFontSizeMultiplier={2} style={{ color, fontWeight: '600', textAlign: inline ? 'left' : 'center' }}>
             {label}
           </Text>
         </View>
@@ -119,17 +119,17 @@ export function ChoiceRow({
       <View style={[styles.choice, compact && styles.choiceCompact, { backgroundColor: selected ? veil : 'transparent' }]}>
         {leading}
         <View style={styles.choiceText}>
-          <Text variant="headline" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ color: tone.text, fontWeight: selected ? '600' : '400' }}>
+          <Text variant="headline" numberOfLines={1} maxFontSizeMultiplier={2} style={{ color: tone.text, fontWeight: selected ? '600' : '400' }}>
             {title}
           </Text>
           {detail ? (
-            <Text variant="footnote" numberOfLines={detailLines} maxFontSizeMultiplier={1.2} style={{ color: tone.secondary }}>
+            <Text variant="footnote" numberOfLines={detailLines} maxFontSizeMultiplier={2} style={{ color: tone.secondary }}>
               {detail}
             </Text>
           ) : null}
         </View>
         {trailing ? (
-          <Text variant="title3" numberOfLines={1} maxFontSizeMultiplier={1.2} style={{ color: tone.text, fontVariant: ['tabular-nums'] }}>
+          <Text variant="title3" numberOfLines={1} maxFontSizeMultiplier={2} style={{ color: tone.text, fontVariant: ['tabular-nums'] }}>
             {trailing}
           </Text>
         ) : null}

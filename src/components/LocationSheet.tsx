@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, InteractionManager, Linking, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useLocation } from '../context/LocationContext';
 import { EmptyState, ErrorState } from '../design/EmptyState';
@@ -29,6 +29,23 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
   const fadeRoom = useScrollFadeRoom();
   // Set when Current location is tapped: once the fix comes in, the sheet closes, as picking a city does.
   const askedForGps = useRef(false);
+  // The keyboard comes up once the sheet has finished rising, not during it (the field is mounted
+  // again then, so its autoFocus takes).
+  const [presented, setPresented] = useState(false);
+  useEffect(() => {
+    if (!visible) {
+      setPresented(false);
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const task = InteractionManager.runAfterInteractions(() => {
+      timer = setTimeout(() => setPresented(true), 350);
+    });
+    return () => {
+      task.cancel();
+      if (timer) clearTimeout(timer);
+    };
+  }, [visible]);
 
   const q = query.trim();
   useEffect(() => {
@@ -56,13 +73,12 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
     setQuery('');
     onClose();
   };
+  // A plain pick from a list: no haptic of its own (the system's lists are quiet).
   const pickPlace = (p: PlaceSuggestion) => {
-    haptic.success();
     setLocationByPlace(p);
     close();
   };
   const pickRecent = (loc: AppLocation) => {
-    haptic.success();
     selectRecent(loc);
     close();
   };
@@ -82,7 +98,6 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
     if (!askedForGps.current) return;
     if (status === 'ready' && !location.isManual) {
       askedForGps.current = false;
-      haptic.success();
       close();
     } else if (status === 'error' || status === 'denied') {
       askedForGps.current = false;
@@ -109,16 +124,17 @@ export function LocationSheet({ visible, onClose }: { visible: boolean; onClose:
   return (
     <Sheet visible={visible} onClose={close} title="Location" size="large">
       <SheetSearchField
+        key={presented ? 'presented' : 'presenting'}
         placeholder="Search city or town"
         value={query}
         onChangeText={setQuery}
         returnKeyType="search"
         onSubmitEditing={() => search.state === 'done' && search.places[0] && pickPlace(search.places[0])}
-        autoFocus={visible && status !== 'ready'}
+        autoFocus={presented && status !== 'ready'}
         accessibilityLabel="Search city or town"
       />
 
-      <ScrollView contentContainerStyle={[styles.body, { paddingBottom: fadeRoom }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
+      <ScrollView contentContainerStyle={[styles.body, { paddingBottom: fadeRoom }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         {q.length >= 2 ? (
           search.state === 'searching' || search.state === 'idle' ? (
             <View style={[styles.state, styles.searching]} accessible accessibilityLabel="Searching">

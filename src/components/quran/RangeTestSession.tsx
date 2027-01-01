@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Easing, Pressable, ScrollView, StyleSheet, Text as RNText, View } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, Easing, Linking, Pressable, ScrollView, StyleSheet, Text as RNText, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ayahText, HAFS_FONT, passageWords } from 'quran-reader';
 import { getSurah } from '../../data/surahs';
@@ -721,7 +721,7 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       case 'denied':
         return 'Allow it in Settings, or skip to see the rest.';
       case 'error':
-        return 'Tap skip to see the rest and go on.';
+        return 'Try again, or skip to see the rest.';
       default:
         return '';
     }
@@ -902,12 +902,9 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
       {finished ? (
         // How it went: the rounds clean out of all of them, then each round in a row, where it slipped.
         <ScrollView contentContainerStyle={{ paddingHorizontal: t.spacing.lg, paddingBottom: insets.bottom + t.spacing.xxl, gap: t.spacing.xl }}>
-          <View accessible accessibilityLabel={`${clean} of ${rounds.length} rounds clean`} style={{ alignItems: 'center', paddingTop: t.spacing.xxl, paddingBottom: t.spacing.sm, gap: t.spacing.xs }}>
-            <Text variant="display">{`${clean} of ${rounds.length}`}</Text>
-            <Text variant="subhead" color="textSecondary">
-              {clean === rounds.length ? 'Every round clean' : clean ? 'Rounds recited clean' : 'Worth another go'}
-            </Text>
-          </View>
+          <Text variant="title3" header style={{ paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.lg }}>
+            {`${clean} of ${rounds.length} clean`}
+          </Text>
           <ListGroup>
             {rounds.map((r, i) => {
               const res = results[i];
@@ -1001,6 +998,21 @@ function RangeTestSessionBody({ range, onClose }: { range: TestRange | null; onC
               {controlGlyph('forward.end.fill', canSkip)}
             </GlassButton>
           </View>
+          {/* Where the microphone stopped it, the way on: to Settings, or listening again. */}
+          {!showing && !reveal && (follow.phase.kind === 'denied' || follow.phase.kind === 'error') ? (
+            <View style={{ alignItems: 'center', marginTop: t.spacing.sm }}>
+              {follow.phase.kind === 'denied' ? (
+                <Button label="Open Settings" variant="ghost" compact onPress={() => Linking.openSettings().catch(() => {})} accessibilityHint="Opens the iOS Settings app" />
+              ) : (
+                <Button
+                  label="Try again"
+                  variant="ghost"
+                  compact
+                  onPress={() => round && void follow.begin(round.start.surah, round.start.ayah, true, round.end.surah, { until: round.end, endCue: false })}
+                />
+              )}
+            </View>
+          ) : null}
         </View>
       )}
       {replay && rounds[replay.i] ? (

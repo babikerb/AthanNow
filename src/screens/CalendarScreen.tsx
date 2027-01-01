@@ -20,6 +20,7 @@ import { smooth } from '../design/motion';
 import { formatClock, formatClockShort, localDayAnchor, ordinal } from '../utils/time';
 import { radius, space, TOUCH_TARGET } from '../theme/theme';
 import { ScrollFade } from '../design/ScrollFade';
+import { LocationSheet } from '../components/LocationSheet';
 
 /** A row is never shorter than this, so the month reads with air; the table scrolls when it must. */
 const MIN_ROW = space.xxxl;
@@ -31,6 +32,8 @@ const COMPACT_HEIGHT = 700;
 const FULL_LABEL_WIDTH = space.huge - space.xxs;
 /** Dynamic Type in the table stops here, so a month still fits. */
 const TABLE_SCALE = 1.2;
+/** Past this text size the table gives way to a list, a day to a row, so nothing is capped. */
+const LIST_SCALE = 1.35;
 
 /** The month's prayer times: a page pushed over the Athan screen (opened from today's date there). */
 export interface CalendarHandle {
@@ -43,7 +46,7 @@ export interface CalendarHandle {
  * row per day (the date with its weekday, the Hijri day quieter, then the six times) under a header
  * that stays put. The
  * header band carries the Gregorian month large, its arrows beside it, and the Hijri months under it. Today
- * is tinted, the prayer still to come today is filled, and the first day of each Hijri month is
+ * is tinted, the prayer in its time today sits in a quiet box (as on Home), and the first day of each Hijri month is
  * marked ("Sha 1"). Fridays are tinted and a hairline opens each week. Rows share the height down
  * to a floor that keeps them apart, and below it the table scrolls. In a sheet (`inSheet`), the sheet carries the title and Today.
  */
@@ -57,6 +60,10 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
   const { width, height, fontScale } = useWindowDimensions();
   const gutter = width <= 375 ? t.spacing.lg : t.spacing.xl;
   const compact = height < COMPACT_HEIGHT;
+  // At the accessibility text sizes, a list of days rather than a table.
+  const asList = fontScale > LIST_SCALE;
+  const [sheet, setSheet] = useState(false);
+  const todayY = useRef<number | null>(null);
   const scale = Math.min(Math.max(fontScale, 1), TABLE_SCALE);
   // The lead columns are sized to what they hold, at the one size they're set in, so nothing in them
   // is ever cut: the date ("28" at the row's larger size) with its weekday ("Wed"), and the Hijri day,
@@ -80,7 +87,7 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
   const todayKey = `${today.getFullYear()}-${today.getMonth()}-${today.getDate()}`;
   const [monthOffset, setMonthOffset] = useState(0);
   const [retry, setRetry] = useState(0);
-  // The minute, so today's filled cell moves on to the next prayer while the sheet is open.
+  // The minute, so today's boxed cell moves on as each prayer comes in while the sheet is open.
   const [minute, setMinute] = useState(() => Math.floor(Date.now() / 60000));
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -131,6 +138,10 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
   const scrollRef = useRef<ScrollView>(null);
   const contentH = useRef(0);
   const scrollToToday = (animated: boolean) => {
+    if (asList) {
+      if (todayY.current != null) scrollRef.current?.scrollTo({ y: todayY.current, animated });
+      return;
+    }
     if (!fit.scrolls || !table || table.todayIndex < 0) return;
     scrollRef.current?.scrollTo({ y: todayOffset(table.todayIndex, fit.rowH, contentH.current, tableH, bottomPad), animated });
   };
@@ -151,12 +162,15 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
     haptic.select();
     // The new month's days cross-fade in, not a hard swap.
     smooth();
+    todayY.current = null;
+    if (asList) scrollRef.current?.scrollTo({ y: 0, animated: false });
     setMonthOffset((m) => m + d);
   };
   const goToday = () => {
     haptic.select();
     if (monthOffset !== 0) {
       pendingToday.current = true;
+      todayY.current = null;
       smooth();
       setMonthOffset(0);
     } else scrollToToday(true);
@@ -183,6 +197,7 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
     const ink: TextColor = r.isToday ? 'accentText' : r.isPast ? 'textTertiary' : 'text';
     const strong = r.isToday ? styles.semibold : null;
     const label = rowSentence(r, use24Hour, tz);
+    const currentId = currentPrayerId(r);
     // Fridays carry a quiet tint (Jumuah), and a hairline opens each week, so the month reads in weeks
     // rather than as one long run of stripes.
     const friday = r.weekdayIndex === 5;
@@ -219,12 +234,13 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
         </Text>
         {TABLE_PRAYERS.map((p) => {
           const time = r.times[p.id];
-          const next = p.id === r.nextId;
-          const color: TextColor = next ? 'onAccent' : p.id === 'sunrise' ? (r.isPast ? 'textTertiary' : 'textSecondary') : ink;
+          // Today's prayer in its time sits in a quiet box, as on Home.
+          const boxed = p.id === currentId;
+          const color: TextColor = p.id === 'sunrise' && !boxed ? (r.isPast ? 'textTertiary' : 'textSecondary') : ink;
           return (
             <View key={p.id} style={[styles.cell, styles.timeCell]}>
-              <View style={next ? [styles.nextFill, { backgroundColor: c.accentText, height: fit.rowH - space.xs }] : styles.plainFill}>
-                <Text variant={fit.variant} color={color} {...cellText} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.center, styles.tabular, next ? styles.semibold : strong]}>
+              <View style={boxed ? [styles.currentBox, { backgroundColor: c.surface3, height: fit.rowH - space.xs }] : styles.plainFill}>
+                <Text variant={fit.variant} color={color} {...cellText} adjustsFontSizeToFit minimumFontScale={0.85} style={[styles.center, styles.tabular, strong]}>
                   {time ? formatClockShort(time, use24Hour, tz) : ''}
                 </Text>
               </View>
@@ -269,7 +285,7 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
           </View>
           <View style={[styles.bandLines, { gap: t.spacing.xxs }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
             {table ? (
-              <Text variant="footnote" color="accentText" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.2} style={[styles.center, styles.semibold]}>
+              <Text variant="footnote" color="textSecondary" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.2} style={styles.center}>
                 {table.hijriEnglish}
               </Text>
             ) : null}
@@ -288,9 +304,42 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
           <SkeletonLines lines={8} />
         </View>
       ) : !result ? (
-        <Notice gutter={gutter} text="Choose a place to see its prayer times for the month." />
+        <Notice gutter={gutter} text="Choose a place to see its prayer times for the month." action={<Button label="Choose city" variant="secondary" onPress={() => setSheet(true)} />} />
       ) : !table ? (
-        <Notice gutter={gutter} text="This month's times wouldn't work out." action={<Button label="Try again" variant="secondary" onPress={() => setRetry((n) => n + 1)} />} />
+        <Notice gutter={gutter} text="Couldn't work out this month's times." action={<Button label="Try again" variant="secondary" onPress={() => setRetry((n) => n + 1)} />} />
+      ) : asList ? (
+        // At the accessibility sizes: a day to a row, in full words, nothing capped.
+        <View style={styles.flex}>
+          <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: t.spacing.md, paddingBottom: bottomPad }}>
+            {rows.map((r) => {
+              const { day, times } = rowParts(r, use24Hour, tz);
+              return (
+                <View
+                  key={r.day}
+                  accessible
+                  accessibilityLabel={rowSentence(r, use24Hour, tz)}
+                  onLayout={r.isToday ? (e) => {
+                    const first = todayY.current == null;
+                    todayY.current = e.nativeEvent.layout.y;
+                    if (first && monthOffset === 0) scrollRef.current?.scrollTo({ y: todayY.current, animated: false });
+                  } : undefined}
+                  style={[
+                    { paddingHorizontal: gutter, paddingVertical: t.spacing.md, gap: t.spacing.xs },
+                    r.isToday ? { backgroundColor: c.accentSoft } : null,
+                    r.day > 1 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.hairline } : null,
+                  ]}
+                >
+                  <Text variant="headline" color={r.isToday ? 'accentText' : r.isPast ? 'textTertiary' : 'text'}>
+                    {r.isToday ? `Today, ${day}` : day}
+                  </Text>
+                  <Text variant="body" color={r.isPast ? 'textTertiary' : 'textSecondary'} style={styles.tabular}>
+                    {times}
+                  </Text>
+                </View>
+              );
+            })}
+          </ScrollView>
+        </View>
       ) : (
         <>
           {/* Column header, fixed above the days. */}
@@ -343,6 +392,7 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
           </View>
         </>
       )}
+      <LocationSheet visible={sheet} onClose={() => setSheet(false)} />
     </View>
   );
 });
@@ -373,14 +423,31 @@ export function todayOffset(todayIndex: number, rowH: number, contentH: number, 
   return (todayIndex + 1) * rowH - snapped <= viewH - bottomPad ? snapped : y;
 }
 
-/** What VoiceOver reads for a day: "Today, Wednesday 13 January, 5 Shaban. Fajr 6:22 AM, ...". */
-function rowSentence(r: MonthRow, use24Hour: boolean, tz?: string): string {
-  const day = `${r.weekdayLong} ${r.day} ${r.date.toLocaleDateString('en-US', { month: 'long' })}, ${r.hijriDay} ${r.hijriMonth}`;
+/**
+ * Today's prayer in its time: the one before the next. After Isha it's Isha; before Fajr it's last
+ * night's Isha, which isn't in today's row, so none (as Home's box).
+ */
+function currentPrayerId(r: MonthRow): string | undefined {
+  if (!r.isToday) return undefined;
+  if (!r.nextId) return TABLE_PRAYERS[TABLE_PRAYERS.length - 1]?.id;
+  const i = TABLE_PRAYERS.findIndex((p) => p.id === r.nextId);
+  return i > 0 ? TABLE_PRAYERS[i - 1].id : undefined;
+}
+
+/** A day in words: "Wednesday 13 January, 5 Shaban" and "Fajr 6:22 AM, Sunrise 7:58 AM, ...". */
+function rowParts(r: MonthRow, use24Hour: boolean, tz?: string): { day: string; times: string } {
+  const day = `${r.weekdayLong} ${r.day} ${r.date.toLocaleDateString('en-US', { month: 'long' })}, ${r.hijriDay} ${r.hijriMonth}${r.occasion ? `, ${r.occasion}` : ''}`;
   const times = TABLE_PRAYERS.map((p) => {
     const time = r.times[p.id];
     return `${p.label} ${time ? formatClock(time, use24Hour, tz) : 'unavailable'}${p.id === r.nextId ? ', next prayer' : ''}`;
   }).join(', ');
-  return `${r.isToday ? 'Today, ' : ''}${day}${r.occasion ? `, ${r.occasion}` : ''}. ${times}.`;
+  return { day, times };
+}
+
+/** What VoiceOver reads for a day: "Today, Wednesday 13 January, 5 Shaban. Fajr 6:22 AM, ...". */
+function rowSentence(r: MonthRow, use24Hour: boolean, tz?: string): string {
+  const { day, times } = rowParts(r, use24Hour, tz);
+  return `${r.isToday ? 'Today, ' : ''}${day}. ${times}.`;
 }
 
 const styles = StyleSheet.create({
@@ -403,8 +470,8 @@ const styles = StyleSheet.create({
   tabular: { fontVariant: ['tabular-nums'] },
   semibold: { fontWeight: '600' },
   bold: { fontWeight: '700' },
-  // Today's prayer still to come, filled in the accent.
-  nextFill: { alignSelf: 'stretch', justifyContent: 'center', marginHorizontal: space.xxs, borderRadius: radius.xs, borderCurve: 'continuous' },
+  // Today's prayer in its time, in a quiet box.
+  currentBox: { alignSelf: 'stretch', justifyContent: 'center', marginHorizontal: space.xxs, borderRadius: radius.xs, borderCurve: 'continuous' },
   plainFill: { alignSelf: 'stretch', justifyContent: 'center' },
   notice: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

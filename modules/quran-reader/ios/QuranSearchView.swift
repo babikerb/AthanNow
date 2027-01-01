@@ -151,22 +151,26 @@ private struct SearchSheet: View {
   @Binding var text: String
   @FocusState private var focused: Bool
 
-  /// The least a control is to tap (the app's TOUCH_TARGET).
-  private let target: CGFloat = Theme.Control.touch
+  /// The least a control is to tap (the app's TOUCH_TARGET), growing with Dynamic Type.
+  @ScaledMetric(relativeTo: .body) private var target: CGFloat = Theme.Control.touch
+  /// As tall as the app's search fields (control.field), and taller with larger text.
+  @ScaledMetric(relativeTo: .body) private var fieldHeight: CGFloat = Theme.Control.field
+  /// The title's size (type.title2), scaled as the system's Title 2.
+  @ScaledMetric(relativeTo: .title2) private var titleSize: CGFloat = Theme.Size.title2
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .center) {
         Text("Search")
-          .font(.system(size: Theme.Size.title2, weight: .bold))
+          .font(.system(size: titleSize, weight: .bold))
           .foregroundColor(colors.ink)
           .accessibilityAddTraits(.isHeader)
         Spacer(minLength: Theme.Space.md)
         if props.closable {
           Button { props.onClose() } label: {
             Image(systemName: "xmark")
-              .font(.system(size: Theme.Size.body, weight: .semibold))
+              .font(.body.weight(.semibold))
               .foregroundColor(colors.ink)
               .frame(width: target, height: target)
               .contentShape(Circle())
@@ -180,10 +184,10 @@ private struct SearchSheet: View {
 
       HStack(spacing: Theme.Space.sm) {
         Image(systemName: "magnifyingglass")
-          .font(.system(size: Theme.Size.body, weight: .medium))
+          .font(.body.weight(.medium))
           .foregroundColor(colors.secondary)
         TextField("", text: $text, prompt: Text(props.placeholder).foregroundColor(colors.secondary))
-          .font(.system(size: Theme.Size.body))
+          .font(.body)
           .foregroundColor(colors.ink)
           .focused($focused)
           .submitLabel(.search)
@@ -203,8 +207,8 @@ private struct SearchSheet: View {
       }
       .padding(.leading, Theme.Space.md)
       .padding(.trailing, text.isEmpty ? Theme.Space.md : 0)
-      // As tall as the app's search fields (control.field).
-      .frame(height: Theme.Control.field)
+      // As tall as the app's search fields (control.field), taller with larger text.
+      .frame(minHeight: fieldHeight)
       .modifier(GlassCapsule(interactive: true))
       .contentShape(Capsule())
       .onTapGesture { focused = true }
@@ -222,7 +226,13 @@ private struct SearchSheet: View {
     .background(colors.background.ignoresSafeArea())
     // The VoiceOver escape (two fingers, a Z) closes it, as its close button does.
     .accessibilityAction(.escape) { if props.closable { props.onClose() } }
-    .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { focused = true } }
+    // The keyboard up as the sheet opens. Focus set before the sheet is in its window can be dropped,
+    // so it's asked for once more a moment later, only if it didn't take.
+    .task {
+      focused = true
+      try? await Task.sleep(nanoseconds: 100_000_000)
+      if !focused { focused = true }
+    }
     .onChange(of: props.queryNonce) { _ in focused = true }
   }
 }
@@ -254,7 +264,7 @@ private struct SearchList: View {
               Spacer()
               if section.clearable == true {
                 Button("Clear", action: onClear)
-                  .font(.system(size: Theme.Size.footnote))
+                  .font(.footnote)
                   .foregroundColor(colors.secondary)
               }
             }
@@ -279,7 +289,7 @@ private struct SearchList: View {
     }
     .listStyle(.plain)
     .scrollContentBackground(.hidden)
-    .scrollDismissesKeyboard(.immediately)
+    .scrollDismissesKeyboard(.interactive)
     // Results come in over their skeleton rows with a short fade, not all at once.
     .animation(.easeOut(duration: 0.2), value: content.busy == true)
   }
@@ -288,6 +298,8 @@ private struct SearchList: View {
 private struct SearchRowView: View {
   let row: SearchRow
   let colors: SearchColors
+  /// The number or symbol column, wider with larger text.
+  @ScaledMetric(relativeTo: .subheadline) private var lead: CGFloat = Theme.Space.xxxl
 
   var body: some View {
     switch row.kind {
@@ -297,7 +309,7 @@ private struct SearchRowView: View {
         Image(systemName: "clock.arrow.circlepath")
           .foregroundColor(colors.secondary)
         Text(row.title ?? "")
-          .font(isArabic(row.title) ? .custom(Theme.Arabic.family, size: Theme.Arabic.small.size) : .system(size: Theme.Size.body))
+          .font(isArabic(row.title) ? .custom(Theme.Arabic.family, size: Theme.Arabic.small.size, relativeTo: .body) : .body)
           .foregroundColor(colors.ink)
           .lineLimit(1)
         Spacer(minLength: 0)
@@ -317,22 +329,22 @@ private struct SearchRowView: View {
       Group {
         if let n = row.number {
           Text("\(n)")
-            .font(.system(size: Theme.Size.subhead, weight: .semibold).monospacedDigit())
+            .font(.subheadline.weight(.semibold).monospacedDigit())
             .foregroundColor(row.current == true ? colors.accent : colors.secondary)
         } else if let symbol = row.symbol {
           Image(systemName: symbol)
             .foregroundColor(colors.accent)
         }
       }
-      .frame(width: Theme.Space.xxxl)
+      .frame(width: lead)
       VStack(alignment: .leading, spacing: Theme.Space.xxs) {
         Text(row.title ?? "")
-          .font(.system(size: Theme.Size.body, weight: .semibold))
+          .font(.headline)
           .foregroundColor(colors.ink)
           .lineLimit(1)
         if let s = row.subtitle {
           Text(s)
-            .font(.system(size: Theme.Size.footnote))
+            .font(.footnote)
             .foregroundColor(colors.secondary)
             .lineLimit(1)
         }
@@ -342,12 +354,12 @@ private struct SearchRowView: View {
         VStack(alignment: .trailing, spacing: Theme.Space.xxs) {
           if let a = row.arabicName {
             Text(a)
-              .font(.custom(Theme.Arabic.family, size: Theme.Arabic.name.size))
+              .font(.custom(Theme.Arabic.family, size: Theme.Arabic.name.size, relativeTo: .body))
               .foregroundColor(colors.ink)
           }
           if let d = row.detail {
             Text(d)
-              .font(.system(size: Theme.Size.caption).monospacedDigit())
+              .font(.caption.monospacedDigit())
               .foregroundColor(colors.secondary)
           }
         }
@@ -363,23 +375,23 @@ private struct SearchRowView: View {
     VStack(alignment: .leading, spacing: Theme.Space.sm) {
       HStack {
         Text(row.title ?? "")
-          .font(.system(size: Theme.Size.footnote, weight: .semibold))
+          .font(.footnote.weight(.semibold))
           .foregroundColor(colors.accent)
           .lineLimit(1)
         Spacer()
         if let d = row.detail {
           Text(d)
-            .font(.system(size: Theme.Size.caption).monospacedDigit())
+            .font(.caption.monospacedDigit())
             .foregroundColor(colors.secondary)
         }
       }
       if let runs = row.arabic, !runs.isEmpty {
-        joined(runs, font: .custom(Theme.Arabic.family, size: Theme.Arabic.small.size), ink: colors.ink, hit: colors.accent, bold: false)
+        joined(runs, font: .custom(Theme.Arabic.family, size: Theme.Arabic.small.size, relativeTo: .body), ink: colors.ink, hit: colors.accent, bold: false)
           .multilineTextAlignment(.trailing)
           .frame(maxWidth: .infinity, alignment: .trailing)
       }
       if let runs = row.english, !runs.isEmpty {
-        joined(runs, font: .system(size: Theme.Size.subhead), ink: colors.secondary, hit: colors.ink, bold: true)
+        joined(runs, font: .subheadline, ink: colors.secondary, hit: colors.ink, bold: true)
       }
     }
     .padding(.vertical, Theme.Space.xs)
@@ -406,13 +418,13 @@ private struct SearchEmptyView: View {
     } else {
       VStack(spacing: Theme.Space.sm) {
         Image(systemName: empty.symbol)
-          .font(.system(size: Theme.Size.title1))
+          .font(.largeTitle)
           .foregroundColor(colors.secondary)
         Text(empty.title)
-          .font(.system(size: Theme.Size.headline, weight: .semibold))
+          .font(.headline)
           .foregroundColor(colors.ink)
         Text(empty.message)
-          .font(.system(size: Theme.Size.subhead))
+          .font(.subheadline)
           .foregroundColor(colors.secondary)
           .multilineTextAlignment(.center)
       }
