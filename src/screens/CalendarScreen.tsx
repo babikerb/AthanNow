@@ -116,11 +116,15 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
     return { variant, rowH: floor, scrolls: true };
   }, [rows.length, tableH, footerH, bottomPad, scale, column, t]);
 
+  // When it scrolls, a little more room at the foot so the table's end also stops on a row's edge:
+  // the first row showing is never cut in half under the column header.
+  const overhang = fit.scrolls && tableH > 0 ? (rows.length * fit.rowH + footerH + bottomPad - tableH) % fit.rowH : 0;
+  const alignPad = overhang > 0.5 ? fit.rowH - overhang : 0;
   const scrollRef = useRef<ScrollView>(null);
   const contentH = useRef(0);
   const scrollToToday = (animated: boolean) => {
     if (!fit.scrolls || !table || table.todayIndex < 0) return;
-    scrollRef.current?.scrollTo({ y: Math.max(0, (table.todayIndex - 2) * fit.rowH), animated });
+    scrollRef.current?.scrollTo({ y: todayOffset(table.todayIndex, fit.rowH, contentH.current, tableH, bottomPad), animated });
   };
   // Opens with today in view, and a new month opens at its top.
   const pendingToday = useRef(true);
@@ -237,16 +241,16 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
       {/* The header band: the month with its arrows beside it, then the Hijri months it spans and the
           place, each on its own line, centred across the whole band (never under the arrows). */}
       <View
-        style={[styles.band, { marginHorizontal: gutter, backgroundColor: c.surface2, paddingHorizontal: t.spacing.xs, paddingVertical: compact ? t.spacing.xs : t.spacing.sm, paddingBottom: compact ? t.spacing.sm : t.spacing.md }]}
+        style={[styles.band, { marginHorizontal: gutter, backgroundColor: c.surface2, padding: t.spacing.sm, paddingBottom: compact ? t.spacing.sm : t.spacing.md, gap: compact ? 0 : t.spacing.xxs }]}
       >
         <View style={styles.inline}>
-          <IconButton plain name="chevron.left" label="Previous month" onPress={() => goMonth(-1)} />
+          <IconButton name="chevron.left" label="Previous month" onPress={() => goMonth(-1)} />
           <View style={styles.bandTitle} accessible accessibilityRole="header" accessibilityLabel={headerA11y}>
             <Text variant={compact ? 'title3' : 'title2'} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3} style={styles.center}>
               {monthTitle}
             </Text>
           </View>
-          <IconButton plain name="chevron.right" label="Next month" onPress={() => goMonth(1)} />
+          <IconButton name="chevron.right" label="Next month" onPress={() => goMonth(1)} />
         </View>
         <View style={[styles.bandLines, { paddingHorizontal: t.spacing.md, gap: t.spacing.xxs }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
           {table ? (
@@ -291,7 +295,7 @@ const CalendarScreen = React.forwardRef<CalendarHandle, { onBack?: () => void; i
           </View>
 
           <View style={styles.flex} onLayout={(e) => setTableH(e.nativeEvent.layout.height)}>
-            <ScrollView ref={scrollRef} scrollEnabled={fit.scrolls} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: bottomPad }}
+            <ScrollView ref={scrollRef} scrollEnabled={fit.scrolls} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: bottomPad + alignPad }}
               onContentSizeChange={(_, h) => {
                 contentH.current = h;
                 if (monthOffset === 0 && pendingToday.current && fit.scrolls && table && h > (table.todayIndex + 1) * fit.rowH) {
@@ -339,6 +343,18 @@ function Notice({ gutter, text, action }: { gutter: number; text: string; action
       {action}
     </View>
   );
+}
+
+/**
+ * Where the table scrolls to show today: two days above it, so it's the third row, with the rows
+ * starting on a row's edge (none half under the column header). Near the month's end, as far as it
+ * goes (the foot's padding keeps that on a row's edge too), today still whole above `bottomPad`.
+ */
+export function todayOffset(todayIndex: number, rowH: number, contentH: number, viewH: number, bottomPad: number): number {
+  const max = Math.max(0, contentH - viewH);
+  const y = Math.min(Math.max(0, (todayIndex - 2) * rowH), max);
+  const snapped = Math.floor(y / rowH + 1e-6) * rowH;
+  return (todayIndex + 1) * rowH - snapped <= viewH - bottomPad ? snapped : y;
 }
 
 /** What VoiceOver reads for a day: "Today, Wednesday 13 January, 5 Shaban. Fajr 6:22 AM, ...". */

@@ -48,9 +48,31 @@ const CLOUD_SPOTS = constValue(illustration, 'CLOUD_SPOTS');
 const DROPS = constValue(life, 'DROPS');
 const FOG_BANDS = constValue(life, 'FOG_BANDS', { RIDGE_MID: '', RIDGE_NEAR: '', FRONT: '' });
 const [FOG_FRINGE] = grab(life, /const FOG_FRINGE = ([\d.]+);/, 'FOG_FRINGE');
+// The bank of cloud overhead (canopy.ts): its layers, the heaps along their feet, how deep it hangs
+// and its tones.
+const canopySrc = fs.readFileSync(path.join(root, 'src/components/sky/canopy.ts'), 'utf8');
+const CANOPY = constValue(canopySrc, 'CANOPY');
+const PUFF_SHAPES = constValue(canopySrc, 'PUFF_SHAPES');
+const PUFF_HEIGHTS = constValue(canopySrc, 'PUFF_HEIGHTS');
+const [PUFF_STEP] = grab(canopySrc, /const PUFF_STEP = ([\d.]+);/, 'PUFF_STEP');
+const [PUFF_STRETCH] = grab(canopySrc, /const PUFF_STRETCH = ([\d.]+);/, 'PUFF_STRETCH');
+const [CANOPY_FROM] = grab(canopySrc, /export const CANOPY_FROM = ([\d.]+);/, 'CANOPY_FROM');
+const [openMax, openShare, shallow, fullAt] = grab(
+  canopySrc,
+  /const full = room \+ Math\.min\(([\d.]+), Math\.max\(0, open\) \* ([\d.]+)\);\s+return full \* lerp\(([\d.]+), 1, smooth\(CANOPY_FROM, ([\d.]+), cover\)\);/,
+  'canopyDepth',
+);
+const [nearSky, midBody, midSky, farSky] = grab(
+  canopySrc,
+  /capLight\(mix\(look\.shade, skyTop, ([\d.]+)\), CANOPY\[0\]\.maxL\),\s+capLight\(mix\(mix\(look\.shade, look\.body, ([\d.]+)\), skyTop, ([\d.]+)\), CANOPY\[1\]\.maxL\),\s+capLight\(mix\(look\.lit, skyTop, ([\d.]+)\), CANOPY\[2\]\.maxL\),/,
+  'canopyTones',
+);
 const DECK = constValue(life, 'DECK');
 const [DECK_H] = grab(life, /const DECK_H = ([\d.]+);/, 'DECK_H');
 const [DECK_W] = grab(life, /const DECK_W = ([\d.]+);/, 'DECK_W');
+const [cloudsUnder] = grab(life, /const drifting = canopy > 0 \? Math\.min\(cloudCount, (\d+)\) : cloudCount;/, 'drifting');
+const [fallingCover] = grab(canopySrc, /falling \? Math\.max\(cover, ([\d.]+)\) : cover/, 'canopyCover');
+const [fallInto] = grab(life, /return \(l\.base \+ \(l\.bottom - l\.base\) \* ([\d.]+)\) \* s;/, 'fallTop');
 // cloudLook: how overcast pulls the tones (toward the deck's grey, then out of colour).
 const [toShade, toGrey, litFlat, alphaOvercast] = grab(
   illustration,
@@ -589,11 +611,21 @@ private let CLOUD_SPOTS: [(x: CGFloat, f: CGFloat, z: Int, v: Int, s: CGFloat)] 
 ${CLOUD_SPOTS.map((c) => `  (x: ${n(c.x)}, f: ${n(c.f)}, z: ${c.z}, v: ${c.v}, s: ${n(c.s)}),`).join('\n')}
 ]
 
-/// Overcast's ceiling (SkyLife.tsx CloudDeck): long low banks end to end along the top of the open sky,
-/// (x, scene units; shape), as tall as this share of it and this much longer than its shape.
+/// The bank of cloud overhead (canopy.ts CANOPY), near (highest) to far (lowest): how far down the bank
+/// each layer reaches (share of its depth), how tall its heaps are, the lightest it may be (so the words
+/// over it read), and the cover it comes in at and is whole by.
+private let CANOPY_LAYERS: [(reach: CGFloat, puff: CGFloat, maxL: Double, from: Double, full: Double)] = [
+${CANOPY.map((l) => `  (reach: ${n(l.reach)}, puff: ${n(l.puff)}, maxL: ${n(l.maxL)}, from: ${n(l.from)}, full: ${n(l.full)}),`).join('\n')}
+]
+/// Overcast's ceiling under a sky not heavy enough for the bank (SkyLife.tsx CloudDeck): long low banks
+/// end to end along the top of the open sky, (x, scene units; shape), as tall as this share of it and
+/// this much longer than its shape.
 private let CLOUD_DECK: [(CGFloat, Int)] = [${DECK.map(([x, v]) => `(${n(x)}, ${v})`).join(', ')}]
 private let CLOUD_DECK_H: CGFloat = ${n(DECK_H)}
 private let CLOUD_DECK_W: CGFloat = ${n(DECK_W)}
+/// The shapes edging a layer in turn, and each heap's height against the row's.
+private let CANOPY_PUFF_SHAPES: [Int] = [${PUFF_SHAPES.join(', ')}]
+private let CANOPY_PUFF_HEIGHTS: [CGFloat] = [${PUFF_HEIGHTS.map(n).join(', ')}]
 
 /// Each drop or flake: where across it falls, how quick, where in its fall it is, how near.
 private let FALL_DROPS: [(x: Double, t: Double, d: Double, z: Double)] = [
@@ -651,6 +683,70 @@ func cloudLook(_ period: String, _ fade: SkyFade?, overcast: Double) -> SkyCloud
 /// How many clouds for this much cover (SkyLife.tsx): more, and nearer ones, as the sky fills.
 func cloudCount(_ cover: Double) -> Int {
   cover < 0.12 ? 0 : cover < 0.35 ? 2 : cover < 0.6 ? 4 : cover < 0.85 ? 5 : 7
+}
+
+/// The cover the bank overhead is drawn for (canopy.ts canopyCover): rain or snow out of any sky hangs
+/// it as though it were overcast.
+func canopyCover(_ wx: SkyWeather) -> Double { wx.fall == "rain" || wx.fall == "snow" ? max(wx.cloud, ${n(fallingCover)}) : wx.cloud }
+/// Whether the bank overhead hangs: only under an overcast sky, or rain or snow.
+func canopyOn(_ wx: SkyWeather?) -> Bool { wx.map { canopyCover($0) >= ${n(CANOPY_FROM)} } ?? false }
+
+/// How deep the bank overhead hangs (canopy.ts canopyDepth, scene units from the top), over a sky
+/// \`cover\` cloudy, when the open sky starts \`room\` down and is \`open\` tall.
+func canopyDepth(_ cover: Double, _ room: CGFloat, _ open: CGFloat) -> CGFloat {
+  if cover < ${n(CANOPY_FROM)} || room < 24 { return 0 }
+  let full = room + min(${n(openMax)}, max(0, open) * ${n(openShare)})
+  return full * CGFloat(${n(shallow)} + (1 - ${n(shallow)}) * smooth(${n(CANOPY_FROM)}, ${n(fullAt)}, cover))
+}
+
+/// How much of each layer of the bank shows: they gather near to far as the sky fills.
+func canopyLevels(_ cover: Double) -> [Double] { CANOPY_LAYERS.map { smooth($0.from, $0.full, cover) } }
+
+/// One layer's foot for a bank \`depth\` deep (canopy.ts canopyLayer): where its flat body ends, how
+/// low it reaches, and its heaps end to end, \`bleed\` past each side.
+func canopyLayer(_ i: Int, _ depth: CGFloat, _ bleed: CGFloat) -> (base: CGFloat, bottom: CGFloat, puffs: [(x: CGFloat, w: CGFloat, h: CGFloat, v: Int)]) {
+  let l = CANOPY_LAYERS[i]
+  let ph = depth * l.puff
+  let bottom = depth * l.reach
+  var puffs: [(x: CGFloat, w: CGFloat, h: CGFloat, v: Int)] = []
+  var x = -bleed - 18 - CGFloat(i) * 23
+  var j = 0
+  while x < 390 + bleed && j < 64 {
+    let v = CANOPY_PUFF_SHAPES[(j + i * 2) % CANOPY_PUFF_SHAPES.count]
+    let h = ph * CANOPY_PUFF_HEIGHTS[(j + i) % CANOPY_PUFF_HEIGHTS.count]
+    let w = h * CLOUD_SHAPES[v].aspect * ${n(PUFF_STRETCH)}
+    puffs.append((x: x, w: w, h: h, v: v))
+    x += w * ${n(PUFF_STEP)}
+    j += 1
+  }
+  return (base: bottom - ph, bottom: bottom, puffs: puffs)
+}
+
+extension SkyRGB {
+  /// Relative luminance (WCAG).
+  var luminance: Double {
+    func lin(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+  }
+  /// Darkened, its hue kept, until no lighter than \`maxL\` (canopy.ts capLight).
+  func capped(_ maxL: Double) -> SkyRGB {
+    let y = luminance
+    if y <= maxL { return self }
+    let k = maxL / y
+    func lin(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+    func unlin(_ v: Double) -> Double { v <= 0.0031308 ? 12.92 * v : 1.055 * pow(v, 1 / 2.4) - 0.055 }
+    func ch(_ v: Double) -> Double { (255 * unlin(lin(v) * k)).rounded(.down) / 255 }
+    return SkyRGB(r: ch(r), g: ch(g), b: ch(b))
+  }
+}
+
+/// The bank's three tones (canopy.ts canopyTones), near to far, each dark enough for the words over it.
+func canopyTones(_ look: SkyCloudLook, _ skyTop: SkyRGB) -> [SkyRGB] {
+  [
+    look.shade.mix(skyTop, ${n(nearSky)}).capped(CANOPY_LAYERS[0].maxL),
+    look.shade.mix(look.body, ${n(midBody)}).mix(skyTop, ${n(midSky)}).capped(CANOPY_LAYERS[1].maxL),
+    look.lit.mix(skyTop, ${n(farSky)}).capped(CANOPY_LAYERS[2].maxL),
+  ]
 }
 
 /// One cloud laid out in the open sky (scene units): (x, y) the left end of its base.
@@ -754,6 +850,42 @@ struct SkyCloud: View {
     }
     .compositingGroup()
     .opacity(alpha)
+  }
+}
+
+/// The top of each full-layout sky (palettes.ts), the colour the bank's far layer leans to.
+private let SKY_TOP: [String: SkyRGB] = [
+${periods.map((k) => `  "${k}": ${rgbHex(SCENES[k].full.sky[0][0])},`).join('\n')}
+]
+
+/// The bank of cloud overhead as Home draws it (canopy.ts, SkyLife.tsx Canopy), held still: three flat
+/// layers far to near from the top of the widget, each edged below with the traced heaps turned over.
+/// Scene units drawn through \`t\`.
+struct SkyCanopy: View {
+  let depth: CGFloat
+  let tones: [SkyRGB]
+  let levels: [Double]
+  let alpha: Double
+  let t: CGAffineTransform
+
+  var body: some View {
+    ZStack {
+      ForEach([2, 1, 0], id: \.self) { i in
+        if levels[i] > 0 {
+          layer(i).fill(tones[i].color).opacity(levels[i] * max(alpha, 0.94))
+        }
+      }
+    }
+  }
+
+  private func layer(_ i: Int) -> Path {
+    let l = canopyLayer(i, depth, 12)
+    var p = Path(CGRect(x: -12, y: -1, width: 414, height: l.base + 1.6))
+    for f in l.puffs {
+      let c = CLOUD_PATHS[f.v]
+      p.addPath(c.lit, transform: CGAffineTransform(translationX: f.x, y: l.base).scaledBy(x: f.w / CLOUD_SHAPES[f.v].aspect, y: -f.h))
+    }
+    return p.applying(t)
   }
 }
 
@@ -999,6 +1131,17 @@ struct SkyFullView: View {
           // Rain and snow come down out of the clouds (behind them) and are gone before the words.
           if let wx = weather, wx.fall == "rain" || wx.fall == "snow" { falling(wx, area, w) }
           clouds(scene, next, k, area, w, places.map { ($0.x, $0.y, $0.reach, $0.shown * veil) })
+          // The bank of cloud overhead, from the top of the widget down toward the open sky, as deep
+          // as the sky is cloudy (SkyLife.tsx Canopy).
+          if let wx = weather {
+            let s = w / 390
+            let depth = canopyDepth(canopyCover(wx), band.minY * h / s, band.height * h / s)
+            if depth > 0 {
+              let look = cloudLook(period, cloudFade(period, fade, lights?.sun.h), overcast: smooth(0.5, 1, wx.cloud))
+              let top = SKY_TOP[period] ?? SKY_TOP["night"]!
+              SkyCanopy(depth: depth, tones: canopyTones(look, top.mix(top.sameLightGrey, grey)), levels: canopyLevels(canopyCover(wx)), alpha: look.alpha, t: CGAffineTransform(scaleX: s, y: s))
+            }
+          }
         }
         if let zone { bodies(scene, next, k, zone, w, h).opacity(veil) }
         if let wx = weather, wx.fog > 0 { fog(wx, scene, next, k, w, h) }
@@ -1061,7 +1204,9 @@ struct SkyFullView: View {
   @ViewBuilder
   private func clouds(_ scene: SkyScenePalette, _ next: SkyScenePalette?, _ k: Double, _ area: CGRect, _ w: CGFloat, _ avoid: [(x: CGFloat, y: CGFloat, reach: CGFloat, shown: Double)]) -> some View {
     let shown: Double = weather != nil ? 1 : (scene.clouds ? 1 - k : 0) + ((next ?? scene).clouds ? k : 0)
-    let count = weather.map { cloudCount($0.cloud) } ?? 3
+    // Under the bank only a couple of lower clouds drift (SkyLife.tsx).
+    let banked = canopyOn(weather)
+    let count = weather.map { banked ? min(cloudCount($0.cloud), ${cloudsUnder}) : cloudCount($0.cloud) } ?? 3
     if shown > 0, count > 0, area.width > 0, area.height > 0 {
       let overcast = weather.map { smooth(0.5, 1, $0.cloud) } ?? 0
       let lead = k < 0.5 || fade == nil ? period : fade!.to
@@ -1084,8 +1229,8 @@ struct SkyFullView: View {
       let placed = Array(cloudSet(0, area.height / s).prefix(count).enumerated())
         .sorted { ($0.element.z, $0.offset) < ($1.element.z, $1.offset) }
         .map { $0.element }
-      // Overcast: the clouds close into a grey ceiling of long low banks along the top (SkyLife.tsx).
-      let deck = weather.map { smooth(0.7, 1, $0.cloud) } ?? 0
+      // Overcast without the bank: the clouds close into a grey ceiling of long low banks along the top (SkyLife.tsx).
+      let deck = banked ? 0 : weather.map { smooth(0.7, 1, $0.cloud) } ?? 0
       let ch = area.height / s * CLOUD_DECK_H
       ZStack {
         if deck > 0 {

@@ -224,8 +224,8 @@ export default function SettingsScreen() {
     <>
       <ScreenContainer title="Settings" sticky>
         {/* As the Settings app: few groups under their headers, each row led by its quiet glyph, the words short. */}
-        <LocationNudge style={{ marginBottom: dt.spacing.lg }} />
-        <SectionHeader title="Prayer times" />
+        <LocationNudge style={{ marginTop: dt.spacing.md, marginBottom: dt.spacing.md }} />
+        <SectionHeader title="Prayer times" first />
         <ListGroup dividerInset={rowInset}>
           <ListRow icon="location.fill" title="Location" value={cityName.split(',')[0]} onPress={() => setLocationSheetOpen(true)} />
           <ListRow icon="sun.horizon.fill" title="Calculation method" value={methodLabel.replace(/ \(.*\)$/, '')} onPress={() => setMethodSheetOpen(true)} />
@@ -267,7 +267,7 @@ export default function SettingsScreen() {
 
         {/* The version, quietly at the foot, as apps sign off. */}
         {versionLabel ? (
-          <Text variant="caption" color="textTertiary" style={{ textAlign: 'center', paddingTop: dt.spacing.xl }}>
+          <Text variant="footnote" color="textTertiary" style={{ textAlign: 'center', paddingTop: dt.spacing.xxxl }}>
             MyDeen {versionLabel}
           </Text>
         ) : null}
@@ -276,7 +276,7 @@ export default function SettingsScreen() {
       <LocationSheet visible={locationSheetOpen} onClose={() => setLocationSheetOpen(false)} />
       <Sheet visible={notificationsOpen} onClose={() => setNotificationsOpen(false)} title="Notifications" size="large">
         <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingBottom: sheetBottom }}>
-            <SectionHeader title="Prayers" />
+            <SectionHeader title="Prayers" first />
             <ListGroup>
               <NotificationStatus />
               <ListRow
@@ -324,6 +324,8 @@ export default function SettingsScreen() {
       </Sheet>
       <Sheet visible={accessibilityOpen} onClose={() => setAccessibilityOpen(false)} title="Accessibility" size="large">
         <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingBottom: sheetBottom }}>
+            {/* Three short groups under their headers, as the system's Accessibility settings, not one long run of switches. */}
+            <SectionHeader title="Motion and sky" first />
             <ListGroup>
               <ListRow
                 title="Less motion"
@@ -334,6 +336,9 @@ export default function SettingsScreen() {
                 title="Weather in the sky"
                 accessory={<Toggle label="Weather in the sky" value={settings.accessibility.skyWeather} onValueChange={(v) => settings.updateAccessibility({ skyWeather: v })} />}
               />
+            </ListGroup>
+            <SectionHeader title="Text and contrast" />
+            <ListGroup>
               <ListRow
                 title="Stronger contrast"
                 accessory={<Toggle label="Stronger contrast" value={settings.accessibility.strongContrast} onValueChange={(v) => settings.updateAccessibility({ strongContrast: v })} />}
@@ -342,6 +347,9 @@ export default function SettingsScreen() {
                 title="Bolder text"
                 accessory={<Toggle label="Bolder text" value={settings.accessibility.boldText} onValueChange={(v) => settings.updateAccessibility({ boldText: v })} />}
               />
+            </ListGroup>
+            <SectionHeader title="Qibla" />
+            <ListGroup>
               <ListRow
                 title="Qibla vibration"
                 accessory={<Toggle label="Qibla vibration" value={settings.accessibility.qiblaVibration} onValueChange={(v) => settings.updateAccessibility({ qiblaVibration: v })} />}
@@ -357,7 +365,7 @@ export default function SettingsScreen() {
 
       <Sheet visible={methodSheetOpen} onClose={() => setMethodSheetOpen(false)} title="Calculation method" size="large">
         <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingBottom: sheetBottom }}>
-          <SectionHeader title="Recommended for your region" />
+          <SectionHeader title="Recommended for your region" first />
           <ListGroup>{methodRow(recommendedMethod)}</ListGroup>
           <SectionHeader title="All methods" />
           <ListGroup>{otherMethods.map(methodRow)}</ListGroup>
@@ -380,7 +388,7 @@ export default function SettingsScreen() {
 
       <Sheet visible={creditsOpen} onClose={() => setCreditsOpen(false)} title="Credits">
         <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingBottom: sheetBottom }}>
-          <SectionHeader title="Athan recordings" />
+          <SectionHeader title="Athan recordings" first />
           <ListGroup>
             {ATHAN_VOICES.map((v) => (
               <ListRow

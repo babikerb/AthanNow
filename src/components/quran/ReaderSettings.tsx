@@ -121,7 +121,7 @@ function ReaderSettingsBody({
         contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: fadeRoom }}
       >
         {/* The page itself, as it will look, then its colour. Only the mushaf's page changes. */}
-        <SectionHeader title="Page" />
+        <SectionHeader title="Page" first />
         <ListGroup>
           <View
             pointerEvents="none"

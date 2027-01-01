@@ -18,17 +18,22 @@ const STACK_FONT_SCALE = 1.5;
 /** An icon tile's side: a little under the row's text height and padding, as the Settings app's. */
 const TILE = space.xxxl - space.xxs;
 
-/** Section label above an inset-grouped list, with optional trailing action text. */
-export function SectionHeader({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
+/**
+ * Section label above an inset-grouped list, as the Settings app's: footnote capitals in the
+ * secondary ink, on the rows' leading edge, with a group's worth of air (32 pt) above it so the
+ * groups read apart. `first` is the one straight under a title or a sheet's header: less above it.
+ * The words are given in sentence case (VoiceOver reads them so); only the drawing is in capitals.
+ */
+export function SectionHeader({ title, action, onAction, first }: { title: string; action?: string; onAction?: () => void; first?: boolean }) {
   const t = useTheme();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.xxl, paddingBottom: t.spacing.sm }}>
-      <Text variant="footnote" color="textSecondary" header>
+    <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: t.spacing.lg, paddingTop: first ? t.spacing.md : t.spacing.xxxl, paddingBottom: t.spacing.sm }}>
+      <Text variant="footnote" color="textSecondary" header style={{ textTransform: 'uppercase' }}>
         {title}
       </Text>
       {action ? (
         <PressableScale onPress={onAction} hitSlop={12} accessibilityRole="button" accessibilityLabel={action}>
-          <Text variant="footnote" color="textSecondary">
+          <Text variant="footnote" color="accentText">
             {action}
           </Text>
         </PressableScale>
@@ -59,7 +64,8 @@ export function ListGroup({ children, footer, dividerInset }: { children: React.
         ))}
       </View>
       {footer ? (
-        <Text variant="caption" color="textSecondary" style={{ paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.sm }}>
+        // A group's footer, as the Settings app's: footnote in the secondary ink, on the rows' edge.
+        <Text variant="footnote" color="textSecondary" style={{ paddingHorizontal: t.spacing.lg, paddingTop: t.spacing.sm }}>
           {footer}
         </Text>
       ) : null}
@@ -136,7 +142,7 @@ export function ListRow({ title, subtitle, detail, icon, tile, leading, value, a
           {title}
         </Text>
         {subtitle ? (
-          <Text variant="footnote" color="textSecondary">
+          <Text variant="footnote" color="textSecondary" style={{ marginTop: space.xxs }}>
             {subtitle}
           </Text>
         ) : null}

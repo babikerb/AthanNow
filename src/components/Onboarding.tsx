@@ -1,17 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, findNodeHandle, Linking, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, findNodeHandle, Linking, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ATHAN_VOICES, athanVoice, DEFAULT_ATHAN_VOICE } from '../config/athanVoices';
 import { useLocation } from '../context/LocationContext';
 import { useOnboarding } from '../context/OnboardingContext';
-import { AsrMadhab, useSettings } from '../context/SettingsContext';
+import { AsrMadhab, DEFAULT_SETTINGS, PrayerKey, useSettings } from '../context/SettingsContext';
 import { Button } from '../design/Button';
 import { haptic } from '../design/haptics';
+import { ListGroup, ListRow } from '../design/List';
 import { PressableScale } from '../design/PressableScale';
 import { Text } from '../design/Text';
 import { SchemeOverride, useTheme } from '../design/theme';
+import { Toggle } from '../design/Toggle';
 import { resolvePalette } from '../design/tokens';
 import { distanceKm } from '../hooks/useLocation';
 import { useQibla } from '../hooks/useQibla';
@@ -26,10 +28,11 @@ import { getPrayerTimes } from '../utils/prayerEngine';
 import { formatClock, localDayAnchor } from '../utils/time';
 import { formatDistance } from '../utils/units';
 import { LocationSheet } from './LocationSheet';
-import { BackButton, ChoiceRow, EdgeSwipe, NAME_SCALE, ReciterTile, TextAction } from './onboarding/Chrome';
+import { BackButton, ChoiceRow, EdgeSwipe, NAME_LINES, NAME_SCALE, ReciterTile, TextAction } from './onboarding/Chrome';
 import { playFatihah, preloadFatihahs, stopFatihah, type FatihahEvent } from './onboarding/fatihahPreview';
 import {
   compassUnder,
+  DEFAULT_MINUTES_BEFORE,
   facingQibla,
   galleryShape,
   homeArc,
@@ -37,6 +40,7 @@ import {
   KAABA,
   layoutOf,
   nextIndex,
+  notificationSamples,
   onboardingGrid,
   periodNow,
   prevIndex,
@@ -52,10 +56,11 @@ import {
 } from './onboarding/logic';
 import { OnboardingSky } from './onboarding/OnboardingSky';
 import { SwapLine } from './onboarding/SwapLine';
-import { NotificationPreview } from './onboarding/NotificationPreview';
+import { NotificationPreview, notificationPreviewHeight, PREVIEW_AYAH } from './onboarding/NotificationPreview';
 import { useReciterChoice } from './onboarding/useReciterChoice';
 import { ReciterPicture } from './quran/ReciterPicture';
 import { hasNativeCompass, QiblaCompass, qiblaInk, skyFace, type CompassStatus } from './qibla/QiblaCompass';
+import type { SFSymbol } from 'sf-symbols-typescript';
 import type { ScenePeriod } from './SkyScene';
 import { useHomeSky } from './sky/homeSky';
 import { moonPhase } from './sky/moon';
@@ -68,10 +73,10 @@ import { arcPoint, HILLS_UNITS } from './sky/SkyIllustration';
  * showing now, so the hand-off to Home has no cut. Every answer is written straight through the
  * settings, location and recitation contexts, so it takes effect at once and can be changed later.
  *
- *  1 Welcome  2 What brings you here (the steps after follow from it)  3 Where you are (location, on
- *  tap; with the compass for finding the Qibla)  4 Asr time (praying on time)  5 Athan (the iOS
- *  prompt, on tap; hearing the athan)  6 Sound (with notifications on)  7 Reciter (reading the Quran;
- *  a tap plays them reciting Al-Fatihah)  8 Bismillah, on Home's own sky, and into the app.
+ *  1 Welcome  2 Where you are (location, on tap; with the compass for finding the Qibla)  3 Asr time
+ *  4 Notifications (the iOS prompt, on tap)  5 Reminders (which kinds, with notifications on)
+ *  6 Sound (with notifications on)  7 Reciter (with the Quran tab; a tap plays them reciting
+ *  Al-Fatihah)  8 Bismillah, on Home's own sky, and into the app.
  *
  * One grid for every step (onboardingGrid): Back and Skip in the top bar, the headline at the same
  * place on every step, then a fixed band for the content down to the skyline, and the button pinned
@@ -122,10 +127,6 @@ const FACE_MAX = space.giant + space.xxl;
 const GREETING = 'السلام عليكم';
 // The reciter whose Al-Fatihah is on its way or being heard.
 type Preview = { id: string; state: 'loading' | 'playing' } | null;
-
-// The notification preview's two banners: as they are, a little tighter, tighter with the shorter ayah.
-type PreviewFit = 'full' | 'tight' | 'short';
-const PREVIEW_FITS: PreviewFit[] = ['full', 'tight', 'short'];
 
 type Notif = 'unknown' | 'undetermined' | 'asking' | 'granted' | 'denied';
 
@@ -196,10 +197,6 @@ export function Onboarding() {
   // placed from what's really there before it comes in (no estimates, nothing moving once it shows).
   const [contentSeen, setContentSeen] = useState<Partial<Record<Step, number>>>({});
   const noteContent = (s: Step, h: number) => setContentSeen((m) => (m[s] != null && Math.abs(m[s]! - h) < 1 ? m : { ...m, [s]: Math.ceil(h) }));
-  // The notification preview's two banners as they lay out: as they are, tighter, and tighter with the
-  // ayah's shorter line, to choose the first that fits above the setting sun.
-  const [previewSeen, setPreviewSeen] = useState<Partial<Record<PreviewFit, number>>>({});
-  const notePreview = (k: PreviewFit, h: number) => setPreviewSeen((m) => (m[k] != null && Math.abs(m[k]! - h) < 1 ? m : { ...m, [k]: Math.ceil(h) }));
   // The screen has laid out: the first words come in once everything has been measured too.
   const [laidOut, setLaidOut] = useState(false);
   const started = useRef(false);
@@ -231,6 +228,8 @@ export function Onboarding() {
   // An Al-Fatihah has been heard on this run: the reciters' step plays the chosen one (Alafasy unless
   // changed) by itself only until one has, so coming back to it is quiet.
   const heardFatihah = useRef(false);
+  // The reminder before each prayer's minutes, kept while it's switched off, to turn back on at.
+  const lastMinutes = useRef(DEFAULT_MINUTES_BEFORE);
 
   // The styles, made once: the same animated nodes for the whole flow, so a re-render never swaps
   // one mid-entrance.
@@ -438,20 +437,16 @@ export function Onboarding() {
   // The open sky a step's sun or moon needs, with a little room for the clouds around it.
   const bodyRoom = (p: ScenePeriod) => 2 * (SCENES[p].body.r * sceneScale + space.sm) + space.lg;
   const rowFs = Math.min(fontScale, SCALE.body);
-  // The reciters' faces: as big as the band allows under the moon's slot, four or five to a row. The
-  // grid runs a little wider than the words, and the names are short ("Shuraim"), one line each.
-  const nameH = lineOf('footnote') * Math.min(fontScale, NAME_SCALE);
+  // The reciters' faces: as big as the band allows under the moon's slot, four or five to a row, in
+  // the words' gutters with a real gap between the columns. The names are short ("Shuraim"), with
+  // room for two lines each so "Abdul Basit" keeps the same size as the rest.
+  const nameH = NAME_LINES * lineOf('footnote') * Math.min(fontScale, NAME_SCALE);
   const tileExtra = 3 * space.xs + nameH;
-  const shape = galleryShape({ count: RECITERS.length, width: width - 2 * space.lg, room: grid.floor - bandTop - bodyRoom(STEP_SKY.reciter) - grid.bodyGap, rowGap: space.sm, extra: tileExtra, inset: 2 * space.xs, min: FACE_MIN, max: FACE_MAX });
+  const shape = galleryShape({ count: RECITERS.length, width: width - 2 * gutter, room: grid.floor - bandTop - bodyRoom(STEP_SKY.reciter) - grid.bodyGap, rowGap: space.sm, colGap: FACE_GAP, extra: tileExtra, inset: 2 * space.xs, min: FACE_MIN, max: FACE_MAX });
   const { face, colW } = shape;
   const faceRows = shape.rows;
-  // The notification preview: both banners above the setting sun as they measured, else a little
-  // tighter, else with the ayah's shorter line; the athan's alone only where even that won't fit.
-  const athanRoom = grid.athanFloor - bandTop;
-  const fit = PREVIEW_FITS.find((k) => (previewSeen[k] ?? Infinity) <= athanRoom);
-  const bannerTight = fit !== 'full';
-  const bannerShort = fit === 'short';
-  const bannerCount: 1 | 2 = fit ? 2 : 1;
+  // The notification preview: one banner above the setting sun, a little tighter where it must be.
+  const bannerTight = notificationPreviewHeight(rowFs) > grid.athanFloor - bandTop;
   // Each choice step's content in the middle of the band, its sun or moon in a slot over it (see stepGrid).
   const placeOf = (s: Step) => {
     const athan = s === 'athan';
@@ -550,7 +545,7 @@ export function Onboarding() {
   }, [pictures, step]);
 
   // The first words come in once the screen and every step's words and content have laid out.
-  const measured = STEPS.every((s) => wordsSeen[s] != null && (layoutOf(s) !== 'choice' || contentSeen[s] != null)) && PREVIEW_FITS.every((k) => previewSeen[k] != null);
+  const measured = STEPS.every((s) => wordsSeen[s] != null && (layoutOf(s) !== 'choice' || contentSeen[s] != null));
   useEffect(() => {
     if (!active || !laidOut || !measured || started.current) return;
     started.current = true;
@@ -724,26 +719,28 @@ export function Onboarding() {
   // headline and the line under it each crossfade between a step's few sentences in place, the longest
   // holding the room, so nothing moves as they change.
   const openCity = () => setCitySheet(true);
-  // What notifications bring, as lock screen banners: the next prayer's athan and the ayah of the day,
-  // at the time it comes (half an hour after Fajr, as the notifications schedule it).
-  const upcoming = (times?.listRows ?? []).filter((r) => r.id !== 'sunrise');
-  const nextPrayer = upcoming.find((r) => r.time.getTime() > now.getTime()) ?? upcoming[0];
-  const fajrAt = rowTime('fajr');
-  const previewOf = (count: 1 | 2, tight: boolean, short: boolean) => (
-    <NotificationPreview
-      prayer={nextPrayer?.label ?? 'Asr'}
-      ayahAt={fajrAt ? clock(new Date(fajrAt.getTime() + AYAH_AFTER_FAJR_MS)) : settings.use24Hour ? '06:00' : '6:00 AM'}
-      count={count}
-      tight={tight}
-      short={short}
-      tone={tone}
-      veil={veil}
-      fs={rowFs}
-      maxScale={SCALE.body}
-      ping={granted}
-    />
+  // What notifications bring, as one lock screen banner fading through every kind the app sends, each
+  // at the time it would really come today.
+  const samples = notificationSamples({
+    now,
+    prayers: (times?.listRows ?? []).filter((r) => r.id !== 'sunrise'),
+    fajr: rowTime('fajr'),
+    maghrib,
+    minutesBefore: settings.notifications.reminderMinutesBefore,
+    ayah: PREVIEW_AYAH,
+    clock,
+  });
+  const previewOf = (live: boolean) => (
+    <NotificationPreview samples={samples} tight={bannerTight} tone={tone} veil={veil} fs={rowFs} maxScale={SCALE.body} ping={granted} live={live} />
   );
-  const build = (s: Step): Built => {
+  // The reminders, written straight to the settings Settings uses: one switch for the five athans (as
+  // Settings has it; Sunrise is its own), and the reminder before each prayer on at the minutes it
+  // had (ten by default) or off.
+  const n = settings.notifications;
+  const athansOn = PRAYERS.some((k) => n.athanEnabled[k]);
+  const setAthans = (on: boolean) => settings.updateNotifications({ athanEnabled: { ...n.athanEnabled, ...Object.fromEntries(PRAYERS.map((k) => [k, on])) } as Record<PrayerKey, boolean> });
+  if (n.reminderMinutesBefore > 0) lastMinutes.current = n.reminderMinutesBefore;
+  const build = (s: Step, live = false): Built => {
     let heads: Record<string, string> = { only: '' };
     let head = 'only';
     let lines: Record<string, string> | null = null;
@@ -755,13 +752,38 @@ export function Onboarding() {
     let secondary: { label: string; onPress: () => void } | null = null;
 
     switch (s) {
-      case 'welcome':
+      case 'welcome': {
         heads = { only: 'As Salamu Alaykum.' };
         headlineLabel = 'As Salamu Alaykum.';
         lines = { only: 'Welcome to MyDeen.' };
+        // What's inside, quietly, in the middle of the band: a glyph and a line each, no cards.
+        const glyph = typeScale.scale.title2.size;
+        const inside: { icon: SFSymbol; title: string; detail: string }[] = [
+          { icon: 'clock', title: 'Prayer times', detail: 'For wherever you are.' },
+          { icon: 'location.north.line', title: 'The Qibla', detail: 'A compass to Mecca.' },
+          ...(reciter ? [{ icon: 'book' as SFSymbol, title: 'The Quran', detail: 'Read it, and hear it recited.' }] : []),
+        ];
+        object = (
+          <View style={{ gap: space.lg }}>
+            {inside.map((x) => (
+              <View key={x.title} accessible accessibilityLabel={`${x.title}. ${x.detail}`} style={styles.inside}>
+                <SymbolView name={x.icon} size={glyph} tintColor={tone.text} style={styles.insideGlyph} />
+                <View style={styles.flex}>
+                  <Text variant="headline" maxFontSizeMultiplier={SCALE.body} style={{ color: tone.text }}>
+                    {x.title}
+                  </Text>
+                  <Text variant="subhead" maxFontSizeMultiplier={SCALE.body} style={{ color: tone.secondary }}>
+                    {x.detail}
+                  </Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        );
         primary = { label: 'Get started', onPress: next };
         if (mode === 'replay') secondary = { label: 'Close', onPress: () => end(false) };
         break;
+      }
 
       case 'qibla': {
         heads = { find: 'Find the Qibla.', found: 'Mecca is that way.', near: "You're by the Kaaba." };
@@ -826,14 +848,13 @@ export function Onboarding() {
         head = notif === 'granted' ? 'on' : 'ask';
         headlineLabel = head === 'on' ? 'Notifications are on.' : 'Turn on notifications.';
         lines = {
-          ask: 'For the athan at each prayer and the ayah of the day.',
-          on: "You'll get the athan at each prayer and the ayah of the day.",
+          ask: 'For the athan at each prayer, and the reminders you choose.',
+          on: 'Next, choose the reminders you want.',
           off: "They're off for now. You can turn them on in Settings.",
         };
         line = notif === 'denied' ? 'off' : notif === 'granted' ? 'on' : 'ask';
-        // What they'll get, as lock screen banners: the next prayer's athan and the ayah of the day, at
-        // the time it comes (half an hour after Fajr, as the notifications schedule it).
-        object = previewOf(bannerCount, bannerTight, bannerShort);
+        // What they'll get: one banner fading through every kind, each at the time it comes.
+        object = previewOf(live);
         if (notif === 'granted') {
           primary = { label: 'Continue', onPress: next };
         } else if (notif === 'denied') {
@@ -847,10 +868,47 @@ export function Onboarding() {
         break;
       }
 
+      case 'reminders': {
+        heads = { only: 'Choose\nyour reminders.' };
+        headlineLabel = 'Choose your reminders.';
+        lines = { only: 'You can change them in Settings.' };
+        // On the sky's own scheme, so the group reads as the Settings app's on it. It scrolls inside
+        // the band where it's taller (a short phone, the largest text).
+        const mins = lastMinutes.current;
+        object = (
+          <ScrollView style={{ maxHeight: Math.max(0, grid.floor - bandTop) }} alwaysBounceVertical={false} showsVerticalScrollIndicator={false}>
+            <SchemeOverride scheme={toneName === 'dark' ? 'light' : 'dark'}>
+              <ListGroup>
+                <ListRow title="Athan at each prayer" accessory={<Toggle label="Athan at each prayer" value={athansOn} onValueChange={setAthans} />} />
+                <ListRow
+                  title={`${mins} minutes before each prayer`}
+                  accessory={<Toggle label="Before each prayer" hint={`${mins} minutes before`} value={n.reminderMinutesBefore > 0} onValueChange={(v) => settings.updateNotifications({ reminderMinutesBefore: v ? mins : 0 })} />}
+                />
+                {/* One line each, so all five fit the band on a 15; what each means is read as its hint. */}
+                <ListRow
+                  title="Sunrise"
+                  accessory={<Toggle label="Sunrise" hint="When Fajr time ends" value={n.athanEnabled.sunrise} onValueChange={(v) => settings.updateNotifications({ athanEnabled: { ...n.athanEnabled, sunrise: v } })} />}
+                />
+                <ListRow
+                  title="Ayah of the day"
+                  accessory={<Toggle label="Ayah of the day" hint="Half an hour after Fajr" value={n.ayahEnabled} onValueChange={(v) => settings.updateNotifications({ ayahEnabled: v })} />}
+                />
+                <ListRow
+                  title="Tahajjud"
+                  accessory={<Toggle label="Tahajjud" hint="When the last third of the night begins" value={n.tahajjudEnabled} onValueChange={(v) => settings.updateNotifications({ tahajjudEnabled: v })} />}
+                />
+              </ListGroup>
+            </SchemeOverride>
+          </ScrollView>
+        );
+        break;
+      }
+
       case 'sound': {
         heads = { only: 'Choose\nyour athan.' };
         headlineLabel = 'Choose your athan.';
-        lines = { tap: 'Tap one to hear it.', off: "Previews aren't available right now." };
+        // There are more athans in Settings: said on the line, so the rows keep their room.
+        lines = { tap: 'Tap one to hear it. More in Settings.', off: "Previews aren't available right now. More in Settings." };
         line = previewsOff ? 'off' : 'tap';
         const glyph = typeScale.scale.title2.size;
         const play = (id: string, name: string) => {
@@ -938,10 +996,13 @@ export function Onboarding() {
             const from = faceRows.slice(0, r).reduce((a, b) => a + b, 0);
             return RECITERS.slice(from, from + n).map((x, c) => ({ x, i: from + c }));
           });
+          // Where even the smallest faces don't fit the band (a short phone, the largest text), the
+          // grid scrolls inside it rather than running onto the hills.
           object = (
+            <ScrollView style={{ maxHeight: Math.max(0, grid.floor - bandTop) }} alwaysBounceVertical={false} showsVerticalScrollIndicator={false}>
             <View accessibilityRole="radiogroup" style={{ gap: space.sm }}>
               {rows.map((row, r) => (
-                <View key={r} style={[styles.row, styles.centred]}>
+                <View key={r} style={[styles.row, styles.centred, { columnGap: FACE_GAP }]}>
                   {row.map(({ x, i }) => (
                     <Animated.View key={x.id} style={itemStyle[i]}>
                       <ReciterTile
@@ -962,6 +1023,7 @@ export function Onboarding() {
                 </View>
               ))}
             </View>
+            </ScrollView>
           );
         } else {
           const halfW = (width - 2 * gutter - space.sm) / 2;
@@ -988,7 +1050,9 @@ export function Onboarding() {
     return { heads, head, lines, line, tabular, headlineLabel, object, primary, secondary };
   };
   const built = Object.fromEntries(STEPS.map((x) => [x, build(x)])) as Record<Step, Built>;
-  const { primary, secondary } = built[step];
+  // The step on screen, built live (its preview moves; the copies laid out for measuring hold still).
+  const builtLive = build(step, true);
+  const { primary, secondary } = builtLive;
 
 
   // ---- The words ----
@@ -1022,8 +1086,8 @@ export function Onboarding() {
   // What's on screen: the step leaving (while it fades) under the step coming in.
   const shownLayers = [...(slots.out && slots.out.index !== index ? [{ index: slots.out.index, slot: slots.out.slot, live: false }] : []), { index, slot: slots.cur, live: true }];
   const hidden = (live: boolean) => (live ? {} : ({ pointerEvents: 'none', accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const));
-  // The faces' grid runs a little wider than the words.
-  const contentPad = (s: Step) => (s === 'reciter' && faces ? space.lg : gutter);
+  // Every step's content keeps to the words' gutters.
+  const contentPad = (_s: Step) => gutter;
 
   const ink = qiblaInk(toneName, t.highContrast);
   const face0 = skyFace(periodOf(index), (compassTop + side / 2) / height);
@@ -1049,6 +1113,12 @@ export function Onboarding() {
         };
       case 'athan':
         return notif === 'granted' || notif === 'asking' ? null : () => {};
+      case 'reminders':
+        return () => {
+          if (!keepDefaults) return;
+          const d = DEFAULT_SETTINGS.notifications;
+          settings.updateNotifications({ athanEnabled: d.athanEnabled, reminderMinutesBefore: d.reminderMinutesBefore, ayahEnabled: d.ayahEnabled, tahajjudEnabled: d.tahajjudEnabled });
+        };
       case 'sound':
         return () => {
           if (keepDefaults) settings.updateNotifications({ athanSound: true, athanVoice: DEFAULT_ATHAN_VOICE });
@@ -1137,18 +1207,13 @@ export function Onboarding() {
             ) : null}
           </React.Fragment>
         ))}
-        {PREVIEW_FITS.map((k) => (
-          <View key={k} style={[styles.content, { top: 0, paddingHorizontal: gutter }]} onLayout={(e) => notePreview(k, e.nativeEvent.layout.height)}>
-            {previewOf(2, k !== 'full', k === 'short')}
-          </View>
-        ))}
       </View>
 
       {/* Each step on screen: its words, the headline at the same place on every step, and its rows,
           faces or notification preview in the middle of the band. */}
       {shownLayers.map((l) => {
         const s = STEPS[l.index];
-        const b = built[s];
+        const b = l.live ? builtLive : built[s];
         const g = groupSets[l.slot];
         return (
           <React.Fragment key={s}>
@@ -1197,8 +1262,10 @@ export function Onboarding() {
   );
 }
 
-// The ayah of the day comes this long after Fajr (see rescheduleNotifications in utils/notifications).
-const AYAH_AFTER_FAJR_MS = 30 * 60_000;
+// The five prayers, the athan switch's (Sunrise, not a prayer, has its own).
+const PRAYERS: PrayerKey[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+// Between the reciters' columns.
+const FACE_GAP = space.xs;
 
 // Below this the compass draws its lighter dial (the JavaScript one drops its fine ticks).
 const QIBLA_COMPACT_BELOW = space.giant * 3;
@@ -1221,5 +1288,7 @@ const styles = StyleSheet.create({
   greeting: { textAlign: 'left' },
   play: { width: TOUCH_TARGET, height: TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' },
   playGlyph: { width: space.xxxl, height: space.xxxl },
+  inside: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
+  insideGlyph: { width: space.xxxl, height: space.xxxl },
   flex: { flex: 1 },
 });

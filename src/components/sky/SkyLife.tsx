@@ -7,7 +7,10 @@ import { useTheme } from '../../design/theme';
 import { radius } from '../../theme/theme';
 import { lerp, smooth, type SkyBlend } from './blend';
 import { FOG_ALPHA, INK, SCENES, ScenePeriod, SPARKLE_PATH, WEATHER } from './palettes';
-import { bodyReach, bodyVeil, Cloud, cloudBlend, skyGaps, starShare, cloudLook, cloudSet, cloudWidth, FRONT, GROUND_DROP, placeBodies, RIDGE_MID, RIDGE_NEAR, starLook, starPoints, type CloudLook, type DrawnBody } from './SkyIllustration';
+import { CANOPY, canopyCover, canopyDepth, canopyLayer, canopyLevels, canopyTones } from './canopy';
+import { CLOUD_SHAPES } from './cloudShapes';
+import { mix } from './blend';
+import { bodyReach, bodyVeil, Cloud, cloudBlend, skyDrain, skyGaps, starShare, cloudLook, cloudSet, cloudWidth, FRONT, GROUND_DROP, placeBodies, RIDGE_MID, RIDGE_NEAR, sameLightGrey, starLook, starPoints, type CloudLook, type DrawnBody } from './SkyIllustration';
 import type { SkyLights } from './skyStage';
 import type { SkyWeather } from './weather';
 
@@ -77,7 +80,6 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepCl
   // More clouds, and nearer ones, as the sky fills; overcast is a full sky of them.
   const cloudCount = weather ? (weather.cloud < 0.12 ? 0 : weather.cloud < 0.35 ? 2 : weather.cloud < 0.6 ? 4 : weather.cloud < 0.85 ? 5 : 7) : 3;
   const overcast = weather ? smooth(0.5, 1, weather.cloud) : 0;
-  const deck = weather ? smooth(0.7, 1, weather.cloud) : 0;
   // Downwind, and quicker in a stronger wind (sways further each way).
   const windDrift = weather ? (0.6 + Math.min(weather.wind, 12) / 8) * (weather.windEast < -0.2 ? -1 : 1) : 1;
   // Sunrise mist in the valley; real fog lies over the hills in bands of its own.
@@ -96,6 +98,27 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepCl
   const zTop = zone ? zone.top / s : 0;
   const zH = zone ? Math.max(0, zone.bottom - zone.top) / s : 0;
   // The sun and moon, so no cloud ever sits over either: a cloud fades as it nears one.
+  // The bank of cloud overhead, hung from the top of the sky down toward the words (never past the
+  // top of the open sky, nor onto any text kept clear), as deep as the sky is cloudy.
+  const roomTop = zone ? Math.min(zone.top, ...(keepClear ?? []).map((b) => b.top).filter((t) => t > 8)) : 0;
+  const cover = canopyCover(weather?.cloud ?? 0, !!weather && weather.fall !== 'none');
+  // Into the open sky only where it is the open sky (no text kept clear above it).
+  const canopy = showSky && zone ? canopyDepth(cover, roomTop / s, roomTop < zone.top ? 0 : zH) : 0;
+  const canopyShown = canopyLevels(cover);
+  const cloudTones = weather ? cloudLook(period, cloudBlend(period, blend, lights?.sun.h), overcast) : null;
+  const skyTop = (() => {
+    const c = SCENES[period].full.sky[0][0];
+    return mix(c, sameLightGrey(c), skyDrain(period, blend, weather));
+  })();
+  // Rain and snow come out of the lowest layer showing, from behind its heaps.
+  const deepest = canopy > 0 ? canopyShown.reduce((a, v, i) => (v > 0.5 ? i : a), -1) : -1;
+  const fallTop = deepest >= 0 ? (() => {
+    const l = canopyLayer(deepest, canopy, 0);
+    return (l.base + (l.bottom - l.base) * 0.5) * s;
+  })() : null;
+  // Under the bank, only a couple of lower clouds drift; without it, the overcast deck closes in as before.
+  const drifting = canopy > 0 ? Math.min(cloudCount, 2) : cloudCount;
+  const deck = weather && canopy === 0 ? smooth(0.7, 1, weather.cloud) : 0;
   const bodies = useMemo(
     () => (layer === 'ground' || !zone ? [] : placeBodies({ period, width, height, clearTop, layout: 'full', zone, arc, lights, groundLift, blend }).map((b) => ({ ...b, opacity: b.opacity * (weather ? bodyVeil(weather) : 1) }))),
     [layer, period, width, height, clearTop, zone, arc, lights, groundLift, blend, weather],
@@ -113,14 +136,14 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepCl
       {/* Rain and snow come down out of the clouds (behind them) all the way down the screen, behind
           the words and the hills, fading out as they near the ground. */}
       {showSky && zone && weather && weather.fall !== 'none' && (
-        <Falling kind={weather.fall} level={weather.fallLevel} windEast={weather.windEast * Math.min(1, weather.wind / 8)} width={width} top={zone.top + (zone.bottom - zone.top) * 0.3} bottom={height} night={night} still={still} />
+        <Falling kind={weather.fall} level={weather.fallLevel} windEast={weather.windEast * Math.min(1, weather.wind / 8)} width={width} top={fallTop ?? zone.top + (zone.bottom - zone.top) * 0.3} bottom={height} night={night} still={still} />
       )}
-      {showSky && zone && clouds > 0 && cloudCount > 0 && (
+      {showSky && zone && clouds > 0 && drifting > 0 && (
         <View style={[StyleSheet.absoluteFill, { opacity: clouds }]}>
           {/* Overcast: the clouds close into a grey ceiling over the top of the sky. */}
           {deck > 0 && <CloudDeck look={cloudLook(period, cloudBlend(period, blend, lights?.sun.h), overcast)} level={deck} width={width} s={s} zTop={zTop} zH={zH} bodies={bodies} />}
           {cloudSet(zTop, zH)
-            .slice(0, cloudCount)
+            .slice(0, drifting)
             // Far to near, so nearer clouds pass in front.
             .sort((a, b) => a.z - b.z)
             .map((c) => ({ ...c, drift: Math.abs(c.drift) * windDrift * (weather ? 1 : Math.sign(c.drift)) }))
@@ -136,6 +159,7 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepCl
             ))}
         </View>
       )}
+      {canopy > 0 && cloudTones && <Canopy depth={canopy} levels={canopyShown} tones={canopyTones(cloudTones, skyTop)} alpha={cloudTones.alpha} s={s} dir={windDrift < 0 ? -1 : 1} still={still} />}
       {showSky && zone && dayBirds > 0 && (
         <View style={[StyleSheet.absoluteFill, { opacity: dayBirds }]}>
           <Birds width={width} y={zone.top + (zone.bottom - zone.top) * 0.45} still={still} count={3} pause={lead === 'sunrise' ? 25000 : 50000} />
@@ -584,6 +608,54 @@ function CloudDeck({ look, level, width, s, zTop, zH, bodies }: { look: CloudLoo
         </G>
       </Svg>
     </View>
+  );
+}
+
+/**
+ * The bank of cloud overhead (canopy.ts): its three layers far to near, each one flat tone, swaying
+ * slowly on the wind on its own (native driver), the nearest least.
+ */
+function Canopy({ depth, levels, tones, alpha, s, dir, still }: { depth: number; levels: number[]; tones: [string, string, string]; alpha: number; s: number; dir: number; still: boolean }) {
+  return (
+    <>
+      {[2, 1, 0].map((i) => (levels[i] > 0 ? <CanopyLayer key={i} i={i} depth={depth} tone={tones[i]} opacity={levels[i] * Math.max(alpha, 0.94)} s={s} dir={i === 1 ? -dir : dir} still={still} /> : null))}
+    </>
+  );
+}
+
+function CanopyLayer({ i, depth, tone, opacity, s, dir, still }: { i: number; depth: number; tone: string; opacity: number; s: number; dir: number; still: boolean }) {
+  const l = CANOPY[i];
+  const x = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (still) {
+      x.setValue(0);
+      return;
+    }
+    const half = l.period / 2;
+    const sway = Animated.loop(
+      Animated.sequence([
+        Animated.timing(x, { toValue: l.drift * dir * s, duration: half, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(x, { toValue: 0, duration: half, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    );
+    sway.start();
+    return () => sway.stop();
+  }, [still, l.drift, l.period, dir, s, x]);
+  const bleed = l.drift + 12;
+  const { base, bottom, puffs } = useMemo(() => canopyLayer(i, depth, bleed), [i, depth, bleed]);
+  const W = 390 + 2 * bleed;
+  const H = bottom + 2;
+  return (
+    <Animated.View style={{ position: 'absolute', left: -bleed * s, top: 0, width: W * s, height: H * s, opacity, transform: [{ translateX: x }] }}>
+      <Svg width={W * s} height={H * s} viewBox={`${-bleed} 0 ${W} ${H}`}>
+        {/* Its flat body down from the top, and the heaps along its foot, turned over, overlapping it a little so no seam shows. */}
+        <Rect x={-bleed} y={0} width={W} height={base + 0.6} fill={tone} />
+        {puffs.map((p, j) => {
+          const c = CLOUD_SHAPES[p.v];
+          return <Path key={j} d={c.lit} transform={`translate(${p.x} ${base}) scale(${p.w / c.aspect} ${-p.h})`} fill={tone} />;
+        })}
+      </Svg>
+    </Animated.View>
   );
 }
 

@@ -123,13 +123,25 @@ function QuranHomeBody({
         contentInsetAdjustmentBehavior="never"
         showsVerticalScrollIndicator={false}
       >
-        <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.xs, gap: t.spacing.md }}>
+        <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.sm }}>
           <ContinueRow pageColors={pageColors} lastPage={lastPage} started={started} ready={ready} onContinue={onContinue} onOpenPage={onOpenPage} />
         </View>
 
-        {/* Stays at the top as the list scrolls under it: the tabs, then the system's search bar (its
-            minimal style has its own margins, so it's lined up with the gutter by taking them back). */}
-        <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.lg, paddingBottom: hasSearchBar ? 0 : t.spacing.sm, backgroundColor: t.c.bg }}>
+        {/* Stays at the top as the list scrolls under it: the system's search bar, then the scope
+            buttons under it, as a search controller lays them out (its minimal style has its own
+            margins, so it's lined up with the gutter by taking them back). A group's worth of air
+            above it keeps it apart from where you left off. */}
+        <View style={{ paddingHorizontal: gutter, paddingTop: hasSearchBar ? t.spacing.xl : t.spacing.xxl, paddingBottom: t.spacing.md, backgroundColor: t.c.bg }}>
+          {hasSearchBar ? (
+            <SearchBar
+              placeholder={tab === "bookmarks" ? "Search bookmarks" : "Search the Quran"}
+              tint={t.c.accentText}
+              clearNonce={clearNonce}
+              onChangeText={setTyped}
+              onSubmit={(text) => tab !== "bookmarks" && text.trim() && searchAyahs()}
+              style={{ height: TOUCH_TARGET + space.md, marginHorizontal: -space.sm, marginBottom: t.spacing.xs }}
+            />
+          ) : null}
           <SegmentedControl<Tab>
             options={[
               { value: "surah", label: "Surah" },
@@ -139,19 +151,9 @@ function QuranHomeBody({
             value={tab}
             onChange={setTab}
           />
-          {hasSearchBar ? (
-            <SearchBar
-              placeholder={tab === "bookmarks" ? "Search bookmarks" : "Search the Quran"}
-              tint={t.c.accentText}
-              clearNonce={clearNonce}
-              onChangeText={setTyped}
-              onSubmit={(text) => tab !== "bookmarks" && text.trim() && searchAyahs()}
-              style={{ height: TOUCH_TARGET + space.md, marginHorizontal: -space.sm, marginTop: t.spacing.xs }}
-            />
-          ) : null}
         </View>
 
-        <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.xs, gap: t.spacing.md }}>
+        <View style={{ paddingHorizontal: gutter, paddingTop: t.spacing.sm, gap: t.spacing.xl }}>
           {query && tab !== "bookmarks" ? (
             <ListGroup>
               <ListRow icon="text.magnifyingglass" title={`Search every ayah for “${query}”`} onPress={searchAyahs} />
@@ -319,7 +321,7 @@ function ContinueRow({ pageColors, lastPage, started, ready, onContinue, onOpenP
 
   return (
     <PressableScale scaleTo={0.99} haptic="none" onPress={go} accessibilityRole="button" accessibilityLabel={`${caption}. ${names}. ${detail}`}>
-      <Card feature padded={false} style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.md, paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.md }}>
+      <Card feature padded={false} style={{ flexDirection: "row", alignItems: "center", gap: t.spacing.lg, paddingHorizontal: t.spacing.lg, paddingVertical: t.spacing.lg }}>
         <View style={{ width: pageW, height: pageH, borderRadius: radius.xs, borderCurve: "continuous", overflow: "hidden", backgroundColor: pageColors.bg, alignItems: "center", justifyContent: "center" }}>
           {/* The page's lines while its picture is drawn; the picture fades in over them. */}
           {pictureFailed ? null : (
@@ -338,10 +340,11 @@ function ContinueRow({ pageColors, lastPage, started, ready, onContinue, onOpenP
         {ready ? (
           <FadeIn style={{ flex: 1 }}>
             <Caption>{caption}</Caption>
-            <Text variant="title2" style={{ marginTop: t.spacing.xxs }}>
+            {/* The name at title3, as Books heads what you're reading: the card's one strong line. */}
+            <Text variant="title3" style={{ marginTop: t.spacing.xs }}>
               {names}
             </Text>
-            <Text variant="subhead" color="textSecondary" style={{ fontVariant: ["tabular-nums"] }}>
+            <Text variant="subhead" color="textSecondary" style={{ marginTop: t.spacing.xxs, fontVariant: ["tabular-nums"] }}>
               {line}
             </Text>
           </FadeIn>

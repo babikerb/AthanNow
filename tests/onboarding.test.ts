@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { cardinalWord, compassSide, compassUnder, composeGroup, countdown, faceSide, facingQibla, galleryShape, homeArc, isCompact, layoutOf, nextIndex, onboardingGrid, periodNow, prevIndex, rowsOf, rowSizes, shortName, STEPS, stepGrid, sunArc, wordsClearOf, wrap180, type Flow } from '../src/components/onboarding/logic.ts';
+import { cardinalWord, compassSide, compassUnder, composeGroup, countdown, faceSide, facingQibla, galleryShape, homeArc, isCompact, layoutOf, nextIndex, notificationSamples, onboardingGrid, periodNow, prevIndex, rowsOf, rowSizes, shortName, STEPS, stepGrid, sunArc, wordsClearOf, wrap180, type Flow } from '../src/components/onboarding/logic.ts';
 
 const at = (i: number) => STEPS[i];
 
@@ -15,10 +15,12 @@ const walk = (f: Flow) => {
   return seen;
 };
 
-test('the sound step is shown only with notifications on, both ways', () => {
+test('the reminders and the sound are shown only with notifications on, both ways', () => {
   const athan = STEPS.indexOf('athan');
-  assert.equal(at(nextIndex(athan, flow(true, false))), 'sound');
+  assert.equal(at(nextIndex(athan, flow(true, false))), 'reminders');
+  assert.equal(at(nextIndex(STEPS.indexOf('reminders'), flow(true, false))), 'sound');
   assert.equal(at(nextIndex(athan, flow(false, false))), 'ready');
+  assert.equal(at(prevIndex(STEPS.indexOf('sound'), flow(true, false))), 'reminders');
   const home = STEPS.indexOf('ready');
   assert.equal(at(prevIndex(home, flow(true, false))), 'sound');
   assert.equal(at(prevIndex(home, flow(false, false))), 'athan');
@@ -26,8 +28,8 @@ test('the sound step is shown only with notifications on, both ways', () => {
   assert.equal(prevIndex(0, flow(true, false)), 0);
 });
 
-test('every step is shown, but the sound and the reciter', () => {
-  assert.deepEqual(walk(flow(true)), ['welcome', 'qibla', 'asr', 'athan', 'sound', 'reciter', 'ready']);
+test('every step is shown, but the reminders, the sound and the reciter', () => {
+  assert.deepEqual(walk(flow(true)), ['welcome', 'qibla', 'asr', 'athan', 'reminders', 'sound', 'reciter', 'ready']);
   assert.deepEqual(walk(flow(false)), ['welcome', 'qibla', 'asr', 'athan', 'reciter', 'ready']);
   assert.deepEqual(walk(flow(false, false)), ['welcome', 'qibla', 'asr', 'athan', 'ready']);
   assert.equal(at(prevIndex(STEPS.indexOf('reciter'), flow(false))), 'athan');
@@ -35,7 +37,9 @@ test('every step is shown, but the sound and the reciter', () => {
 
 test('the place always has the compass', () => {
   assert.equal(layoutOf('qibla'), 'instrument');
-  assert.equal(layoutOf('welcome'), 'statement');
+  // The welcome has its few lines on what's inside in the band, as a choice has its rows.
+  assert.equal(layoutOf('welcome'), 'choice');
+  assert.equal(layoutOf('reminders'), 'choice');
   assert.equal(layoutOf('reciter'), 'choice');
   // The last word is a statement too: Bismillah, then Begin.
   assert.equal(layoutOf('ready'), 'statement');
@@ -246,14 +250,47 @@ test("the last words keep clear of Home's sun or moon", () => {
   assert.equal(wordsClearOf({ top: 120, height: 80, body: { top: 150, bottom: 190 }, gap: 20, limit: 250 }), 170);
 });
 
+test('the reciters\' columns keep a real gap between them', () => {
+  const g = galleryShape({ count: 10, width: 345, room: 400, rowGap: 12, colGap: 8, extra: 48, inset: 8, min: 56, max: 88 });
+  assert.equal(g.cols, 4);
+  assert.equal(g.colW, Math.floor((345 - 3 * 8) / 4));
+  assert.ok(g.cols * g.colW + (g.cols - 1) * 8 <= 345, 'the row fits inside the gutters');
+});
+
+test('a preview of every kind of notification, each at its real time', () => {
+  const d = (h: number, m = 0) => new Date(Date.UTC(2026, 11, 31, h, m));
+  const prayers = [
+    { label: 'Fajr', time: d(6, 25) },
+    { label: 'Dhuhr', time: d(12, 8) },
+    { label: 'Asr', time: d(13, 45) },
+    { label: 'Maghrib', time: d(16, 4) },
+    { label: 'Isha', time: d(17, 37) },
+  ];
+  const clock = (x: Date) => `${x.getUTCHours()}:${String(x.getUTCMinutes()).padStart(2, '0')}`;
+  const s = notificationSamples({ now: d(19), prayers, fajr: prayers[0].time, maghrib: prayers[3].time, minutesBefore: 0, ayah: 'With hardship comes ease.', clock });
+  assert.deepEqual(s.map((x) => x.kind), ['athan', 'before', 'ayah', 'tahajjud']);
+  // After Isha the next is Fajr (the first of the day), and the reminder is for the one after it.
+  assert.equal(s[0].title, 'Fajr');
+  assert.equal(s[0].body, "It's time for Fajr.");
+  // Off, the reminder shows what turning it on gives: ten minutes.
+  assert.equal(s[1].title, 'Dhuhr in 10 min');
+  assert.equal(s[1].when, '11:58');
+  assert.equal(s[2].when, '6:55');
+  // The night from 16:04 to 06:25 the next day: its last third from 01:38.
+  assert.equal(s[3].when, '1:38');
+});
+
 test('reciters go by short names that fit a face\'s column', () => {
   const names = ['Mishary Alafasy', 'Maher Al-Muaiqly', 'Abdur-Rahman As-Sudais', 'Saud Ash-Shuraim', 'Yasser Ad-Dossary', 'Abu Bakr Ash-Shatri', 'Al-Minshawi', 'Mahmoud Al-Husary', 'Abdul Basit', 'Hani Ar-Rifai'];
   const short = names.map(shortName);
   assert.deepEqual(short, ['Alafasy', 'Muaiqly', 'Sudais', 'Shuraim', 'Dossary', 'Shatri', 'Minshawi', 'Husary', 'Abdul Basit', 'Rifai']);
-  // The footnote face is about 0.55 of its 13 point size a letter: every name fits the SE's 85 point
-  // column less its padding at 1.1x, the longest after shrinking no more than to 0.8.
+  // The footnote face is about 0.55 of its 13 point size a letter (names don't grow with Dynamic
+  // Type): every word fits the SE's narrowest column (327 points in the gutters, five across with 4
+  // between) less its padding, on at most two lines, so every name keeps the same size, whole.
+  const col = Math.floor((375 - 48 - 4 * 4) / 5) - 4;
   for (const n of short) {
-    const w = n.length * 13 * 0.55 * 1.1;
-    assert.ok(w * (n.length > 8 ? 0.8 : 1) <= 85 - 4, `${n} fits`);
+    const words = n.split(' ');
+    assert.ok(words.length <= 2, `${n} takes two lines at most`);
+    for (const w of words) assert.ok(w.length * 13 * 0.55 <= col, `${w} fits`);
   }
 });

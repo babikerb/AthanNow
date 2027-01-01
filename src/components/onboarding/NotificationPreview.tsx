@@ -1,88 +1,99 @@
-import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, Animated, Easing, Image, StyleSheet, View } from 'react-native';
 
 import { Text } from '../../design/Text';
 import { useTheme } from '../../design/theme';
 import { radius, space, type as typeScale, type TypeVariant } from '../../theme/theme';
+import type { NotificationSample } from './logic';
 
 const ICON = require('../../../assets/icon.png');
 
-// How far each banner rises as the step comes in (as the step's other content does), and drops in
+// How far the banner rises as the step comes in (as the step's other content does), and drops in
 // from when notifications are turned on.
 const RISE = space.sm;
 const DROP = space.sm;
-const STAGGER_MS = 60;
-// The one behind: a touch smaller and quieter, as iOS stacks them.
-const BEHIND_SCALE = 0.96;
-const BEHIND_OPACITY = 0.82;
-const GAP = space.sm;
+const ENTER_DELAY_MS = 120;
+// Each kind of notification stays this long before the next fades in over it: longer with Reduce
+// Motion, where the change is a plain fade.
+const HOLD_MS = 3000;
+const HOLD_REDUCED_MS = 5000;
+// The one going and the one coming cross over this long, the new one rising a little into place.
+const SWAP_MS = 420;
+const SWAP_RISE = space.xs;
+// The body's lines: every kind is laid out for two (one where the room is short), so the banner never
+// changes height as they swap.
+const bodyLines = (tight: boolean) => (tight ? 1 : 2);
 
 const lineOf = (v: TypeVariant) => typeScale.scale[v].line;
 
 /** A banner's padding above and below: a little less where the room is short. */
 const padOf = (tight: boolean) => (tight ? space.sm : space.md);
 
-/** One banner's height at text scale `fs`: the app row, the title, the body, inside its padding. */
-const bannerHeight = (fs: number, tight = false) => 2 * padOf(tight) + (lineOf('caption') + space.xxs + lineOf('headline') + lineOf('subhead')) * fs;
-
-/** The height `count` banners take (two, or one where the room is short), to decide how many fit. */
-export function notificationPreviewHeight(fs: number, count: 1 | 2 = 2, tight = false) {
-  return count * bannerHeight(fs, tight) + (count - 1) * GAP;
+/** The banner's height at text scale `fs`: the app row, the title, the body's lines, inside its padding. */
+export function notificationPreviewHeight(fs: number, tight = false) {
+  return 2 * padOf(tight) + (lineOf('caption') + space.xxs + lineOf('headline') + bodyLines(tight) * lineOf('subhead')) * fs;
 }
 
-/** The ayah the second banner shows: a short one, with its meaning as the notification gives it. */
-export const PREVIEW_AYAH = { title: 'Ayah of the day', body: 'Indeed, with hardship comes ease. (94:6)', short: 'With hardship comes ease. (94:6)' };
-
-type Banner = { title: string; body: string; when: string };
+/** The short ayah the ayah of the day's banner shows, with its meaning as the notification gives it. */
+export const PREVIEW_AYAH = 'Indeed, with hardship comes ease. (94:6)';
 
 /**
- * What notifications bring, shown as two lock screen banners on the sky: the next prayer's athan and the
- * ayah of the day (at the time it really comes, half an hour after Fajr). Where the room is short,
- * `count` 1 shows the athan alone rather than letting the banners crowd the words. They rise into place as the step comes in (a fade alone with Reduce Motion),
- * and the first drops in again each time `ping` changes (notifications just turned on).
+ * What notifications bring, as one lock screen banner on the sky that fades from one kind to the
+ * next every few seconds: the next prayer's athan, the reminder before a prayer, the ayah of the day,
+ * Tahajjud, each at the time it really comes. It rises into place as the step comes in (a fade alone
+ * with Reduce Motion), and drops in again each time `ping` changes (notifications just turned on).
+ * It only moves while `live` and the app is in front; VoiceOver reads one summary of them all.
  */
 export function NotificationPreview({
-  prayer,
-  ayahAt,
-  count = 2,
+  samples,
   tight = false,
-  short = false,
   tone,
   veil,
   fs,
   maxScale,
   ping,
+  live,
 }: {
-  prayer: string;
-  /** When the ayah of the day arrives, as a clock ("5:52 AM"). */
-  ayahAt: string;
-  count?: 1 | 2;
-  /** Banners a little shorter, so both fit a short phone. */
+  samples: NotificationSample[];
+  /** A little shorter, for a short phone. */
   tight?: boolean;
-  /** The ayah's shorter line, where even two lines of the whole one won't fit. */
-  short?: boolean;
   tone: { text: string; secondary: string };
   veil: string;
   fs: number;
   maxScale: number;
   ping: number;
+  /** On screen as the step itself (not the copy laid out for measuring, nor the step leaving). */
+  live: boolean;
 }) {
   const t = useTheme();
   const reduce = t.reduceMotion;
-  const op = useRef([0, 1].map(() => new Animated.Value(0))).current;
-  const ty = useRef([0, 1].map(() => new Animated.Value(reduce ? 0 : RISE))).current;
+  const n = samples.length;
+  // Two layers, one over the other: the one in front shows a kind, the other waits with the next.
+  const layers = useRef([0, 1].map((i) => ({ op: new Animated.Value(i === 0 ? 1 : 0), ty: new Animated.Value(0) }))).current;
+  const [front, setFront] = useState(0);
+  const [shows, setShows] = useState<[number, number]>([0, 1 % Math.max(1, n)]);
+  const enter = useRef({ op: new Animated.Value(live ? 0 : 1), ty: new Animated.Value(live && !reduce ? RISE : 0) }).current;
   const drop = useRef(new Animated.Value(0)).current;
+  const [awake, setAwake] = useState(AppState.currentState === 'active');
 
+  // Only while the app is in front.
   useEffect(() => {
-    const one = (i: number) =>
-      reduce
-        ? Animated.timing(op[i], { toValue: 1, duration: t.motion.duration.standard, useNativeDriver: true })
-        : Animated.parallel([
-            Animated.timing(op[i], { toValue: 1, duration: t.motion.duration.emphasis, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-            Animated.spring(ty[i], { toValue: 0, ...t.motion.spring.gentle, useNativeDriver: true }),
-          ]);
-    const delay = reduce ? 0 : 2 * STAGGER_MS;
-    const a = Animated.sequence([Animated.delay(delay), Animated.stagger(reduce ? 0 : STAGGER_MS, [one(0), one(1)])]);
+    const sub = AppState.addEventListener('change', (s) => setAwake(s === 'active'));
+    return () => sub.remove();
+  }, []);
+
+  // In as the step comes in.
+  useEffect(() => {
+    if (!live) return;
+    const a = reduce
+      ? Animated.timing(enter.op, { toValue: 1, duration: t.motion.duration.standard, useNativeDriver: true })
+      : Animated.sequence([
+          Animated.delay(ENTER_DELAY_MS),
+          Animated.parallel([
+            Animated.timing(enter.op, { toValue: 1, duration: t.motion.duration.emphasis, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+            Animated.spring(enter.ty, { toValue: 0, ...t.motion.spring.gentle, useNativeDriver: true }),
+          ]),
+        ]);
     a.start();
     return () => a.stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -96,49 +107,87 @@ export function NotificationPreview({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ping]);
 
-  const banners: Banner[] = [
-    { title: prayer, body: `It's time for ${prayer}.`, when: 'now' },
-    { title: PREVIEW_AYAH.title, body: short ? PREVIEW_AYAH.short : PREVIEW_AYAH.body, when: ayahAt },
-  ].slice(0, count);
-  const styleFor = useMemo(
-    () => [
-      { opacity: op[0], transform: [{ translateY: Animated.add(ty[0], drop) }] },
-      { opacity: Animated.multiply(op[1], BEHIND_OPACITY), transform: [{ translateY: ty[1] }, { scale: BEHIND_SCALE }] },
-    ],
-    [op, ty, drop],
-  );
+  // Every few seconds the next kind, already waiting behind, fades in over the one in front.
+  const cycling = live && awake && n > 1;
+  useEffect(() => {
+    if (!cycling) return;
+    const timer = setTimeout(() => {
+      const back = 1 - front;
+      const incoming = layers[back];
+      const outgoing = layers[front];
+      incoming.ty.setValue(reduce ? 0 : SWAP_RISE);
+      const ease = Easing.inOut(Easing.cubic);
+      Animated.parallel([
+        Animated.timing(incoming.op, { toValue: 1, duration: SWAP_MS, easing: ease, useNativeDriver: true }),
+        Animated.timing(outgoing.op, { toValue: 0, duration: SWAP_MS, easing: ease, useNativeDriver: true }),
+        ...(reduce
+          ? []
+          : [
+              Animated.timing(incoming.ty, { toValue: 0, duration: SWAP_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+              Animated.timing(outgoing.ty, { toValue: -SWAP_RISE, duration: SWAP_MS, easing: ease, useNativeDriver: true }),
+            ]),
+      ]).start(({ finished }) => {
+        if (!finished) return;
+        // The one that went now waits with the kind after the one in front.
+        setShows((s) => {
+          const next: [number, number] = [s[0], s[1]];
+          next[front] = (s[back] + 1) % n;
+          return next;
+        });
+      });
+      setFront(back);
+    }, reduce ? HOLD_REDUCED_MS : HOLD_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cycling, front, n, reduce]);
+
+  const height = notificationPreviewHeight(fs, tight);
+  const summary = useMemo(() => {
+    const kinds = samples.map((s) => (s.kind === 'athan' ? 'the athan at each prayer' : s.kind === 'before' ? 'a reminder before each prayer' : s.kind === 'ayah' ? 'the ayah of the day' : 'Tahajjud'));
+    const list = kinds.length > 1 ? `${kinds.slice(0, -1).join(', ')} and ${kinds[kinds.length - 1]}` : kinds[0] ?? '';
+    return `Example notifications: ${list}.`;
+  }, [samples]);
+
+  const banner = (s: NotificationSample | undefined) =>
+    s ? (
+      <>
+        <View style={styles.appRow}>
+          <Image source={ICON} style={styles.icon} />
+          <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={maxScale} style={[styles.flex, { color: tone.secondary }]}>
+            MyDeen
+          </Text>
+          <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={maxScale} style={{ color: tone.secondary }}>
+            {s.when}
+          </Text>
+        </View>
+        <Text variant="headline" numberOfLines={1} maxFontSizeMultiplier={maxScale} style={{ color: tone.text }}>
+          {s.title}
+        </Text>
+        <Text variant="subhead" numberOfLines={bodyLines(tight)} maxFontSizeMultiplier={maxScale} style={{ color: tone.text }}>
+          {s.body}
+        </Text>
+      </>
+    ) : null;
 
   return (
-    <View
+    <Animated.View
       accessible
-      accessibilityLabel={`For example: ${banners.map((b) => `${b.title}, ${b.body}`).join(' ')}`}
-      style={{ gap: GAP }}
+      accessibilityLabel={summary}
+      style={[styles.banner, { height, backgroundColor: veil, opacity: enter.op, transform: [{ translateY: Animated.add(enter.ty, drop) }] }]}
     >
-      {banners.map((b, i) => (
-        <Animated.View key={b.title} style={[styles.banner, { backgroundColor: veil, minHeight: bannerHeight(fs, tight), paddingVertical: padOf(tight) }, styleFor[i]]}>
-          <View style={styles.appRow}>
-            <Image source={ICON} style={styles.icon} />
-            <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={maxScale} style={[styles.flex, { color: tone.secondary }]}>
-              MyDeen
-            </Text>
-            <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={maxScale} style={{ color: tone.secondary }}>
-              {b.when}
-            </Text>
-          </View>
-          <Text variant="headline" numberOfLines={1} maxFontSizeMultiplier={maxScale} style={{ color: tone.text }}>
-            {b.title}
-          </Text>
-          <Text variant="subhead" numberOfLines={2} maxFontSizeMultiplier={maxScale} style={{ color: tone.text }}>
-            {b.body}
-          </Text>
+      {/* The banner's glass holds still; only what's written on it cross-fades. */}
+      {layers.map((l, i) => (
+        <Animated.View key={i} style={[styles.layer, { paddingVertical: padOf(tight), opacity: l.op, transform: [{ translateY: l.ty }] }]}>
+          {banner(samples[shows[i]])}
         </Animated.View>
       ))}
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  banner: { borderRadius: radius.card, borderCurve: 'continuous', paddingHorizontal: space.md },
+  banner: { borderRadius: radius.card, borderCurve: 'continuous', overflow: 'hidden' },
+  layer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, paddingHorizontal: space.md },
   appRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginBottom: space.xxs },
   icon: { width: lineOf('caption'), height: lineOf('caption'), borderRadius: radius.xs },
   flex: { flex: 1 },

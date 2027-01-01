@@ -8,20 +8,21 @@ import type { ScenePeriod } from '../sky/palettes';
  * The first-run setup as one day passing: each step has its own sky, from Fajr to the sky Home is
  * showing right now, so the last frame is Home's and the hand-off has no cut.
  */
-export type Step = 'welcome' | 'qibla' | 'asr' | 'athan' | 'sound' | 'reciter' | 'ready';
-export const STEPS: Step[] = ['welcome', 'qibla', 'asr', 'athan', 'sound', 'reciter', 'ready'];
+export type Step = 'welcome' | 'qibla' | 'asr' | 'athan' | 'reminders' | 'sound' | 'reciter' | 'ready';
+export const STEPS: Step[] = ['welcome', 'qibla', 'asr', 'athan', 'reminders', 'sound', 'reciter', 'ready'];
 
 /** Everything that decides which steps are shown. */
 export interface Flow {
-  /** Notifications are allowed: only then is there a sound to choose. */
+  /** Notifications are allowed: only then are there reminders and a sound to choose. */
   notificationsOn: boolean;
   /** The Quran tab is in this build: only then is there a reciter to choose. */
   recitation: boolean;
 }
 
-/** Every step is shown, but the sound (only once notifications are allowed) and the reciter (only with the Quran tab). */
+/** Every step is shown, but the reminders and the sound (only once notifications are allowed) and the reciter (only with the Quran tab). */
 export function shown(step: Step, flow: Flow): boolean {
   switch (step) {
+    case 'reminders':
     case 'sound':
       return flow.notificationsOn;
     case 'reciter':
@@ -46,12 +47,12 @@ export function prevIndex(index: number, flow: Flow): number {
 /**
  * How each step is laid out. Statement: the words low, the sky above them as the stage. Instrument:
  * the title at the top, one object in the open sky. Choice: the title at the top, rows, tiles or faces
- * low, with open sky kept between them. The welcome and the last word ("Bismillah.") are statements.
+ * low, with open sky kept between them. The last word ("Bismillah.") is a statement; the welcome is
+ * laid out as a choice, its few lines on what's inside in the middle of the band.
  */
 export type Layout = 'statement' | 'instrument' | 'choice';
 export function layoutOf(step: Step): Layout {
   switch (step) {
-    case 'welcome':
     case 'ready':
       return 'statement';
     // The place, with the live compass.
@@ -68,6 +69,7 @@ export const STEP_SKY: Record<Exclude<Step, 'ready'>, ScenePeriod> = {
   qibla: 'dhuhr',
   asr: 'asr',
   athan: 'maghrib',
+  reminders: 'isha',
   sound: 'isha',
   reciter: 'night',
 };
@@ -78,7 +80,8 @@ export const STEP_ARC: Record<Exclude<Step, 'ready'>, number> = {
   qibla: 0.5,
   asr: 0.72,
   athan: 1,
-  sound: 0.18,
+  reminders: 0.12,
+  sound: 0.3,
   reciter: 0.78,
 };
 
@@ -242,7 +245,8 @@ export function faceSide(o: { room: number; rows: number; rowGap: number; extra:
 
 /**
  * A reciter as people call them, short enough for a face's column: "Sudais", "Alafasy", "Shuraim"
- * (the last name without its Al-, As-, Ash-); a two-word name that starts with Abdul whole.
+ * (the last name without its Al-, As-, Ash-); a two-word name that starts with Abdul whole, on two
+ * lines under the face (every name has room for two, so all keep one size).
  */
 export const shortName = (name: string) => {
   const w = name.split(' ');
@@ -335,12 +339,13 @@ export function stepGrid(o: { bandTop: number; floor: number; hardFloor: number;
 
 /**
  * The reciters' faces in the room they have: four to a row (3, 4, 3), or five (5, 5) where that
- * gives bigger faces or four don't fit; each column `width / cols` wide (see faceSide).
+ * gives bigger faces or four don't fit; each column the width less the gaps between them (`colGap`)
+ * over `cols` (see faceSide).
  */
-export function galleryShape(o: { count: number; width: number; room: number; rowGap: number; extra: number; inset: number; min: number; max: number }): { cols: number; colW: number; rows: number[]; face: number; height: number } {
+export function galleryShape(o: { count: number; width: number; room: number; rowGap: number; colGap?: number; extra: number; inset: number; min: number; max: number }): { cols: number; colW: number; rows: number[]; face: number; height: number } {
   const shapes = [4, 5].map((cols) => {
     const rows = rowSizes(o.count, cols);
-    const colW = Math.floor(o.width / cols);
+    const colW = Math.floor((o.width - (cols - 1) * (o.colGap ?? 0)) / cols);
     const face = faceSide({ room: o.room, rows: rows.length, rowGap: o.rowGap, extra: o.extra, colW, inset: o.inset, min: o.min, max: o.max });
     return { cols, colW, rows, face, height: rows.length * (face + o.extra) + Math.max(0, rows.length - 1) * o.rowGap };
   });
@@ -357,4 +362,55 @@ export function wordsClearOf(o: { top: number; height: number; body: { top: numb
   if (!o.body) return o.top;
   if (o.body.bottom + o.gap <= o.top || o.body.top - o.gap >= o.top + o.height) return o.top;
   return Math.max(o.top, Math.min(o.body.bottom + o.gap, o.limit - o.height));
+}
+
+/** One kind of notification the app sends, as the onboarding's preview shows it. */
+export type NotificationKind = 'athan' | 'before' | 'ayah' | 'tahajjud';
+export interface NotificationSample {
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  /** When it comes, as a clock; 'now' for the athan that's due. */
+  when: string;
+}
+
+/** The reminder before each prayer when it's off: what turning it on gives (the app's default). */
+export const DEFAULT_MINUTES_BEFORE = 10;
+
+/**
+ * Every kind of notification the app sends (see rescheduleNotifications), one each, at the time it
+ * would really come today: the next prayer's athan, the reminder before the one after it, the ayah
+ * of the day half an hour after Fajr, and Tahajjud as the last third of the night begins (the night
+ * from today's Maghrib to tomorrow's Fajr, a day after today's).
+ */
+export function notificationSamples(o: {
+  now: Date;
+  /** Today's five prayers, in order. */
+  prayers: { label: string; time: Date }[];
+  fajr?: Date;
+  maghrib?: Date;
+  minutesBefore: number;
+  ayah: string;
+  clock: (d: Date) => string;
+}): NotificationSample[] {
+  const n = o.prayers.length;
+  const at = n ? Math.max(0, o.prayers.findIndex((p) => p.time.getTime() > o.now.getTime())) : -1;
+  const next = at >= 0 ? o.prayers[at] : null;
+  const after = n ? o.prayers[(at + 1) % n] : null;
+  const mins = o.minutesBefore > 0 ? o.minutesBefore : DEFAULT_MINUTES_BEFORE;
+  const out: NotificationSample[] = [];
+  const name = next?.label ?? 'Asr';
+  out.push({ kind: 'athan', title: name, body: `It's time for ${name}.`, when: 'now' });
+  if (after) {
+    // Tomorrow's, if today's has gone.
+    const time = after.time.getTime() > o.now.getTime() ? after.time : new Date(after.time.getTime() + DAY_MS);
+    out.push({ kind: 'before', title: `${after.label} in ${mins} min`, body: `${after.label} is at ${o.clock(time)}.`, when: o.clock(new Date(time.getTime() - mins * 60_000)) });
+  }
+  out.push({ kind: 'ayah', title: 'Ayah of the day', body: o.ayah, when: o.fajr ? o.clock(new Date(o.fajr.getTime() + 30 * 60_000)) : 'today' });
+  if (o.fajr && o.maghrib) {
+    const fajr = o.fajr.getTime() + DAY_MS;
+    const third = new Date(fajr - (fajr - o.maghrib.getTime()) / 3);
+    out.push({ kind: 'tahajjud', title: 'Time for Tahajjud', body: 'The last third of the night has begun.', when: o.clock(third) });
+  }
+  return out;
 }

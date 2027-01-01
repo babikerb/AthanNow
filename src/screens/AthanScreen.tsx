@@ -322,7 +322,7 @@ export default function AthanScreen() {
   const gutter = winW <= 375 ? t.spacing.lg : t.spacing.xl;
   // Everything above the open sky (the buttons, the dates, the ayah line) as it was last laid out;
   // until then, worked out from the type sizes.
-  const topEstimate = insets.top + t.spacing.sm + TOUCH_TARGET + t.spacing.sm + typeScale.scale.footnote.line * fs;
+  const topEstimate = insets.top + t.spacing.sm + TOUCH_TARGET + t.spacing.md + typeScale.scale.footnote.line * fs;
   // The clouds keep clear of the whole top block, the date line included (Qibla follows via publishHomeSky).
   const chromeH = topH > 0 ? topH : topEstimate;
   // The ayah of the day, and the least room kept above it (the even share of what's left over).
@@ -339,7 +339,7 @@ export default function AthanScreen() {
   const rowFull = Math.max(44, 24 * fs + 16);
   const rowTight = Math.max(36, 24 * fs + 8);
   const needs = (row: number, zoneMin: number, night = true) =>
-    topBlock + zoneMin + heroText + t.spacing.md + 6 * row + (night ? thirdsH : 0) + ayahBlock + bottomReserve;
+    topBlock + zoneMin + heroText + t.spacing.lg + 6 * row + (night ? thirdsH : 0) + ayahBlock + bottomReserve;
   const fits = (row: number, zoneMin: number, night = true) => needs(row, zoneMin, night) <= winH;
   const rowSnug = Math.max(32, 22 * fs + 6);
   const level = fits(rowFull, 72) ? 0 : fits(rowTight, 72) ? 1 : fits(rowTight, 36) ? 3 : fits(rowSnug, 24) ? 4 : 5;
@@ -512,7 +512,7 @@ export default function AthanScreen() {
         {/* Two quiet buttons over the sky, the city and the month, on a veil of the sky's own tone
             (no accent, no arrows); today's dates under them. */}
         <View
-          style={{ paddingTop: insets.top + t.spacing.sm, paddingHorizontal: gutter, gap: t.spacing.sm }}
+          style={{ paddingTop: insets.top + t.spacing.sm, paddingHorizontal: gutter, gap: t.spacing.md }}
           onLayout={(e) => {
             const h = Math.round(e.nativeEvent.layout.height);
             setTopH((v) => (Math.abs(v - h) < 1 ? v : h));
@@ -680,13 +680,13 @@ export default function AthanScreen() {
             style={styles.ayahCard}
           >
           <View style={[styles.ayahTeaser, quiet && !t.highContrast && styles.quiet]}>
-            <View style={[styles.flex, { gap: space.xxs }]}>
+            <View style={[styles.flex, { gap: space.xs }]}>
               {/* The reference is never cut short: it goes under the label when there isn't room beside it. */}
               <View style={styles.ayahLabel}>
-                <Text variant="caption" numberOfLines={1} style={[ink2, styles.ayahLabelText]}>
-                  Ayah of the day:
+                <Text variant="caption" numberOfLines={1} style={[ink2, styles.ayahLabelText, styles.caps]}>
+                  Ayah of the day
                 </Text>
-                <Text variant="caption" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[ink2, styles.ayahLabelText]}>
+                <Text variant="caption" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[ink2, styles.figures]}>
                   {`${ayahToday.title} ${ayahToday.ref}`}
                 </Text>
               </View>
@@ -921,7 +921,9 @@ const styles = StyleSheet.create({
   dateLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: space.md },
   dateStack: { gap: space.xxs },
   countdown: { fontWeight: '600', fontVariant: ['tabular-nums'] },
-  ayahLabel: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xs },
+  ayahLabel: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.sm },
+  // As Weather heads its modules: small capitals in the quieter ink, the reference beside it in plain weight.
+  caps: { textTransform: 'uppercase' },
   ayahLabelText: { fontWeight: '600', fontVariant: ['tabular-nums'] },
   chrome: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: space.md },
   skyButton: { height: TOUCH_TARGET, paddingHorizontal: space.lg, borderRadius: radius.pill },

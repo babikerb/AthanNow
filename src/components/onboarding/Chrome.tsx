@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, Easing, PanResponder, StyleSheet, View } from 'react-native';
+import { Animated, Easing, PanResponder, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { IconTarget } from '../../design/IconButton';
 import { PressableScale } from '../../design/PressableScale';
@@ -15,8 +15,11 @@ const NB_HYPHEN = '\u2011';
 // The playing face's ring breathing: down to this, and back, over this long each way.
 const PULSE_LOW = 0.35;
 const PULSE_MS = 900;
-/** How far a reciter's name grows with Dynamic Type: the longest still fits its column on one line. */
-export const NAME_SCALE = 1.1;
+/** How far a reciter's name grows with Dynamic Type: not at all, so every name's longest word fits
+ *  its column whole on the narrowest phone (VoiceOver reads the full name). */
+export const NAME_SCALE = 1;
+/** Every name has room for two lines under its face ("Abdul Basit" takes both), so all keep one size. */
+export const NAME_LINES = 2;
 
 /** The sky's tone, as the choices on it use it. */
 type Tone = { text: string; secondary: string; tertiary: string; track: string };
@@ -167,6 +170,7 @@ export function ReciterTile({
   sound?: 'loading' | 'playing' | null;
 }) {
   const { reduceMotion } = useTheme();
+  const { fontScale } = useWindowDimensions();
   // The ring alone says it: faint while their Al-Fatihah is on its way, breathing while it's heard
   // (steady under Reduce Motion).
   const pulse = useRef(new Animated.Value(1)).current;
@@ -209,12 +213,10 @@ export function ReciterTile({
         ) : null}
         <Text
           variant="footnote"
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.8}
+          numberOfLines={picture ? NAME_LINES : 1}
           accessible={false}
           maxFontSizeMultiplier={NAME_SCALE}
-          style={[styles.reciterName, { color: tone.text }]}
+          style={[styles.reciterName, picture ? { minHeight: NAME_LINES * typeScale.scale.footnote.line * Math.min(fontScale, NAME_SCALE) } : null, { color: tone.text }]}
         >
           {name.replace(/-/g, NB_HYPHEN)}
         </Text>
