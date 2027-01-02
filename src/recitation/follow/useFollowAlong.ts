@@ -11,6 +11,7 @@
 import {
   addHeardListener,
   addMicErrorListener,
+  addMicStateListener,
   addStalledListener,
   canListenNatively,
   hear,
@@ -65,6 +66,12 @@ export type BeginOptions = {
    * follow from it. Only at the start: once following has settled, going off is the reciter's slip.
    */
   onElsewhere?: (at: { surah: number; ayah: number }) => void;
+  /**
+   * In order only (a range test): the reciter goes on only over the next word said, never ahead to a
+   * later word or ayah, and a word is taken as said only once it's heard whole (see Tracker.strict).
+   * slack: how many words past the start ayah's first word they may begin at (the words given them).
+   */
+  strict?: { slack: number };
 };
 
 /** What the follower is doing, for the readout in development builds. */
@@ -165,6 +172,9 @@ const FINAL_MS = 4000;
  *  with a way to try again rather than a page that waits for good. The module restarts a stalled
  *  microphone itself well before this. */
 const SILENT_LOOP_MS = 8000;
+/** While iOS has the microphone (a call, Siri), the loop is quiet by design: given this long to come
+ *  back (the module says when it does, or fails) before it's taken as gone. */
+const INTERRUPTED_MS = 60000;
 /** The readout in development builds, at most this often. */
 const DEBUG_EVERY_MS = 500;
 /** Hearings in the diagnostics log at most this often (quiet ones, less), so 200 lines cover a test. */
@@ -302,7 +312,7 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
         // Each hearing is made natively before it arrives, so the session only reads its text. The
         // model takes no prompt, so a second hearing to check a flag is the same text: the Node tests
         // (poc/recitation/node/run.ts, HEAR=tiny) behave the same way.
-        const session = new FollowSession<HeardEvent>(list, first, async (heard) => heard.text);
+        const session = new FollowSession<HeardEvent>(list, first, async (heard) => heard.text, opts.strict ? { strict: true, startSlack: opts.strict.slack } : {});
         // The harakat: every few words, once settled, heard again by the model that writes them (on the
         // module's one model queue, between the follower's hearings, never at once with them), and
         // checked against the mushaf's. Where in the microphone's audio each word began (a little
@@ -411,7 +421,7 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
         const finish = async (got: HeardEvent, done: boolean) => {
           ending = true;
           handler.close();
-          dog.stop();
+          dog?.stop();
           if (memory && endCue) micCue('end');
           const last = await timeout(hear(WINDOW_SECONDS), FINAL_MS, { text: got.text, level: got.level, tail: got.tail, total: got.total, ms: 0 });
           if (!live()) return;
@@ -434,7 +444,8 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
           if (got.total <= seen) return;
           seen = got.total;
           const before = session.hearings;
-          await session.step(got, got.level);
+          // The voice stopped as this hearing ended (its last 0.3 s quiet): its last word was said whole.
+          await session.step(got, got.level, false, got.tail < QUIET);
           if (!live() || ending) return;
           const heardNow = session.hearings > before;
           if (devHost && heardNow) {
@@ -515,14 +526,19 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
         // Hearings one at a time, in order: a burst never piles up.
         const handler = serialHandler<HeardEvent>(onHeard);
         // The last resort: nothing from the loop for a long while is an error, never a page left waiting.
-        const dog = watchdog(SILENT_LOOP_MS, () => failNow(MIC_STOPPED));
+        // Started once listening has (a slow start is START_MS's to judge, not this).
+        let dog: ReturnType<typeof watchdog> | null = null;
+        const watch = (ms: number) => {
+          dog?.stop();
+          dog = watchdog(ms, () => failNow(MIC_STOPPED));
+        };
         // Only hearings of this recitation's listening: none left over from the last one, still on
         // their way as it began again (a reciter found elsewhere, the next round).
         let armed = false;
         let diagAt = 0, diagHeard = 0;
         const offHeard = addHeardListener((e) => {
           if (!live() || !armed) return;
-          dog.pet();
+          dog?.pet();
           diagHeard++;
           const now = Date.now();
           if (now - diagAt >= (e.quiet ? DIAG_QUIET_MS : DIAG_HEAR_MS)) {
@@ -535,15 +551,22 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
         // The microphone stopped on its own and couldn't be brought back (the module restarts a stall
         // once itself): said so, with Try again.
         const offError = addMicErrorListener(() => failNow(MIC_STOPPED));
+        // A call or Siri has the microphone: no hearings for a while is expected, not a loop gone.
+        const offState = addMicStateListener(({ state }) => {
+          if (!live() || !armed || ending) return;
+          diag(`follow: mic ${state}`);
+          watch(state === 'interrupted' ? INTERRUPTED_MS : SILENT_LOOP_MS);
+        });
         const offStalled = addStalledListener(() => {
-          dog.pet();
+          dog?.pet();
           if (__DEV__) console.log('[follow] microphone stalled: restarting it');
         });
         detach.current = () => {
           handler.close();
-          dog.stop();
+          dog?.stop();
           offHeard();
           offError();
+          offState();
           offStalled();
         };
 
@@ -560,7 +583,7 @@ export function useFollowAlong({ vibrateOnMistakes = true }: { vibrateOnMistakes
         if (!live()) return;
         diag('follow: listening');
         armed = true;
-        dog.pet();
+        watch(SILENT_LOOP_MS);
         setPhase({ kind: 'listening' });
         // The test begins with a tone, as a teacher's nod to start.
         if (memory) micCue('start');

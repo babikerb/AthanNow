@@ -32,22 +32,25 @@ export class FollowSession<Clip> {
   hearings = 0;
   seconds = 0;
 
-  constructor(words: ExpectedWord[], start: number, private hear: Hear<Clip>) {
+  /** strict: in order only (a range test), see Tracker.strict; startSlack: the words past the start
+   *  the reciter may begin at (those given to them). */
+  constructor(words: ExpectedWord[], start: number, private hear: Hear<Clip>, { strict = false, startSlack = 0 }: { strict?: boolean; startSlack?: number } = {}) {
     // Held at a mistake: the reciter goes on only once the word is said right.
-    this.tracker = new Tracker(words, start, { hold: true });
+    this.tracker = new Tracker(words, start, { hold: true, strict, startSlack });
   }
 
   /**
    * One step: hear the clip (the last WINDOW_SECONDS of audio), and check any new flags. level: the
    * loudness (RMS) of its last STEP_SECONDS; a quiet second (a pause for breath) is not heard.
+   * paused: the voice had just stopped as the clip ended (see Tracker.update).
    */
-  async step(clip: Clip, level: number, final = false): Promise<void> {
+  async step(clip: Clip, level: number, final = false, paused = false): Promise<void> {
     if (!final && level < QUIET) return;
     const t = Date.now();
     const text = await this.hear(clip);
     this.hearings++;
     this.lastHeard = text;
-    const check = this.tracker.update(text, final);
+    const check = this.tracker.update(text, final, paused);
     if (check) {
       const again = await this.hear(clip, this.tracker.promptBefore(check.from));
       this.hearings++;

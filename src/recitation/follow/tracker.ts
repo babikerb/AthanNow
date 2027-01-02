@@ -175,9 +175,20 @@ export class Tracker {
    * guessed at.
    */
   readonly hold: boolean;
+  /**
+   * In order only (a range test): held as above, and stricter still. Nothing further ahead than the
+   * words the hearing could have covered is looked for (no skipped stretches, no jumps to a later
+   * ayah), the last word of a hearing never counts while the voice goes on (its first letters alone
+   * match it, and it would write in as it's begun), a word is marked left out only when the two words
+   * after it were said, and the reciter begins no further in than `startSlack` words past the start.
+   */
+  readonly strict: boolean;
+  private readonly startSlack: number;
 
-  constructor(words: ExpectedWord[], start = 0, { hold = false }: { hold?: boolean } = {}) {
-    this.hold = hold;
+  constructor(words: ExpectedWord[], start = 0, { hold = false, strict = false, startSlack = 0 }: { hold?: boolean; strict?: boolean; startSlack?: number } = {}) {
+    this.hold = hold || strict;
+    this.strict = strict;
+    this.startSlack = Math.max(0, startSlack);
     this.words = words;
     this.keys = words.map((w) => w.key);
     this.cursor = start;
@@ -201,9 +212,10 @@ export class Tracker {
   /**
    * One hearing: the text the model heard in the last few seconds. final: the recitation has ended, so
    * the last word heard isn't cut off. Returns the words newly flagged that a second hearing should
-   * check (see confirm), with the stretch of expected words the hearing covered.
+   * check (see confirm), with the stretch of expected words the hearing covered. paused: the voice
+   * had stopped as the hearing ended (its last 0.3 s quiet), so its last word was said whole.
    */
-  update(text: string, final = false): { flagged: number[]; from: number } | null {
+  update(text: string, final = false, paused = false): { flagged: number[]; from: number } | null {
     const heard = this.withoutOpenings(skeletons(text));
     if (!heard.length) return null;
     const lo = Math.max(0, this.cursor - Tracker.BEHIND);
@@ -226,6 +238,10 @@ export class Tracker {
     // for the next hearing to compare with either way.
     const tail = new Map<number, Seen>();
     for (const p of pairs) {
+      // In order only: a heard word lined up with a word after one it fits better (الصمد said again,
+      // lined up with the لم after it) is that earlier word said again, or the reciter jumping on, not
+      // this word said: left out, so a word is never taken as said on another's letters.
+      if (this.strict && this.fitsEarlier(heard.slice(p.h0, p.h1).join(""), lo + p.e0, p.sim)) continue;
       const kind = p.sim >= MATCH_AT ? "ok" : "wrong";
       const last = !final && p.h1 >= heard.length;
       for (let e = p.e0; e < p.e1; e++) {
@@ -236,7 +252,10 @@ export class Tracker {
         if (!last) cur.set(lo + e, seen);
         else if (kind === "ok") {
           tail.set(lo + e, seen);
-          if (this.prev.get(lo + e)?.kind === "ok" || quick.has(lo + e)) cur.set(lo + e, seen);
+          // In order only, a last word counts once the voice has stopped after it: while it goes on,
+          // the word may be only begun.
+          const whole = !this.strict || paused;
+          if (whole && (this.prev.get(lo + e)?.kind === "ok" || quick.has(lo + e))) cur.set(lo + e, seen);
         }
       }
     }
@@ -257,7 +276,10 @@ export class Tracker {
         this.letters.delete(e);
       }
     }
-    const sure = [...cur].filter(([e, s]) => s.kind === "ok" && e >= this.cursor && okBefore(e)).map(([e]) => e);
+    let sure = [...cur].filter(([e, s]) => s.kind === "ok" && e >= this.cursor && okBefore(e)).map(([e]) => e);
+    // In order only: a reciter begins at the start (or the few words past it given to them), never
+    // further in. Words heard further on are a jump, or the model: not a beginning.
+    if (this.strict && this.begun < 0 && sure.length && Math.min(...sure) > this.startAt + this.startSlack) sure = [];
     if (sure.length && this.begun < 0) {
       // The first words settled: whatever comes before them, the reciter began here (following starts
       // at the top of the page, but a reciter may begin further down).
@@ -422,13 +444,21 @@ export class Tracker {
         this.status[e] = "wrong";
         this.heardAs.set(e, now.text);
         this.firstSim.set(e, now.sim);
-      } else if (!now && after(e)) {
+      } else if (!now && (this.strict ? said.has(e + 1) && said.has(e + 2) : after(e))) {
+        // In order only, a word is left out only where the very next words were said: a later word
+        // said (a jump ahead) holds the reciter here, marking nothing.
         this.status[e] = "missed";
       } else return null;
       const heardOk = [...cur].filter(([, s]) => s.kind === "ok").map(([k]) => k);
       return { flagged: [e], from: Math.min(e, ...heardOk) };
     }
     return null;
+  }
+
+  /** Whether heard letters fit one of the two words before `e` better than the `sim` they fit it with. */
+  private fitsEarlier(heard: string, e: number, sim: number): boolean {
+    for (let k = Math.max(0, e - 2); k < e; k++) if (this.keys[k] !== this.keys[e] && similarity(heard, this.keys[k]) > sim) return true;
+    return false;
   }
 
   /** What a word was most often heard as, and in how many hearings: those heard as something alike
@@ -551,6 +581,8 @@ export class Tracker {
     if (this.begun < 0) return this.placeStart(heard, lo);
     const near = Math.min(this.keys.length, this.cursor + heard.length + Tracker.NEAR);
     const close = alignAll(heard, this.keys.slice(lo, near));
+    // In order only: never further ahead than the hearing could have covered.
+    if (this.strict) return close;
     const far = alignAll(heard, this.keys.slice(lo, Math.min(this.keys.length, this.cursor + Tracker.AHEAD)));
     const ok = far.filter((p) => p.sim >= MATCH_AT);
     const strong = ok.filter((p) => p.sim >= Tracker.STRONG);
@@ -576,7 +608,8 @@ export class Tracker {
       const first = near.find((p) => lo + p.e0 === this.startAt && p.e1 - p.e0 === 1);
       if (first && first.sim >= Tracker.STRONG && first.h0 <= 1 && (this.keys[this.startAt].length > Tracker.SHORT || near.some((p) => lo + p.e0 === this.startAt + 1 && p.sim >= MATCH_AT))) return near;
     }
-    const all = alignAll(heard, this.keys.slice(lo, Math.min(this.keys.length, this.cursor + Tracker.START_REACH)));
+    const reach = this.strict ? this.startAt + this.startSlack + heard.length + Tracker.NEAR : this.cursor + Tracker.START_REACH;
+    const all = alignAll(heard, this.keys.slice(lo, Math.min(this.keys.length, reach)));
     const ok = all.filter((p) => p.sim >= MATCH_AT);
     return ok.length >= Tracker.FAR_MATCHES && ok.filter((p) => p.sim >= Tracker.STRONG).length >= Tracker.FAR_STRONG ? all : [];
   }

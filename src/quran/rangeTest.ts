@@ -140,3 +140,13 @@ export function actionsOf(s: TestState): { reveal: boolean; skip: boolean; next:
   if (isFinished(s) || s.total === 0) return { reveal: false, skip: false, next: false };
   return { reveal: s.phase === 'reciting', skip: s.phase !== 'revealed', next: s.phase === 'revealed' };
 }
+
+/** How long a round recited to its end shows whole before going on by itself: a moment when clean, a
+ *  little longer with mistakes, to see them. Never a wait before a tap is answered: Next goes at once. */
+export const autoNextMs = (clean: boolean) => (clean ? 1800 : 3500);
+
+/** `go` once `ms` have passed, unless the returned cancel comes first. */
+export function later(ms: number, go: () => void): () => void {
+  const id = setTimeout(go, ms);
+  return () => clearTimeout(id);
+}

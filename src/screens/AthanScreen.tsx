@@ -132,8 +132,6 @@ export default function AthanScreen() {
   // The open sky between the chrome and the hero, where the sun or moon travels (pt, screen coords).
   const [zone, setZone] = useState<{ top: number; bottom: number } | null>(null);
   const [topH, setTopH] = useState(0);
-  // The foot of the city and month buttons (pt): the overcast bank overhead fades out by here, above the dates.
-  const [pillsBottom, setPillsBottom] = useState(0);
   const [ayahH, setAyahH] = useState(0);
   // Where each prayer's row is in the list, for the box behind the current one.
   const [rowSpots, setRowSpots] = useState<Record<string, BoxSpot>>({});
@@ -381,7 +379,7 @@ export default function AthanScreen() {
   // until then, worked out from the type sizes.
   const trustEstimate = isDefault || athansBlocked ? fit.topGap + typeScale.scale.footnote.line * fs : 0;
   const topEstimate = insets.top + fit.topPad + TOUCH_TARGET + fit.topGap + typeScale.scale.footnote.line * fs + trustEstimate;
-  // The clouds keep clear of the whole top block, the date line included (Qibla follows via publishHomeSky).
+  // The top block's foot: the overcast bank hangs to here, over the date line, as on Qibla (which gets it via publishHomeSky).
   const chromeH = topH > 0 ? topH : topEstimate;
   const topBlock = topH || topEstimate;
   const minZone = fit.zoneMin;
@@ -550,7 +548,7 @@ export default function AthanScreen() {
   return (
     <View style={[styles.container, { backgroundColor: SCENES[period].full.sky[0][0] }]}>
       <View style={[StyleSheet.absoluteFill, skyHidden && styles.hidden]}>
-        <SkyScene key={skyKey} period={period} width={winW} height={winH} layout="full" clearTop={chromeH} zone={zone ?? undefined} canopyTo={pillsBottom || undefined} arc={arc} lights={lights} weather={weather} arrival={arrival} groundLift={groundLift} instant={debugSwitch} blend={blend} moon={moon} still={skyHidden || !active} />
+        <SkyScene key={skyKey} period={period} width={winW} height={winH} layout="full" clearTop={chromeH} zone={zone ?? undefined} arc={arc} lights={lights} weather={weather} arrival={arrival} groundLift={groundLift} instant={debugSwitch} blend={blend} moon={moon} still={skyHidden || !active} />
       </View>
 
       <HomePage scroll={scroll} minHeight={winH} ready={topH > 0 && ayahH > 0}>
@@ -563,13 +561,7 @@ export default function AthanScreen() {
             setTopH((v) => (Math.abs(v - h) < 1 ? v : h));
           }}
         >
-          <View
-            style={styles.chrome}
-            onLayout={(e) => {
-              const b = Math.round(e.nativeEvent.layout.y + e.nativeEvent.layout.height);
-              setPillsBottom((v) => (Math.abs(v - b) < 1 ? v : b));
-            }}
-          >
+          <View style={styles.chrome}>
             {/* The app's glass, in the sky's light or dark, as the reader's buttons. */}
             <SchemeOverride scheme={glassScheme}>
               {hasRestored ? (

@@ -26,8 +26,6 @@ interface Props {
   zone?: { top: number; bottom: number };
   /** Where text sits over the sky (pt): no star shows there. */
   keepClear?: { top: number; bottom: number }[];
-  /** The lowest the bank overhead may hang (pt): it fades out by here, above the words under it. */
-  canopyTo?: number;
   /** Windows come lit with the buildings (no Maghrib fade-in). */
   windowsLit?: boolean;
   /** Part-way to the next prayer's sky: what leaves fades out, what arrives fades in. */
@@ -62,7 +60,7 @@ interface Props {
  * on (and go off) one by one. Every animation runs on the native driver. With Reduce Motion they hold still (lights and mist
  * still show), and nothing moves while Home is off screen.
  */
-function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepClear, canopyTo, windowsLit, blend, weather, layer = 'all', arrival = 0, still: hold = false, paused = false, arc, lights, calm = false }: Props) {
+function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepClear, windowsLit, blend, weather, layer = 'all', arrival = 0, still: hold = false, paused = false, arc, lights, calm = false }: Props) {
   const scene = SCENES[period];
   const next = blend ? SCENES[blend.to] : scene;
   const k = blend ? blend.k : 0;
@@ -108,9 +106,10 @@ function SkyLifeImpl({ period, width, height, clearTop, groundLift, zone, keepCl
   const zH = zone ? Math.max(0, zone.bottom - zone.top) / s : 0;
   // The sun and moon, so no cloud ever sits over either: a cloud fades as it nears one.
   // The bank of cloud overhead, hung from the top of the sky down toward the words (never past the
-  // top of the open sky, nor onto any text kept clear, nor below `canopyTo`), as deep as the sky is cloudy.
-  // Without a `canopyTo` (Qibla), no lower than the chrome at the top, so it hangs about as far as Home's.
-  const roomTop = zone ? Math.min(zone.top, canopyTo ?? (clearTop > 24 ? clearTop : zone.top), ...(keepClear ?? []).map((b) => b.top).filter((t) => t > 8)) : 0;
+  // top of the open sky, nor onto any text kept clear), as deep as the sky is cloudy: down over Home's
+  // whole top block, the date line included (its tones are capped so the words on it read), the same
+  // on Home and Qibla, which draws Home's sky.
+  const roomTop = zone ? Math.min(zone.top, clearTop > 24 ? clearTop : zone.top, ...(keepClear ?? []).map((b) => b.top).filter((t) => t > 8)) : 0;
   const cover = canopyCover(weather?.cloud ?? 0, !!weather && weather.fall !== 'none');
   // Into the open sky only where it is the open sky (no text kept clear above it).
   const canopy = showSky && zone ? canopyDepth(cover, roomTop / s, roomTop < zone.top ? 0 : zH) : 0;

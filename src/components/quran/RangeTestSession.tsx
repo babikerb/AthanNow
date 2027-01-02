@@ -14,12 +14,13 @@ import { useTheme } from '../../design/theme';
 import { inRange, nextInRange, pageOfAyah, pickRounds, rangeLabel, roundsFor, TOTAL_PAGES, type AyahRef, type TestRange } from '../../quran/ranges';
 import {
   actionsOf,
+  autoNextMs,
   givenCount,
   givenWords,
   HINT,
   INITIAL,
   isFinished,
-  reachedOf,
+  later,
   resultLabel,
   scoreRound,
   SELF_CLEAN,
@@ -253,14 +254,15 @@ function PassageLines({ list, isShown, size, colorOf }: { list: CardWord[]; isSh
 /**
  * A test on a range, a round at a time, as flashcards: a passage from somewhere in the range opens
  * with its first words, the rest hidden, and the student recites on from memory while the microphone
- * listens, each word written in over its line as it's heard. Reveal shows the whole passage, the
- * mistakes marked, and how the round went; Next goes on. Skip moves on at once. Nothing heard (no
- * microphone, or it heard nothing): the student marks the round themselves. The results are this
- * session's alone: go again, redo the mistakes, or change the range.
+ * listens, each word written in over its line as it's heard, in order only. Recited to the end, the
+ * round reveals itself and goes on after a moment; Reveal is for when the student is stuck, then Next
+ * goes on. Skip moves on at once. Nothing heard (no microphone, or it heard nothing): the student marks
+ * the round themselves. The results are this session's alone: go again, redo the mistakes, or change
+ * the range.
  *
- * Every tap is a plain state change (testStep in quran/rangeTest), with nothing that waits, locks or
- * moves on by itself: no count, no timers, no watchdog. What happens is written to the diagnostics
- * log (a long press on the title shares it).
+ * Every tap is a plain state change (testStep in quran/rangeTest), with nothing that waits or locks;
+ * the one thing that moves on by itself is a round recited to its end. What happens is written to the
+ * diagnostics log (a long press on the title shares it).
  */
 function RangeTestSessionBody({ range, onClose, onChangeRange }: { range: TestRange | null; onClose: () => void; onChangeRange: () => void }) {
   const t = useTheme();
@@ -449,8 +451,19 @@ function RangeTestSessionBody({ range, onClose, onChangeRange }: { range: TestRa
   // Listening while a round is being recited: stopped as the round is revealed or left.
   useEffect(() => {
     if (!range || !round || test.phase !== 'reciting' || !canFollow) return;
-    diag(`round ${n}: listen`);
-    void followNow.current.begin(round.start.surah, round.start.ayah, true, round.end.surah, { until: round.end, endCue: false });
+    // In order only, from the round's start: the reciter may begin at its first word or just past the
+    // words given. Listening again part way (Try again, back from the background), from the first word
+    // not yet written in, so the reciter goes on from where they were.
+    const givenNow = givenWords(round.words, round.start, round.given);
+    const hidden = round.words.map((w, k) => !w.end && !givenNow[k]);
+    const firstHidden = hidden.indexOf(true);
+    let resume = hidden.findIndex((h, k) => h && !written.current.has(k));
+    if (resume < 0) resume = hidden.lastIndexOf(true);
+    const from = resume >= 0 && resume !== firstHidden ? round.words[resume] : null;
+    const at = from ? { surah: from.surah, ayah: from.ayah } : round.start;
+    const slack = from ? from.pos - 1 : givenNow.filter(Boolean).length;
+    diag(`round ${n}: listen from ${at.surah}:${at.ayah} (${slack} in)`);
+    void followNow.current.begin(at.surah, at.ayah, true, round.end.surah, { until: round.end, endCue: false, strict: { slack } });
     return () => {
       diag(`round ${n}: mic off`);
       void followNow.current.stop();
@@ -523,11 +536,7 @@ function RangeTestSessionBody({ range, onClose, onChangeRange }: { range: TestRa
         if (h === 'ok' || h === 'unsure') written.current.add(w.k);
       }
     }
-    // How far it has got: the words before the one the reciter has reached.
-    const reached = card ? reachedOf(words, card.shown - 1) : 0;
-    // The word to say next, its line a little stronger.
-    const next = words[reached]?.k ?? -1;
-    return { result, slip, reached, next, total: words.length };
+    return { result, slip };
   }, [list, given, indexOf, card]);
 
   // The rounds over: the microphone off. Only this session counts: nothing is kept to compare.
@@ -580,6 +589,36 @@ function RangeTestSessionBody({ range, onClose, onChangeRange }: { range: TestRa
     diag('test: go again');
     void plan(range!, rounds);
   };
+  // Recited to the end (every word heard, or settled as a mistake): the round reveals itself, as Reveal
+  // does, and goes on a moment later, as Next does. Not with VoiceOver on: Next waits for a tap there.
+  const [autoDone, setAutoDone] = useState('');
+  const revealNow = useRef(reveal);
+  revealNow.current = reveal;
+  const nextNow = useRef(next);
+  nextNow.current = next;
+  useEffect(() => {
+    if (!range || test.phase !== 'reciting' || heard !== roundKey || follow.phase.kind !== 'done') return;
+    diag(`round ${n}: recited to the end`);
+    setAutoDone(roundKey);
+    revealNow.current();
+  }, [range, test.phase, heard, roundKey, follow.phase.kind]); // eslint-disable-line react-hooks/exhaustive-deps
+  const autoClean = scored.result.kind === 'clean';
+  useEffect(() => {
+    if (test.phase !== 'revealed' || autoDone !== roundKey) return;
+    let gone = false;
+    let cancel = () => {};
+    AccessibilityInfo.isScreenReaderEnabled()
+      .catch(() => false)
+      .then((reader) => {
+        if (gone || reader) return;
+        cancel = later(autoNextMs(autoClean), () => nextNow.current());
+      });
+    return () => {
+      gone = true;
+      cancel();
+    };
+  }, [test.phase, autoDone, roundKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const changeRange = () => {
     diag('test: change range');
     planRun.current++;
@@ -597,7 +636,6 @@ function RangeTestSessionBody({ range, onClose, onChangeRange }: { range: TestRa
       ? { title: 'Downloading the recitation model', amount: downloadAmount(follow.phase.kind === 'downloading' ? follow.phase.progress : 0) }
       : { title: 'Loading', amount: '' }
     : null;
-  const hearing = follow.phase.kind === 'listening';
 
   // How it's going, in a word or two.
   const status = (() => {
@@ -611,7 +649,8 @@ function RangeTestSessionBody({ range, onClose, onChangeRange }: { range: TestRa
       case 'listening':
         return 'Listening';
       case 'done':
-        return 'All words heard';
+        // The last round's end, still showing as this one starts: not this round's.
+        return heard === roundKey ? 'All words heard' : 'Loading';
       case 'denied':
         return 'Microphone is off';
       case 'error':
@@ -784,15 +823,10 @@ function RangeTestSessionBody({ range, onClose, onChangeRange }: { range: TestRa
               </FadeIn>
             ) : !modelWait && round && round.words.length && !round.missing ? (
               <>
-                <View accessible accessibilityLabel={canFollow ? `${status}, ${scored.reached} of ${scored.total} words` : status} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: t.spacing.md }}>
-                  <Text variant="subhead" color="textSecondary" numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ flexShrink: 1 }}>
+                <View accessible accessibilityLabel={status} style={{ alignItems: 'center' }}>
+                  <Text variant="subhead" color="textSecondary" numberOfLines={1} maxFontSizeMultiplier={1.3}>
                     {status}
                   </Text>
-                  {canFollow && hearing ? (
-                    <Text variant="subhead" color="textSecondary" maxFontSizeMultiplier={1.3} style={{ fontVariant: ['tabular-nums'] }}>
-                      {`${scored.reached}/${scored.total}`}
-                    </Text>
-                  ) : null}
                 </View>
                 {micTrouble ? (
                   <View style={{ alignItems: 'center' }}>

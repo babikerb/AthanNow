@@ -163,16 +163,35 @@ async function fetchModel(onProgress?: (fraction: number) => void): Promise<void
   onProgress?.(1);
 }
 
+/** Loads that failed this launch: a file of the right size that still won't load is spoilt (a write
+ *  cut short by the phone), so after the second it's taken away and downloaded afresh next time. */
+let loadFailures = 0;
+let discarded = false;
+
 /** The model loaded into the microphone module, once per launch. */
 export function loadModel(): Promise<void> {
   if (!loaded) {
+    // Nothing to load (taken away, or never whole): said so, rather than a load that can only fail.
+    if (!FILES.every((f) => whole(fileOf(f.name), f))) return Promise.reject(new Error("The listener isn't downloaded"));
     loaded = loadHearing(fileOf('model.int8.onnx').uri, fileOf('tokens.txt').uri).then(
       () => {
         ready = true;
+        loadFailures = 0;
       },
     ).catch((e) => {
       ready = false;
       loaded = null;
+      if (++loadFailures >= 2 && !discarded) {
+        discarded = true;
+        for (const f of FILES) {
+          try {
+            const file = fileOf(f.name);
+            if (file.exists) file.delete();
+          } catch {
+            // left for the next launch
+          }
+        }
+      }
       throw e;
     });
   }
