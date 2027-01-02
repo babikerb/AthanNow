@@ -7,6 +7,7 @@ struct TimesStep: View {
   @ObservedObject var model: OnboardingModel
   let palette: OnboardingPalette
   let compact: Bool
+  @Environment(\.onboardingLarge) private var large
 
   var body: some View {
     let s = model.state
@@ -14,12 +15,16 @@ struct TimesStep: View {
       let times = s.times ?? []
       let picker = Theme.Control.touch
       let gap = compact ? Theme.Space.md : Theme.Space.lg
-      // The rows share what's left, never taller than a list row nor shorter than a line of text.
-      let rowH = times.isEmpty ? Theme.Control.touch : min(Theme.Control.touch + Theme.Space.xs, max(Theme.Space.xxxl, (room.height - picker - gap) / CGFloat(times.count)))
+      // The rows share what's left, never taller than a list row (a taller one on a tall screen) nor
+      // shorter than a line of text; their words a size up once the rows are tall.
+      let tallest = large ? Theme.Space.giant : Theme.Control.touch + Theme.Space.xs
+      let share = times.isEmpty ? Theme.Control.touch : (room.height - picker - gap) / CGFloat(times.count)
+      let rowH = min(tallest, max(Theme.Space.xxxl, share))
+      let text = large && rowH >= Theme.Space.huge ? Theme.Size.title3 : Theme.Size.body
       VStack(alignment: .leading, spacing: gap) {
         HStack(spacing: Theme.Space.md) {
           Text("Asr")
-            .tokenFont(Theme.Size.body, .body, weight: .semibold)
+            .tokenFont(large ? Theme.Size.title3 : Theme.Size.body, .body, weight: .semibold)
             .foregroundColor(palette.text)
             .accessibilityHidden(true)
           Picker("Asr", selection: Binding(get: { model.asr }, set: { v in
@@ -41,11 +46,11 @@ struct TimesStep: View {
             let time = t.id == "asr" ? (model.asr == "Hanafi" ? s.asrHanafi : s.asrStandard) ?? t.time : t.time
             HStack {
               Text(t.label)
-                .tokenFont(Theme.Size.body, .body, weight: t.id == "asr" ? .semibold : .regular)
+                .tokenFont(text, .body, weight: t.id == "asr" ? .semibold : .regular)
                 .foregroundColor(palette.text)
               Spacer(minLength: Theme.Space.sm)
               Text(time)
-                .tokenFont(Theme.Size.body, .body, weight: t.id == "asr" ? .semibold : .regular, digits: true)
+                .tokenFont(text, .body, weight: t.id == "asr" ? .semibold : .regular, digits: true)
                 .foregroundColor(palette.text)
                 .contentTransition(.numericText())
                 .animation(.easeInOut(duration: 0.3), value: time)

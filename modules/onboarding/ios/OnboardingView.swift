@@ -44,6 +44,10 @@ struct OnboardingContainer: View {
       let floorPt = contentFloor(for: model.step, height: geo.size.height, footerH: footerH)
       let regionH = max(0, floorPt - regionTop)
       let compact = geo.size.height < 700 || typeSize > .large
+      // A size up for every step when the room over the sky's band is tall: measured from the flow's
+      // one floor (not the lists' lower one), so all the steps agree and the titles never jump.
+      let sharedH = contentFloor(for: .welcome, height: geo.size.height, footerH: footerH) - regionTop
+      let large = !compact && sharedH >= Self.largeRoom
       let size = CGSize(width: geo.size.width, height: regionH)
 
       ZStack(alignment: .top) {
@@ -54,6 +58,7 @@ struct OnboardingContainer: View {
             .accessibilitySortPriority(0)
           ZStack(alignment: .top) {
             stepView(model.step, size: size, palette: palette, compact: compact)
+              .environment(\.onboardingLarge, large)
               .id(model.step)
               .transition(transition)
           }
@@ -76,6 +81,10 @@ struct OnboardingContainer: View {
     .onAppear { model.reduceMotion = reduceMotion }
     .onChange(of: reduceMotion) { model.reduceMotion = $0 }
   }
+
+  /// The height of the room under the top bar, above the sky's band, from which every step is set a
+  /// size up: about what a 6.1 inch iPhone has. Shorter screens (an SE) keep the usual sizes.
+  private static let largeRoom: CGFloat = 440
 
   /// How far down this step's words and content may reach.
   private func contentFloor(for step: OnboardingStep, height: CGFloat, footerH: CGFloat) -> CGFloat {

@@ -222,6 +222,13 @@ export const typeTokens = {
       "weight": "600",
       "tracking": -1
     },
+    "displayLarge": {
+      "family": "display",
+      "size": 48,
+      "line": 54,
+      "weight": "600",
+      "tracking": -1.5
+    },
     "hero": {
       "family": "display",
       "size": 64,

@@ -129,6 +129,7 @@ enum DTFont {
     static let title2: CGFloat = 24
     static let title1: CGFloat = 34
     static let display: CGFloat = 40
+    static let displayLarge: CGFloat = 48
     static let hero: CGFloat = 64
   }
   /// Display numerals: the system face, as everywhere in the app (one English family throughout).
