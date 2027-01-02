@@ -37,7 +37,7 @@ import { canFollow, useFollowAlong } from '../../recitation/follow/useFollowAlon
 import { surahWords } from '../../recitation/follow/words';
 import { holdRecitation } from '../../recitation/RecitationProvider';
 import { ensureFont, fetchMushafPage, glyph } from '../../utils/mushaf';
-import { arabicStyle, radius, space, type as typeScale } from '../../theme/theme';
+import { arabicStyle, palette, radius, space, type as typeScale } from '../../theme/theme';
 import { SheetHeader, SheetTitle } from '../Sheet';
 
 
@@ -132,64 +132,61 @@ const GLYPH_BLEED = 0.25;
 /** And above and below: the marks over and under the letters (a shaddah with its fathah, a madd) reach
  *  past the line's box too. Room a fraction of the size each way, given back by the margin. */
 const GLYPH_BLEED_V = 0.4;
-/** Where a hidden word's line runs: just under where its letters sit, as a part of the text's size. */
-const RULE_AT = 0.45;
+/** The reader's Test this page, copied: a hidden word's rule sits this far under the middle of its
+ *  line, as a part of the text's size (the lower part of the ayah end markers, which sit on it). */
+const RULE_AT = 0.5;
+/** Lines as close as the reader's zoomed-in page sets them, and the room between words, as parts of
+ *  the text's size. */
+const LINE_PITCH = 1.75;
+const WORD_GAP = 0.12;
 
 type Box = { x: number; y: number; width: number; height: number };
-/** One stretch of the writing line: where it runs in the passage, and whether it's under the next word. */
-type Rule = { key: string; left: number; width: number; top: number; next: boolean };
+/** One stretch of the writing line: where it runs in the passage. */
+type Rule = { key: string; left: number; width: number; top: number };
 
 /**
- * Where the writing line runs under the hidden words: one rule per stretch of a laid-out line, from
- * the first hidden word to the last, on under the ayah end markers between them as a page's line runs
- * on, broken only by a word that shows or the line's end. The next word to say has its own stretch a
- * little stronger, drawn over it.
+ * Where the writing line runs under the hidden words, as the reader draws it: one rule per run of
+ * hidden words side by side on a laid-out line, unbroken across the room between them, stopping just
+ * before an ayah's end marker and going on right after it, broken too by a word that shows or the
+ * line's end.
  */
-function rulesOf(list: CardWord[], isShown: boolean[], next: number, units: Map<number, Box>, words: Map<number, Box>, unitOf: number[], size: number, inset: number): Rule[] {
+function rulesOf(list: CardWord[], isShown: boolean[], units: Map<number, Box>, words: Map<number, Box>, unitOf: number[], size: number): Rule[] {
   const out: Rule[] = [];
   const boxOf = (k: number) => {
     const u = units.get(unitOf[k]);
     const w = words.get(k);
     if (!u || !w) return null;
-    return { left: u.x + w.x + inset, right: u.x + w.x + w.width - inset, top: u.y + w.y + w.height - size * RULE_AT - space.xxs, row: u.y };
+    return { left: u.x + w.x, right: u.x + w.x + w.width, mid: u.y + w.y + w.height / 2 };
   };
-  let run: { left: number; right: number; top: number; row: number; from: number } | null = null;
+  let run: { left: number; right: number; mid: number; from: number } | null = null;
   const close = () => {
-    if (run && run.right > run.left) out.push({ key: `r${run.from}`, left: run.left, width: run.right - run.left, top: run.top, next: false });
+    if (run && run.right > run.left) out.push({ key: `r${run.from}`, left: run.left, width: run.right - run.left, top: run.mid + size * RULE_AT - space.xxs / 2 });
     run = null;
   };
   for (let k = 0; k < list.length; k++) {
     const b = boxOf(k);
-    if (!b) {
+    if (!b || list[k].end || isShown[k]) {
       close();
       continue;
     }
-    const sameRow = run && Math.abs(run.row - b.row) < size * 0.5;
-    if (run && !sameRow) close();
-    if (list[k].end) continue; // a marker neither starts nor breaks a stretch; the next hidden word carries it on under it
-    if (isShown[k]) {
-      close();
-      continue;
-    }
-    if (!run) run = { left: b.left, right: b.right, top: b.top, row: b.row, from: k };
+    if (run && Math.abs(run.mid - b.mid) >= size * 0.5) close();
+    if (!run) run = { left: b.left, right: b.right, mid: b.mid, from: k };
     else {
       run.left = Math.min(run.left, b.left);
       run.right = Math.max(run.right, b.right);
     }
-    if (k === next && b.right > b.left) out.push({ key: `n${k}`, left: b.left, width: b.right - b.left, top: b.top, next: true });
   }
   close();
-  // The next word's stretch last, so it draws over its line.
-  return [...out.filter((r) => !r.next), ...out.filter((r) => r.next)];
+  return out;
 }
 
 /**
  * A passage laid out as the mushaf prints it, whole from the start, right to left, every word in its
- * place: the words that show, each ayah's end marker always, and under the words still hidden one
- * continuous line per laid-out line, as a page's writing line (the next word to say a little stronger).
- * Revealed, the words write in over the line, and nothing moves.
+ * place and the lines as close as a page's: the words that show, each ayah's end marker always, and
+ * under the words still hidden the reader's ruled line, the markers sitting on it. Revealed, the words
+ * write in over the line, and nothing moves.
  */
-function PassageLines({ list, isShown, next, size, colorOf }: { list: CardWord[]; isShown: boolean[]; next: number; size: number; colorOf: (k: number) => string }) {
+function PassageLines({ list, isShown, size, colorOf }: { list: CardWord[]; isShown: boolean[]; size: number; colorOf: (k: number) => string }) {
   const t = useTheme();
   // Each unit's place in the passage and each word's within its unit, as laid out: the lines are drawn
   // from them, and drawn again when the layout changes (the passage shrunk to fit the page).
@@ -218,25 +215,28 @@ function PassageLines({ list, isShown, next, size, colorOf }: { list: CardWord[]
     });
     return of;
   }, [list]);
-  const rules = rulesOf(list, isShown, next, units, words, unitOf, size, t.spacing.xs);
+  const rules = rulesOf(list, isShown, units, words, unitOf, size);
+  const gap = size * WORD_GAP;
+  // The reader's rule: its press grey, soft.
+  const ruleOpacity = t.scheme === 'dark' ? 0.36 : 0.32;
   return (
-    <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', rowGap: t.spacing.sm }}>
+    <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: gap }}>
       {rules.map((r) => (
-        <View key={r.key} pointerEvents="none" style={{ position: 'absolute', left: r.left, width: r.width, top: r.top, height: space.xxs, borderRadius: radius.pill, backgroundColor: r.next ? t.c.textTertiary : t.c.surface3 }} />
+        <View key={r.key} pointerEvents="none" style={{ position: 'absolute', left: r.left, width: r.width, top: r.top, height: space.xxs, borderRadius: radius.pill, backgroundColor: palette.reader.pressBand, opacity: ruleOpacity }} />
       ))}
       {list.map((first, at) => {
         // An ayah's end marker stays with the word before it, as in the reader zoomed in: never first on a line.
         if (first.end && at > 0 && !list[at - 1].end) return null;
         const unit = !first.end && list[at + 1]?.end ? [at, at + 1] : [at];
         return (
-          <View key={`${first.surah}:${first.ayah}:${first.pos}:${first.end ? 'e' : 'w'}`} onLayout={(e) => measured(units, at, e.nativeEvent.layout)} style={{ flexDirection: 'row-reverse', alignItems: 'center' }}>
+          <View key={`${first.surah}:${first.ayah}:${first.pos}:${first.end ? 'e' : 'w'}`} onLayout={(e) => measured(units, at, e.nativeEvent.layout)} style={{ flexDirection: 'row-reverse', alignItems: 'center', columnGap: gap }}>
             {unit.map((k) => {
               const w = list[k];
               const shown = isShown[k];
               return (
-                <View key={k} accessibilityElementsHidden={!shown} onLayout={(e) => measured(words, k, e.nativeEvent.layout)} style={{ paddingHorizontal: t.spacing.xs }}>
+                <View key={k} accessibilityElementsHidden={!shown} onLayout={(e) => measured(words, k, e.nativeEvent.layout)}>
                   <FadeIn when={shown}>
-                    <RNText allowFontScaling={false} style={{ fontFamily: w.font, fontSize: size, lineHeight: size * 2, paddingHorizontal: size * GLYPH_BLEED, marginHorizontal: -size * GLYPH_BLEED, paddingVertical: size * GLYPH_BLEED_V, marginVertical: -size * GLYPH_BLEED_V, color: shown ? colorOf(k) : 'transparent' }}>
+                    <RNText allowFontScaling={false} style={{ fontFamily: w.font, fontSize: size, lineHeight: size * LINE_PITCH, paddingHorizontal: size * GLYPH_BLEED, marginHorizontal: -size * GLYPH_BLEED, paddingVertical: size * GLYPH_BLEED_V, marginVertical: -size * GLYPH_BLEED_V, color: shown ? colorOf(k) : 'transparent' }}>
                       {w.glyph}
                     </RNText>
                   </FadeIn>
@@ -758,7 +758,7 @@ function RangeTestSessionBody({ range, onClose, onChangeRange }: { range: TestRa
               </View>
             ) : round && round.words.length ? (
               <Animated.View style={{ opacity: enter }}>
-                <PassageLines key={roundKey} list={list} isShown={isShown} next={revealed || !hearing ? -1 : scored.next} size={size} colorOf={(k) => (revealed && scored.slip.has(k) ? t.c.danger : t.c.text)} />
+                <PassageLines key={roundKey} list={list} isShown={isShown} size={size} colorOf={(k) => (revealed && scored.slip.has(k) ? t.c.danger : t.c.text)} />
               </Animated.View>
             ) : (
               <SkeletonGroup label="Getting the page ready">

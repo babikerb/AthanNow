@@ -48,6 +48,7 @@ import MushafTab from './src/screens/MushafScreen';
 import { RecitationProvider } from './src/recitation/RecitationProvider';
 import { useImmersive } from './src/navigation/immersive';
 import { SurahPickerSheet } from './src/components/SurahPickerSheet';
+import { WhatsNewPrompt } from './src/components/WhatsNewSheet';
 import { requestOpenInQuran, type QuranTarget } from './src/navigation/openAyah';
 import SettingsTab from './src/screens/SettingsScreen';
 
@@ -244,6 +245,8 @@ function MainTabs({ launched }: { launched: boolean }) {
           onSelectPage={(page) => openInQuran({ page })}
         />
       ) : null}
+      {/* Once, over Home, after an update: this version's changes (src/whatsNew). */}
+      <WhatsNewPrompt launched={launched} onHome={tab === 'Athan'} />
     </View>
   );
 }

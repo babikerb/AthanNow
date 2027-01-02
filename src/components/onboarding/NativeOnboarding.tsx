@@ -33,6 +33,7 @@ import { useAppStoreRating } from './appStoreRating';
 import { DEFAULT_MINUTES_BEFORE, GROUND_SHOW, homeArc, KAABA, notificationSamples, periodNow } from './logic';
 import { PREVIEW_AYAH } from './NotificationPreview';
 import { OnboardingSky } from './OnboardingSky';
+import { APP_VERSION } from '../../whatsNew';
 
 void HAFS_FONT;
 
@@ -371,7 +372,8 @@ export function NativeOnboarding() {
     leaving.current = true;
     stopAll();
     // On a first run this is what builds Home, under the setup: the fade below waits for it.
-    if (complete) settings.update({ onboardingComplete: true });
+    // A new install has just seen the app as it is: no What's new for this version (src/whatsNew).
+    if (complete) settings.update({ onboardingComplete: true, whatsNewSeen: APP_VERSION });
     setHanding(true);
   };
 

@@ -12,6 +12,8 @@ import { Appearance, AsrMadhab, PrayerKey, useSettings } from '../context/Settin
 import { LocationNudge } from '../components/LocationNudge';
 import { LocationSheet } from '../components/LocationSheet';
 import { Sheet, SHEET_GUTTER } from '../components/Sheet';
+import { WhatsNewSheet } from '../components/WhatsNewSheet';
+import { currentWhatsNew } from '../whatsNew';
 import { haptic, withTap } from '../design/haptics';
 import { ListGroup, ListRow, SectionHeader } from '../design/List';
 import { ScreenContainer } from '../design/ScreenContainer';
@@ -165,9 +167,9 @@ export default function SettingsScreen() {
   const [appearanceSheetOpen, setAppearanceSheetOpen] = useState(false);
   const [soundSheetOpen, setSoundSheetOpen] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [accessibilityOpen, setAccessibilityOpen] = useState(false);
-  const [athanOpen, setAthanOpen] = useState(false);
   // The diagnostics log: a long press on the version, out of sight otherwise.
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
 
@@ -186,13 +188,11 @@ export default function SettingsScreen() {
   };
 
   const methodLabel = CALC_METHODS.find((m) => m.key === settings.calcMethod)?.label ?? settings.calcMethod;
-  // A switch for all five prayers, and each one on its own in the Athan sheet; Sunrise (not a prayer) has its own under
-  // Reminders and is left alone here.
+  // One switch for all five prayers, never one prayer alone; Sunrise (not a prayer) has its own under Reminders and is
+  // left alone here.
   const athanEnabled = settings.notifications.athanEnabled;
   const prayers = PRAYER_LABELS.filter((p) => p.key !== 'sunrise');
-  const allOn = prayers.every((p) => athanEnabled[p.key]);
   const anyOn = prayers.some((p) => athanEnabled[p.key]);
-  const onCount = prayers.filter((p) => athanEnabled[p.key]).length;
   const setAll = (on: boolean) =>
     settings.updateNotifications({
       athanEnabled: Object.fromEntries(PRAYER_LABELS.map((p) => [p.key, p.key === 'sunrise' ? athanEnabled.sunrise : on])) as Record<PrayerKey, boolean>,
@@ -254,6 +254,7 @@ export default function SettingsScreen() {
 
         <SectionHeader title="About" />
         <ListGroup dividerInset={rowInset}>
+          {currentWhatsNew().length > 0 ? <ListRow icon="sparkles" title="What's new" onPress={() => setWhatsNewOpen(true)} /> : null}
           {/* Straight to the App Store's write-a-review page: unlike iOS's own prompt, always there. */}
           <ListRow icon="star" title="Rate MyDeen" onPress={() => Linking.openURL(`https://apps.apple.com/app/id${APP_STORE_ID}?action=write-review`).catch(() => {})} />
           <ListRow
@@ -284,6 +285,7 @@ export default function SettingsScreen() {
         ) : null}
       </ScreenContainer>
 
+      <WhatsNewSheet visible={whatsNewOpen} onClose={() => setWhatsNewOpen(false)} />
       <DiagnosticsSheet visible={diagnosticsOpen} onClose={() => setDiagnosticsOpen(false)} />
       <LocationSheet visible={locationSheetOpen} onClose={() => setLocationSheetOpen(false)} />
       <Sheet visible={notificationsOpen} onClose={() => setNotificationsOpen(false)} title="Notifications" size="large">
@@ -293,9 +295,8 @@ export default function SettingsScreen() {
               <NotificationStatus />
               <ListRow
                 title="Prayer notifications"
-                accessory={<Toggle label="Prayer notifications" value={allOn} onValueChange={setAll} />}
+                accessory={<Toggle label="Prayer notifications" value={anyOn} onValueChange={setAll} />}
               />
-              <ListRow title="Athan" value={allOn ? 'All' : anyOn ? `${onCount} of ${prayers.length}` : 'Off'} onPress={() => setAthanOpen(true)} />
               <ListRow title="Before each prayer" value={minutesLabel(settings.notifications.reminderMinutesBefore)} onPress={() => setReminderSheetOpen(true)} />
               <ListRow
                 title="Athan sound"
@@ -335,20 +336,6 @@ export default function SettingsScreen() {
 
         <AthanSoundSheet visible={soundSheetOpen} onClose={() => setSoundSheetOpen(false)} />
 
-        {/* Each prayer's athan on its own (the setting is stored per prayer). */}
-        <Sheet visible={athanOpen} onClose={() => setAthanOpen(false)} title="Athan" size="fit">
-          <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingTop: dt.spacing.md, paddingBottom: insets.bottom + dt.spacing.xxl + dt.spacing.lg }}>
-            <ListGroup>
-              {prayers.map((p) => (
-                <ListRow
-                  key={p.key}
-                  title={p.label}
-                  accessory={<Toggle label={p.label} value={athanEnabled[p.key]} onValueChange={(v) => settings.updateNotifications({ athanEnabled: { ...athanEnabled, [p.key]: v } })} />}
-                />
-              ))}
-            </ListGroup>
-          </ScrollView>
-        </Sheet>
       </Sheet>
       <Sheet visible={accessibilityOpen} onClose={() => setAccessibilityOpen(false)} title="Accessibility" size="large">
         <ScrollView contentContainerStyle={{ paddingHorizontal: SHEET_GUTTER, paddingBottom: sheetBottom }}>

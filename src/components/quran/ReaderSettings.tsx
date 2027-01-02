@@ -159,7 +159,7 @@ function ReaderSettingsBody({
           {display.view === 'words' ? (
             <ListRow icon="textformat.abc" title="Transliteration" accessory={<Toggle label="Transliteration" value={display.translit} onValueChange={(v) => display.set({ translit: v })} />} />
           ) : null}
-          <ListRow icon="paintpalette" title="Tajweed colours" accessory={<Toggle label="Tajweed colours" value={display.tajweed} onValueChange={(v) => set({ tajweed: v })} />} />
+          <ListRow icon="paintpalette" title="Tajweed colors" accessory={<Toggle label="Tajweed colors" value={display.tajweed} onValueChange={(v) => set({ tajweed: v })} />} />
           <ListRow icon="lock.open.display" title="Keep screen on" accessory={<Toggle label="Keep screen on" hint="While you read" value={display.keepAwake} onValueChange={(v) => display.set({ keepAwake: v })} />} />
           <ListRow icon="iphone.radiowaves.left.and.right" title="Mistake vibration" accessory={<Toggle label="Mistake vibration" hint="A buzz when a word is missed while you recite" value={display.mistakeHaptics} onValueChange={(v) => display.set({ mistakeHaptics: v })} />} />
         </ListGroup>
@@ -167,7 +167,7 @@ function ReaderSettingsBody({
         {/* With the colours on, what each means, in a few words. */}
         {display.tajweed ? (
           <>
-            <SectionHeader title="Colour key" />
+            <SectionHeader title="Color key" />
             <ListGroup dividerInset={t.spacing.lg + space.md + t.spacing.md}>
               {TAJWEED_RULES.map((r) => (
                 <ListRow

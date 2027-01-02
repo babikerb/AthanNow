@@ -542,7 +542,6 @@ function Reader({ display }: { display: Display }) {
     if (display.view !== "mushaf" || zoomedRef.current) return;
     if (pageRef.current === before) jumpTo(followPage);
   }, [followPage]); // eslint-disable-line react-hooks/exhaustive-deps
-  const offRecitation = !!playingPage && playingPage !== page;
   // Turning to landscape, or back to the printed page from zoomed or flowing text, during a recitation
   // (a reciter's, or the reader's own followed) goes to the page being recited, as zooming in does.
   useEffect(() => {
@@ -1211,13 +1210,6 @@ function Reader({ display }: { display: Display }) {
                             </Text>
                           </GlassButton>
                         ) : null}
-                        {!followNote && offRecitation && !playerAway ? (
-                          <GlassButton onPress={() => playingPage && jumpTo(playingPage)} label={`Back to the recitation, page ${playingPage}`} style={{ maxWidth: "100%", height: TOUCH_TARGET, borderRadius: radius.pill, paddingHorizontal: t.spacing.lg, alignItems: "center", justifyContent: "center" }}>
-                              <Text variant="subhead" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.6} style={{ fontWeight: "600" }}>
-                                Back to the recitation
-                              </Text>
-                          </GlassButton>
-                        ) : null}
                       </View>
                       )}
                       </GlassPresence>
@@ -1342,7 +1334,6 @@ ${follow.debug.heard || "(nothing yet)"}`}
         visible={rangeOpen}
         onClose={closeRange}
         onStart={startRange}
-        currentSurah={surah?.id}
       />
       <RangeTestSession range={testing} onClose={closeTest} onChangeRange={changeTestRange} />
       </ReaderTheme>

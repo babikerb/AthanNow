@@ -1655,8 +1655,8 @@ struct PageNumber: View {
         .contentShape(Rectangle().inset(by: -Theme.Space.lg))
     }
     .buttonStyle(.plain)
-    .accessibilityLabel("Page \(number), tajweed colours")
-    .accessibilityHint("What each colour means")
+    .accessibilityLabel("Page \(number), tajweed colors")
+    .accessibilityHint("What each color means")
   }
 
   var body: some View {

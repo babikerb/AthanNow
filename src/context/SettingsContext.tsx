@@ -71,6 +71,8 @@ export interface Settings {
   quranLineMode: QuranLineMode;
   quranScrollDirection: ScrollDirection;
   onboardingComplete: boolean;
+  /** The app version whose What's new has been seen (src/whatsNew.ts); null before any. */
+  whatsNewSeen: string | null;
   appearance: Appearance;
   accessibility: AccessibilitySettings;
 }
@@ -91,6 +93,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quranLineMode: '15',
   quranScrollDirection: 'horizontal',
   onboardingComplete: false,
+  whatsNewSeen: null,
   appearance: 'system',
   accessibility: { calmSky: false, skyWeather: true, strongContrast: false, boldText: false, qiblaVibration: false, qiblaSpoken: true },
 };

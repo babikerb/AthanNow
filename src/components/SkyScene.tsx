@@ -25,8 +25,6 @@ interface Props {
   zone?: { top: number; bottom: number };
   /** Full layout: where text sits over the sky (pt), for the stars and the milky way to keep clear of. */
   keepClear?: { top: number; bottom: number }[];
-  /** Full layout: where the milky way alone fades out (pt), leaving the stars as they are; else `keepClear`. */
-  milkyClear?: { top: number; bottom: number }[];
   /** Full layout: the lowest the overcast bank overhead may hang (pt), so it fades out above the words under it. */
   canopyTo?: number;
   /** Full layout: 0..1 position of the sun or moon along its arc. */
@@ -102,7 +100,7 @@ interface Layer {
  * next sky in place, so the prayer itself passes without a change. A period change with no blend behind it crossfades
  * the whole illustration once (shortened under Reduce Motion) and snaps if the app has just resumed.
  */
-function SkyScene({ period, width, height, clearTop, layout, zone, keepClear, milkyClear, canopyTo, arc, lights, weather, arrival, groundLift, instant, fadeMs, windowsLit, blend, moon, still, sunShift, calm, skyReach }: Props) {
+function SkyScene({ period, width, height, clearTop, layout, zone, keepClear, canopyTo, arc, lights, weather, arrival, groundLift, instant, fadeMs, windowsLit, blend, moon, still, sunShift, calm, skyReach }: Props) {
   const { motion, reduceMotion } = useTheme();
   const recentlyResumed = useResumeSnap();
   const nextId = useRef(1);
@@ -219,7 +217,7 @@ function SkyScene({ period, width, height, clearTop, layout, zone, keepClear, mi
               <>
                 {/* The sky, its sun and moon, stars, clouds and birds: still however the phone moves. */}
                 <View style={StyleSheet.absoluteFill}>
-                  <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} keepClear={milkyClear ?? keepClear} arc={own.arc} lights={own.lights} weather={l.weather} groundLift={groundLift} blend={at} moon={today} part="sky" bodies={false} calm={calm} skyReach={skyReach} />
+                  <SkyIllustration period={l.period} width={width} height={height} clearTop={clearTop} layout="full" zone={zone} keepClear={keepClear} arc={own.arc} lights={own.lights} weather={l.weather} groundLift={groundLift} blend={at} moon={today} part="sky" bodies={false} calm={calm} skyReach={skyReach} />
                   <SkyLife layer="sky" calm={calm} period={l.period} width={width} height={height} clearTop={clearTop ?? 0} groundLift={groundLift ?? 0} zone={zone} keepClear={keepClear} canopyTo={canopyTo} blend={at} weather={l.weather} still={still} paused={!top} arc={own.arc} lights={own.lights} />
                   {/* The sun and moon on a layer of their own over the clouds (which fade away round
                       them), so neither is ever lost behind one; a glide moves this layer on the

@@ -69,6 +69,7 @@ import { useHomeSky } from './sky/homeSky';
 import { moonPhase } from './sky/moon';
 import { HALO, SCENES, SKY_TONES, SKY_TONES_STRONG } from './sky/palettes';
 import { arcPoint, HILLS_UNITS } from './sky/SkyIllustration';
+import { APP_VERSION } from '../whatsNew';
 
 /**
  * First-run setup as one day passing over Home's own sky, which stays mounted throughout: Fajr on the
@@ -666,7 +667,8 @@ export function Onboarding() {
     setFatihah(null);
     if (complete) {
       tap('success');
-      settings.update({ onboardingComplete: true });
+      // A new install has just seen the app as it is: no What's new for this version (src/whatsNew).
+      settings.update({ onboardingComplete: true, whatsNewSeen: APP_VERSION });
     }
     setEnding(true);
     const close = () => {

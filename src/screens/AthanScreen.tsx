@@ -389,8 +389,6 @@ export default function AthanScreen() {
 
   // The milky way (night, clear or partly cloudy) shows in the open sky only: faded out behind the top
   // block and everything from the hero down, so it never lies behind the words.
-  const zoneBottom = zone?.bottom;
-  const milkyClear = useMemo(() => (zoneBottom != null ? [{ top: -winH, bottom: chromeH }, { top: zoneBottom, bottom: 2 * winH }] : undefined), [zoneBottom, chromeH, winH]);
 
   // The launch overlay draws this same sky, so handing over to Home only reveals the text.
   useEffect(() => {
@@ -552,7 +550,7 @@ export default function AthanScreen() {
   return (
     <View style={[styles.container, { backgroundColor: SCENES[period].full.sky[0][0] }]}>
       <View style={[StyleSheet.absoluteFill, skyHidden && styles.hidden]}>
-        <SkyScene key={skyKey} period={period} width={winW} height={winH} layout="full" clearTop={chromeH} zone={zone ?? undefined} milkyClear={milkyClear} canopyTo={pillsBottom || undefined} arc={arc} lights={lights} weather={weather} arrival={arrival} groundLift={groundLift} instant={debugSwitch} blend={blend} moon={moon} still={skyHidden || !active} />
+        <SkyScene key={skyKey} period={period} width={winW} height={winH} layout="full" clearTop={chromeH} zone={zone ?? undefined} canopyTo={pillsBottom || undefined} arc={arc} lights={lights} weather={weather} arrival={arrival} groundLift={groundLift} instant={debugSwitch} blend={blend} moon={moon} still={skyHidden || !active} />
       </View>
 
       <HomePage scroll={scroll} minHeight={winH} ready={topH > 0 && ayahH > 0}>

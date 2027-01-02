@@ -14,7 +14,7 @@ import { PageColourPicker } from './PageColourPicker';
 function PageColourPromptBody({ visible, display, onDone, onClosed }: { visible: boolean; display: Display; onDone: () => void; /** Once it has gone from the screen. */ onClosed?: () => void }) {
   const t = useTheme();
   return (
-    <Sheet visible={visible} onClose={onDone} onClosed={onClosed} title="Page colour">
+    <Sheet visible={visible} onClose={onDone} onClosed={onClosed} title="Page color">
       <View style={{ paddingHorizontal: t.spacing.xl, paddingTop: t.spacing.sm }}>
         <PageColourPicker display={display} />
         <Button label="Done" fullWidth onPress={onDone} style={{ marginTop: t.spacing.xxl }} />

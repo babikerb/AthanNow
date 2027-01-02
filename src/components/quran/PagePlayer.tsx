@@ -41,10 +41,10 @@ function Control({ name, label, onPress, size = space.xxl - space.xxs, target = 
 /**
  * The player over the page, one card: the reciter (tap to choose another), the surah and ayah under
  * their name, and stop along the top; then repeat, previous, play, next and
- * AirPlay. Away from the page being recited, a way back to it. Before anything plays, play starts at
+ * AirPlay. Before anything plays, play starts at
  * the top of the page. It sits in the reader's glass card, so it draws no card of its own.
  */
-function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation }: { onPlayPage: () => void; /** Opens the list of reciters, in a build without the reciter menu. */ onChooseReciter?: () => void; /** Shown when the reader is away from the page being recited. */ onBackToRecitation?: () => void }) {
+function PagePlayerBody({ onPlayPage, onChooseReciter }: { onPlayPage: () => void; /** Opens the list of reciters, in a build without the reciter menu. */ onChooseReciter?: () => void }) {
   const t = useTheme();
   const r = useRecitation();
   const { buffering } = useRecitationWord();
@@ -115,11 +115,6 @@ function PagePlayerBody({ onPlayPage, onChooseReciter, onBackToRecitation }: { o
           </View>
         </View>
       </View>
-
-      {/* Away from the page being recited: a way back, quietly. */}
-      {onBackToRecitation ? (
-        <Button variant="secondary" label="Back to the recitation" accessibilityHint="Turns to the page being recited" onPress={onBackToRecitation} style={{ alignSelf: 'center' }} />
-      ) : null}
     </View>
   );
 }

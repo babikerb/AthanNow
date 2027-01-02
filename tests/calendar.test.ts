@@ -40,8 +40,7 @@ test('another month has no today, and February has its own length', () => {
 });
 
 test('the table fits 320 to 430 points wide, times at one shared size the headers never drive', async () => {
-  const { dateLine, DATE_HEADS, estimateTextWidth, HEAD_COLUMN_PAD, hijriLine, HIJRI_MARK, HIJRI_MARK_LABELS, layoutMonthTable, MIN_TIME_SIZE, TABLE_COLUMN_PAD, TABLE_PRAYERS, WEEKDAY_SHORT, widestTimes } = await import('../src/utils/monthTable.ts');
-  const { HIJRI_MONTHS } = await import('../src/utils/hijri.ts');
+  const { CELL_PAD, dateLine, DATE_HEADS, estimateTextWidth, GRID_LINE, HEAD_PAD, hijriLine, HIJRI_MARK_LABELS, layoutMonthTable, MIN_HEAD_SIZE, MIN_TIME_SIZE, TABLE_PRAYERS, WEEKDAY_SHORT, widestTimes } = await import('../src/utils/monthTable.ts');
   // Every month's short form is short ("Ram 1", "Rab II 1"), so the Hijri line can always stay narrow.
   for (const l of HIJRI_MARK_LABELS) assert.ok(l.length <= 8, l);
   assert.equal(dateLine('Fri', 23), 'Fri 23');
@@ -52,73 +51,68 @@ test('the table fits 320 to 430 points wide, times at one shared size the header
     ['5:02', '6:40', '11:58', '3:11', '7:30', '10:05'],
   ]);
   assert.deepEqual(times, ['0:00', '0:00', '00:00', '0:00', '0:00', '00:00']);
-  const lines = (months: number[]) => ({
-    hijriLines: months.flatMap((m) => [1, 29, 30].map((d) => hijriLine(HIJRI_MONTHS[m], d))),
-    hijriShortLines: months.flatMap((m) => [1, 29, 30].map((d) => hijriLine(HIJRI_MARK[m], d))),
-  });
   const months = [
-    { name: 'a typical month', content: { times, ...lines([6, 7]) } },
-    { name: 'a Rabi II month', content: { times, ...lines([3, 4]) } },
-    { name: 'the widest it could hold', content: {} as { times?: string[]; hijriLines?: string[]; hijriShortLines?: string[] } },
+    { name: 'a typical month', content: { times } },
+    { name: 'a 24 hour month', content: { times: times.map(() => '00:00') } },
+    { name: 'the widest it could hold', content: {} as { times?: string[] } },
   ];
-  const anyLines = lines(HIJRI_MONTHS.map((_, i) => i));
   for (const { name, content } of months) {
     for (const scale of [1, 1.2]) {
       let last = 0;
       for (const width of [320, 375, 393, 430]) {
-        const gutter = width <= 375 ? 16 : 20;
-        // Body times and date numbers, caption headers, caption2 weekday and Hijri date.
-        const base = { value: 17 * scale, head: 12 * scale, small: 11 * scale, smallTracking: 0.2 * scale };
+        const gutter = width <= 375 ? 8 : 12;
+        // Body times and days, caption headers (semibold), the footnote weekday.
+        const base = { value: 17 * scale, head: 12 * scale, small: 13 * scale, smallTracking: 0 };
         const g = layoutMonthTable(width, gutter, base, content);
         const at = `${name}, ${width} at ${scale}x`;
         // One factor for the whole table: times, headers and the date column step down together.
         assert.ok(g.fit > 0 && g.fit <= 1, at);
         assert.equal(g.value, base.value * g.fit, at);
-        assert.ok(g.head <= base.head * g.fit + 1e-9, at);
+        assert.ok(g.head <= base.head + 1e-9, at);
         assert.ok(g.head < g.value, at);
-        assert.equal(g.small, base.small * g.fit, at);
+        assert.equal(g.small, Math.max(base.small * g.fit, Math.min(base.small, MIN_HEAD_SIZE)), at);
         // The prayers' full names, always.
         assert.deepEqual(g.labels, TABLE_PRAYERS.map((p) => p.label), at);
-        // The date and Hijri columns and the six times fill the line exactly, and never spill past it.
-        const total = g.date + g.hijri + g.columns.reduce((a, b) => a + b, 0);
+        // The Hijri day, weekday and date columns and the six times fill the line exactly, and never spill past it.
+        const total = g.hijri + g.weekday + g.date + g.columns.reduce((a, b) => a + b, 0);
         assert.ok(Math.abs(total - (width - 2 * gutter)) < 0.01, `${at}: ${total}`);
-        // Each time column holds its widest time with the times' air; the centred headers never meet.
+        // Each column holds its widest content with the cell's air and its header whole, inside its grid lines.
         assert.equal(g.columns.length, TABLE_PRAYERS.length);
-        const heads = g.labels.map((l) => estimateTextWidth(l, g.head));
+        const holds = (w: number, content: number, label: string, lines = 1) =>
+          w + 1e-9 >= Math.max(content + 2 * CELL_PAD, estimateTextWidth(label, g.head, true) + 2 * HEAD_PAD) + lines * GRID_LINE;
         TABLE_PRAYERS.forEach((p, i) => {
-          assert.ok(g.columns[i] >= estimateTextWidth(content.times?.[i] ?? '00:00', g.value) + TABLE_COLUMN_PAD, `${at} ${p.id} time`);
-          if (i < TABLE_PRAYERS.length - 1) assert.ok((g.columns[i] + g.columns[i + 1]) / 2 >= (heads[i] + heads[i + 1]) / 2 + HEAD_COLUMN_PAD - 1e-9, `${at} ${g.labels[i]}`);
+          assert.ok(holds(g.columns[i], estimateTextWidth(content.times?.[i] ?? '00:00', g.value), g.labels[i]), `${at} ${p.id}`);
         });
-        assert.ok(g.columns[0] >= heads[0] && g.columns[g.columns.length - 1] >= heads[heads.length - 1], at);
-        // The date's cell holds every weekday beside "28", the Hijri column the month's widest, always short.
-        assert.equal(g.hijriFull, false, at);
-        assert.ok(g.number >= estimateTextWidth('28', g.value, true), at);
-        for (const d of WEEKDAY_SHORT) assert.ok(g.weekday >= estimateTextWidth(d, g.small, false, g.smallTracking), `${at} ${d}`);
-        assert.ok(g.date >= g.weekday + g.number && g.date >= estimateTextWidth(DATE_HEADS[0], g.head), at);
-        const hijri = content.hijriShortLines ?? anyLines.hijriShortLines;
-        for (const l of hijri) assert.ok(g.hijri >= estimateTextWidth(l, g.small, false, g.smallTracking), `${at} ${l}`);
-        assert.ok(g.hijri >= estimateTextWidth('Hijri', g.head), at);
+        // The Hijri day ("30", with the table's left edge), every weekday, and the day of the month ("28").
+        assert.ok(holds(g.hijri, estimateTextWidth('30', g.value), DATE_HEADS[0], 2), at);
+        assert.ok(holds(g.weekday, Math.max(...WEEKDAY_SHORT.map((d) => estimateTextWidth(d, g.small, false, g.smallTracking))), DATE_HEADS[1]), at);
+        assert.ok(holds(g.date, estimateTextWidth('28', g.value, true), DATE_HEADS[2]), at);
         // Wider screens never set the table smaller.
         assert.ok(g.value >= last - 1e-9, at);
         last = g.value;
       }
     }
   }
-  // The targets, at the default text size in a typical month, with clear air between the times: at least
-  // 14.5 points at 375 and 15 at 393, the date and Hijri columns beside them, full names.
-  const typical = { value: 17, head: 12, small: 11, smallTracking: 0.2 };
-  const at393 = layoutMonthTable(393, 20, typical, months[0].content);
-  const at375 = layoutMonthTable(375, 16, typical, months[0].content);
+  // The targets, at the default text size in a typical 12 hour month, in the grid with each cell's air: at
+  // least 14 points at 375 and 15 at 393, the three date columns beside them, full names.
+  const typical = { value: 17, head: 12, small: 13, smallTracking: 0 };
+  // Dhuhr's hour in two figures (11 or 12), the rest in one.
+  const month = { times: ['0:00', '0:00', '00:00', '0:00', '0:00', '0:00'] };
+  const at393 = layoutMonthTable(393, 12, typical, month);
+  const at375 = layoutMonthTable(375, 8, typical, month);
   assert.ok(at393.value >= 15 - 1e-9, `393: ${at393.value}`);
-  assert.ok(at375.value >= 14.5 - 1e-9, `375: ${at375.value}`);
+  assert.ok(at375.value >= 14 - 1e-9, `375: ${at375.value}`);
   assert.ok(at375.value >= MIN_TIME_SIZE, `375: ${at375.value}`);
   assert.equal(at375.labels[1], 'Sunrise');
-  // At 320 the headers give way first, keeping their full names, so the times stay up.
-  const at320 = layoutMonthTable(320, 16, typical, months[0].content);
+  // The headers give way first, keeping their full names, never below their floor on a real phone.
+  assert.ok(at375.head >= MIN_HEAD_SIZE - 1e-9 && at375.head < typical.head, `375 head: ${at375.head}`);
+  const at320 = layoutMonthTable(320, 8, typical, month);
   assert.equal(at320.labels[4], 'Maghrib');
-  assert.ok(at320.head < at375.head, `320 head: ${at320.head}`);
-  // 320 is narrower than any iPhone that runs the app (375 is the least): the times may dip a little.
-  assert.ok(at320.value >= 11.5 - 1e-9, `320: ${at320.value}`);
+  // 320 is narrower than any iPhone that runs the app (375 is the least): the times may dip.
+  assert.ok(at320.value >= 10.5 - 1e-9, `320: ${at320.value}`);
+  // A summer month with Isha past 10 too, and a 24 hour month, stay readable at 375.
+  assert.ok(layoutMonthTable(375, 8, typical, months[0].content).value >= 13.5, '375 wide');
+  assert.ok(layoutMonthTable(375, 8, typical, months[1].content).value >= 12.4, '375 24 hour');
 });
 
 test('each row carries its date, the weekday then the day, and its Hijri date with the month', () => {
