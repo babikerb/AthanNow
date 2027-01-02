@@ -528,7 +528,9 @@ function RangeTestSessionBody({ range, onClose, onChangeRange }: { range: TestRa
     const slip = new Set(words.filter((_, j) => marked[j]).map((w) => w.k));
     // Written in as they're heard: each word up to the one reached, heard said (right, or near enough).
     // A word missed or said differently stays a line until the reveal, marked then; one jumped by a
-    // hearing running ahead is missed as heard, so it never shows before it's said.
+    // hearing running ahead is missed as heard, so it never shows before it's said. Heard said means
+    // settled by the strict follower: the next word heard after it, or the voice stopped on the whole
+    // word (Tracker.strict), never its first letters.
     if (card) {
       for (const w of words) {
         if (w.index == null || w.index > card.shown) continue;

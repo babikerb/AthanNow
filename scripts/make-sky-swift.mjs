@@ -45,7 +45,11 @@ new Function('exports', shapesJs)(shapesMod);
 const { CLOUD_SHAPES } = shapesMod;
 const DEPTHS = constValue(illustration, 'DEPTHS');
 const CLOUD_SPOTS = constValue(illustration, 'CLOUD_SPOTS');
-const DROPS = constValue(life, 'DROPS');
+// The drops and flakes (drops.ts): each one's place, pace and depth, and how rain looks by depth and level.
+const dropsJs = ts.transpileModule(fs.readFileSync(path.join(root, 'src/components/sky/drops.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+const dropsMod = {};
+new Function('exports', dropsJs)(dropsMod);
+const { DROPS, RAIN } = dropsMod;
 const FOG_BANDS = constValue(life, 'FOG_BANDS', { RIDGE_MID: '', RIDGE_NEAR: '', FRONT: '' });
 const [FOG_FRINGE] = grab(life, /const FOG_FRINGE = ([\d.]+);/, 'FOG_FRINGE');
 // The bank of cloud overhead (canopy.ts): its layers, the heaps along their feet, how deep it hangs
@@ -659,9 +663,10 @@ private let CANOPY_FADE_STOPS: [(CGFloat, Double)] = [${FADE_STOPS.map(([u, a]) 
 private let CANOPY_PUFF_SHAPES: [Int] = [${PUFF_SHAPES.join(', ')}]
 private let CANOPY_PUFF_HEIGHTS: [CGFloat] = [${PUFF_HEIGHTS.map(n).join(', ')}]
 
-/// Each drop or flake: where across it falls, how quick, where in its fall it is, how near.
-private let FALL_DROPS: [(x: Double, t: Double, d: Double, z: Double)] = [
-${DROPS.map((p) => `  (x: ${n(p.x)}, t: ${n(p.t)}, d: ${n(p.d)}, z: ${n(p.z)}),`).join('\n')}
+/// Each drop or flake: where across it falls, how quick, where in its fall it is, how near, its
+/// length and opacity against the others of its depth, and how far off the wind's slant.
+private let FALL_DROPS: [(x: Double, t: Double, d: Double, z: Double, l: Double, o: Double, a: Double)] = [
+${DROPS.map((p) => `  (x: ${n(p.x)}, t: ${n(p.t)}, d: ${n(p.d)}, z: ${n(p.z)}, l: ${n(p.l)}, o: ${n(p.o)}, a: ${n(p.a)}),`).join('\n')}
 ]
 
 /// Fog's banks in the valleys (scene units of the 340 tall scene): where each lies, and how thick.
@@ -1347,24 +1352,27 @@ struct SkyFullView: View {
     return ZStack {
       ForEach(0..<count, id: \\.self) { i in
         let d = FALL_DROPS[i]
-        // The far layer (under a half) small, faint and slow; the near one longer and clearer.
+        // Far drops short, thin and faint, near ones longer and clearer, each its own length and
+        // opacity (drops.ts rainLook); the far flakes (under a half) small, the near ones bigger.
         let near = d.z >= 0.5
         let z = near ? (d.z - 0.5) * 2 : d.z * 2
-        let streak: Double = (near ? 13 + 4 * z : 10 + 2 * z) * (0.9 + 0.15 * level)
+        let streak: Double = (${n(RAIN.len[0])} + ${n(RAIN.len[1])} * d.z) * d.l * (${n(RAIN.lenLevel[0])} + ${n(RAIN.lenLevel[1])} * level)
         let flake: Double = near ? 3.8 + 1.2 * z : 2 + 0.6 * z
         // A few of the near flakes are six-point flakes (SkyLife.tsx isFlake), the rest dots.
         let isFlake = !rain && near && Int((d.x * 100).rounded()) % 4 == 1
         let len = CGFloat(rain ? streak : flake) * 0.8 * (isFlake ? 2.6 : 1)
-        let wide: CGFloat = rain ? (near ? 1.5 : 1) : len
-        let rainPeak: Double = near ? 0.32 + 0.13 * level : 0.2 + 0.1 * level
+        let wide: CGFloat = rain ? (d.z >= ${n(RAIN.wideFrom)} ? 1.5 : 1) : len
+        let rainPeak: Double = min(${n(RAIN.peakMax)}, (${n(RAIN.peak[0])} + ${n(RAIN.peak[1])} * d.z) * d.o * (${n(RAIN.peakLevel[0])} + ${n(RAIN.peakLevel[1])} * level))
         let peak: Double = rain ? rainPeak : (near ? 0.85 : 0.5)
-        let dx: CGFloat = rain ? span * tan(slant) : CGFloat(windEast * 30)
+        // All on the wind's slant, the near ones a touch steeper, each a hair off it.
+        let tilt: CGFloat = rain ? slant * CGFloat(${n(1 - RAIN.steeper / 2)} + ${n(RAIN.steeper)} * d.z) + CGFloat(d.a) : slant
+        let dx: CGFloat = rain ? span * tan(tilt) : CGFloat(windEast * 30)
         let o = d.d < 0.12 ? peak * d.d / 0.12 : d.d <= 0.6 ? peak : peak * (1 - d.d) / 0.4
         let across: CGFloat = CGFloat(d.x) * (area.width + 40) - 20
         let drift: CGFloat = dx * (CGFloat(d.d) - 0.5)
         let cx: CGFloat = area.minX + across + drift
         let cy: CGFloat = top - len / 2 + span * CGFloat(d.d)
-        let turn = CGAffineTransform(translationX: cx, y: cy).rotated(by: -slant)
+        let turn = CGAffineTransform(translationX: cx, y: cy).rotated(by: -tilt)
         let tone: Color = rain ? (night ? (near ? SKY_RAIN_NIGHT : SKY_RAIN_NIGHT_FAR) : (near ? SKY_RAIN_DAY : SKY_RAIN_DAY_FAR)) : (near ? SKY_SNOW : SKY_SNOW_DOT)
         if isFlake {
           flakePath(len / 2.2).applying(turn).stroke(tone, style: StrokeStyle(lineWidth: max(0.8, len * 0.09), lineCap: .round)).opacity(o)

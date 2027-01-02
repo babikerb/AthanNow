@@ -9,6 +9,7 @@ import { lerp, smooth, type SkyBlend } from './blend';
 import { FOG_ALPHA, INK, MASK_SHOW, SCENES, ScenePeriod, SPARKLE_PATH, WEATHER } from './palettes';
 import { CANOPY, CANOPY_FADE_STOPS, canopyCover, canopyDepth, canopyFade, canopyLayer, canopyLevels, canopyTones, stormLevel, stormTones } from './canopy';
 import { CLOUD_SHAPES } from './cloudShapes';
+import { DROPS, RAIN, rainLook, type DropSeed } from './drops';
 import { mix } from './blend';
 import { bodyReach, bodyVeil, Cloud, cloudBlend, skyDrain, skyGaps, starShare, cloudLook, cloudSet, cloudWidth, FRONT, GROUND_DROP, placeBodies, RIDGE_MID, RIDGE_NEAR, sameLightGrey, starLook, starPoints, type CloudLook, type DrawnBody } from './SkyIllustration';
 import type { SkyLights } from './skyStage';
@@ -485,11 +486,8 @@ const MIST_CAPS: [number, number, number, number, boolean][] = [
   [0.2, 0.34, 0.34, 0.4, true],
 ];
 
-// Each drop or flake: where across it falls, how quick it is, where in its fall it starts, how near
-// (under a half: the far layer, small, faint and slow; over: the near one).
-const DROPS = Array.from({ length: 96 }, (_, i) => ({ x: ((i * 67) % 101) / 100, t: 0.82 + ((i * 37) % 11) / 28, d: ((i * 53) % 97) / 97, z: ((i * 29) % 13) / 12 }));
 /** Which drops are drawn as six-point flakes when it snows (the near ones among them). */
-const isFlake = (p: (typeof DROPS)[number]) => Math.round(p.x * 100) % 4 === 1;
+const isFlake = (p: DropSeed) => Math.round(p.x * 100) % 4 === 1;
 /** A simple six-point snowflake in a box of -1 to 1: three strokes through the middle, a V near each tip. */
 export const FLAKE_PATH = Array.from({ length: 6 }, (_, i) => {
   const a = (i * Math.PI) / 3;
@@ -501,18 +499,10 @@ export const FLAKE_PATH = Array.from({ length: 6 }, (_, i) => {
   return `M0 0 L${(c * 0.95).toFixed(3)} ${(sn * 0.95).toFixed(3)} M${at(0.55, 0)} L${at(0.55, 1)} M${at(0.55, 0)} L${at(0.55, -1)}`;
 }).join(' ');
 
-/** How a drop or flake of `p` looks as hard as it's coming down (`level`): its length, width, peak opacity and speed (pt a second). */
-function dropLook(rain: boolean, p: (typeof DROPS)[number], level: number) {
+/** How a flake of `p` looks: its length, width, peak opacity and speed (pt a second). */
+function flakeLook(p: DropSeed) {
   const near = p.z >= 0.5;
   const z = near ? (p.z - 0.5) * 2 : p.z * 2;
-  if (rain) {
-    // Light rain: fine short streaks taking about a second and a half to cross the screen (the far
-    // layer longer still), faint enough never to dim the words. Heavier rain: a little longer,
-    // clearer and quicker.
-    const len = (near ? 13 + 4 * z : 10 + 2 * z) * (0.9 + 0.15 * level);
-    const peak = near ? 0.32 + 0.13 * level : 0.2 + 0.1 * level;
-    return { len, wide: near ? 1.5 : 1, peak, speed: (near ? 480 : 290) * (1 + 0.3 * level) * p.t, flake: false };
-  }
   // Snow: small far flakes drifting slowly, bigger near ones quicker.
   const size = near ? 3.8 + 1.2 * z : 2 + 0.6 * z;
   // A few of the near ones are six-point flakes, the rest dots.
@@ -521,75 +511,171 @@ function dropLook(rain: boolean, p: (typeof DROPS)[number], level: number) {
 }
 
 /**
- * Rain (fine streaks, all slanting the way the wind blows, a far faint layer behind a near clearer
- * one) or snow (soft flakes of two sizes), as hard as it's coming down, falling out of the clouds at
- * `top` down the whole screen to `bottom`, fading near the ground. Each drop loops on its own (native
- * driver) at its own speed and offset, so it never falls as one sheet. Held still (Reduce Motion), they
- * stay where they are in their fall, fainter.
+ * A rain drop's loop, 0 to 1: RAIN_FALLS falls, each at its own pace and landing somewhere else
+ * across, with a pause of its own after each, so no drop is seen to fall the same way twice running.
+ * `total` is how long the loop is, in single falls.
+ */
+function rainTimeline(p: DropSeed) {
+  let at = 0;
+  const spans = p.f.map((f, k) => {
+    const a = at;
+    at += f;
+    const b = at;
+    at += p.g[k];
+    return [a, b];
+  });
+  return { falls: spans.map(([a, b]) => ({ a: a / at, b: b / at })), total: at };
+}
+
+// Just after a fall ends, the drop jumps back up (unseen) to where it next comes in.
+const JUMP = 1e-4;
+
+/** The input and output of each of a rain drop's moves (down, across, in and out) over its loop. */
+function rainTracks(line: ReturnType<typeof rainTimeline>, span: number, dx: number, shift: number[]) {
+  const track = () => ({ inputRange: [] as number[], outputRange: [] as number[] });
+  const [y, x, op] = [track(), track(), track()];
+  const put = (t: ReturnType<typeof track>, at: number, v: number) => {
+    t.inputRange.push(at);
+    t.outputRange.push(v);
+  };
+  line.falls.forEach(({ a, b }, k) => {
+    const n = b - a;
+    const next = shift[(k + 1) % shift.length];
+    put(y, a, 0);
+    put(y, b, span);
+    put(y, b + JUMP, 0);
+    put(x, a, shift[k]);
+    put(x, b, shift[k] + dx);
+    put(x, b + JUMP, next);
+    put(op, a, 0);
+    put(op, a + 0.06 * n, 1);
+    put(op, a + 0.72 * n, 1);
+    put(op, b, 0);
+  });
+  put(y, 1, 0);
+  put(x, 1, shift[0]);
+  put(op, 1, 0);
+  return { y, x, op };
+}
+
+/**
+ * Gusts: how hard the rain comes in one layer swells and eases very slowly (native driver), each
+ * layer on its own, so the fall never sits at one even density.
+ */
+function useGust(motion: Motion, layer: number) {
+  const v = useRef(new Animated.Value(0.5)).current;
+  useEffect(() => {
+    if (motion === 'paused') return;
+    if (motion === 'still') {
+      v.setValue(1);
+      return;
+    }
+    const ease = Easing.inOut(Easing.sin);
+    const gust = Animated.loop(
+      Animated.sequence([
+        Animated.timing(v, { toValue: 1, duration: 8000 + layer * 3500, easing: ease, useNativeDriver: true }),
+        Animated.timing(v, { toValue: 0, duration: 11000 + layer * 2500, easing: ease, useNativeDriver: true }),
+      ]),
+    );
+    const t = setTimeout(() => gust.start(), layer * 4000);
+    return () => {
+      clearTimeout(t);
+      gust.stop();
+    };
+  }, [motion, layer, v]);
+  return useMemo(() => v.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1] }), [v]);
+}
+
+/**
+ * Rain or snow, as hard as it's coming down, falling out of the clouds at `top` down the whole
+ * screen to `bottom`, fading near the ground. Rain: fine streaks at every depth, the far ones short,
+ * thin, faint and slow, the near ones longer, clearer, quicker and a touch steeper, all slanting the
+ * way the wind blows, each drop its own length, pace and opacity, landing somewhere new each fall,
+ * and coming in slow gusts. Snow: soft flakes of two sizes. Each drop loops on its own (native
+ * driver), so it never falls as one sheet. Held still (Reduce Motion), they stay where they are in
+ * their fall, fainter.
  */
 function Falling({ kind, level, windEast, width, top, bottom, night, motion }: { kind: 'rain' | 'snow'; level: number; windEast: number; width: number; top: number; bottom: number; night: boolean; motion: Motion }) {
+  const rain = kind === 'rain';
+  const gustFar = useGust(rain ? motion : 'still', 0);
+  const gustNear = useGust(rain ? motion : 'still', 1);
   const span = bottom - top;
   if (span < 40) return null;
   // Fewer on a small phone, where the older chips are.
   const most = width <= SMALL_SCREEN ? SMALL_SCREEN_DROPS : DROPS.length;
-  const count = Math.min(most, Math.round(kind === 'rain' ? 40 + 56 * level : 18 + 40 * level));
+  const count = Math.min(most, Math.round(rain ? RAIN.count[0] + RAIN.count[1] * level : 18 + 40 * level));
   // A slant even in still air, so rain never reads as straight lines; with the wind, its way.
   const slant = Math.abs(windEast) < 0.15 ? 0.1 : Math.max(-0.26, Math.min(0.26, windEast * 0.26));
   const tones = WEATHER.rain[night ? 'night' : 'day'];
   return (
     <>
-      {DROPS.slice(0, count).map((p, i) => (
-        <Drop key={i} kind={kind} p={p} level={level} color={kind === 'rain' ? (p.z >= 0.5 ? tones.near : tones.far) : p.z >= 0.5 ? WEATHER.snow : WEATHER.snowDot} slant={slant} windEast={windEast} width={width} top={top} span={span} motion={motion} />
-      ))}
+      {DROPS.slice(0, count).map((p, i) => {
+        const near = p.z >= 0.5;
+        return <Drop key={i} kind={kind} p={p} level={level} color={rain ? (near ? tones.near : tones.far) : near ? WEATHER.snow : WEATHER.snowDot} slant={slant} windEast={windEast} width={width} top={top} span={span} motion={motion} gust={rain ? (near ? gustNear : gustFar) : null} />;
+      })}
     </>
   );
 }
 
-function Drop({ kind, p, level, color, slant, windEast, width, top, span, motion }: { kind: 'rain' | 'snow'; p: (typeof DROPS)[number]; level: number; color: string; slant: number; windEast: number; width: number; top: number; span: number; motion: Motion }) {
+function Drop({ kind, p, level, color, slant, windEast, width, top, span, motion, gust }: { kind: 'rain' | 'snow'; p: DropSeed; level: number; color: string; slant: number; windEast: number; width: number; top: number; span: number; motion: Motion; gust: Animated.AnimatedInterpolation<number> | null }) {
   const v = useRef(new Animated.Value(p.d)).current;
   const rain = kind === 'rain';
   const still = motion !== 'run';
-  const look = dropLook(rain, p, level);
+  const look = rain ? { ...rainLook(p, level, slant), flake: false } : { ...flakeLook(p), slant };
+  const line = useMemo(() => (rain ? rainTimeline(p) : null), [rain, p]);
   // A new reading of how hard it's coming down changes how each drop looks at once, but its speed
   // only when it next starts falling: the drops never all restart together.
   const speed = useRef(look.speed);
   speed.current = look.speed;
   useEffect(() => {
     if (motion === 'paused') return;
+    // Held still, or waiting to start: somewhere in its first fall.
+    const first = line ? line.falls[0].b : 1;
     if (motion === 'still') {
-      v.setValue(p.d);
+      v.setValue(p.d * first);
       return;
     }
-    const ms = (span / speed.current) * 1000;
+    const ms = (span / speed.current) * 1000 * (line ? line.total : 1);
     v.setValue(0);
     const fall = Animated.loop(Animated.timing(v, { toValue: 1, duration: ms, easing: Easing.linear, useNativeDriver: true }));
-    const t = setTimeout(() => fall.start(), p.d * ms);
+    const t = setTimeout(() => fall.start(), p.d * first * ms);
     return () => {
       clearTimeout(t);
       fall.stop();
     };
-  }, [p, v, span, motion]);
-  const dx = rain ? span * Math.tan(slant) : windEast * 30;
-  // Near flakes swing wider as they drift down.
-  const sway = rain ? 0 : p.z >= 0.5 ? 7 : 3;
+  }, [p, v, span, motion, line]);
+  const dx = rain ? span * Math.tan(look.slant) : windEast * 30;
+  // Spread so the whole width is covered however far the wind carries it.
+  const leftOf = (x: number) => x * (width + 40 + Math.abs(dx)) - 20 - Math.max(dx, 0);
+  const left = leftOf(p.x);
+  const peak = look.peak * (still ? 0.7 : 1);
+  let translateY, translateX, opacity;
+  if (line) {
+    const tracks = rainTracks(line, span, dx, p.j.map((j) => leftOf((p.x + j) % 1) - left));
+    translateY = v.interpolate(tracks.y);
+    translateX = v.interpolate(tracks.x);
+    const fade = v.interpolate({ inputRange: tracks.op.inputRange, outputRange: tracks.op.outputRange.map((o) => o * peak) });
+    opacity = gust ? Animated.multiply(fade, gust) : fade;
+  } else {
+    // Near flakes swing wider as they drift down.
+    const sway = p.z >= 0.5 ? 7 : 3;
+    translateY = v.interpolate({ inputRange: [0, 1], outputRange: [0, span] });
+    translateX = v.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: [0, dx * 0.25 + sway, dx * 0.5, dx * 0.75 - sway, dx] });
+    // In out of the clouds, and gently gone as it nears the hills.
+    opacity = v.interpolate({ inputRange: [0, 0.06, 0.72, 1], outputRange: [0, 1, 1, 0].map((o) => o * peak) });
+  }
   return (
     <Animated.View
       style={{
         position: 'absolute',
-        // Spread so the whole width is covered however far the wind carries it.
-        left: p.x * (width + 40 + Math.abs(dx)) - 20 - Math.max(dx, 0),
+        left,
         top: top - look.len,
         width: look.wide,
         height: look.len,
         borderRadius: radius.pill,
         backgroundColor: look.flake ? undefined : color,
-        // In out of the clouds, and gently gone as it nears the hills. Held still, fainter.
-        opacity: v.interpolate({ inputRange: [0, 0.06, 0.72, 1], outputRange: [0, 1, 1, 0].map((o) => o * look.peak * (still ? 0.7 : 1)) }),
-        transform: [
-          { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, span] }) },
-          { translateX: v.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: [0, dx * 0.25 + sway, dx * 0.5, dx * 0.75 - sway, dx] }) },
-          { rotate: `${-slant}rad` },
-        ],
+        opacity,
+        transform: [{ translateY }, { translateX }, { rotate: `${-look.slant}rad` }],
       }}
     >
       {look.flake && (

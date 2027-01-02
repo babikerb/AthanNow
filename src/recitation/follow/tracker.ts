@@ -122,6 +122,10 @@ export class Tracker {
   /** A word never heard even this alike, in JUDGE_HEARINGS or more, was not said: however differently
    *  each hearing wrote what was said instead, the model does better than this with the right word. */
   static NEVER_CLOSE = 0.5;
+  /** In order only (strict), a word the voice stopped on counts as said whole only when heard this
+   *  alike: the first letters of a word, broken off for breath part way through it, match it at 0.6
+   *  to 0.85 (المست for المستقيم, 0.73), the word itself at 1, or one letter short of a long one. */
+  static WHOLE = 0.9;
 
   readonly words: ExpectedWord[];
   readonly keys: string[];
@@ -178,8 +182,9 @@ export class Tracker {
   /**
    * In order only (a range test): held as above, and stricter still. Nothing further ahead than the
    * words the hearing could have covered is looked for (no skipped stretches, no jumps to a later
-   * ayah), the last word of a hearing never counts while the voice goes on (its first letters alone
-   * match it, and it would write in as it's begun), a word is marked left out only when the two words
+   * ayah), a word counts as said only once a later word of the passage is heard after it, or the voice
+   * has stopped on it heard whole (WHOLE): its first letters alone match it, and it would write in as
+   * it's begun, or as the reciter breaks off in it for breath. A word is marked left out only when the two words
    * after it were said, and the reciter begins no further in than `startSlack` words past the start.
    */
   readonly strict: boolean;
@@ -237,13 +242,16 @@ export class Tracker {
     // properly (a reciter pausing after a word leaves it last in hearing after hearing). It is kept
     // for the next hearing to compare with either way.
     const tail = new Map<number, Seen>();
-    for (const p of pairs) {
-      // In order only: a heard word lined up with a word after one it fits better (الصمد said again,
-      // lined up with the لم after it) is that earlier word said again, or the reciter jumping on, not
-      // this word said: left out, so a word is never taken as said on another's letters.
-      if (this.strict && this.fitsEarlier(heard.slice(p.h0, p.h1).join(""), lo + p.e0, p.sim)) continue;
+    // In order only: a heard word lined up with a word after one it fits better (الصمد said again,
+    // lined up with the لم after it) is that earlier word said again, or the reciter jumping on, not
+    // this word said: left out, so a word is never taken as said on another's letters.
+    const kept = this.strict ? pairs.filter((p) => !this.fitsEarlier(heard.slice(p.h0, p.h1).join(""), lo + p.e0, p.sim)) : pairs;
+    for (const p of kept) {
       const kind = p.sim >= MATCH_AT ? "ok" : "wrong";
-      const last = !final && p.h1 >= heard.length;
+      // In order only, a word is last (maybe only begun) until a later word of the passage is heard
+      // after it: anything else the model writes after it (a letter or two of noise, the breath, a
+      // stray syllable of the same word: المس تق) doesn't show the word was finished.
+      const last = !final && (this.strict ? !kept.some((q) => q.sim >= MATCH_AT && q.e0 >= p.e1) : p.h1 >= heard.length);
       for (let e = p.e0; e < p.e1; e++) {
         const seen: Seen = { kind, text: heard.slice(p.h0, p.h1).join(" "), sim: p.sim, end: p.h1 };
         // Cut off, a last word is heard less alike, never more: it counts towards how closely the
@@ -252,9 +260,11 @@ export class Tracker {
         if (!last) cur.set(lo + e, seen);
         else if (kind === "ok") {
           tail.set(lo + e, seen);
-          // In order only, a last word counts once the voice has stopped after it: while it goes on,
-          // the word may be only begun.
-          const whole = !this.strict || paused;
+          // In order only, a last word counts once the voice has stopped after it, and only if what was
+          // heard is the word itself: while the voice goes on the word may be only begun, and a stop
+          // part way through (a breath, or the reciter trying to remember the rest) leaves its first
+          // letters, which match it. Otherwise it counts once the next word is heard after it.
+          const whole = !this.strict || (paused && (p.sim >= Tracker.WHOLE || (p.e1 - p.e0 === 1 && similarity(heard.slice(p.h0, p.h1).join(""), this.plainKey(lo + e)) >= Tracker.WHOLE)));
           if (whole && (this.prev.get(lo + e)?.kind === "ok" || quick.has(lo + e))) cur.set(lo + e, seen);
         }
       }
